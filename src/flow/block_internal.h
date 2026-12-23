@@ -181,7 +181,10 @@ typedef struct BlockLineGrid {
   bool reads;         /* the answer depends on what the space says */
   bool meets;         /* a line or a box in it is where a line of a grid from outside of that is */
   GLAY_Unit end;          /* the space put at the end of the box, by its own `box-snap` */
-  GLAY_SnapReport found;  /* what of it was moved */
+  GLAY_SnapReport found;  /* what of it was moved, */
+  GLAY_SnapReport plain;  /* and that of its content alone, whatever size the box is */
+  GLAY_Unit shifted;      /* how far its content goes when it is aligned: zero once it did */
+  GLAY_LineTold content;  /* where its content is aligned to (`top`) and the space at the end of that, found by the laying before */
   const GLAY_Box * child; /* the child moved last, so many times, */
   uint32_t moves;
   GLAY_Unit child_from;   /* from here, */
@@ -1011,15 +1014,12 @@ void glay__line_grid_child(BlockLocal * l, GLAY_Unit top);
     box. */
 GLAY_LineGrid glay__line_grid_in(BlockLocal * l, GLAY_Unit top);
 
-/** Whether what is in `res` asks for the grid, and so has to have been told where that is from its place, `top` below this box: `*out`. */
-bool glay__line_grid_told(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_LineGrid * out);
-
 /** What a child's report, and the box's own, say of the grid. */
 void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps);
 void glay__line_grid_answer(const BlockLocal * l, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps);
 
 /** The box's content was moved by `shift` after it was laid out: refused where it met a grid. */
-GLAY_Result glay__line_grid_shifted(BlockLocal * l, GLAY_Unit shift, GLAY_Error * error);
+GLAY_Result glay__line_grid_shifted(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit shift, GLAY_Unit subject, uint8_t up, GLAY_Error * error);
 
 /** What the lines of the box are moved to, in `io`. */
 GLAY_Result glay__line_grid_lines(BlockLocal * l, GLAY_InlineFloats * io, GLAY_Error * error);

@@ -5027,7 +5027,13 @@ inline* are placed by their size, so each is laid out first as if it began where
 containing block. Where it reads the grid and is elsewhere, it is laid out again as
 from its place, by the rounds that tell such a box what exclusions are round it. A `position: relative` that moves it, or an inline box it
 is in, moves it off the grid, as it does a block. One whose place its lines change each
-time (an item at the end of its line, say) is refused by name (7.Z9). Such boxes in one
+time, an item in the middle or at the end of its line, say, has the same two rules as a
+box on the grid by its `box-snap`, and `adjust()` the same answer: from two layings it is
+known how far its start goes up as it grows, half of that or all, and so which shift of
+its first line, or which space at its end, puts it right, and the smaller is taken. Content
+that `align-content` or a cell's `vertical-align` moves is found so as well. What does
+not settle by that is refused by name (7.Z9): it may not be higher, or others move it
+each time. Such boxes in one
 another multiply what each takes, so each time counts against `max_float_steps`.
 *A table's cells* are told of it from their rows. A row's place is guessed from the
 heights of the rows before it as its cells are first laid out, which is right where
@@ -5038,8 +5044,7 @@ rows as far apart as they were.
 of its grid is not known when it is laid out, which is in an inter-character
 annotation, a fragmentainer, and a positioned box whose containing block
 is not in the grid, where no box between them makes a grid; `box-snap` on a part of a
-table; snapped content that `align-content` or a `block-step` would move after it
-was placed; lines beside an initial letter, and lines that `text-fit` scales; a
+table; lines beside an initial letter, and lines that `text-fit` scales; a
 root with a `block-step-size`; and a box that no place in the grid settles.
 
 **Line clamping** (step 3.7; CSS Overflow 4, 5 and 6). A *line-clamp

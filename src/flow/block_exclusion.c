@@ -120,22 +120,31 @@ void glay__block_line_tell(BlockLocal * l, const GLAY_Box * box) {
   const struct GLAY_WrapToldBox * at = glay__wrap_told_box(&l->excl.told, box);
   l->child_space.line_grid = glay__line_grid_in(l, glay__block_content_block_start(l));
   if (at && l->child_space.line_grid.active) {
-    l->child_space.line_grid.offset = at->line;
+    l->child_space.line_grid.offset = at->line.line;
+    l->child_space.line_grid.end = at->line.end;
   }
 }
 
 static GLAY_Result line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_WrapContext * told,
     GLAY_Error * error) {
   BlockExclusions * e = &l->excl;
-  GLAY_LineGrid lines;
-  const bool reads = glay__line_grid_told(l, res, top, &lines);
-  if (!told && !reads) {
+  const struct GLAY_WrapToldBox * was = glay__wrap_told_box(&e->told, box);
+  const GLAY_LineGrid grid = glay__line_grid_in(l, glay_unit_zero()), * key = &glay_layout_result_key(res)->line_grid;
+  GLAY_LineTold line;
+  memset(&line, 0, sizeof line);
+  if (was) {
+    line = was->line;
+  }
+  if (grid.active && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID)) {
+    if (glay__line_grid_next(&line, &grid, key->offset, key->end, &glay_layout_result_outputs(res)->snap, top,
+            glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size, &l->clamped)) {
+      e->items_again = e->lines_again = true;
+    }
+  }
+  else if (!told) {
     return GLAY_OK;
   }
-  if (reads && glay_unit_cmp(lines.offset, glay_layout_result_key(res)->line_grid.offset) != 0) {
-    e->items_again = e->lines_again = true;
-  }
-  return glay__wrap_told_add(l->allocator, &e->telling, box, told, lines.offset, error);
+  return glay__wrap_told_add(l->allocator, &e->telling, box, told, &line, error);
 }
 
 GLAY_Result glay__block_line_at(BlockLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_Error * error) {
@@ -177,6 +186,13 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
                           : glay__block_refusal_add(l->allocator, l, l->box, UNSETTLED, error);
   }
   glay__wrap_told_sort(&e->telling);
+  /* (The box's own content is placed after what is in it, which was not reached.) */
+  const struct GLAY_WrapToldBox * own = glay__wrap_told_box(&e->told, l->box);
+  if (own && !glay__wrap_told_box(&e->telling, l->box)) {
+    const GLAY_Result r = glay__wrap_told_add(l->allocator, &e->telling, l->box, NULL, &own->line, error);
+    glay__wrap_told_sort(&e->telling);
+    return r;
+  }
   return GLAY_OK;
 }
 

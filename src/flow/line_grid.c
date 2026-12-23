@@ -202,6 +202,11 @@ GLAY_Result glay__line_grid_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   if (!l->data->props->line_grids) {
     return GLAY_OK;
   }
+  const struct GLAY_WrapToldBox * told = glay__wrap_told_box(&l->excl.told, l->box);
+  if (told) {
+    g->content = told->line;
+    g->shifted = g->content.next;
+  }
   g->now = space->line_grid;
   g->end = g->now.end;
   g->now.end = glay_unit_zero();
@@ -223,6 +228,9 @@ static GLAY_LineGrid grid_in_context(BlockLocal * l) {
   }
   else if (out.active && l->lines.own) {
     out.offset = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
+  }
+  if (out.active) {
+    out.offset = glay_unit_sub(out.offset, l->lines.shifted, &l->clamped); /* (its content is moved so far when all of it is laid out) */
   }
   return out;
 }
@@ -248,11 +256,6 @@ void glay__line_grid_child(BlockLocal * l, GLAY_Unit top) {
 GLAY_LineGrid glay__line_grid_in(BlockLocal * l, GLAY_Unit top) {
   const GLAY_LineGrid grid = grid_in_context(l);
   return glay__line_grid_at(&grid, glay_unit_add(glay__block_starts_at(l, &l->strut), top, &l->clamped));
-}
-
-bool glay__line_grid_told(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit top, GLAY_LineGrid * out) {
-  *out = glay__line_grid_in(l, top);
-  return out->active && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID);
 }
 
 bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_Box * holder) {
@@ -307,10 +310,29 @@ static void meet(BlockLocal * l) {
   l->lines.reads = l->lines.reads || !l->lines.own;
 }
 
-GLAY_Result glay__line_grid_shifted(BlockLocal * l, GLAY_Unit shift, GLAY_Error * error) {
-  return l->lines.meets && glay_unit_cmp(shift, glay_unit_zero()) != 0
-      ? glay__block_refusal_add(l->allocator, l, l->box, "line-grid: content that is aligned in its box and to a line grid", "7.Z9", error)
-      : GLAY_OK;
+GLAY_Result glay__line_grid_shifted(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit shift, GLAY_Unit subject, uint8_t up, GLAY_Error * error) {
+  BlockLineGrid * g = &l->lines;
+  const GLAY_Unit was = g->shifted;
+  GLAY_LineTold told = g->content;
+  GLAY_LineGrid grid;
+  GLAY_Result r;
+  g->shifted = glay_unit_zero();
+  if (!g->meets || (!told.placed && glay_unit_cmp(shift, glay_unit_zero()) == 0)) {
+    return GLAY_OK;
+  }
+  grid = glay__line_grid_in(l, glay_unit_zero());
+  if (!grid.active) {
+    return GLAY_OK; /* (what met it is refused) */
+  }
+  told.placed = false; /* (how it goes up is known) */
+  told.up = up;
+  if (glay__line_grid_next(&told, &grid, glay__line_grid_at(&grid, was).offset, g->content.end, &g->plain, shift, subject, &l->clamped)) {
+    l->excl.items_again = l->excl.lines_again = true;
+  }
+  if ((r = glay__wrap_told_add(l->allocator, &l->excl.telling, l->box, NULL, &told, error)) != GLAY_OK) {
+    return r;
+  }
+  return glay__block_items_end(step, l, error);
 }
 
 /* What was moved to the grid in the box, `r`, after what was before. */
@@ -343,6 +365,7 @@ void glay__line_grid_size(BlockLocal * l, GLAY_Unit content, const GLAY_Unit use
   GLAY_SnapReport * f = &l->lines.found;
   GLAY_Rhythm rhythm;
   bool clamped = false;
+  l->lines.plain = *f;
   const int64_t base = glay_unit_to_raw(glay__line_grid_content(l, content, 0, used)), most = glay_unit_to_raw(glay__line_grid_content(l, content, 1, used));
   const int64_t low = glay_unit_to_raw(used[0]), high = glay_unit_to_raw(used[1]);
   int64_t gap = glay_unit_to_raw(f->gap), room = glay_unit_to_raw(f->room);
@@ -418,6 +441,51 @@ GLAY_Unit glay__line_grid_line_shift(const GLAY_LineSnap * snap, GLAY_Unit basel
     return glay__line_grid_shift_center(&snap->grid, baseline, baseline);
   }
   return glay__line_grid_shift(&snap->grid, snap->baseline, baseline);
+}
+
+/* ---- boxes that are placed once they are laid out ---- */
+
+/* The box starts `up` halves of what it grows by further up, so that a shift of its first line moves that by the rest, and space at its end
+   by as much. The smaller of the two that puts its lines on the grid is taken, and of equal ones the shift. */
+static void adjust(GLAY_LineTold * told, const GLAY_LineGrid * grid, int64_t line, int64_t had, const GLAY_SnapReport * report, bool * clamped) {
+  const int64_t pitch = glay_unit_to_raw(grid->pitch), every = report->whole || pitch % 2 ? pitch : pitch / 2;
+  const int64_t moved = glay_unit_to_raw(report->shift), gap = glay_unit_to_raw(report->gap), room = glay_unit_to_raw(report->room);
+  const int64_t high = glay_unit_to_raw(told->high), low = high - had - grown(report, moved);
+  const int64_t top = glay_unit_to_raw(told->top) + told->up * (high - low) / 2; /* of the box with neither */
+  /* How far its first line, unmoved, is there below the grid's. */
+  const int64_t past = top + line - moved - glay_unit_to_raw(grid->offset);
+  const int64_t down = remainder_of(-past, every), space = told->up == 2 ? remainder_of(past, every) : 2 * remainder_of(past, every);
+  const int64_t shift = down <= gap ? down : told->up == 2 ? every : 2 * down - gap;
+  const bool shifts = shift < every && shift <= room, spaced = space <= room - gap;
+  int64_t taller;
+  if (!shifts && !spaced) {
+    return;
+  }
+  taller = shifts && (!spaced || shift <= space) ? (shift > gap ? shift - gap : 0) : space;
+  told->end = glay_unit_from_raw(shifts && (!spaced || shift <= space) ? 0 : space, clamped);
+  told->next = glay_unit_from_raw(top - told->up * taller / 2, clamped);
+}
+
+bool glay__line_grid_next(GLAY_LineTold * told, const GLAY_LineGrid * grid, GLAY_Unit line, GLAY_Unit end, const GLAY_SnapReport * report,
+    GLAY_Unit top, GLAY_Unit high, bool * clamped) {
+  const int64_t rose = (int64_t)glay_unit_to_raw(told->top) - glay_unit_to_raw(top), grew = (int64_t)glay_unit_to_raw(high) - glay_unit_to_raw(told->high);
+  if (told->placed && !told->up && grew != 0) {
+    told->up = rose == grew ? 2 : 2 * rose - grew >= -1 && 2 * rose - grew <= 1 ? 1 : 0;
+  }
+  told->placed = true;
+  told->top = top;
+  told->high = high;
+  told->next = top;
+  told->line = line;
+  told->end = end;
+  if (glay_unit_cmp(glay__line_grid_at(grid, top).offset, line) == 0) {
+    return false;
+  }
+  if (told->up && report->has) {
+    adjust(told, grid, glay_unit_to_raw(line), glay_unit_to_raw(end), report, clamped);
+  }
+  told->line = glay__line_grid_at(grid, told->next).offset;
+  return true;
 }
 
 /* ---- block-level boxes ---- */

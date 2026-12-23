@@ -1315,9 +1315,9 @@ static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box 
       horizontal ? s->holder.block_size : s->holder.inline_size, &p, s->clamped);
   GLAY_WrapContext * now = NULL;
   GLAY_Result r = s->wrap(s->user, box, &rect, &now, error);
-  const GLAY_LineGrid lines = glay__line_grid_at(&s->lines, rect.offset.block_offset);
   const bool moved = s->space.line_grid.active && glay_deps_has(glay_layout_result_deps(res), GLAY_FIELD_LINE_GRID) &&
-      glay_unit_cmp(lines.offset, s->space.line_grid.offset) != 0;
+      glay__line_grid_next(&s->line, &s->lines, s->space.line_grid.offset, s->space.line_grid.end, &glay_layout_result_outputs(res)->snap,
+          rect.offset.block_offset, rect.size.block_size, s->clamped);
   *again = false;
   if (r != GLAY_OK) {
     return r;
@@ -1332,7 +1332,10 @@ static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box 
       glay__wrap_unref(s->told);
       s->told = now;
       s->space.wrap = now;
-      s->space.line_grid = s->space.line_grid.active ? lines : s->space.line_grid;
+      if (moved) {
+        s->space.line_grid.offset = s->line.line;
+        s->space.line_grid.end = s->line.end;
+      }
       glay_step_layout(step, box, &s->space);
       return GLAY_OK;
     }
@@ -1343,6 +1346,7 @@ static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box 
   /* The next box, or this one with other styles, is asked for with nothing first. */
   glay__wrap_unref(s->told);
   s->told = NULL;
+  memset(&s->line, 0, sizeof s->line);
   s->tellings = 0;
   return r;
 }

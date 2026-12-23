@@ -503,12 +503,13 @@ void glay__wrap_items_tell(const GLAY_WrapItems * items, const GLAY_Box * box, G
   if (items) {
     space->line_grid = items->lines;
     if (at && items->lines.active) {
-      space->line_grid.offset = at->line;
+      space->line_grid.offset = at->line.line;
+      space->line_grid.end = at->line.end;
     }
   }
 }
 
-GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, GLAY_Unit line,
+GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LineTold * line,
     GLAY_Error * error) {
   void * list = told->at;
   if (!room_for(a, &list, &told->cap, told->count, sizeof *told->at)) {
@@ -516,7 +517,7 @@ GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, 
   }
   told->at = (struct GLAY_WrapToldBox *)list;
   told->at[told->count].box = box;
-  told->at[told->count].line = line;
+  told->at[told->count].line = *line;
   told->at[told->count++].wrap = glay__wrap_ref(wrap);
   return GLAY_OK;
 }

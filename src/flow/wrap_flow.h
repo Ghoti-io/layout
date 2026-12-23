@@ -121,7 +121,7 @@ typedef struct GLAY_WrapTold {
   struct GLAY_WrapToldBox {
     const GLAY_Box * box;
     GLAY_WrapContext * wrap; ///< A reference.
-    GLAY_Unit line;          ///< Where a line of the line grid of its parent is, from its border box.
+    GLAY_LineTold line;      ///< What it is told of the line grid of its parent.
   } * at;                    ///< In the order of the boxes' addresses.
   size_t count, cap;
 } GLAY_WrapTold;
@@ -130,7 +130,7 @@ typedef struct GLAY_WrapTold {
 const struct GLAY_WrapToldBox * glay__wrap_told_box(const GLAY_WrapTold * told, const GLAY_Box * box);
 GLAY_WrapContext * glay__wrap_told(const GLAY_WrapTold * told, const GLAY_Box * box);
 /** Add a box; glay__wrap_told_sort() after the last. */
-GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, GLAY_Unit line,
+GLAY_Result glay__wrap_told_add(const GLAY_Allocator * a, GLAY_WrapTold * told, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LineTold * line,
     GLAY_Error * error);
 void glay__wrap_told_sort(GLAY_WrapTold * told);
 void glay__wrap_told_free(const GLAY_Allocator * a, GLAY_WrapTold * told);

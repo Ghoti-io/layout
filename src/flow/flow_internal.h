@@ -257,6 +257,22 @@ enum { GLAY_LINE_GRID_MOVES = 8 };
 /** Whether the grid that `box`, a positioned box, is in is that of what is in `holder` itself, which lays it out: no box between them makes one. */
 bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_Box * holder);
 
+/** What a box is told of the line grid, which is placed only once it is laid out; zeroed at first. */
+typedef struct GLAY_LineTold {
+  GLAY_Unit line, end; ///< Where a line of the grid is from its start, and how much space goes to its end (::GLAY_LineGrid::end).
+  GLAY_Unit top, high; ///< Where it was the last time, and how high.
+  GLAY_Unit next;      ///< Where it is thought to be the next time.
+  bool placed;         ///< There was a last time.
+  uint8_t up;          ///< By how much its start goes up as it grows: 0 not at all, or not known; 1 half of that, as in the middle of something;
+                       ///< 2 all, as at the end of it.
+} GLAY_LineTold;
+
+/** A box that was told of a line at `line` from its start and laid out with `end` at its end, for `report`, is `high` and came to be at `top`
+    in what `grid` is from the start of: whether it is not on the grid there, and then what to tell it next. One whose lines are in its way,
+    as each shift of them moves its start, is given the one adjustment that puts it right ("Interacting with other alignments"). */
+bool glay__line_grid_next(GLAY_LineTold * told, const GLAY_LineGrid * grid, GLAY_Unit line, GLAY_Unit end, const GLAY_SnapReport * report,
+    GLAY_Unit top, GLAY_Unit high, bool * clamped);
+
 /** A box and what is in it is laid out again, the `rounds`th time after the first, as it was told of another place in the grid than it has.
     Boxes in one another multiply what each takes, which is held to the budget of those that look for a place beside floats. */
 GLAY_Result glay__line_grid_again(struct GLAY_InlineEnv * env, const GLAY_Limits * limits, uint32_t rounds, GLAY_Error * error);
@@ -1287,6 +1303,7 @@ typedef struct GLAY_OofSolve {
   GLAY_LineGrid lines;     ///< The line grid in the holder, from its border box; not `active` where none is known.
   struct GLAY_InlineEnv * lines_env; ///< With them, what glay__line_grid_again() counts in.
   const GLAY_Box * lines_box; ///< The box whose grid that is for what is in it: the holder, or NULL for the initial containing block.
+  GLAY_LineTold line;      ///< And what it was told of `lines`.
   uint32_t tellings;
   bool * clamped;
   /* What the solver keeps between asks. */

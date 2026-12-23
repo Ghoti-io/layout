@@ -696,8 +696,9 @@ TEST(LineGrid, CellsAreToldWhereTheirRowsAre) {
   EXPECT_EQ(lines_of("#o{display:table}", "<div id=o>" + s + "</div>"), (L{5}));
   EXPECT_EQ(refusal("#o{display:table;writing-mode:vertical-rl;margin-top:3px}", "<div id=o>" + s + "</div>"), "") << "which has a grid of its own";
   EXPECT_EQ(lines_of(table, "<div style='display:flex;margin-top:9px'><table><tr><td>" + s + "</table></div>"), (L{35}));
-  EXPECT_EQ(refusal(table, "<table><tr><td style='vertical-align:middle'>" + s + "<td style='height:90px'></table>"),
-      "line-grid: content that is aligned in its box and to a line grid");
+  EXPECT_EQ(lines_of(table, "<table><tr><td style='vertical-align:middle'>" + s + "<td style='height:90px'></table>"), (L{35})) << "20 in 90: there already";
+  EXPECT_EQ(lines_of(table + "td{vertical-align:baseline}", "<table><tr><td>" + s + "<td><div style='padding-top:30px;line-height:30px'>X</div></table>"), (L{35, 30}))
+      << "on one baseline, 51 down";
   // Rows that are as tall as their cells are guessed right at once, and one that is not moves all after it once.
   const auto layouts = [&](const std::string & rule) {
     std::string rows;
@@ -713,6 +714,31 @@ TEST(LineGrid, CellsAreToldWhereTheirRowsAre) {
   };
   EXPECT_LE(layouts(""), 200u * 2 + 20);
   EXPECT_LE(layouts("tr{height:33px}"), 200u * 6 + 20);
+}
+
+// "Line snap as if the layout constraint does not apply", "apply the layout constraint to the block", and "adjust exactly one line box shift or
+// space at the beginning or end of the block", the smallest. A line of 20px has its baseline 16 down; those of the grid are at 21, 51, 81, 111.
+TEST(LineGrid, WhatIsAlignedAndOnTheGridHasOneAdjustment) {
+  const std::string s = "<div class=s>X</div>", o = "<div id=o><div id=i>" + s + "</div></div>";
+  // In the middle a shift of the first line moves it by half of that, and so does space at the end.
+  EXPECT_EQ(lines_of("#a{height:200px;align-content:center}", kThree), (L{65, 95, 125})) << "80 at 60, the baseline at 76: a shift of 10, and not space of 50";
+  EXPECT_EQ(lines_of("#a{height:170px;align-content:center}", kThree), (L{35, 65, 95})) << "at 45, the baseline at 61: space of 20, and not a shift of 40";
+  EXPECT_EQ(lines_of("#a{height:180px;align-content:center;padding-top:5px;margin-top:3px}", kThree), (L{65, 95, 125})) << "at 58, 74: a shift of 14";
+  // At the end only space moves it.
+  EXPECT_EQ(lines_of("#a{height:200px;align-content:end}", kThree), (L{95, 125, 155})) << "at 120, 136: space of 25";
+  EXPECT_EQ(lines_of("#o{display:flex;height:100px;align-items:end}", o), (L{65})) << "at 80, 96: space of 15";
+  EXPECT_EQ(lines_of("#o{display:flex;height:100px;align-items:center}", o), (L{35})) << "at 40, 56: space of 10, and not a shift of 50";
+  EXPECT_EQ(lines_of("#o{display:grid;height:100px;align-items:end}", o), (L{65}));
+  EXPECT_EQ(lines_of("#o{position:relative;height:100px} #i{position:absolute;bottom:0}", o), (L{65}));
+  EXPECT_EQ(lines_of("#o{position:relative;height:100px} #i{position:absolute;inset:0;margin:auto 0;height:fit-content}", o), (L{35}));
+  EXPECT_EQ(height_of("#i{display:inline-block;vertical-align:bottom} b{display:inline-block;height:90px}", "<b></b><div id=i>" + s + "</div>", "#i"), 34)
+      << "on a line of 99, at 79, 95: space of 14";
+  EXPECT_EQ(lines_of("#o{display:flex;height:100px;align-items:end} #i{max-height:20px}", o), (L{95})) << "it stays at 80, and the line leaves it";
+  // Items one after another, each moved by the ones after it.
+  const std::string two = "<div id=o><div>" + s + "</div><div>" + s + "</div></div>";
+  EXPECT_EQ(lines_of("#o{display:flex;flex-direction:column;height:100px;justify-content:end}", two), (L{35, 65})) << "space of 15, then of 10";
+  EXPECT_EQ(refusal("#o{display:flex;flex-direction:column;height:200px;justify-content:center}", two), "line-grid: a box whose place in its line grid does not settle")
+      << "either moves the other by half of what it grows by, and neither has a smallest adjustment of its own";
 }
 
 // A box told of the grid is laid out where it was first thought to be and where it is. Many of them, one in another, are not twice as many each.
@@ -778,11 +804,7 @@ TEST(LineGrid, MovingAgainIsHeldToTheLimit) {
 TEST(LineGrid, WhatIsRefusedIsNamed) {
   const std::string lines = "line-snap: lines whose place in their line grid is not known", box = "box-snap: a box whose place in its line grid is not known";
   const std::string s = "<div class=s>X</div>";
-  EXPECT_EQ(refusal("#o{display:inline-block;vertical-align:bottom} b{display:inline-block;height:90px}", "<b></b><div id=o>" + s + "</div>"),
-      "line-grid: a box whose place in its line grid does not settle") << "as an item at the end";
   EXPECT_EQ(refusal("#o{line-grid:create} #i{position:fixed}", "<div id=o><div id=i>" + s + "</div></div>"), lines) << "its containing block does not know where #o is";
-  EXPECT_EQ(refusal("#o{display:flex;height:100px;align-items:end}", "<div id=o>" + s + "</div>"), "line-grid: a box whose place in its line grid does not settle")
-      << "its line is 20 above the end wherever it is moved to";
   EXPECT_EQ(refusal("#o{line-grid:create} #i{position:fixed} .k{box-snap:center}", "<div id=o><div id=i><div class=k></div></div></div>"), box);
   // One that makes its own grid there is on it.
   EXPECT_EQ(lines_of("#o{display:flex} #i{line-grid:create;margin-top:2px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{7}));
@@ -791,8 +813,6 @@ TEST(LineGrid, WhatIsRefusedIsNamed) {
   EXPECT_EQ(refusal("html{block-step-size:50px}", s), "block-step-size on the root of a document with a line grid");
   EXPECT_EQ(refusal("#a::first-letter{initial-letter:2}", kThree), "line-snap: lines beside an initial letter");
   EXPECT_EQ(refusal("#a{text-fit:grow}", kThree), "line-snap: lines that text-fit scales");
-  EXPECT_EQ(refusal("#a{height:200px;align-content:center}", kThree), "line-grid: content that is aligned in its box and to a line grid");
-  EXPECT_EQ(refusal("#a{height:85px;align-content:center}", kThree), "") << "it is not moved";
 }
 
 int main(int argc, char ** argv) {

@@ -1812,7 +1812,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       content = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
     }
   }
-  content = glay__block_floats_end(l, content);
+  content = glay_unit_add(glay__block_floats_end(l, content), l->lines.content.end, &l->clamped); /* (which its alignment puts there) */
   /* The alignment subject is the content as laid out, whatever size containment sizes the box as. */
   subject = glay_unit_max_of(content, glay_unit_zero());
   content = glay__block_wrap_content(l, content);
@@ -1893,7 +1893,8 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   shift = glay__block_break_content_parted(l) ? glay_unit_zero() : align_content(l, glay_step_space(step), block_size, subject);
   shift_content(l, stepped);
   shift = glay_unit_add(shift, stepped, &l->clamped);
-  if ((r = glay__line_grid_shifted(l, shift, error)) != GLAY_OK) {
+  const uint8_t up = glay_unit_cmp(stepped, glay_unit_zero()) != 0 || l->cell_baseline ? 0 : l->align == GLAY_ALIGN_END ? 2 : 1;
+  if ((r = glay__line_grid_shifted(step, l, shift, subject, up, error)) != GLAY_OK || l->excl.items_again) {
     return r;
   }
   if (l->legend_done) {
