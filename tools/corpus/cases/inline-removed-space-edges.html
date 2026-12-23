@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-removed-space-edges</title>
+<meta name="spec" content="css-text-3 4.1.2; css-text-3 8.1; css-sizing-3 5.1">
+<meta name="assert" content="White space removed at a line's end takes no room, and the edges of the boxes that end there do: on the line, where it is aligned, and in its least and greatest width. An empty box after that space, or a box of that space alone, is inside the end edge of the box around it.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; }
+body { font: 10px/10px Ahem; }
+div { width: 70px; margin-bottom: 10px; }
+b { font-weight: 400; padding: 0 10px; }
+s, u { text-decoration: none; border: solid; border-width: 0 10px; }
+.m { width: min-content; }
+.x { width: max-content; }
+.c { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+</style>
+<div id=a1><s id=a2>aaa <b id=a3></b></s><span id=a4>bbbb</span></div>
+<div id=b1><s id=b2>aaaa <b id=b3 style="padding:0"></b></s><span id=b4>bbbb</span></div>
+<div id=c1><s id=c2>aa <b id=c3></b></s><b id=c4></b><span id=c5>bbbb</span></div>
+<div id=d1 style="width:90px"><s id=d2><u id=d3>aa <b id=d4></b></u><b id=d5></b></s><span id=d6>bbbb</span></div>
+<div id=e1>aaa<s id=e2> <b id=e3></b></s><span id=e4>bbbb</span></div>
+<div id=f1><s id=f2>aaa<u id=f3> </u><b id=f4></b></s><span id=f5>bbbb</span></div>
+<div id=g1 style="width:80px"><s id=g2 class=c>aaa <b id=g3></b></s><span id=g4>bbbb</span></div>
+<div id=h1><s id=h2>aaa <b id=h3></b></s></div>
+<div id=j1 style="width:90px;text-align:right"><s id=j2>aaa <b id=j3></b></s><span id=j4>bbbb</span></div>
+<div id=k1 style="width:90px;text-align:right"><s id=k2 class=c>aaaa </s><span id=k3>bbbb</span></div>
+<div id=l1 style="width:90px;text-align:center"><s id=l2 class=c>aaaa </s><span id=l3>bbbb</span></div>
+<div id=m1 class=m><s id=m2>aaaa </s><span id=m3>bbbb</span></div>
+<div id=n1 class=m><s id=n2>aaa <b id=n3></b></s><span id=n4>bbbb</span></div>
+<div id=o1 class=m><s id=o2 class=c>aaaa </s><span id=o3>bbbb</span></div>
+<div id=p1 class=x><s id=p2>aaaa </s><br><span id=p3>bbb</span></div>
+<div id=q1 class=x><s id=q2 class=c>aaaa </s><br><span id=q3>bbb</span></div>
