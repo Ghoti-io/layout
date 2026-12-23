@@ -4926,6 +4926,9 @@ bound is not such a one, and is refused by name.
 the eight ways, and the turned shape is kept with the shape. The start and the
 end of an exclusion are those of the line beside it.
 
+*Columns.* Each column of a multi-column container is told what is round its place, and
+where the line grid of the box around it is from there.
+
 *Tables.* The cells wrap, and the captions; `wrap-through` applies to the table and
 not to its parts, which are no block-level elements. A row or a row group that
 contains an exclusion has a set of its own (`GridExclusions`): all are found in one

@@ -100,6 +100,7 @@ struct GLAY_Multicol {
   GLAY_Balance balance;
   GLAY_Unit tallest, height, most;
   GLAY_Feed feed;           /* the fragments so far */
+  GLAY_WrapContext * wrap;  /* what the one asked for wraps around */
 };
 
 static GLAY_Result multicol_oom(GLAY_Error * error) {
@@ -109,6 +110,7 @@ static GLAY_Result multicol_oom(GLAY_Error * error) {
 void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m) {
   if (m) {
     glay__feed_free(&m->feed, a);
+    glay__wrap_unref(m->wrap);
     a->free_fn(a->ctx, m);
   }
 }
@@ -353,6 +355,49 @@ static bool mark_wanted(const BlockLocal * l, GLAY_Multicol * m) {
   return m->marked_line > 0;
 }
 
+static GLAY_LogicalOffset columns_origin(BlockLocal * l) {
+  const GLAY_LogicalOffset at = {glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), glay__block_content_block_start(l)};
+  return at;
+}
+
+/* Where `justify-content` has the first of `columns`, and what it adds between two: of the used count at the least, columns that hold
+   nothing among them. */
+static void columns_spread(const BlockLocal * l, const GLAY_Multicol * m, size_t columns, int64_t * lead, int64_t * between) {
+  *lead = *between = 0;
+  if (m->justified) {
+    const GLAY_FlexAlign align = glay__align_read(gmark_css_computed_root(glay__block_style_of(l->box), l->data->props->justify_content));
+    const GLAY_AlignAxis axis = {false, l->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1, false};
+    const int64_t n = (int64_t)(columns > m->count ? columns : m->count);
+    const int64_t free = m->room - n * glay_unit_to_raw(m->width) - (n - 1) * m->gap;
+    if (!glay__align_gutters(align.kind, free, n, lead, between)) {
+      *lead = glay__align_shift(&align, &axis, free);
+    }
+  }
+}
+
+/* The next column is told what is round its place, and where the line grid is from there: both go on from the box the columns are in. */
+static GLAY_Result column_tell(const GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const uint64_t most = glay_step_limits(step)->max_columns;
+  const size_t k = (uint64_t)m->feed.count < most ? m->feed.count : (size_t)most - 1;
+  GLAY_LogicalRect rect = {columns_origin(l), {m->width, m->limited ? m->height : glay_unit_zero()}};
+  int64_t lead, between;
+  for (size_t i = k; i < m->feed.count; i++) {
+    rect.offset.block_offset = glay_unit_add(rect.offset.block_offset,
+        glay_fragment_size_in(glay_layout_result_fragment(m->feed.held[i]), &l->flow).block_size, &l->clamped);
+  }
+  l->child_space.line_grid = glay__line_grid_in(l, rect.offset.block_offset);
+  glay__wrap_unref(m->wrap);
+  m->wrap = NULL;
+  if (!glay__block_wraps(l)) {
+    return GLAY_OK;
+  }
+  columns_spread(l, m, 0, &lead, &between);
+  rect.offset.inline_offset = glay_unit_add(rect.offset.inline_offset, glay_unit_from_raw(column_start(m, k) + (int64_t)k * between + lead, &l->clamped), &l->clamped);
+  const GLAY_Result r = glay__block_wrap_into(l, l->column_flow, glay__block_wrap_moved(l, glay__block_wrap_context(l)), &rect, &m->wrap, error);
+  l->child_space.wrap = m->wrap;
+  return r;
+}
+
 static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_BreakToken * from = glay__feed_token(&m->feed);
@@ -371,6 +416,9 @@ static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multico
     l->child_space.line_clamp.lines = marked ? m->marked_line : m->lines;
     l->child_space.line_clamp.ellipsis = marked;
     l->child_space.line_clamp.keeps = marked && m->marked_line < m->lines;
+  }
+  if ((r = column_tell(step, l, m, error)) != GLAY_OK) {
+    return r;
   }
   *glay_step_state(step) = GLAY_MULTICOL_ASKED;
   if (from) {
@@ -524,20 +572,18 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   const uint64_t most = glay_step_limits(step)->max_columns;
   const size_t columns = (uint64_t)m->feed.count < most ? m->feed.count : (size_t)most;
   const GLAY_Unit zero = glay_unit_zero();
-  GLAY_LogicalOffset origin;
+  const GLAY_LogicalOffset origin = columns_origin(l);
   GLAY_Unit high = zero, stacked = zero;
-  int64_t lead = 0, between = 0;
+  int64_t lead, between;
   GLAY_Result r;
-  origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
-  origin.block_offset = glay__block_content_block_start(l);
-  if (m->justified) {
-    /* The used count, columns that hold nothing among them, and those past it. */
-    const GLAY_FlexAlign align = glay__align_read(gmark_css_computed_root(style, l->data->props->justify_content));
-    const GLAY_AlignAxis axis = {false, l->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1, false};
-    const int64_t n = (int64_t)(columns > m->count ? columns : m->count);
-    const int64_t free = m->room - n * glay_unit_to_raw(m->width) - (n - 1) * m->gap;
-    if (!glay__align_gutters(align.kind, free, n, &lead, &between)) {
-      lead = glay__align_shift(&align, &axis, free);
+  columns_spread(l, m, columns, &lead, &between);
+  if (glay__block_wraps(l) && m->justified && columns > m->count) {
+    /* Those past the used count move the others, which were told of a place without them. */
+    int64_t was[2];
+    columns_spread(l, m, 0, &was[0], &was[1]);
+    if ((was[0] != lead || was[1] != between) &&
+        (r = glay__block_refusal_add(l->allocator, l, l->box, "columns that move in a wrapping context", "7.Z9", error)) != GLAY_OK) {
+      return r;
     }
   }
   l->child = l->column_flow;

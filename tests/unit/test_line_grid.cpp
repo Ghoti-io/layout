@@ -952,6 +952,14 @@ TEST(LineGrid, LinesThatAreScaled) {
   EXPECT_EQ(lines_of(fit + "} b{float:left;width:5px;height:50px}", "<div id=a class=s><b></b>X</div>"), (L{5}));
 }
 
+// The columns of a box go on with the grid it is in: lines at 5 and 35 of 60, and the third is the first of the next.
+TEST(LineGrid, Columns) {
+  const std::string two = "#a{columns:2;column-gap:0;column-fill:auto;height:60px;orphans:1;widows:1;";
+  EXPECT_EQ(lines_of(two + "}", kThree), (L{5, 35, 5}));
+  EXPECT_EQ(lines_of(two + "margin-top:10px}", kThree), (L{35, 35, 35})) << "from 10 to 70 there is one";
+  EXPECT_EQ(lines_of(two + "margin-top:10px;line-grid:create;line-height:30px}", kThree), (L{10, 40, 10})) << "its own";
+}
+
 // ---- refusals ----
 
 TEST(LineGrid, WhatIsRefusedIsNamed) {

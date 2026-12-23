@@ -645,6 +645,17 @@ TEST(WrapFlow, ContentThatIsMovedWrapsWhereItIs) {
       (L{{10, Row(50, 5)}, {20, Row(0, 5)}}));
 }
 
+TEST(WrapFlow, ColumnsWrap) {
+  // Two of 50, 20 high. The second has the area over its first 20 in its first line.
+  const std::string x = "<b class=x style='left:50px;top:0;width:20px;height:10px'></b>", style = "columns:2;column-gap:0;column-fill:auto;height:20px;orphans:1;widows:1";
+  const L want = {{0, Join(Row(0, 5), Row(70, 3))}, {10, Row(0, 10)}};
+  EXPECT_EQ(Lay("<div class=s>" + x + "<div style='" + style + "'>" + Boxes(18) + "</div></div>").at, want);
+  // One where the columns begin at 10 down is in the way of the lines at its height alone.
+  EXPECT_EQ(Lay("<div class=s>" + x + "<div style='padding-top:10px;" + style + "'>" + Boxes(20) + "</div></div>").at, (L{{10, Row(0, 10)}, {20, Row(0, 10)}}));
+  // A shape is of the whole box: 10 in on either side of both, not of each.
+  EXPECT_EQ(Lay("<div class=s style='shape-inside:inset(0 10px);" + style + "'>" + Boxes(16) + "</div>").at, (L{{0, Row(10, 8)}, {10, Row(10, 8)}}));
+}
+
 TEST(WrapFlow, WhatIsNotBuiltIsRefused) {
   using R = std::vector<std::string>;
   const std::string x = "<b class=x style='left:0;top:0;width:20px;height:10px'></b>";
