@@ -623,6 +623,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:string(x)", "generated content: named strings (7.P3)"},
       {"content:leader(dotted)", nullptr},
       {"content:url(a.png)", "generated content: an image, with no image callback in the styled tree (-)"},
+      {"content:filter(url(a.png), invert(1))", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:linear-gradient(red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
       // The Compatibility Standard's prefixed gradients are aliases of the unprefixed ones: images like them.
       {"content:-webkit-linear-gradient(top, red, blue)", "generated content: an image, with no image callback in the styled tree (-)"},
@@ -656,6 +657,7 @@ TEST(Generated, ContentOnAnElement) {
       {"content:none", nullptr},
       {"content:'x' counter(c)", nullptr},
       {"content:url(a.png)", "content: an image, with no image callback in the styled tree"},
+      {"content:filter(url(a.png), invert(1))", "content: an image, with no image callback in the styled tree"},
       {"content:linear-gradient(red, blue)", "content: an image, with no image callback in the styled tree"},
       {"content:-webkit-radial-gradient(center, red, blue)", "content: an image, with no image callback in the styled tree"},
   };

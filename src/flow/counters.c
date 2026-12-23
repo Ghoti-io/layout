@@ -313,7 +313,7 @@ GLAY_ContentFunction glay__content_function(const GMARK_CSS_Value * v) {
   static const char * const images[] = {"image", "image-set", "-webkit-image-set", "cross-fade", "element", "paint",
       "linear-gradient", "radial-gradient", "conic-gradient", "repeating-linear-gradient", "repeating-radial-gradient",
       "repeating-conic-gradient", "-webkit-linear-gradient", "-webkit-radial-gradient", "-webkit-repeating-linear-gradient",
-      "-webkit-repeating-radial-gradient", "-webkit-gradient", "-webkit-cross-fade", "light-dark"};
+      "-webkit-repeating-radial-gradient", "-webkit-gradient", "-webkit-cross-fade", "light-dark", "filter"};
   if (v->kind != GMARK_CSS_VAL_FUNCTION) {
     return GLAY_CONTENT_FN_UNKNOWN;
   }
