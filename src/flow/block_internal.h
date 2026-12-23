@@ -189,6 +189,7 @@ typedef struct BlockExclusions {
 /** What a block box's break token holds of its own (compared by its bytes, so of one integer size). Of its height, its
     min-height and its max-height, content boxes in raw units: how much is laid out, and the size that is a part of. */
 typedef struct BlockBreakData {
+  int32_t repeated; /* glay__break_repeated(); a table's token begins with it too */
   int32_t done[3], of[3];
   uint32_t past_first; /* BlockLocal::past_first */
   uint32_t clamp;      /* a line-clamp container's: GLAY_BREAK_CLAMPING with what is still to be counted, or GLAY_BREAK_CLAMPED */
@@ -1056,6 +1057,9 @@ GLAY_Result glay__flex_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
 /** The item that lies there, of all the container's, and in `out` what of it does. */
 size_t glay__flex_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced * out);
 /** Whether the box goes on after a break, and then what its token holds: also before glay__block_break_begin(). */
+/* What the box that `token` is of, a block box or a table, took of its fragmentainers for the edges it repeats by
+   `box-decoration-break: clone`: those at the end of each fragment so far, and those at the start of the next. 0: none, or no token. */
+GLAY_Unit glay__break_repeated(const GLAY_BreakToken * token);
 bool glay__block_break_was(GLAY_ModeStep * step, BlockBreakData * was);
 /** Read where the fragmentainer ends, the box's start known as far as it is (glay__block_floats_begin()). */
 void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l);

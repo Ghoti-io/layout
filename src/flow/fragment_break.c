@@ -332,6 +332,16 @@ static GLAY_Unit rest_of(GLAY_Unit now, int32_t done, int32_t of) {
   return glay_unit_max_of(glay_unit_sub(now, part, NULL), glay_unit_zero());
 }
 
+GLAY_Unit glay__break_repeated(const GLAY_BreakToken * token) {
+  int32_t raw = 0;
+  size_t size = 0;
+  const void * data = token && !glay_break_token_before(token) ? glay_break_token_data(token, &size) : NULL;
+  if (data && size >= sizeof raw) {
+    memcpy(&raw, data, sizeof raw);
+  }
+  return glay_unit_from_raw(raw, NULL);
+}
+
 bool glay__block_break_was(GLAY_ModeStep * step, BlockBreakData * was) {
   const GLAY_BreakToken * t = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
   size_t size = 0;
@@ -1290,6 +1300,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   }
   data.laid = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.laid, NULL), glay_unit_max_of(laid, zero), &l->clamped));
   data.flow = glay_unit_to_raw(glay__block_break_flow(l, b->content));
+  data.repeated = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.repeated, NULL), glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped));
   data.bars = l->ov.scroll ? (uint32_t)(GLAY_BREAK_BARS | (l->inline_bar ? GLAY_BREAK_BAR_INLINE : 0) | (l->block_bar ? GLAY_BREAK_BAR_BLOCK : 0)) : 0;
   data.hold = l->wrap.held ? glay_unit_to_raw(l->wrap.hold) : 0;
   if (l->clamp_root) {
@@ -1299,6 +1310,11 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   }
   if (b->next && (r = beside_add(l, b->next, error)) != GLAY_OK) {
     return r;
+  }
+  for (size_t i = 0; i < b->beside_count && glay__table_wrapper(l->box); i++) {
+    if (glay__box_table(glay_break_token_box(b->beside[i]))->part == GLAY_TABLE_BOX_GRID) {
+      data.repeated = glay_unit_to_raw(glay__break_repeated(b->beside[i])); /* (the edges of a table are its grid's) */
+    }
   }
   memset(&init, 0, sizeof init);
   init.box = l->box;

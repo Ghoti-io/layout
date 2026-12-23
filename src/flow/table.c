@@ -75,6 +75,7 @@ typedef struct Part {
    units, how much is laid out, of what; `begun` is 0 where none of the row is. After it are `open` of the next. The token's
    children are the tokens of those, and then of the cells that begin in the row, where it has begun. */
 typedef struct TableBreakData {
+  int32_t repeated; /* glay__break_repeated() */
   uint32_t row, begun;
   int32_t done, of;
   uint32_t open;
@@ -2919,6 +2920,7 @@ static GLAY_Result break_mark(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit siz
       data.done = glay_unit_to_raw(glay_unit_sub(all, left, &l->clamped));
       n = l->columns.grid.first_cell[data.row + 1] - l->columns.grid.first_cell[data.row];
     }
+    data.repeated = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.repeated, NULL), glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped));
     data.open = (uint32_t)b->out_count;
     data.foot = b->was.foot || b->foot_here;
     n += b->out_count;

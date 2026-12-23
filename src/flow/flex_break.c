@@ -612,7 +612,8 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
       }
     }
     k.natural = glay_unit_add(b->top, glay_unit_sub(from, start, &l->clamped), &l->clamped);
-    k.top = b->begun || glay_unit_cmp(b->top, glay_unit_zero()) < 0 ? glay_unit_max_of(k.natural, glay_unit_zero()) : k.natural;
+    /* (After an item that repeated its edges a row may begin above the fragment; one that begins it has a margin before it there.) */
+    k.top = b->begun || (!b->any && glay_unit_cmp(b->top, glay_unit_zero()) < 0) ? glay_unit_max_of(k.natural, glay_unit_zero()) : k.natural;
     k.top = glay_unit_max_of(glay_unit_sub(k.top, cut, &l->clamped), glay_unit_min_of(k.top, glay_unit_zero()));
     if (k.from) {
       k.top = glay_unit_zero();
@@ -815,6 +816,12 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
         over = glay_unit_max_of(over, bottom);
       }
       /* It makes the row longer by as much as it is longer than in the picture, less the room it had under it there. */
+      if (f->column && glay_unit_cmp(glay__break_repeated(k->from), glay_unit_zero()) > 0) {
+        /* What follows it in a column begins as if it repeated no edges, and may overlap them, or begin above this fragment (both pinned
+           browsers). The container holds all of it. */
+        b->end = glay_unit_max_of(b->end, goes_on(k) ? bottom : glay_unit_add(bottom, p.margin[3], &l->clamped));
+        bottom = glay_unit_sub(bottom, glay__break_repeated(k->from), &l->clamped);
+      }
       past = glay_unit_sub(bottom, glay_unit_add(k->natural, glay_unit_sub(to, from, &l->clamped), &l->clamped), &l->clamped);
       past = glay_unit_min_of(past, glay_unit_sub(glay_unit_add(bottom, p.margin[3], &l->clamped), b->bottom, &l->clamped));
       most = glay_unit_max_of(most, past);

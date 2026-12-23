@@ -7138,8 +7138,9 @@ break between two lines is taken where the container has no better one before it
 before the container would be better, as in both pinned browsers.
 
 *Repeated edges* of a container are in every fragment, with the rows between them. Those of an
-item make it longer, and what follows it moves. (In a column both pinned browsers let the next
-item overlap the last fragment by as much.)
+item make it longer. In a line that moves what follows; in a column the next item begins as if
+nothing had been repeated, over the last fragment or above it, as in both pinned browsers, and
+the container holds both. A token says how much was repeated (`glay__break_repeated()`).
 
 *Another width.* The algorithm runs again. Lines that have begun keep their items, and the
 others are collected again.
