@@ -95,8 +95,7 @@ typedef struct GLAY_BreakTokenInit {
       Fragmentation 4, "Parallel Fragmentation Flows"), so its parent goes on past it in the same fragmentainer. */
   bool ended;
   GLAY_BreakCause cause;
-  GLAY_BreakWish wish;   ///< With ::GLAY_BREAK_CAUSE_FORCED: what was to break, and the page to go on on.
-  const GLAY_Box * page; ///< The box whose `page` value names the page to go on on, or NULL for `auto`.
+  GLAY_BreakWish wish;   ///< With ::GLAY_BREAK_CAUSE_FORCED: what was to break, and the side of the page to go on on.
   /** What the mode found once for all the box's fragments (a flex container's main sizes, a grid's tracks, a table's
       columns), shared by its tokens: immutable, and counted by the mode through the two functions. NULL: none. */
   void * record;
@@ -139,8 +138,6 @@ GLAY_API bool glay_break_token_ended(const GLAY_BreakToken * token);
 GLAY_API GLAY_BreakCause glay_break_token_cause(const GLAY_BreakToken * token);
 /** @brief What a forced break was to break; zeroed for any other cause. */
 GLAY_API GLAY_BreakWish glay_break_token_wish(const GLAY_BreakToken * token);
-/** @brief The box whose `page` value names the page to go on on, or NULL for `auto`; it lives as long as glay_break_token_box(). */
-GLAY_API const GLAY_Box * glay_break_token_page(const GLAY_BreakToken * token);
 /** @brief The mode's shared record, or NULL. It lives as long as the token. */
 GLAY_API const void * glay_break_token_record(const GLAY_BreakToken * token);
 /** @brief The positioned boxes that go on or begin later (::GLAY_BreakTokenInit::held), or NULL. It lives as long as the token. */
@@ -551,8 +548,6 @@ typedef struct GLAY_LayoutOutputs {
   GLAY_Unit float_estimate;
   GLAY_BreakWish break_before; ///< Of a box that does not begin here for a forced break which only its layout found, as in a wrapped flex line: that break.
   GLAY_BreakWish break_after;  ///< Of one that ends here: what the end of its content asks of the point after it, where only its layout found that.
-  const GLAY_Box * start_page; ///< The box whose `page` value names the page its content starts on, or NULL for `auto`.
-  const GLAY_Box * end_page;   ///< And the page its content ends on.
   GLAY_BreakAppeal break_appeal; ///< With a break token: how good the break is that it took.
   GLAY_BreakPoint * best_break;  ///< The best possible break it passed, where that is better than the one it took (NULL: none); gains a reference.
   /** With `has_shortage`: the least room more, in the fragmentainer, that would have let something further in before the break. */

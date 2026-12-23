@@ -59,7 +59,7 @@ typedef struct GLAY_ShapeProps {
 typedef struct GLAY_FlowProps {
   GLAY_ShapeProps shape;
   GMARK_CSS_Property_Id display;
-  GMARK_CSS_Property_Id break_before, break_after, break_inside, margin_break, box_decoration_break, orphans, widows;
+  GMARK_CSS_Property_Id break_before, break_after, break_inside, page, margin_break, box_decoration_break, orphans, widows;
   GMARK_CSS_Property_Id math_style, math_shift;
   GMARK_CSS_Property_Id content;
   GMARK_CSS_Property_Id white_space_collapse;
@@ -669,7 +669,6 @@ bool glay__will_change_names(const GMARK_CSS_Value * v, const char * const * nam
 
 /** Whether `style` gives property `id` a value other than the keyword `initial`. */
 bool glay__set_to_other_than(const GMARK_CSS_Computed_Style * style, GMARK_CSS_Property_Id id, const char * initial);
-
 
 /** One inset of `style`, property `id`: `*set` false for `auto`, and for a percentage of an indefinite size (`basis`
     NULL). */

@@ -204,6 +204,7 @@ padding-inline-start	saturate	zero
 padding-left	saturate	zero
 padding-right	saturate	zero
 padding-top	saturate	zero
+page	not-a-length	not-a-length
 perspective	saturate	zero
 perspective-origin	saturate	zero
 position	not-a-length	not-a-length

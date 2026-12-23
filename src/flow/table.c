@@ -81,7 +81,19 @@ typedef struct TableBreakData {
   int32_t done, of;
   uint32_t open;
   uint32_t foot; /* whether the repeated footer has been in a fragment */
+  const GLAY_Box * next; /* the box of `row`, or of its group; NULL where only cells go on */
 } TableBreakData;
+
+const GLAY_Box * glay__table_token_row(const GLAY_BreakToken * from) {
+  size_t size = 0;
+  const void * bytes = glay_break_token_data(from, &size);
+  TableBreakData data;
+  if (!bytes || size < sizeof data) {
+    return NULL;
+  }
+  memcpy(&data, bytes, sizeof data);
+  return data.next;
+}
 
 /* A cell of an earlier row that goes on: it spans into the rows that are left, or its content overflows it. `done` is how much
    of the row it begins in is laid out, in raw units. */
@@ -1956,6 +1968,9 @@ static GLAY_BreakWish wish_before(const GLAY_FlowProps * props, GLAY_ModeStep * 
       }
     }
   }
+  if (pages && glay__page_changes(props, b->rows[y - 1] ? b->rows[y - 1] : b->groups[h], b->rows[y] ? b->rows[y] : b->groups[g])) {
+    all.force |= GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  }
   return all;
 }
 
@@ -2967,6 +2982,10 @@ static GLAY_Result break_mark(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit siz
       data.of = glay_unit_to_raw(all);
       data.done = glay_unit_to_raw(glay_unit_sub(all, left, &l->clamped));
       n = l->columns.grid.first_cell[data.row + 1] - l->columns.grid.first_cell[data.row];
+    }
+    if (b->stopped && data.row < l->columns.boxes.row_count) {
+      const GLAY_TableBoxes * boxes = &l->columns.boxes;
+      data.next = boxes->rows[data.row] ? boxes->rows[data.row] : boxes->groups[boxes->group_of_row[data.row]];
     }
     data.repeated = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.repeated, NULL), glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped));
     data.open = (uint32_t)b->out_count;

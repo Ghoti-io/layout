@@ -1876,6 +1876,66 @@ TEST(FragmentBreak, TheLastSideNamedCounts) {
   EXPECT_EQ(glay_break_token_wish(token_of(b, 0)).side, GLAY_BREAK_SIDE_VERSO);
 }
 
+// `page` (CSS Paged Media 3, 7.1), as Chromium has it but where the comment says so.
+TEST(FragmentBreak, PagesAreNamedByTheBoxesThatMeet) {
+  const std::string css = ".m{height:20px} .a{page:a} .b{page:b}";
+  const struct {
+    const char * what;
+    std::string body, want;
+  } rows[] = {
+      {"names that differ", "<div id=p class='m a'></div><div id=q class='m b'></div><div id=r class='m b'></div>", "p 0:0+20 | q 1:0+20 | r 1:20+20"},
+      {"case counts", "<div id=p class='m a'></div><div id=q class=m style='page:A'></div>", "p 0:0+20 | q 1:0+20"},
+      {"but not of auto", "<div id=p class=m></div><div id=q class=m style='page:AUTO'></div>", "p 0:0+20 | q 0:20+20"},
+      {"a name and none", "<div id=p class=m></div><div id=q class='m a'></div><div id=r class=m></div>", "p 0:0+20 | q 1:0+20 | r 2:0+20"},
+      {"auto is what is round it", "<div class=a><div id=p class='m a'></div><div id=q class=m></div><div id=r class='m b'></div></div>",
+          "p 0:0+20 | q 0:20+20 | r 1:0+20"},
+      {"from first and last children", "<div class=b><div id=p class='m a'></div></div><div class=b><div class=b><div id=q class='m a'></div></div></div>",
+          "p 0:0+20 | q 0:20+20"},
+      {"under padding too", "<div id=p class=m></div><div id=c style='padding-top:10px'><div id=q class='m a'></div></div>", "p 0:0+20 | c 1:0+30 | q 1:10+20"},
+      {"one that is avoided", "<div id=p class=m style='break-after:avoid'></div><div id=q class='m a'></div>", "p 0:0+20 | q 1:0+20"},
+      {"an empty box", "<div class=a id=p></div><div id=q class=m></div>", "p 0:0+0 | q 1:0+20"},
+      {"not a float or a positioned box", "<div id=p class=m></div><div id=q class=m><span class=a style='display:inline-block'>x</span></div>",
+          "p 0:0+20 | q 0:20+20"},
+      {"a scroll container", "<div id=p class=m></div><div style='overflow:hidden'><div id=q class='m a'></div></div>", "p 0:0+20 | q 1:0+20"},
+      /* The text excepts nothing (Firefox; Chromium does not look into a box of size containment). */
+      {"what is not divided", "<div id=p class=m></div><div id=c style='contain:size;height:40px'><div id=q class='m a'></div><div id=r class='m b'></div></div>",
+          "p 0:0+20 | c 1:0+40 | q 1:0+20 | r 1:20+20"},
+      /* `page` applies to no item (Firefox; the items' names count in Chromium). */
+      {"flex items", "<div id=p class=m></div><div style='display:flex;flex-direction:column'><div id=q class='m a'></div><div id=r class='m b'></div></div>",
+          "p 0:0+20 | q 0:20+20 | r 0:40+20"},
+      {"but blocks in one", "<div style='display:flex'><div><div id=q class='m a'></div><div id=r class='m b'></div></div></div>", "q 0:0+20 | r 1:0+20"},
+      {"the container", "<div id=p class=m></div><div class=a style='display:flex'><div id=q class=m></div></div>", "p 0:0+20 | q 1:0+20"},
+      {"rows", "<table style='border-spacing:0' cellpadding=0><tr id=p style='height:20px'><td><tr id=q class=a style='height:20px'><td><tr id=r class=a style='height:20px'><td></table>",
+          "p 0:0+20 | q 1:0+20 | r 1:20+20"},
+      {"row groups", "<table style='border-spacing:0' cellpadding=0><tbody class=a><tr id=p style='height:20px'><td><tbody><tr id=q style='height:20px'><td></table>",
+          "p 0:0+20 | q 1:0+20"},
+      {"a table by its first row", "<div id=p class=m></div><table style='border-spacing:0' cellpadding=0><tr id=q class=a style='height:20px'><td></table>",
+          "p 0:0+20 | q 1:0+20"},
+      {"but no cell", "<div id=p class=m></div><table style='border-spacing:0' cellpadding=0><tr id=q><td><div id=r class='m a'></div></table>",
+          "p 0:0+20 | q 0:20+20 | r 0:20+20"},
+      {"blocks in a cell", "<table style='border-spacing:0' cellpadding=0><tr><td><div id=q class='m a'></div><div id=r class='m b'></div></table>",
+          "q 0:0+20 | r 1:0+20"},
+  };
+  for (const auto & row : rows) {
+    Flow f(row.body, css);
+    Rooms in;
+    in.kind = GLAY_FRAGMENTATION_PAGE;
+    const Broken b = lay(f, in);
+    EXPECT_EQ(b.result, GLAY_OK) << row.what << b.field;
+    EXPECT_TRUE(b.refused.empty()) << row.what << ": " << b.refused[0];
+    EXPECT_EQ(shown(f, b, row.want), row.want) << row.what;
+    // No page break is in a column.
+    in.kind = GLAY_FRAGMENTATION_COLUMN;
+    EXPECT_EQ(lay(f, in).pieces.size(), 1u) << row.what;
+  }
+}
+
+// `break-before` applies to block-level boxes.
+TEST(FragmentBreak, AnInlineBlockHandsOutNoBreak) {
+  Flow f("<div id=a class=m style='height:20px'></div><div id=b><span style='display:inline-block;break-before:column;height:20px;width:20px'></span></div>");
+  EXPECT_EQ(lay(f).pieces.size(), 1u);
+}
+
 // ---- tokens ----
 
 TEST(FragmentBreak, WhatOverflowsABoxGoesOnBesideWhatFollowsIt) {

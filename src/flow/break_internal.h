@@ -75,6 +75,17 @@ GLAY_BreakWish glay__break_wish(const GLAY_FlowProps * props, const GMARK_CSS_Co
  */
 GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box, bool after);
 
+/** The name of the page that `box` starts on, or with `after` ends on: its start or end page value (CSS Paged Media 3, 7.1). NULL is
+    the page with no name. */
+const GMARK_CSS_Value * glay__page_name(const GLAY_FlowProps * props, const GLAY_Box * box, bool after);
+
+/** The name of the page that `from` goes on on: of what begins there, or of the innermost box that does. */
+const GMARK_CSS_Value * glay__page_name_from(const GLAY_FlowProps * props, const GLAY_BreakToken * from);
+/** The row a token of a table's grid goes on with, or the group of one that has no box (table.c); NULL where only cells go on. */
+const GLAY_Box * glay__table_token_row(const GLAY_BreakToken * from);
+/** Whether two boxes that meet at a class A break point are on pages of different names, which forces a page break between them. */
+bool glay__page_changes(const GLAY_FlowProps * props, const GLAY_Box * before, const GLAY_Box * after);
+
 /** Whether a break is forced somewhere in `box`, in whatever kind of fragmentainer, by what is not in a monolithic box in it. */
 bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box);
 

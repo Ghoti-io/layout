@@ -83,7 +83,6 @@ struct GLAY_BreakToken {
   bool before, rest, finished, ended, positioned;
   GLAY_BreakCause cause;
   GLAY_BreakWish wish;
-  const GLAY_Box * page;
   void * record;
   void (*record_unref)(void * record);
   void * held;
@@ -161,7 +160,6 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   if (init->cause == GLAY_BREAK_CAUSE_FORCED) {
     t->wish = init->wish;
   }
-  t->page = init->page;
   t->record = init->record;
   t->record_unref = init->record_unref;
   if (t->record) {
@@ -284,10 +282,6 @@ GLAY_BreakWish glay_break_token_wish(const GLAY_BreakToken * token) {
   return token->wish;
 }
 
-const GLAY_Box * glay_break_token_page(const GLAY_BreakToken * token) {
-  return token->page;
-}
-
 const void * glay_break_token_record(const GLAY_BreakToken * token) {
   return token->record;
 }
@@ -304,7 +298,7 @@ bool glay_break_token_positioned(const GLAY_BreakToken * token) {
 static bool token_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b) {
   return a->box == b->box && a->serial == b->serial && glay_unit_cmp(a->consumed, b->consumed) == 0 && a->before == b->before && a->rest == b->rest &&
       a->finished == b->finished && a->ended == b->ended && a->cause == b->cause && a->wish.force == b->wish.force &&
-      a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->page == b->page && a->record == b->record && a->held == b->held &&
+      a->wish.avoid == b->wish.avoid && a->wish.side == b->wish.side && a->record == b->record && a->held == b->held &&
       a->child_count == b->child_count && a->data_size == b->data_size &&
       (a->data_size == 0 || memcmp(a->data, b->data, a->data_size) == 0);
 }

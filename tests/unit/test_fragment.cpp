@@ -166,21 +166,18 @@ TEST(BreakToken, SaysHowItsBoxBroke) {
   EXPECT_FALSE(glay_break_token_ended(t));
   EXPECT_EQ(glay_break_token_cause(t), GLAY_BREAK_CAUSE_ROOM);
   EXPECT_EQ(glay_break_token_wish(t).force, 0); // a wish belongs to a forced break
-  EXPECT_EQ(glay_break_token_page(t), nullptr);
   EXPECT_EQ(glay_break_token_record(t), nullptr);
   glay_break_token_unref(t);
   init.cause = GLAY_BREAK_CAUSE_FORCED;
   init.wish.side = GLAY_BREAK_SIDE_RECTO;
   init.before = true;
   init.finished = true;
-  init.page = Box(2);
   ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
   EXPECT_TRUE(glay_break_token_before(t));
   EXPECT_TRUE(glay_break_token_finished(t));
   EXPECT_EQ(glay_break_token_cause(t), GLAY_BREAK_CAUSE_FORCED);
   EXPECT_EQ(glay_break_token_wish(t).force, GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE));
   EXPECT_EQ(glay_break_token_wish(t).side, GLAY_BREAK_SIDE_RECTO);
-  EXPECT_EQ(glay_break_token_page(t), Box(2));
   glay_break_token_unref(t);
   init.consumed_block_size = U(1);
   EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
@@ -366,7 +363,6 @@ TEST(BreakToken, EqualTokensResumeAlikeAndEveryMemberCounts) {
       [](GLAY_BreakTokenInit & i) { i.wish.force = 2; },
       [](GLAY_BreakTokenInit & i) { i.wish.avoid = 2; },
       [](GLAY_BreakTokenInit & i) { i.wish.side = GLAY_BREAK_SIDE_LEFT; },
-      [](GLAY_BreakTokenInit & i) { i.page = Box(3); },
       [&](GLAY_BreakTokenInit & i) { i.record = &other; },
       [&](GLAY_BreakTokenInit & i) { i.held = &other, i.held_ref = RecordRef, i.held_unref = RecordUnref; },
   };

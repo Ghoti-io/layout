@@ -212,17 +212,31 @@ static bool breaks(const BlockLocal * l, const GLAY_Box * box) {
   return kind_of(l, box, &why) == BREAKS;
 }
 
-bool glay__block_break_grid(const GLAY_Box * box) {
+/* What the mode of `box` has, if it is that of a block container or of what is laid out like one. */
+static const GLAY_BlockModeData * block_data(const GLAY_Box * box) {
   const GLAY_Mode * mode = glay_box_mode(box);
-  return mode && mode->step == glay__block_step && ((const GLAY_BlockModeData *)mode->ctx)->grid;
+  return mode && mode->step == glay__block_step ? (const GLAY_BlockModeData *)mode->ctx : NULL;
 }
 
-/* The first or last box in flow in `box`, a block container, or NULL. What is left of an inline box before or after a block in it is
-   none (glay__inline_without_lines()). */
+bool glay__block_break_grid(const GLAY_Box * box) {
+  const GLAY_BlockModeData * data = block_data(box);
+  return data && data->grid;
+}
+
+/* Whether what is in `box` is lines, so that none of its children is at block level. */
+static bool holds_lines(const GLAY_Box * box) {
+  const GLAY_BlockModeData * data = block_data(box);
+  return data && data->inl && glay__inline_owner(data->inl, box);
+}
+
+/* The first or last block-level box in flow in `box`, or NULL. What is left of an inline box before or after a block in it is none
+   (glay__inline_without_lines()). */
 static const GLAY_Box * end_child(const GLAY_Box * box, bool last) {
-  const GLAY_InlineEnv * inl = ((const GLAY_BlockModeData *)glay_box_mode(box)->ctx)->inl;
+  const GLAY_BlockModeData * data = block_data(box);
+  const GLAY_InlineEnv * inl = data ? data->inl : NULL;
   const GLAY_Box * found = NULL;
-  for (const GLAY_Box * k = glay__block_in_flow(glay_box_first_child(box)); k && (last || !found); k = glay__block_in_flow(glay_box_next_sibling(k))) {
+  for (const GLAY_Box * k = holds_lines(box) ? NULL : glay__block_in_flow(glay_box_first_child(box)); k && (last || !found);
+       k = glay__block_in_flow(glay_box_next_sibling(k))) {
     found = inl && glay__inline_without_lines(inl, k) ? found : k;
   }
   return found;
@@ -302,6 +316,96 @@ GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS
   return all;
 }
 
+/* What `page` of `box` names, or NULL for `auto`. */
+static const GMARK_CSS_Value * page_of(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) && !glay__table_wrapper(box) ? NULL : glay__block_style_of(box);
+  const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, props->page) : NULL;
+  return v && !glay__is_keyword(v, "auto") ? v : NULL;
+}
+
+/* The page name of `box` at one end, as far as it is named in `box` itself: what the innermost box at that end has, or the nearest
+   round it up to `box` that is not `auto`. (`page` applies to the boxes at class A break points, so not to items or cells; what may
+   not be divided hands out its children's names all the same: CSS Paged Media 3, 7.1 excepts nothing.) */
+static const GMARK_CSS_Value * page_at(const GLAY_FlowProps * props, const GLAY_Box * box, bool after) {
+  const GMARK_CSS_Value * named = NULL;
+  while (box) {
+    const uint8_t part = glay__box_table(box)->part;
+    const GLAY_BlockModeData * data = block_data(box);
+    const GMARK_CSS_Value * own = page_of(props, box);
+    named = own ? own : named;
+    box = part == GLAY_TABLE_BOX_WRAPPER || (part >= GLAY_TABLE_BOX_GRID && part < GLAY_TABLE_BOX_ROW) ? end_part(props, box, after)
+        : !data || part || data->grid || data->math || glay__box_flex_container(box) ? NULL : end_child(box, after);
+  }
+  return named;
+}
+
+/* The used value of `page` of `box`, NULL where it is `auto` all the way up: "its used value is the value specified on its nearest ancestor
+   with a non-auto value". */
+static const GMARK_CSS_Value * used_page(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GMARK_CSS_Value * named = NULL;
+  for (; box && !named; box = glay_box_parent(box)) {
+    named = page_of(props, box);
+  }
+  return named;
+}
+
+const GMARK_CSS_Value * glay__page_name(const GLAY_FlowProps * props, const GLAY_Box * box, bool after) {
+  const GMARK_CSS_Value * named = page_at(props, box, after);
+  return named ? named : used_page(props, box);
+}
+
+const GMARK_CSS_Value * glay__page_name_from(const GLAY_FlowProps * props, const GLAY_BreakToken * from) {
+  for (;;) {
+    const GLAY_Box * box = glay_break_token_box(from);
+    const size_t count = glay_break_token_child_count(from);
+    const uint8_t part = glay__box_table(box)->part;
+    const GLAY_BlockModeData * data = block_data(box);
+    if (glay_break_token_before(from)) {
+      return glay__page_name(props, box, false);
+    }
+    if (part == GLAY_TABLE_BOX_GRID) {
+      const GLAY_Box * row = glay__table_token_row(from);
+      return row ? glay__page_name(props, row, false) : used_page(props, box);
+    }
+    /* The last child is the one its content goes on in. The initial containing block has no block mode. */
+    if (!count || glay_break_token_finished(from) || (glay_box_parent(box) && part != GLAY_TABLE_BOX_WRAPPER &&
+            (!data || part || data->grid || data->math || glay__box_flex_container(box) || holds_lines(box)))) {
+      return used_page(props, box);
+    }
+    from = glay_break_token_child(from, count - 1);
+  }
+}
+
+bool glay__page_changes(const GLAY_FlowProps * props, const GLAY_Box * before, const GLAY_Box * after) {
+  const GMARK_CSS_Value * a = page_at(props, before, true), * b = page_at(props, after, false);
+  if (!a && !b && glay_box_parent(before) == glay_box_parent(after)) {
+    return false; /* both have what the boxes round them have */
+  }
+  a = a ? a : glay__page_name(props, before, true);
+  b = b ? b : glay__page_name(props, after, false);
+  /* "Page type names are case-sensitive identifiers." */
+  return !a || !b ? a != b : a->text.length != b->text.length || memcmp(a->text.data, b->text.data, a->text.length) != 0;
+}
+
+/* Whether `page` of a box in `box` names a page. */
+static bool names_page(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GLAY_Box * k = glay_box_first_child(box);
+  while (k) {
+    if (page_of(props, k)) {
+      return true;
+    }
+    if (glay_box_first_child(k)) {
+      k = glay_box_first_child(k);
+      continue;
+    }
+    while (k != box && !glay_box_next_sibling(k)) {
+      k = glay_box_parent(k);
+    }
+    k = k == box ? NULL : glay_box_next_sibling(k);
+  }
+  return false;
+}
+
 bool glay__break_wish_here(const GLAY_Fragmentainer * f, GLAY_BreakWish * wish) {
   if (wish->force & GLAY_BREAK_NEAREST) {
     wish->force |= GLAY_FRAGMENTATION_BIT(f->kind);
@@ -353,6 +457,9 @@ static GLAY_BreakWish wish_between(const BlockLocal * l, const GLAY_Box * before
   all.force |= w.force;
   all.avoid |= w.avoid;
   all.side = w.side ? w.side : all.side;
+  if (l->brk.pages && glay__page_changes(l->data->props, before, after)) {
+    all.force |= GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  }
   return all;
 }
 
@@ -1714,6 +1821,9 @@ void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats) {
 bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box);
   Unbuilt why;
+  if (pages && names_page(props, box)) {
+    return true; /* (or may be: whether two names that meet differ is not asked) */
+  }
   while (k) {
     const GMARK_CSS_Computed_Style * style = glay_box_anonymous(k) ? NULL : glay__block_style_of(k);
     const uint8_t part = glay__box_table(k)->part;
@@ -1972,7 +2082,6 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
   if (last) {
     init.cause = glay_break_token_cause(last);
     init.wish = glay_break_token_wish(last);
-    init.page = glay_break_token_page(last);
   }
   init.consumed_block_size = glay_unit_add(before, glay_unit_max_of(*block_size, zero), &l->clamped);
   if ((r = glay_break_token_create(l->allocator, &init, &b->token, error)) != GLAY_OK) {

@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 138 |
 | shorthand (expanded by markup) | 175 |
-| implemented | 312 |
+| implemented | 313 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -597,7 +597,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `padding-left` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `padding-right` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `padding-top` | css-box | layout | 3 | - | implemented (saturate, zero) | yes |  |
-| `page` | css-page | layout | 7.P1 | - | refused |  |  |
+| `page` | css-page | layout | 7.P1 | - | implemented (not-a-length, not-a-length) |  |  |
 | `page-break-after` | CSS | layout | 7.P1 | - | refused |  |  |
 | `page-break-before` | CSS | layout | 7.P1 | - | refused |  |  |
 | `page-break-inside` | CSS | layout | 7.P1 | - | refused |  |  |
