@@ -1409,8 +1409,11 @@ node under it is judged by its own `white-space-collapse`, since a text node's
 style is its parent element's. Its box properties apply to nothing. `contents`
 computes to `block` on the root and to `none` on replaced elements and the
 others whose rendering CSS does not wholly control (CSS Display 3, Appendix
-B); those are computed values, markup's to give, and a replaced element is
-refused as replaced before `contents` is read in any case. `list-item` makes a block box that is a list item, and `flow-root list-item`
+B); those are computed values, markup's to give, and a replaced element makes
+no box in any case. An element that only its `content` would replace is not
+one of them (the CSS Working Group's resolution of 2026-10-07 on issue 14102):
+with `contents` there is no box to replace, and its children are laid out.
+`list-item` makes a block box that is a list item, and `flow-root list-item`
 one that establishes an independent formatting context (below). `inline`
 makes an inline box (below, "Inline formatting contexts"), and `inline-block`
 and `inline flow-root` (which markup computes to `inline-block`) an atomic

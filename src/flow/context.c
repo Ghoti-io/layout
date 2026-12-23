@@ -1617,10 +1617,12 @@ GLAY_Result glay__gen_take_replaced(const GLAY_Replaced * given,
    represents text (the HTML Standard's rendering, "Images"). */
 static GLAY_Result replaced_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
     const GLAY_DisplayRead * display, Made * out, bool * replaced, GLAY_Error * error) {
-  const GMARK_CSS_Value * image = glay__pseudo_marker(pseudo) ? NULL : glay__content_replacement(&c->props, style);
+  /* `display: contents` leaves nothing to replace: of an element whose `content` is an image the contents are shown (the CSS Working
+     Group's resolution on CSS Display 3, Appendix B, w3c/csswg-drafts issue 14102, which leaves `none` to the elements it lists). */
+  const GMARK_CSS_Value * image =
+      glay__pseudo_marker(pseudo) || display->kind == GLAY_DISPLAY_CONTENTS ? NULL : glay__content_replacement(&c->props, style);
   GLAY_Replaced m;
   GLAY_Result r;
-  (void)display;
   *replaced = false;
   memset(&m, 0, sizeof m);
   m.size = sizeof m;

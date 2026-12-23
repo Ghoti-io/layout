@@ -1032,16 +1032,18 @@ TEST(Replaced, AWidgetsBaseline) {
 // ---- generated content: <image> (CSS Generated Content 3, 2) ----
 
 TEST(Generated, AnImageOnAnElementReplacesIt) {
-  RPage p("<div id=a>XX</div><div id=b>XX</div><div id=c>XX</div>",
-      kBase + " #a{content:url(w40_h20_r2:1)} #b{content:url(bad)} #c{content:url(w40_h20_r2:1);display:contents}");
+  RPage p("<div id=a>XX</div><div id=b>XX</div><div id=c><div id=k></div></div><div id=d></div>",
+      kBase + " #a{content:url(w40_h20_r2:1)} #b{content:url(bad)} #c,#d::before{content:url(w40_h20_r2:1);display:contents} #k{height:7px}");
   Context cx(p.p);
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 40, 20));
   // An invalid image: replaced with nothing, 0x0.
   EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 0, 0));
-  // display: contents on a replaced element: no box (CSS Display 3, 2.7, "unusual elements").
+  // display: contents leaves nothing to replace: the contents are laid out, and those of a pseudo-element are its image.
   EXPECT_EQ(l.count(p.el("#c")), 0u);
+  EXPECT_EQ(l.at(p.el("#k")), R(0, 20, 1280, 7));
+  EXPECT_EQ(l.at(p.el("#d")).h, px(24)); // the image 20 high on the baseline, and the descent
 }
 
 // An image in a ::before is content before any letter: there is no ::first-letter (CSS Pseudo 4, 3.2), and the text after
