@@ -176,7 +176,7 @@ static size_t make_runs(GLAY_Gap * gaps, size_t count, size_t segments, const Ed
 }
 
 GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const gutters[2], const size_t count[2],
-    const GLAY_GapSpan extent[2], const GLAY_GapArea * areas, size_t area_count, uint64_t limit, GLAY_FragmentGaps ** out,
+    size_t rows_before, const GLAY_GapSpan extent[2], const GLAY_GapArea * areas, size_t area_count, uint64_t limit, GLAY_FragmentGaps ** out,
     GLAY_Error * error) {
   GLAY_Result r;
   Record rec;
@@ -209,7 +209,7 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
     }
     for (size_t i = 0; i < count[x]; i++) {
       set_gap(&rec.gaps[x][i], x, gutters[x][i], extent[1 - x]);
-      rec.gaps[x][i].number = i;
+      rec.gaps[x][i].number = x == GLAY_GAP_ROW ? rows_before + i : i;
       rec.gaps[x][i].junctions = met[x];
       rec.gaps[x][i].junction_count = count[1 - x];
     }

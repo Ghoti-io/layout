@@ -59,11 +59,11 @@ bool glay__gaps_wanted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_St
 
 /**
  * A grid's record. `gutters[x]` are the `count[x]` gutters between the tracks of axis `x`, and `extent[x]` runs from its
- * first track to its last. ::GLAY_ERR_LIMIT where the items span more than `limit` tracks in all. `*out` is one
- * allocation of `a`'s.
+ * first track to its last; `rows_before` gutters of its rows are in earlier fragments. ::GLAY_ERR_LIMIT where the items
+ * span more than `limit` tracks in all. `*out` is one allocation of `a`'s.
  */
 GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const gutters[2], const size_t count[2],
-    const GLAY_GapSpan extent[2], const GLAY_GapArea * areas, size_t area_count, uint64_t limit, GLAY_FragmentGaps ** out,
+    size_t rows_before, const GLAY_GapSpan extent[2], const GLAY_GapArea * areas, size_t area_count, uint64_t limit, GLAY_FragmentGaps ** out,
     GLAY_Error * error);
 
 /**

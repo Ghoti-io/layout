@@ -3880,16 +3880,16 @@ void glay__grid_item_as(const GLAY_Grid * g, const GLAY_FlowProps * props, const
 /* ---- gaps (CSS Gap Decorations 1) ---- */
 
 GLAY_Result glay__grid_gaps(const GLAY_Grid * g, const GLAY_Allocator * a, GLAY_Unit inline_start, GLAY_Unit block_start,
-    uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error) {
+    const GLAY_GridPart * part, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error) {
   const GLAY_Unit origin[2] = {inline_start, block_start};
   bool clamped = false; /* (what saturates here has saturated in the items' own places) */
   GLAY_GapSpan * gutters[2] = {NULL, NULL}, extent[2];
   uint32_t * live[2] = {NULL, NULL}; /* how many tracks before each one hold their place */
   GLAY_GapArea * areas = NULL;
-  size_t count[2] = {0, 0};
+  size_t count[2] = {0, 0}, held = 0, before = 0, all = 0;
   GLAY_Result r = GLAY_ERR_OOM;
   *out = NULL;
-  if (g->refused || !g->extent.tracks[0] || !g->extent.tracks[1]) {
+  if (g->refused || !g->extent.tracks[0] || !g->extent.tracks[1] || (part && !part->count)) {
     return GLAY_OK;
   }
   if (g->count && !(areas = (GLAY_GapArea *)a->malloc_fn(a->ctx, g->count * sizeof *areas))) {
@@ -3908,8 +3908,15 @@ GLAY_Result glay__grid_gaps(const GLAY_Grid * g, const GLAY_Allocator * a, GLAY_
       if (g->tracks[x][t].collapsed) {
         continue; /* the gutters on either side of it are one (CSS Grid 2, 7.2.3.2) */
       }
-      const GLAY_Unit start = glay_unit_add(origin[x], g->start[x][t], &clamped);
-      const GLAY_Unit end = given(g, x) ? glay_unit_add(origin[x], g->edge[x][2 * (size_t)t + 3], &clamped)
+      all += x;
+      if (x && part && (t < part->first || t - part->first >= part->count)) {
+        before += t < part->first;
+        continue; /* it is in another fragment */
+      }
+      const GLAY_Unit start = x && part ? glay_unit_add(origin[x], part->rows[t - part->first].start, &clamped)
+                                        : glay_unit_add(origin[x], g->start[x][t], &clamped);
+      const GLAY_Unit end = x && part   ? glay_unit_add(origin[x], part->rows[t - part->first].end, &clamped)
+                            : given(g, x) ? glay_unit_add(origin[x], g->edge[x][2 * (size_t)t + 3], &clamped)
                                         : glay_unit_add(start, g->size[x][t], &clamped);
       if (n) {
         gutters[x][n - 1] = (GLAY_GapSpan){extent[x].end, start};
@@ -3931,7 +3938,17 @@ GLAY_Result glay__grid_gaps(const GLAY_Grid * g, const GLAY_Allocator * a, GLAY_
       areas[i].end[x] = live[x][g->areas[i].end[x]]; /* (an item's tracks are not empty, so none collapses) */
     }
   }
-  r = glay__gaps_grid(a, (const GLAY_GapSpan * const *)gutters, count, extent, areas, g->count, limit, out, error);
+  /* Those that no row here is of are not here; of the others the rows that are not here are at its ends. */
+  for (size_t i = 0; i < g->count; i++) {
+    if (areas[i].start[1] < areas[i].end[1]) {
+      areas[held++] = areas[i];
+    }
+  }
+  r = glay__gaps_grid(a, (const GLAY_GapSpan * const *)gutters, count, before, extent, areas, held, limit, out, error);
+  if (r == GLAY_OK && part) {
+    /* "still consumes a gap decoration value": a gap that a break took is counted. */
+    (*out)->total[GLAY_GAP_ROW] = all - 1;
+  }
   goto done;
 oom:
   grid_fail(error, r, "Out of memory recording a container's gaps", NULL);

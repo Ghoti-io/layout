@@ -198,3 +198,23 @@ size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * it
   *item_last = last;
   return b->row_count ? glay__grid_rows_baseline_item(glay__block_grid(l), b->rows[0].row, b->rows[b->row_count - 1].row, last, item_last) : (size_t)-1;
 }
+
+GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_Unit block_start, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_GapSpan * rows;
+  GLAY_Result r;
+  *out = NULL;
+  if (!b->row_count) {
+    return GLAY_OK;
+  }
+  if (!(rows = (GLAY_GapSpan *)a->calloc_fn(a->ctx, b->row_count, sizeof *rows))) {
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
+  }
+  for (size_t i = 0; i < b->row_count; i++) {
+    rows[i] = (GLAY_GapSpan){b->rows[i].top, b->rows[i].bottom};
+  }
+  r = glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, &(GLAY_GridPart){b->rows[0].row, b->row_count, rows}, limit, out, error);
+  a->free_fn(a->ctx, rows);
+  return r;
+}

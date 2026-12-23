@@ -634,6 +634,56 @@ TEST(GridBreak, ANestOfSubgridsAddsLayouts) {
   EXPECT_EQ(at[2].columns, at[0].columns);
 }
 
+// The gaps of every fragment, with how many others cross each: those between the rows that are in it, which keep their numbers. The
+// whole grid has `columns` and `rows` of them.
+std::string gaps_of(const std::string & body, size_t columns, size_t rows) {
+  Flow f(body, kGrid);
+  const Broken b = lay(f);
+  std::string out;
+  EXPECT_EQ(b.result, GLAY_OK) << b.field;
+  for (size_t i = 0; i < b.pieces.size(); i++) {
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(b.pieces[i])};
+    while (!todo.empty()) {
+      const GLAY_Fragment * g = todo.back();
+      todo.pop_back();
+      if (const GLAY_FragmentGaps * gaps = glay_fragment_gaps(g)) {
+        EXPECT_EQ(gaps->total[GLAY_GAP_COLUMN], columns) << body;
+        EXPECT_EQ(gaps->total[GLAY_GAP_ROW], rows) << body;
+        for (int x = 0; x < 2; x++) {
+          for (size_t k = 0; k < gaps->count[x]; k++) {
+            const GLAY_Gap & gap = gaps->gaps[x][k];
+            const GLAY_LogicalRect & r = gap.rect;
+            out += std::to_string(i) + (x ? "r" : "c") + std::to_string(gap.number) + ":" + px(glay_unit_to_raw(r.offset.inline_offset)) + "," +
+                px(glay_unit_to_raw(r.offset.block_offset)) + "+" + px(glay_unit_to_raw(r.size.inline_size)) + "x" + px(glay_unit_to_raw(r.size.block_size)) + "/" +
+                std::to_string(gap.junction_count) + " ";
+          }
+        }
+      }
+      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+        todo.push_back(glay_fragment_child(g, k));
+      }
+    }
+  }
+  return out;
+}
+
+TEST(GridBreak, GapsKeepTheirNumbers) {
+  const std::string rules = "column-rule:1px solid;row-rule:1px solid;", two = "grid-template-columns:40px 40px;gap:10px;";
+  const char * five = "0c0:40,0+10x70/1 0r0:0,30+90x10/1 1c0:40,0+10x70/1 1r2:0,30+90x10/1 2c0:40,0+10x30/0 ";
+  const std::string ten = times(box(30, "", M), 10);
+  EXPECT_EQ(gaps_of(grid(rules + two, ten), 1, 4), five);
+  // A subgrid's, of rows that are its parent's.
+  EXPECT_EQ(gaps_of(grid("gap:10px", "<div style='display:grid;grid-template-rows:subgrid;grid-row:span 5;" + rules + two + "'>" + ten + "</div>"), 1, 4), five);
+  // In a row, as high as its part is.
+  EXPECT_EQ(gaps_of(grid(rules + two + "grid-template-rows:150px", "<div></div>"), 1, 0), "0c0:40,0+10x100/0 1c0:40,0+10x50/0 ");
+  // Tracks that collapsed are no rows between two gaps, whether a break is before them or after.
+  const std::string fit = rules + two + "height:150px;grid-template-rows:repeat(auto-fit,30px)";
+  EXPECT_EQ(gaps_of(box(10) + grid(fit, box(30, "", M "grid-row:1") + box(30, "", M "grid-row:3") + box(30, "", M "grid-row:4")), 1, 2),
+      "0c0:40,0+10x70/1 0r0:0,30+90x10/1 1c0:40,0+10x30/0 ");
+  EXPECT_EQ(gaps_of(box(50) + grid(fit, box(30, "", M "grid-row:1") + box(30, "", M "grid-row:3") + box(30, "", M "grid-row:4")), 1, 2),
+      "0c0:40,0+10x30/0 1c0:40,0+10x70/1 1r1:0,30+90x10/1 ");
+}
+
 TEST(GridBreak, FailedAllocationsLeaveTheTokenUsable) {
   const std::string body = "<div style='height:50px'></div><div id=f style='display:grid;grid-template-columns:30px 30px;column-rule:1px solid;row-gap:4px'>"
       "<div id=a style='grid-area:1/1'><div style='height:30px;contain:size'></div><div style='height:60px;contain:size'></div></div>"

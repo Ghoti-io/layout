@@ -42,6 +42,7 @@
 
 #include "align.h"
 #include "flex.h"
+#include "gaps.h"
 #include "subgrid.h"
 
 #ifdef __cplusplus
@@ -330,11 +331,16 @@ void glay__grid_item_as(const GLAY_Grid * state, const GLAY_FlowProps * props, c
     GLAY_LayoutResult * result, GLAY_FlexPlaced * out);
 /** The block size of the rows and their gaps. */
 GLAY_Unit glay__grid_block_extent(const GLAY_Grid * state);
-/** The gaps of a container the run is done with (gaps.h), in the border box its content box starts at (`inline_start`,
+/** The rows of a grid that are in a fragment of it: `count` from `first` on, and where each is in the content box there. */
+typedef struct GLAY_GridPart {
+  size_t first, count;
+  const GLAY_GapSpan * rows;
+} GLAY_GridPart;
+/** The gaps of a container the run is done with, or those between the rows of `part` where that is given (gaps.h), in the border box its content box starts at (`inline_start`,
     `block_start`) of; `*out` is NULL where it has no tracks or was refused. ::GLAY_ERR_LIMIT where the items span more than
     `limit` tracks in all. */
 GLAY_Result glay__grid_gaps(const GLAY_Grid * state, const GLAY_Allocator * a, GLAY_Unit inline_start, GLAY_Unit block_start,
-    uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
+    const GLAY_GridPart * part, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
 /** The container's min-content and max-content inline sizes: the columns and gutters sized under each constraint (CSS
     Grid 2, 5.2). Zero where the grid is refused, which its layout reports. Run on as glay__grid_run(): `*waiting` when
     an item was asked for. */

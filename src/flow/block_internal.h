@@ -1148,6 +1148,7 @@ GLAY_Result glay__block_break_beside(BlockLocal * l, const GLAY_BreakToken * tok
 GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_GridInput * in, bool * asked, GLAY_Error * error);
 /** The grid of a grid container, also where what of it is in the fragmentainer was placed from a break's record of it. */
 const GLAY_Grid * glay__block_grid(const BlockLocal * l);
+GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_Unit block_start, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
 size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced * out);
 size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * item_last);
 /** The rows it shares with a parent grid that are in this fragment, a reference; NULL where it shares none. */

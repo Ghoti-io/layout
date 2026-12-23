@@ -298,7 +298,7 @@ TEST(Gaps, Bounded) {
   const GLAY_Allocator * a = glay_allocator_default();
   GLAY_FragmentGaps * out = nullptr;
   GLAY_Error e{};
-  ASSERT_EQ(glay__gaps_grid(a, both, count, extent, areas, 2, 1u << 20, &out, &e), GLAY_OK);
+  ASSERT_EQ(glay__gaps_grid(a, both, count, 0, extent, areas, 2, 1u << 20, &out, &e), GLAY_OK);
   size_t runs = 0;
   for (int x = 0; x < 2; x++) {
     for (size_t i = 0; i < out->count[x]; i++) {
@@ -310,9 +310,9 @@ TEST(Gaps, Bounded) {
   EXPECT_EQ(runs, 1998u);
   a->free_fn(a->ctx, out);
   // The items touch 999 + 1 gaps of each axis.
-  EXPECT_EQ(glay__gaps_grid(a, both, count, extent, areas, 2, 2000, &out, &e), GLAY_OK);
+  EXPECT_EQ(glay__gaps_grid(a, both, count, 0, extent, areas, 2, 2000, &out, &e), GLAY_OK);
   a->free_fn(a->ctx, out);
-  EXPECT_EQ(glay__gaps_grid(a, both, count, extent, areas, 2, 1999, &out, &e), GLAY_ERR_LIMIT);
+  EXPECT_EQ(glay__gaps_grid(a, both, count, 0, extent, areas, 2, 1999, &out, &e), GLAY_ERR_LIMIT);
   EXPECT_STREQ(e.field, "max_grid_cells");
   EXPECT_EQ(out, nullptr);
 }
