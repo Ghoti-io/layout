@@ -226,6 +226,7 @@ static GLAY_Result around_keep(const GLAY_Allocator * a, const GLAY_ConstraintSp
 typedef struct RegionAnswer {
   GLAY_Unit high;
   const GLAY_LayoutResult * part; /* the flow's fragment it shows; NULL: none */
+  const GLAY_LayoutResult * laid; /* the one laid out for where the box is, shown or not; NULL: it is as its chain was filled */
   bool parted;                    /* it is in a fragmentainer, */
   bool before;                    /* and does not begin here, */
   bool goes_on;                   /* or goes on after it */
@@ -279,6 +280,7 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
   GLAY_Fragment * f = NULL;
   GLAY_LogicalSize size;
   bool clamped = false;
+  size_t cap = 0;
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
   size.inline_size = s->fixed_inline.kind == GLAY_SIZE_DEFINITE ? s->fixed_inline.value
@@ -291,30 +293,32 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
       (r = around_keep(a, s, b, error)) != GLAY_OK) {
     goto fail;
   }
-  if (as->part && as->parted) {
-    glay_fragment_builder_set_baselines(b, glay_fragment_baselines(glay_layout_result_fragment(as->part)));
-    glay__fragment_builder_set_baseline_source(b, glay__fragment_baseline_source(glay_layout_result_fragment(as->part)));
+  if (as->laid) {
+    glay_fragment_builder_set_baselines(b, glay_fragment_baselines(glay_layout_result_fragment(as->laid)));
+    glay__fragment_builder_set_baseline_source(b, glay__fragment_baseline_source(glay_layout_result_fragment(as->laid)));
+    outputs.snap = glay_layout_result_outputs(as->laid)->snap;
   }
   else {
     glay_fragment_builder_set_baselines(b, k->baselines);
     glay__fragment_builder_set_baseline_source(b, k->baseline_source);
+    outputs.snap = k->snap;
+  }
+  if (((s->wrap && k->unsettled) &&
+          (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "a box whose place in a wrapping context does not settle", "7.Z9",
+               error)) != GLAY_OK) ||
+      ((s->line_grid.active && k->unsettled) &&
+          (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step),
+               "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)) != GLAY_OK)) {
+    goto fail;
   }
   if (as->part && !as->before) {
     const GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
-    size_t cap = 0;
     clamped = glay_layout_result_clamped(as->part);
-    outputs.snap = glay_layout_result_outputs(as->part)->snap;
     if (((s->wrap && as->ends) &&
             (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "a region with an end in a fragmentainer, in a wrapping context",
                  "7.Z9", error)) != GLAY_OK) ||
         ((s->line_grid.active && as->ends) &&
             (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "line-grid: a region with an end in a fragmentainer",
-                 "7.Z9", error)) != GLAY_OK) ||
-        ((s->wrap && k->unsettled) &&
-            (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "a box whose place in a wrapping context does not settle",
-                 "7.Z9", error)) != GLAY_OK) ||
-        ((s->line_grid.active && k->unsettled) &&
-            (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "line-grid: a box whose place in its line grid does not settle",
                  "7.Z9", error)) != GLAY_OK)) {
       goto fail;
     }
@@ -486,6 +490,7 @@ static GLAY_Result region_part(const GLAY_RegionRecord * k, GLAY_ModeStep * step
       (r = glay__region_part_last(&l->part, k->data.props, a, as.part, &as.last, error)) != GLAY_OK) {
     return r;
   }
+  as.laid = as.part;
   r = region_answer(k, step, &as, error);
   glay_break_point_unref(as.last);
   if (r == GLAY_OK) {
@@ -524,7 +529,8 @@ static GLAY_Result region_there(const GLAY_RegionRecord * k, GLAY_ModeStep * ste
   }
   memset(&as, 0, sizeof as);
   as.high = glay_fragment_size_in(glay_layout_result_fragment(glay_step_child_layout(step)), &glay_step_space(step)->flow).block_size;
-  as.part = shows ? glay_step_child_layout(step) : NULL;
+  as.laid = glay_step_child_layout(step);
+  as.part = shows ? as.laid : NULL;
   if ((r = region_answer(k, step, &as, error)) == GLAY_OK) {
     region_release(NULL, l); /* a mode holds nothing when it answers */
     *glay_step_local(step) = NULL;
@@ -1086,11 +1092,13 @@ static void measures_take(GLAY_NamedFlow * f) {
     k->sized = around_ref(k->told);
     memset(&k->baselines, 0, sizeof k->baselines);
     memset(&k->baseline_source, 0, sizeof k->baseline_source);
+    memset(&k->snap, 0, sizeof k->snap);
     if (k->held != SIZE_MAX) {
       const GLAY_Fragment * part = glay_layout_result_fragment(f->feed.held[k->held]);
       k->measure = glay_fragment_size_in(part, &f->flow).block_size;
       k->baselines = glay_fragment_baselines(part);
       k->baseline_source = glay__fragment_baseline_source(part);
+      k->snap = glay_layout_result_outputs(f->feed.held[k->held])->snap;
     }
     glay__box_cache_drop_up(k->box);
   }
@@ -1193,8 +1201,12 @@ static GLAY_Result regions_moved(RegionWalk * w, const size_t * order, const GLA
     }
   }
   for (size_t i = 0; i < g->flow_count; i++) {
+    bool other = false; /* one before had another part of the flow where the heights were measured, so that this has */
     for (GLAY_RegionRecord * k = g->flows[i].regions; k; k = k->next) {
-      k->unsettled = k->seen && k->held != SIZE_MAX && !(k->around && k->around->parted) && !around_same(k->around, k->told);
+      const bool holds = k->held != SIZE_MAX;
+      k->unsettled = k->seen && !(k->around && k->around->parted) &&
+          ((holds && !around_same(k->around, k->told)) || (other && (holds || glay_unit_cmp(k->measure, glay_unit_zero()) != 0)));
+      other = other || (holds && !around_same(k->sized, k->told));
       *moved = *moved || k->unsettled;
     }
   }

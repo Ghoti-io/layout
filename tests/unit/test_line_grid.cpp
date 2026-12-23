@@ -346,6 +346,30 @@ TEST(LineGrid, ABoxThatIsMovedByTheMarginOfABoxInItThatHadNoRoom) {
   }
 }
 
+// A region anywhere shows what a box does that begins a formatting context there.
+TEST(LineGrid, TheContentOfARegionIsWhereThatOfABoxIs) {
+  std::mt19937 random(11);
+  const auto any = [&](int from, int to) { return from + static_cast<int>(random() % static_cast<unsigned>(to - from + 1)); };
+  const char * const snaps[] = {"none", "none", "block-start", "block-end", "center", "baseline", "last-baseline"};
+  const char * const outer[] = {"", "display:flow-root", "display:flex", "display:grid", "float:left", "box-snap:block-start", "box-snap:center", "columns:2;column-fill:auto;height:400px"};
+  for (int k = 0; k < 300 && !testing::Test::HasFailure(); k++) {
+    std::string text = "X", before;
+    for (int n = any(0, 3); n; n--) {
+      text += "<br>X";
+    }
+    for (int n = any(0, 2); n; n--) {
+      before += "<div style='" + std::string(any(0, 1) ? "float:left;width:" + std::to_string(any(1, 5) * 20) + "px;" : "") + "height:" + std::to_string(any(1, 40)) + "px'></div>";
+    }
+    const std::string style = "width:" + std::to_string(any(1, 5) * 20) + "px;margin-top:" + std::to_string(any(0, 9)) + "px;padding-top:" + std::to_string(any(0, 9)) +
+        "px;box-snap:" + snaps[any(0, 6)];
+    const std::string open = before + "<div style='width:120px;" + outer[any(0, 7)] + "'>" + before + "<div class=r style='" + style + "'>", close = "</div></div><div class=s>X</div>";
+    const std::string sheet = "#a{orphans:1;widows:1} ";
+    const std::string content = "<div id=a class=s>" + text + "</div>";
+    SCOPED_TRACE(open + content + close + style);
+    EXPECT_EQ(lines_of(sheet + "#a{flow-into:n} .r{flow-from:n}", content + open + close), lines_of(sheet + ".r{display:flow-root}", open + content + close)) << k << open;
+  }
+}
+
 // ---- box-snap ----
 
 TEST(LineGrid, EachValueSnapsWhatItNames) {

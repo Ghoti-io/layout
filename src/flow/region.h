@@ -90,6 +90,7 @@ typedef struct GLAY_RegionRecord {
   GLAY_RegionAround * sized; ///< with that round it.
   GLAY_Baselines baselines;
   GLAY_BaselineSource baseline_source;
+  GLAY_SnapReport snap; ///< What was moved to a line grid in it.
   bool shows;         ///< The fragment goes into the box.
   GLAY_RegionState state;
 } GLAY_RegionRecord;

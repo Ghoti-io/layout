@@ -964,6 +964,12 @@ TEST(WrapFlow, EachRegionOfAChainWrapsWhereItIs) {
           "<div class=s><b class=x style='left:0;bottom:0;width:50px;height:10px'></b><div id=r></div></div><div id=t></div>", "", "#r,#t{flow-from:n}");
   EXPECT_EQ(l.at, Lay("<div class=s><b class=x style='left:0;bottom:0;width:50px;height:10px'></b><div style='display:flow-root'>" + Boxes(30) + "</div></div>" + Boxes(4)).at);
   EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // The last holds nothing where it comes to be, though it held a line where it was first thought to be, at 0: it is not as high as that.
+  l = Lay("<div style='flow-into:m'>" + Boxes(10) + "</div><div style='flow-into:n'>" + Boxes(8) + "</div>"
+          "<div class=s><b class=x style='left:0;top:0;width:70px;height:10px'></b><div style='flow-from:m'></div><div id=r></div><div id=t></div>" + Boxes(2) + "</div>", "",
+      "#r{flow-from:n;height:10px} #t{flow-from:n}");
+  EXPECT_EQ(l.at, (L{{0, Row(70, 3)}, {10, Row(0, 7)}, {20, Row(0, 8)}, {30, Row(0, 2)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
   // A region in the flow of another: the areas are round both.
   l = Lay("<div style='flow-into:m'>" + Boxes(12) + "</div><div style='flow-into:n'>" + Boxes(3) + "<div id=t style='flow-from:m'></div></div>"
           "<div class=s><b class=x style='left:0;top:0;width:20px;height:20px'></b><div id=r style='flow-from:n'></div></div>");
@@ -977,6 +983,38 @@ TEST(WrapFlow, EachRegionOfAChainWrapsWhereItIs) {
 
 // The area is 20px above the end of the box round both regions. Where it is beside the first one's second line, 10 boxes are left for the other,
 // which are two lines; so the area is 10px lower, below the first, and 5 are left, which are one. No place settles that.
+// Regions of flows of their own under one another: where one is is known when those over it are as high as what is in them there. The same
+// in the flow of another region.
+TEST(WrapFlow, RegionsUnderOneAnotherComeToRest) {
+  std::mt19937 random(5);
+  const auto any = [&](int from, int to) { return from + static_cast<int>(random() % static_cast<unsigned>(to - from + 1)); };
+  for (int k = 0; k < 60 && !testing::Test::HasFailure(); k++) {
+    std::string areas, flows, regions, open, boxes;
+    // The second region of a chain begins where the first ends, a line's height on, so that only areas at such places leave its lines where a box has them.
+    const bool chains = k % 2;
+    for (int top = any(0, 10); top < 200; top += any(10, 40)) {
+      top = chains ? top / 10 * 10 : top;
+      areas += "<b class=x style='left:" + std::to_string(any(0, 5) * 10) + "px;top:" + std::to_string(top) + "px;width:" + std::to_string(any(2, 7) * 10) + "px;height:10px'></b>";
+    }
+    for (int n = any(3, 8), i = 0; i < n; i++) {
+      const std::string text = Boxes(any(5, 25)), name = "r" + std::to_string(i);
+      flows += "<div style='flow-into:" + name + "'>" + text + "</div>";
+      // The first of a chain has an end.
+      regions += (chains && i % 2 ? "<div style='height:10px;flow-from:" + name + "'></div>" : "") + "<div style='flow-from:" + name + "'></div>";
+      open += "<div style='flow-from:" + name + "'></div>";
+      boxes += "<div class=f>" + (i % 2 ? "<div style='break-inside:avoid'>" + text + "</div>" : text) + "</div>";
+    }
+    const std::string sheet = ".f{display:flow-root}";
+    const Laid box = Lay("<div class=s>" + areas + boxes + "</div>", "", sheet);
+    const Laid region = Lay(flows + "<div class=s>" + areas + regions + "</div>", "", sheet);
+    const Laid inner = Lay(flows + "<div style='flow-into:all'>" + open + "</div><div class=s>" + areas + "<div style='flow-from:all'></div></div>", "", sheet);
+    EXPECT_EQ(region.at, box.at) << k << areas << regions;
+    EXPECT_EQ(region.refused, std::vector<std::string>{}) << k;
+    EXPECT_EQ(inner.at, box.at) << k << areas << regions;
+    EXPECT_EQ(inner.refused, std::vector<std::string>{}) << k;
+  }
+}
+
 // A line that an area parts is one line to a break: as high as it is once, and with one place in the count.
 TEST(WrapFlow, ALineInTwoPartsIsOneToABreak) {
   const auto lay = [](int boxes, int high, const std::string & more = "") {
