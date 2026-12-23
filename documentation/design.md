@@ -7129,7 +7129,8 @@ A collapsed item is in the first fragment of its line, whose height it keeps.
 
 *A container that moves.* One of lines goes to the next fragmentainer whole if nothing of its
 first line has room, also where `align-content` puts that lower. A column stays if only
-`justify-content` does that, as in both pinned browsers.
+`justify-content` does that. A column of several lines goes if the first item of any one of
+them has no room, whatever the others could place. Both are as in both pinned browsers.
 
 *Going back.* The points a container of one flow offers are those before its rows and, where a
 row is one item, those in the item. Flows side by side each go back to their own. An avoided

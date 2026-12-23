@@ -643,6 +643,45 @@ std::string gaps_of(const std::string & body, size_t columns, size_t rows) {
   return out;
 }
 
+// The first item of one of its lines has no room: the container moves, whatever its other lines could have placed.
+TEST(FlexBreak, AColumnMovesForOneOfItsLines) {
+  const Case rows[] = {
+      {"f7 1: text 11 | mono 80",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:150px;'><div id=i style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+50 | i 1:0+100 2:0+20 | o 1:0+80 | e 2:50+10"},
+      {"f7 2: mono 80 | text 11",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:150px;'><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div><div id=i style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+50 | o 1:0+80 | i 1:0+100 2:0+20 | e 2:50+10"},
+      {"f7 3: mono 40, 80 | mono 80",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:150px;'><div id=i style='width:40px;'><div  style='height:40px;" M "'></div></div><div id=j style='width:40px;'><div  style='height:80px;" M "'></div></div><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+50 | i 1:0+40 | j 2:0+80 | o 1:0+80 | e 2:50+10"},
+      {"f7 4: mono 40 | mono 80, height 100",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:100px;'><div id=i style='width:40px;'><div  style='height:40px;" M "'></div></div><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 | i 1:0+40 | o 1:0+80 | e 2:0+10"},
+      {"f7 5: mono 80 | mono 40, height 100",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:100px;'><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div><div id=i style='width:40px;'><div  style='height:40px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 | o 1:0+80 | i 1:0+40 | e 2:0+10"},
+      {"f7 6: text 11 | block 80",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:150px;'><div id=i style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=o style='width:40px;'><div  style='height:80px;'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 | i 0:50+50 1:0+60 | o 0:50+50 1:0+30 | e 2:0+10"},
+      {"f7 7: text 11 | mono 80, lower by justify",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:150px;justify-content:end;'><div id=i style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:50+50 1:0+100 2:0+0 | i 1:0+100 2:0+20 | o 1:20+80 | e 2:0+10"},
+      {"f7 8: text 11 | text 3 | mono 80",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:150px;'><div id=i style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=p style='width:20px'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+50 | i 1:0+100 2:0+20 | p 1:0+100 2:0+30 | o 1:0+80 | e 2:50+10"},
+      {"f7 9: at the start: text 11 | mono 120",
+          "<div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;height:150px'><div id=i style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=o style='width:40px;'><div  style='height:120px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 0:0+120 1:0+30 | i 0:0+100 1:0+20 | o 0:0+120 | e 1:30+10"},
+      {"f7 10: height auto, max 150",
+          "<div  style='height:50px;'></div><div id=f style='display:flex;flex-direction:column;flex-wrap:wrap;align-content:start;max-height:150px'><div id=i style='width:40px;'>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</div><div id=o style='width:40px;'><div  style='height:80px;" M "'></div></div></div><div id=e style='height:10px;'></div>",
+          "f 1:0+100 2:0+20 | i 1:0+100 2:0+20 | o 1:0+80 | e 2:20+10"},
+  };
+  for (const Case & k : rows) {
+    check(Laid{k.name, k.body, k.want});
+  }
+}
+
 TEST(FlexBreak, GapsKeepTheirNumbers) {
   const std::string rules = "gap:10px;column-rule:1px solid;row-rule:1px solid;", i = "width:40px;contain:size;";
   EXPECT_EQ(gaps_of(flex(rules + "flex-wrap:wrap", times(box(30, "", i), 10)), 5, 4),

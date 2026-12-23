@@ -136,6 +136,7 @@ struct GLAY_FlexBreak {
   GLAY_Unit end;                /* how far down its rows reach */
   bool leads;                   /* a flow begins past the room there is */
   bool blocked;                 /* a flow could place nothing of its first row */
+  bool first_blocked;           /* ... of a line of a column, which no alignment puts lower */
   bool forced;
   GLAY_BreakWish wish;
   GLAY_BreakAppeal took;
@@ -686,6 +687,7 @@ static bool no_room(GLAY_ModeStep * step, BlockLocal * l, RowItem * k) {
     lead = glay_unit_min_of(lead, glay_unit_zero());
   }
   b->blocked = b->blocked || !b->any;
+  b->first_blocked = b->first_blocked || (f->column && !b->any && !at->row && !b->aligned);
   b->leads = b->leads || b->aligned;
   here_clear(b);
   b->at = b->room;
@@ -1059,8 +1061,10 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
   for (size_t i = 0; i < b->later_count; i++) {
     begun = begun || b->later[i].begun;
   }
-  if (b->later_count == b->flow_count && !b->placed_count && !begun && b->flow_count && !l->brk.from && (b->blocked || !b->record->flex->column) &&
-      !(b->record->flex->column && b->leads) && !b->forced && glay__block_break_may_move(space, l)) {
+  /* The first item of one line of a column is enough, whatever the others have placed (both pinned browsers). */
+  if (!l->brk.from && b->flow_count && glay__block_break_may_move(space, l) &&
+      (b->first_blocked || (b->later_count == b->flow_count && !b->placed_count && !begun && (b->blocked || !b->record->flex->column) &&
+          !(b->record->flex->column && b->leads) && !b->forced))) {
     /* "If ... none of its flex items fit in the remaining space on the page, the entire fragment is moved to the next page." A column
        that only its alignment puts lower stays all the same (both pinned browsers). */
     l->brk.push = l->brk.exact = true;
