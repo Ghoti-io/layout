@@ -150,7 +150,7 @@ GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Comp
 bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
 
 /** How many text properties a span reads that a ::first-line can set (::glay__text_first_line_props()). */
-enum { GLAY_TEXT_FIRST_LINE_PROPS = 32 };
+enum { GLAY_TEXT_FIRST_LINE_PROPS = 33 };
 
 /** The text properties layout reads per span (font features and variations, `text-transform`, the emphasis marks, the
     spacing and trimming of CSS Text 4, and those a span is checked for) that

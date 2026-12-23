@@ -175,6 +175,7 @@ static GLAY_Result query_of(const GLAY_Allocator * a, const GLAY_FontKey * key, 
   }
   if (key->slant != GFNT_SLANT_ROMAN) {
     k->q.slant = key->slant;
+    k->q.italic_not_oblique = key->slant == GFNT_SLANT_ITALIC && key->italic_not_oblique;
   }
   if (key->slant == GFNT_SLANT_OBLIQUE && key->oblique_angle_set) {
     k->q.oblique_angle = fixed(key->oblique_angle);
@@ -185,7 +186,7 @@ static GLAY_Result query_of(const GLAY_Allocator * a, const GLAY_FontKey * key, 
     int32_t nums[4];
     nums[0] = k->q.weight;
     nums[1] = k->q.width;
-    nums[2] = (int32_t)k->q.slant;
+    nums[2] = (int32_t)k->q.slant * 2 + k->q.italic_not_oblique;
     nums[3] = k->q.oblique_angle_set ? k->q.oblique_angle : INT32_MIN;
     if (!query_put(a, k, nums, sizeof nums)) {
       goto oom;

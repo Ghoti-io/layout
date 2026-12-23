@@ -57,6 +57,7 @@ typedef struct GLAY_FontKey {
   bool has_width;                 ///< `width` (a percentage) is given; else the query's default.
   double width;
   GFNT_Slant slant;
+  bool italic_not_oblique;        ///< `font-synthesis-style: oblique-only`: an oblique face is not taken for an italic one.
   bool oblique_angle_set;         ///< `oblique_angle` (degrees) is given.
   double oblique_angle;
   const GMARK_CSS_Value * size_adjust; ///< The computed `font-size-adjust`, which the entry's line metrics then have, or NULL: `none`.

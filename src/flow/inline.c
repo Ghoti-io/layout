@@ -669,6 +669,9 @@ static GLAY_Result key_of(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
     const GMARK_CSS_Value * s0 = st->kind == GMARK_CSS_VAL_LIST && st->child_count ? &st->children[0] : st;
     if (glay__is_keyword(s0, "italic")) {
       k->slant = GFNT_SLANT_ITALIC;
+      /* CSS Fonts 4, `font-synthesis-style`: under `oblique-only` obliques "must not be used as fallback if italic is specified"
+         (csswg-drafts 9390 resolved it for those a family has as for those that are made). */
+      k->italic_not_oblique = glay__is_keyword(oroot(env, style, env->t.font_synthesis_style), "oblique-only");
     }
     else if (glay__is_keyword(s0, "oblique")) {
       k->slant = GFNT_SLANT_OBLIQUE;

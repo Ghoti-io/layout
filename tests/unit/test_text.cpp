@@ -1953,6 +1953,38 @@ TEST(FontFamily, AQueryTellsAGenericFamilyFromAFamilyOfItsName) {
   }
 }
 
+// `font-synthesis-style: oblique-only` keeps an oblique from standing for an italic, in the choice of a face and so in the query,
+// and is the first line's own where a ::first-line has it.
+TEST(FontFamily, AQuerySaysThatNoObliqueStandsForAnItalic) {
+  static std::vector<std::pair<GFNT_Slant, bool>> asked;
+  static GLAY_Fonts asking;
+  asking = *named_fonts();
+  asking.match = [](void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) -> GLAY_Result {
+    asked.emplace_back(query->slant, query->italic_not_oblique);
+    return match_named(user, query, out, error);
+  };
+  const struct {
+    const char * css;
+    GFNT_Slant slant;
+    bool only;
+  } cases[] = {
+      {"#a{font-style:italic}", GFNT_SLANT_ITALIC, false},
+      {"#a{font-style:italic;font-synthesis-style:none}", GFNT_SLANT_ITALIC, false},
+      {"#a{font-style:italic;font-synthesis-style:oblique-only}", GFNT_SLANT_ITALIC, true},
+      {"#a{font-style:oblique;font-synthesis-style:oblique-only}", GFNT_SLANT_OBLIQUE, false},
+      {"#a{font-style:italic}#a::first-line{font-synthesis-style:oblique-only}", GFNT_SLANT_ITALIC, true},
+  };
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.css);
+    asked.clear();
+    Page p("<div id=a>X</div>", std::string("div{font-family:Ahem}") + k.css);
+    TextContext cx(p, {}, false, &asking);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    EXPECT_NE(std::find(asked.begin(), asked.end(), std::make_pair(k.slant, k.only)), asked.end());
+  }
+}
+
 // The features of the rule that describes a face come before the style's own ("Feature and variation precedence"), for that
 // face alone.
 TEST(FaceFeatures, TheRulesComeBeforeTheStyles) {

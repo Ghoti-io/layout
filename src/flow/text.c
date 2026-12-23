@@ -565,7 +565,7 @@ size_t glay__text_first_line_props(const GLAY_TextProps * t, const GMARK_CSS_Com
       t->text_emphasis_style, t->text_emphasis_position, t->font_variant_emoji, t->hyphenate_character,
       t->word_space_transform, t->line_padding, t->line_fit_edge, t->text_emphasis_skip, t->text_autospace,
       t->text_spacing_trim, t->line_break, t->word_break, t->overflow_wrap, t->hyphens, t->hyphenate_limit_chars,
-      t->tab_size, t->hanging_punctuation, t->text_justify};
+      t->tab_size, t->hanging_punctuation, t->text_justify, t->font_synthesis_style};
   size_t n = 0;
   for (size_t i = 0; i < GLAY_TEXT_FIRST_LINE_PROPS; i++) {
     if (!same(root(first, all[i]), root(origin, all[i]))) {
