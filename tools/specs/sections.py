@@ -19,7 +19,7 @@
 """Every section a ruling cites resolves to a section of a pinned text (design.md §11).
 
 Usage:
-  sections.py check [RULINGS]       the self-test, then every citation in RULINGS (tools/corpus/rulings.tsv)
+  sections.py check [RULINGS]       the self-test, then every citation in RULINGS (tools/corpus/rulings.tsv and ratio-rulings.tsv)
   sections.py show DRAFT            every numbered section of a pinned draft, as `number id title`
   sections.py resolve DRAFT SECTION what one citation resolves to
   sections.py locate DRAFT REGEX     the section of each line of a pinned draft that REGEX matches
@@ -49,6 +49,7 @@ SPECS = os.path.join(ROOT, "third_party", "specs")
 MANIFESTS = [os.path.join(HERE, "DRAFTS_SHA256"), os.path.join(HERE, "OTHER_SHA256")]
 DESIGN = os.path.join(ROOT, "documentation", "design.md")
 RULINGS = os.path.join(ROOT, "tools", "corpus", "rulings.tsv")
+RATIO_ROWS = os.path.join(ROOT, "tools", "corpus", "ratio-rulings.tsv")  # case, id, field, reason: no verdict
 
 
 class SectionError(Exception):
@@ -354,11 +355,12 @@ def check_rulings(path, drafts):
             if not line or line.startswith("#"):
                 continue
             parts = line.split("\t")
-            if len(parts) != 5:
-                problems.append("%s:%d: a ruling is five tab-separated fields" % (os.path.basename(path), number))
+            fields = 4 if path == RATIO_ROWS else 5
+            if len(parts) != fields:
+                problems.append("%s:%d: a ruling is %d tab-separated fields" % (os.path.basename(path), number, fields))
                 continue
             where = "%s:%d (%s %s %s)" % (os.path.basename(path), number, parts[0], parts[1], parts[2])
-            for draft, section, problem in citations(parts[4]):
+            for draft, section, problem in citations(parts[-1]):
                 count += 1
                 if problem is not None:
                     problems.append("%s: %s" % (where, problem))
@@ -415,15 +417,18 @@ def main(argv):
                 print("sections self-test: %s" % failure, file=sys.stderr)
             if failures:
                 return 1
-            path = argv[2] if len(argv) == 3 else RULINGS
-            count, problems = check_rulings(path, drafts)
+            paths = [argv[2]] if len(argv) == 3 else [RULINGS, RATIO_ROWS]
+            count, problems = 0, []
+            for path in paths:
+                more, wrong = check_rulings(path, drafts)
+                count, problems = count + more, problems + wrong
             for problem in problems:
                 print("sections: %s" % problem, file=sys.stderr)
             if problems:
                 print("sections: FAILED: %d of %d citations do not resolve" % (len(problems), count), file=sys.stderr)
                 return 1
             print("sections: %d planted bad citations caught, control accepted; all %d citations in %s resolve to a "
-                  "pinned section" % (planted, count, os.path.relpath(path, ROOT)))
+                  "pinned section" % (planted, count, " and ".join(os.path.relpath(path, ROOT) for path in paths)))
             return 0
         if len(argv) == 3 and argv[1] == "show":
             by_number, _ = drafts.sections(argv[2])

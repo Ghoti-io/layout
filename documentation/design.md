@@ -939,6 +939,25 @@ other scrollbars than the recordings', is wrong. The gate prints the score and f
 A refused case is counted, not failed. The answers program registers markup's
 HTML presentational hints, because the body's 8px margin in a browser is one.
 
+*At another device pixel ratio.* The corpus is recorded at 1.5 too
+(`recorded/<engine>-1.5.jsonl`), each browser run at that ratio as a display of
+it runs it, and `check-corpus` scores layout's answers there with
+`tools/corpus/ratio.py`. WebDriver BiDi's own `devicePixelRatio` does not serve:
+with it both browsers give every box the numbers of a ratio of 1. So the driver
+reads the page's ratio back and refuses one it did not ask for. A value is the
+browser's when it is within 1/16 px of it, since what is looked for is a length
+that missed the ratio or was rounded in the wrong unit, a third of a px at the
+least; the exact comparison is the one at 1. Which browser a value follows is
+what `rulings.tsv` says at 1, and `ratio-rulings.tsv` has the few that follow
+neither. What the two browsers do at 1.5 that nothing shows at 1:
+
+- Chromium takes the width of a run of text up by 1/64 device px in many places
+  (30.0156 for the 30 of two letters of Ahem at 15 device px). It adds up, and it
+  has a float that would fit exactly go below the line (`float-intrinsic-mixed`).
+- An inline box that is higher or lower than its line stands on whole device px in
+  Chromium and between them in Firefox (14 and 14.75 device px in
+  `bidi-override-inline`). Layout is with Chromium.
+
 A ruling cites the pinned text, never the rendered pages, which follow the
 newest commit. `tools/specs/fetch.sh` puts each pinned text in
 `third_party/specs/`: the Editor's Drafts `tools/specs/DRAFTS_SHA256` names,

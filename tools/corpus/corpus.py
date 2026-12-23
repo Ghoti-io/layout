@@ -24,7 +24,7 @@ Usage:
   corpus.py score ANSWERS            score layout's answers only
   corpus.py selftest                 the self-test only
   corpus.py scrollbars               each engine's scrollbar thicknesses, from its recording, as answers takes them
-  corpus.py answer PROGRAM FONTS FONTS_DIR IMAGES_DIR OUT [NAME...]
+  corpus.py answer [--ratio=R] PROGRAM FONTS FONTS_DIR IMAGES_DIR OUT [NAME...]
                                      lay the cases out with PROGRAM (answers), several at once, into OUT; fails unless
                                      every case is answered exactly once. NAMEs (shell patterns over case names) limit
                                      the run to those cases
@@ -103,6 +103,7 @@ MEASURE_FIELDS = ("icb", "page", "boxes", "scrollers", "scrolls", "hits", "resol
 RECORD_FIELDS = ("case", "sha256", "viewport") + MEASURE_FIELDS + ("then", "residual")
 ENGINES = {"chromium": (64, 0.0), "firefox": (60, 0.125)}  # unit, largest residual the driver accepts
 LAYOUT_UNIT = 64
+RATIOS = (1.0, 1.5)  # the device pixel ratios the corpus is recorded at; at another than 1 it is scored by ratio.py
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 FOLLOWS = re.compile(r"^follows (\S+) (\S+): ")
 AGAINST = re.compile(r"^against both: ")
@@ -473,6 +474,16 @@ def _declared(name, engine, declarations, measured):
                 raise CorpusError("%s: the %s of %s, where the case declares %s" % (where, name, got, want))
 
 
+def unit_of(engine, ratio):
+    """An engine's unit at a device pixel ratio, as parts of a CSS px: Chromium lays out in 1/64 device px, Firefox in 1/60 CSS px."""
+    return int(ENGINES[engine][0] * ratio) if engine == "chromium" else ENGINES[engine][0]
+
+
+def recorded(root, engine, ratio=1):
+    """The path of a recording."""
+    return os.path.join(root, "recorded", "%s%s.jsonl" % (engine, "" if ratio == 1 else "-%g" % ratio))
+
+
 def check_scrollbar(where, value):
     """A browser's scrollbar thicknesses: [auto, thin], whole CSS px, 0 < thin <= auto."""
     if not (isinstance(value, list) and len(value) == 2 and all(type(v) is int for v in value) and 0 < value[1] <= value[0]):
@@ -481,16 +492,16 @@ def check_scrollbar(where, value):
     return value
 
 
-def read_recording(path, engine, pins, driver, images):
+def read_recording(path, engine, pins, driver, images, ratio=1):
     """(name -> {sha256, viewport, ids, scrollers, values}, [auto, thin] scrollbar px) for one engine, after checking its
     header against the pins, the driver and the images' script."""
-    unit, bound = ENGINES[engine]
+    unit, bound = unit_of(engine, ratio), ENGINES[engine][1] if ratio == 1 else 0.125
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
     if not lines or not lines[0].startswith("#"):
         raise CorpusError("%s: no header line" % path)
     header = json.loads(lines[0][1:])
-    want = {"engine": engine, "browser": pins[engine], "unit": unit, "image": pins["image"],
+    want = {"engine": engine, "browser": pins[engine], "ratio": ratio, "unit": unit, "image": pins["image"],
             "image_id": pins["image_id"], "fonts": pins["font"], "driver": driver, "images": images,
             "fontconfig": pins["fontconfig"]}
     for key, value in want.items():
@@ -717,16 +728,16 @@ class Corpus:
 ANSWER_FIELDS = ("viewport",) + MEASURE_FIELDS + ("then",)
 
 
-def read_answers(path):
+def read_answers(path, ratio=1):
     """Layout's answers and the scrollbars they were laid out with: a `#{"unit": 64, "scrollbar": {ENGINE: [AUTO,
     THIN], ...}}` header, then {case, refused} or {case, chromium: ANSWER, firefox: ANSWER} a line, each ANSWER the
     case laid out in that engine's environment: {viewport, icb, page, boxes, scrollers, scrolls, hits, resolved, baselines, fragments, pages, then}, in 1/64 px."""
     with open(path, encoding="utf-8") as handle:
         lines = [line.rstrip("\n") for line in handle if line.strip()]
     header = json.loads(lines[0][1:]) if lines and lines[0].startswith("#") else None
-    if not isinstance(header, dict) or set(header) != {"unit", "scrollbar"} or header["unit"] != LAYOUT_UNIT or \
+    if not isinstance(header, dict) or set(header) != {"unit", "scrollbar"} or header["unit"] != LAYOUT_UNIT * ratio or \
             not isinstance(header["scrollbar"], dict) or set(header["scrollbar"]) != set(ENGINES):
-        raise CorpusError("%s: the first line is not #{\"unit\": 64, \"scrollbar\": {each engine: [auto, thin]}}" % path)
+        raise CorpusError("%s: the first line is not #{\"unit\": %g, \"scrollbar\": {each engine: [auto, thin]}}" % (path, LAYOUT_UNIT * ratio))
     for engine, value in header["scrollbar"].items():
         check_scrollbar("%s: the header's %s" % (path, engine), value)
     out = {}
@@ -814,7 +825,7 @@ def merge(outputs, names):
     return "".join(line + "\n" for line in [header] + [lines[name] for name in names])
 
 
-def answer(program, fonts, fonts_dir, images, out, patterns, root=HERE, folder="cases", engine=None):
+def answer(program, fonts, fonts_dir, images, out, patterns, root=HERE, folder="cases", engine=None, ratio=1):
     """Runs `program` over the chosen cases of `folder`, for `engine` or for both, in as many processes as there are processors, each over a directory of links
     to its share of them."""
     cases = os.path.join(root, folder)
@@ -829,7 +840,7 @@ def answer(program, fonts, fonts_dir, images, out, patterns, root=HERE, folder="
             os.mkdir(share)
             for name in names[n::jobs]:
                 os.symlink(os.path.abspath(os.path.join(cases, name + ".html")), os.path.join(share, name + ".html"))
-            done = subprocess.run([program, fonts, fonts_dir, share, images] + bars, capture_output=True, text=True)
+            done = subprocess.run([program, "--ratio", "%g" % ratio, fonts, fonts_dir, share, images] + bars, capture_output=True, text=True)
             if done.returncode != 0:
                 raise CorpusError("%s exited %d: %s" % (program, done.returncode, done.stderr.strip()[-2000:]))
             sys.stderr.write(done.stderr)
@@ -911,7 +922,7 @@ def _write_fixture(root, plant=None):
     # Case one's a is a scroll container with a scrollbar beside it: its scrollport is 300 px less the engine's own
     # scrollbar (15 px in Chromium, 12 in Firefox), which no ruling decides.
     for engine, (unit, _) in ENGINES.items():
-        header = {"engine": engine, "browser": "1.0" if engine == "chromium" else "2.0", "unit": unit,
+        header = {"engine": engine, "browser": "1.0" if engine == "chromium" else "2.0", "ratio": 1, "unit": unit,
                   "image": "ref@sha256:00", "image_id": "sha256:11", "fonts": {"Ahem.ttf": "aa"}, "driver": driver,
                   "images": images, "fontconfig": "bb", "scrollbar": list(SCROLLBARS[engine])}
         if plant == "scrollbar-header" and engine == "firefox":
@@ -976,6 +987,8 @@ def _write_fixture(root, plant=None):
             if plant == "scrollers-differ":
                 rows[0]["scrollers"] = []
                 rows[0]["scrolls"] = []
+            if plant == "ratio":
+                header["ratio"] = 1.5
             if plant == "unit":
                 header["unit"] = 64
             if plant == "unsorted":
@@ -1070,6 +1083,7 @@ REFUSED = {
     "ruling-no-field": "is not a field",
     "ruling-follows-agreement": "which is no ruled disagreement",
     "ruling-follows-engine": "gives a length, not an engine",
+    "ratio": "the header's ratio",
     "unit": "the header's unit",
     "unsorted": "out of order",
     "stale-recording": "there is no such case",
@@ -1270,7 +1284,8 @@ def main(argv):
             return 1
     if len(argv) >= 7 and argv[1] == "answer":
         try:
-            answer(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7:])
+            ratio = float(argv.pop(2)[8:]) if argv[2].startswith("--ratio=") else 1
+            answer(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7:], ratio=ratio)
             return 0
         except CorpusError as error:
             print("corpus: %s" % error, file=sys.stderr)

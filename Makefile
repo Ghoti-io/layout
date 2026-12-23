@@ -405,13 +405,16 @@ $(CORPUS_ANSWERS): tools/corpus/answers.c $(APP_DIR)/$(STATIC_TARGET) $(FLAGS_ST
 	$(CC) $(CFLAGS) $(INCLUDE) -o $@ $< $(LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS)
 
 # corpus.py runs answers in one process for each processor and refuses the result unless every case is answered once.
-CORPUS_ANSWER = LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/corpus/corpus.py answer $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR)
+CORPUS_LAY = LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/corpus/corpus.py answer
+CORPUS_ANSWER = $(CORPUS_LAY) $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR)
 
 # The documents captured from web-platform-tests (tools/corpus/capture.py) are laid out by the same program.
 check-corpus: $(CORPUS_ANSWERS) check-fonts check-math-fonts ## Check the recorded corpus and the captured pages, prove the checks fail on planted defects, and score layout's answers
 	@rm -rf $(BUILD_DIR)/corpus-images && python3 tools/corpus/images.py $(BUILD_DIR)/corpus-images
 	@$(CORPUS_ANSWER) $(BUILD_DIR)/corpus-images $(BUILD_DIR)/corpus-answers.jsonl
 	@python3 tools/corpus/corpus.py check --answers $(BUILD_DIR)/corpus-answers.jsonl
+	@$(CORPUS_LAY) --ratio=1.5 $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) $(BUILD_DIR)/corpus-images $(BUILD_DIR)/corpus-answers-1.5.jsonl
+	@python3 -B tools/corpus/ratio.py check $(BUILD_DIR)/corpus-answers-1.5.jsonl
 	@python3 -B tools/corpus/capture.py check
 	@LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 -B tools/corpus/capture.py score $(CORPUS_ANSWERS) tools/fonts/FONTS $(FONTS_DIR) $(BUILD_DIR)/corpus-images
 
@@ -443,7 +446,7 @@ wpt-layout-score: $(CORPUS_ANSWERS) check-fonts ## Score layout on the web-platf
 
 # Every section a ruling cites is a section of a pinned text (tools/specs/fetch.sh puts them in third_party/specs/),
 # checked after a self-test that plants each kind of bad citation.
-check-sections: ## Fail unless every section tools/corpus/rulings.tsv cites resolves in a pinned draft
+check-sections: ## Fail unless every section the corpus's rulings cite resolves in a pinned draft
 	@python3 -I tools/specs/sections.py check
 
 check-ledger: $(PIN_DUMP) ## Fail if the property ledger misses a pin property or is out of date, or a refusal has no listed owner

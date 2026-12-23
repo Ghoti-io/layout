@@ -81,6 +81,10 @@
 // A value further from a whole unit than that is not rounded to one: the case's answer is an error, because a
 // recording that had to be rounded is not the engine's. The comparison of recordings is exact, in integers.
 //
+// At another device pixel ratio (`--ratio=R`) Chromium lays out in 1/64 device px, which is 1/(64 R) CSS px and that
+// recording's unit; it is a float32 near n/(64 R), so 1/8 unit is allowed it too. Firefox's unit is the same at any ratio.
+// A scroll position is a whole number of device px in Chromium and of CSS px in Firefox.
+//
 // The first line of the output is `#` and a JSON object naming the engine, the browser's version, the unit and the
 // scrollbar thicknesses. The
 // network is off; nothing but the browser's loopback connection to this server is used.
@@ -109,10 +113,14 @@ const PAGE_MARGIN = 48;
 const MARK_RED = 7;
 const MAX_MARKS = 256;
 
+// The device pixel ratio the browser runs at (`--ratio=R`, 1 without it), set the way a display sets it and never by BiDi's
+// `devicePixelRatio`: with that Chromium lays the page out as at 1.
+const RATIO = (process.argv[2] || '').startsWith('--ratio=') ? Number(process.argv.splice(2, 1)[0].slice(8)) : 1;
+
 const ENGINES = {
   chromium: {
-    unit: 64,
-    slack: 0,
+    unit: 64 * RATIO,
+    slack: RATIO === 1 ? 0 : 1 / 8,
     driver: ['/opt/chromedriver/chromedriver', ['--port=9515', '--allowed-ips=127.0.0.1']],
     port: 9515,
     capabilities: {
@@ -122,7 +130,7 @@ const ENGINES = {
         binary: '/opt/chrome/chrome',
         args: ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run',
           '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync',
-          '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--mute-audio'],
+          '--no-proxy-server', `--force-device-scale-factor=${RATIO}`, '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--mute-audio'],
       },
     },
   },
@@ -149,6 +157,7 @@ const ENGINES = {
           'network.proxy.ssl_port': 9,
           'remote.log.level': 'Fatal',
           'layout.css.prefers-color-scheme.content-override': 1,
+          'layout.css.devPixelsPerPx': String(RATIO),
           // Scroll-driven Animations, off by default in this Firefox: the view timelines' cases read their progress.
           'layout.css.scroll-driven-animations.enabled': true,
           // Scrollbars that take space, as Chromium's do here: this Firefox's default without a desktop is overlay ones, which
@@ -871,6 +880,12 @@ function whole(value, unit, slack) {
 const PRINT_SLACK = 1 / 50;
 const PAGE_SLACK = 1 / 3;
 
+// Whether a browser can be scrolled to `v` CSS px at a device pixel ratio: a whole number of device px in Chromium, which it reports
+// as a float32, and of CSS px in Firefox.
+function scrollable(v, ratio) {
+  return Number.isInteger(v) || (ratio !== 1 && Math.abs(v * ratio - Math.round(v * ratio)) <= 1e-3);
+}
+
 function convert(raw, unit, slack, families) {
   const page = JSON.parse(raw);
   if (page.faces.length === 0) {
@@ -941,10 +956,10 @@ function convert(raw, unit, slack, families) {
       return { error: `${id}: scrolled twice` };
     }
     scrolled.add(id);
-    if (!values.every((v) => Number.isInteger(v) && Math.abs(v) <= 4 * VIEW_W)) {
+    if (!values.every((v) => scrollable(v, RATIO) && Math.abs(v) <= 4 * VIEW_W)) {
       return { error: `${id}: the scroll position ${values} is not whole px` };
     }
-    scrolls.push([id, ...values.map((v) => v * unit)]);
+    scrolls.push([id, ...values.map((v) => Math.round(v * unit))]);
   }
   const hits = [];
   for (const [x, y, ids] of page.hits) {
@@ -1124,6 +1139,8 @@ function selftest() {
     ['a mark in an element\'s color', attempt(() => printed(readPdf(planted()), { ids: ['a'], marks: [['m', MARK_RED, 0, 0]] })),
       (r) => /the color of another/.test(r.error)],
     ['a PDF cut short', attempt(() => readPdf(planted().subarray(0, 300))), (r) => 'error' in r],
+    ['scrolled by device px', [scrollable(45.33333206176758, 1.5), scrollable(45, 1.5), scrollable(45.5, 1.5), scrollable(45.33333206176758, 1), scrollable(45, 1)],
+      (r) => JSON.stringify(r) === '[true,true,false,false,true]'],
     ['two scrollbars', thickness('[[15,15],[10,10]]'), (r) => r.scrollbar && r.scrollbar[0] === 15 && r.scrollbar[1] === 10],
     ['a scrollbar not square', thickness('[[15,14],[10,10]]'), (r) => 'error' in r],
     ['no scrollbar', thickness('[[0,0],[0,0]]'), (r) => 'error' in r],
@@ -1141,12 +1158,15 @@ async function main() {
     selftest();
     return;
   }
+  if (!(RATIO >= 0.25 && RATIO <= 8)) {
+    fail('a ratio is from 0.25 to 8');
+  }
   const engine = process.argv[2];
   const cases = normalize(process.argv[3] || '');
   const fonts = normalize(process.argv[4] || '');
   const images = normalize(process.argv[5] || '');
   if (!ENGINES[engine] || !process.argv[3] || !process.argv[4] || !process.argv[5] || process.argv.length < 7) {
-    fail('usage: geometry_driver.mjs chromium|firefox CASES_DIR FONTS_DIR IMAGES_DIR FILE=FAMILY...');
+    fail('usage: geometry_driver.mjs [--ratio=R] chromium|firefox CASES_DIR FONTS_DIR IMAGES_DIR FILE=FAMILY...');
   }
   const files = {};
   const families = new Set();
@@ -1166,13 +1186,13 @@ async function main() {
   const port = server.address().port;
   const session = new Session(engine);
   await session.start();
-  await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H }, devicePixelRatio: 1 });
+  await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H } });
   await session.send('browsingContext.navigate', { context: session.context, url: PROBE_PAGE, wait: 'complete' });
   const probed = thickness(await session.call(PROBE));
   if (probed.error) {
     fail(`the scrollbar probe: ${probed.error}`);
   }
-  process.stdout.write('#' + JSON.stringify({ engine, browser: session.browserVersion, unit, scrollbar: probed.scrollbar }) + '\n');
+  process.stdout.write('#' + JSON.stringify({ engine, browser: session.browserVersion, ratio: RATIO, unit, scrollbar: probed.scrollbar }) + '\n');
   const names = [];
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of rl) {
@@ -1188,10 +1208,14 @@ async function main() {
     let answer;
     try {
       // The viewport is part of every answer: set it again for each case rather than trust the session's.
-      await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H }, devicePixelRatio: 1 });
+      await session.send('browsingContext.setViewport', { context: session.context, viewport: { width: VIEW_W, height: VIEW_H } });
       await session.send('browsingContext.navigate', { context: session.context, url: BLANK, wait: 'complete' });
       await session.send('browsingContext.navigate', { context: session.context, url: `http://127.0.0.1:${port}/cases/${name}.html`, wait: 'complete' });
       await session.call(SETUP);
+      const ratio = await session.call('() => window.devicePixelRatio');
+      if (ratio !== RATIO) {
+        throw new Error(`the page's device pixel ratio is ${ratio}, not ${RATIO}`);
+      }
       const measure = async () => {
         const report = JSON.parse(await session.call(MEASURE));
         const marked = await session.call(MARK);

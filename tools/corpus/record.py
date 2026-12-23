@@ -91,11 +91,11 @@ def kept(path, header, cases, names):
     return {name: line for name, line in rows.items() if name in cases and name not in names}
 
 
-def record(engine, image, pins, fonts, pictures, names, every):
+def record(engine, image, pins, fonts, pictures, names, every, ratio):
     cases = os.path.join(HERE, "cases")
     argv = [ENGINE, "run", "--rm", "-i", "--network", "none", "--env", "FONTCONFIG_FILE=/corpus/unhinted.conf",
             "--volume", "%s:/corpus:ro" % HERE, "--volume", "%s:/fonts:ro" % fonts, "--volume", "%s:/images:ro" % pictures,
-            image, "node", "/corpus/geometry_driver.mjs", engine, "/corpus/cases", "/fonts", "/images"]
+            image, "node", "/corpus/geometry_driver.mjs", "--ratio=%g" % ratio, engine, "/corpus/cases", "/fonts", "/images"]
     # Each pinned file, with the family its faces must have (none for a style sheet).
     argv += ["%s=%s" % (name, pins["family"].get(name, "")) for name in sorted(pins["font"])]
     stdin = "".join(json.dumps(name) + "\n" for name in names)
@@ -106,9 +106,9 @@ def record(engine, image, pins, fonts, pictures, names, every):
     if not lines or not lines[0].startswith("#"):
         raise corpus.CorpusError("%s: the driver wrote no header" % engine)
     said = json.loads(lines[0][1:])
-    unit = corpus.ENGINES[engine][0]
+    unit = corpus.unit_of(engine, ratio)
     scrollbar = said.pop("scrollbar", None)
-    if said != {"engine": engine, "browser": pins[engine], "unit": unit}:
+    if said != {"engine": engine, "browser": pins[engine], "ratio": ratio, "unit": unit}:
         raise corpus.CorpusError("%s: the driver's header is %s; PINS says %s at 1/%d px" % (engine, said, pins[engine], unit))
     corpus.check_scrollbar("%s: the driver's header" % engine, scrollbar)
     answers = [json.loads(line) for line in lines[1:]]
@@ -117,13 +117,13 @@ def record(engine, image, pins, fonts, pictures, names, every):
     errors = ["%s: %s" % (a["case"], a["error"]) for a in answers if "error" in a]
     if errors:
         raise corpus.CorpusError("%s could not measure:\n  %s" % (engine, "\n  ".join(errors)))
-    header = {"engine": engine, "browser": pins[engine], "unit": unit, "image": pins["image"],
+    header = {"engine": engine, "browser": pins[engine], "ratio": ratio, "unit": unit, "image": pins["image"],
               "image_id": pins["image_id"], "fonts": pins["font"],
               "driver": corpus.sha256(os.path.join(HERE, "geometry_driver.mjs")),
               "images": corpus.sha256(os.path.join(HERE, "images.py")), "fontconfig": pins["fontconfig"],
               "scrollbar": scrollbar}
     first = "#" + json.dumps(header, sort_keys=True)
-    rows = kept(os.path.join(HERE, "recorded", engine + ".jsonl"), first, every, names)
+    rows = kept(corpus.recorded(HERE, engine, ratio), first, every, names)
     for answer in answers:
         answer["sha256"] = corpus.sha256(os.path.join(cases, answer["case"] + ".html"))
         rows[answer["case"]] = json.dumps({k: answer[k] for k in corpus.RECORD_FIELDS})
@@ -135,6 +135,7 @@ def main():
     parser.add_argument("--fonts", required=True, help="the directory holding every font PINS names (third_party/fonts)")
     parser.add_argument("--engine", action="append", choices=sorted(corpus.ENGINES), help="default: both")
     parser.add_argument("--case", action="append", default=[], help="a case, or a shell pattern of cases; default: every one")
+    parser.add_argument("--ratio", type=float, default=1.0, choices=corpus.RATIOS, help="the browsers' device pixel ratio (default: 1)")
     args = parser.parse_args()
     try:
         pins = corpus.read_pins(os.path.join(HERE, "PINS"))
@@ -161,8 +162,8 @@ def main():
             os.chmod(os.path.join(pictures, name), 0o644)
         try:
             for engine in args.engine or sorted(corpus.ENGINES):
-                text = record(engine, image, pins, fonts, pictures, names, every)
-                path = os.path.join(HERE, "recorded", engine + ".jsonl")
+                text = record(engine, image, pins, fonts, pictures, names, every, args.ratio)
+                path = corpus.recorded(HERE, engine, args.ratio)
                 with open(path + ".new", "w", encoding="utf-8") as handle:
                     handle.write(text)
                 os.replace(path + ".new", path)

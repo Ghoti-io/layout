@@ -19,15 +19,15 @@
  */
 
 /*
- * Layout's answers to the corpus (design.md §11): `answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT]
+ * Layout's answers to the corpus (design.md §11): `answers [--ratio R] FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT]
  * ENGINE=AUTO,THIN...` lays out every CASES_DIR/<name>.html, in name order, in a viewport of WIDTH by HEIGHT CSS px
  * (1280 by 800, the recordings' viewport, by default), once in each ENGINE's environment: with scrollbars AUTO CSS px
  * thick, and THIN for `scrollbar-width: thin` (the browser's own, which `corpus.py scrollbars` reads from its
  * recording). Text is set in the fonts the table FONTS (tools/fonts/FONTS) pins, each loaded from FONTS_DIR
  * (third_party/fonts, where tools/fonts/fetch.sh puts them and the Makefile checks them by their SHA-256 before running
- * this). It writes what corpus.py reads:
+ * this). R is the device pixel ratio, 1 by default. It writes what corpus.py reads:
  *
- *   #{"unit": 64, "scrollbar": {ENGINE: [AUTO, THIN], ...}}
+ *   #{"unit": 64 * R, "scrollbar": {ENGINE: [AUTO, THIN], ...}}
  *   {"case": NAME, ENGINE: ANSWER, ...}   or   {"case": NAME, "refused": WHY}
  *
  * where each ANSWER is {"viewport": [W, H], "icb": [W, H], "page": [W, H], "boxes": [[ID, X, Y, WIDTH, HEIGHT], ...],
@@ -36,7 +36,7 @@
  * scrolling area, and, as CSSOM View reports them, each scroll container's scrolling area and scrollport.
  *
  * The boxes are every element with an `id`, in document order, as the driver measures them: the border box in the
- * initial containing block, physical, in 1/64 px, and for an element with several fragments (an inline box broken
+ * initial containing block, physical, in 1/64 device px (so UNIT to a CSS px), and for an element with several fragments (an inline box broken
  * across lines) the smallest rectangle holding all of them, as getBoundingClientRect() unions an element's client
  * rects; an inline box split around a block holds that block too (counts_toward()). A box under a transform, its own or
  * an ancestor's, is the smallest rectangle of whole 1/64 px holding its border box mapped through them, as
@@ -160,6 +160,9 @@ static bool on_screen(void * user, const void * element, int pseudo) {
 
 /* Where the answers are written: stdout, or an engine's answer held until every engine has been laid out (answer()). */
 static FILE * g_out;
+
+/* The device pixels of a CSS px (`--ratio`): what a case declares is in CSS px, and what layout gives is in 1/64 device px. */
+static double g_ratio = 1;
 
 static void json_string(const char * s, size_t n) {
   fputc('"', g_out);
@@ -601,8 +604,9 @@ static Declared read_declarations(GMARK_Tree_Document * markup, const char * fil
           die("not a scroll declaration", file);
         }
       }
-      sc.declared_x = (int64_t)x * 64;
-      sc.declared_y = (int64_t)y * 64;
+      /* A scroll position is on whole device px. */
+      sc.declared_x = (int64_t)gmath_floor((double)x * g_ratio + 0.5) * 64;
+      sc.declared_y = (int64_t)gmath_floor((double)y * g_ratio + 0.5) * 64;
       if (strcmp(sc.id, "(viewport)") != 0 && !(sc.node = element_by_id(markup, sc.id, strlen(sc.id)))) {
         die("a scroll declaration names no element", file);
       }
@@ -1537,9 +1541,9 @@ static GLAY_Result caller_image_alpha(void * user, const GMARK_Tree_Node * eleme
       return GLAY_ERR_OOM;
     }
     for (uint32_t y = 0; y < height; y++) {
-      size_t from = (size_t)(((uint64_t)2 * y + 1) * h / ((uint64_t)2 * height));
+      size_t from = (size_t)((((uint64_t)2 * y + 1) * h - 1) / ((uint64_t)2 * height));
       for (uint32_t x = 0; x < width; x++) {
-        size_t of = (size_t)(((uint64_t)2 * x + 1) * w / ((uint64_t)2 * width));
+        size_t of = (size_t)((((uint64_t)2 * x + 1) * w - 1) / ((uint64_t)2 * width));
         g_alpha[(size_t)y * width + x] = rows[from * ((size_t)w * 4 + 1) + 1 + of * 4 + 3];
       }
     }
@@ -2052,7 +2056,7 @@ static void print_hits(const GLAY_Context * context, const GLAY_LayoutResult * r
       if ((it->kind != GLAY_PAINT_DECORATIONS && it->kind != GLAY_PAINT_CONTENT && it->kind != GLAY_PAINT_TEXT &&
               it->kind != GLAY_PAINT_ANNOTATION) ||
           !hittable(it->box, visibility, pointer_events) || !(e = element_of(it->box)) || inert(e) ||
-          !through(list, it->node, declared, &shifts, declared->hits[h].x, declared->hits[h].y, &at)) {
+          !through(list, it->node, declared, &shifts, declared->hits[h].x * g_ratio, declared->hits[h].y * g_ratio, &at)) {
         continue;
       }
       left = glay_unit_to_raw(it->rect.x) / 64.0;
@@ -2130,12 +2134,12 @@ static bool computed_is(const Declared * declared, const GMARK_Tree_Node * n, co
   return is;
 }
 
-/* A computed length in px, as 1/64 px; 0 for anything else. */
+/* A computed length in px, as 1/64 device px; 0 for anything else. */
 static int64_t computed_px(const Declared * declared, const GMARK_Tree_Node * n, const char * property) {
   char * v = computed_text(declared, n, property);
   double d = v ? strtod(v, NULL) : 0;
   gmark_cssom_buffer_free(NULL, v);
-  return (int64_t)(d * 64.0);
+  return (int64_t)gmath_round(d * g_ratio * 64.0);
 }
 
 /* Whether `n` is the containing block of its fixed-position descendants. */
@@ -2367,13 +2371,13 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
 
   place_all(icb, declared, &placed);
   for (size_t i = 0; embedded->root && i < placed.count; i++) {
-    placed.items[i].x += glay_unit_to_raw(embedded->x);
-    placed.items[i].y += glay_unit_to_raw(embedded->y);
+    placed.items[i].x += (int32_t)gmath_round(glay_unit_to_raw(embedded->x) * g_ratio);
+    placed.items[i].y += (int32_t)gmath_round(glay_unit_to_raw(embedded->y) * g_ratio);
   }
   if (embedded->root) {
     /* The page around the rectangle is an svg element that fits in the viewport, which shows no scrollbar. */
-    w = glay_unit_to_raw(vw);
-    h = glay_unit_to_raw(vh);
+    w = (int32_t)(glay_unit_to_raw(vw) * g_ratio);
+    h = (int32_t)(glay_unit_to_raw(vh) * g_ratio);
     fprintf(g_out, "\"icb\": [%lld, %lld]", (long long)w, (long long)h);
   }
   else {
@@ -2570,6 +2574,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
   config.tree_version = &gmark_cssom_markup_tree_version;
   config.tree_version_user = markup; /* no element_state: every element is rendered */
   cenv = gmark_css_environment_default();
+  cenv.device_pixel_ratio = g_ratio;
   memset(&error, 0, sizeof error);
   if (glay_font_metrics_create(fonts, NULL, &metrics, &error) != GLAY_OK ||
       glay_font_metrics_environment(metrics, &cenv, &error) != GLAY_OK) {
@@ -2657,6 +2662,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
     env.version = 1 + e * 8;
     env.viewport_width = vw;
     env.viewport_height = vh;
+    env.device_pixel_ratio = g_ratio;
     env.scrollbar_thickness = g_engines[e].thick;
     env.scrollbar_thin_thickness = g_engines[e].thin;
     env.scrollbar_placement = placement_of(&g_engines[e]);
@@ -2673,7 +2679,7 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
       die(path, "a temporary file for an answer");
     }
     g_out = held[e];
-    fprintf(g_out, "{\"viewport\": [%d, %d], ", glay_unit_to_raw(vw), glay_unit_to_raw(vh));
+    fprintf(g_out, "{\"viewport\": [%.0f, %.0f], ", glay_unit_to_raw(vw) * g_ratio, glay_unit_to_raw(vh) * g_ratio);
     bool restyled = false;
     for (int phase = 0; phase < (declared.restyle_count ? 2 : 1) && !rs.len; phase++) {
       for (int pass = 0; pass < 2 && !rs.len; pass++) {
@@ -2868,11 +2874,20 @@ int main(int argc, char ** argv) {
   if (argc >= 7 && strcmp(argv[1], "--check-layout") == 0) {
     return check_layout(argc, argv);
   }
+  if (argc >= 3 && strcmp(argv[1], "--ratio") == 0) {
+    char * end = NULL;
+    g_ratio = strtod(argv[2], &end);
+    if (*end || !(g_ratio >= 0.25) || !(g_ratio <= 8) || g_ratio * 64 != gmath_floor(g_ratio * 64)) {
+      die("a ratio is from 0.25 to 8, in 64ths", argv[2]);
+    }
+    argc -= 2;
+    argv += 2;
+  }
   if (argc >= 7 && !strchr(argv[5], '=')) {
     at = 7;
   }
   if (argc < 5 || at == argc || (size_t)(argc - at) > MAX_ENGINES) {
-    fprintf(stderr, "usage: answers FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT] ENGINE=AUTO,THIN...\n");
+    fprintf(stderr, "usage: answers [--ratio R] FONTS FONTS_DIR CASES_DIR IMAGES_DIR [WIDTH HEIGHT] ENGINE=AUTO,THIN...\n");
     return 2;
   }
   vw = css_px(at == 7 ? argv[5] : "1280");
@@ -2905,7 +2920,7 @@ int main(int argc, char ** argv) {
     die(argv[1], "no case");
   }
   qsort(names, count, sizeof *names, by_name);
-  fprintf(g_out, "#{\"unit\": 64, \"scrollbar\": {");
+  fprintf(g_out, "#{\"unit\": %.0f, \"scrollbar\": {", 64 * g_ratio);
   for (size_t i = 0; i < g_engine_count; i++) {
     fprintf(g_out, "%s", i ? ", " : "");
     json_string(g_engines[i].name, g_engines[i].name_len);

@@ -589,7 +589,8 @@ typedef struct GLAY_StyledTree {
    * and height are the same as the element's used content box size": it fills the box, its natural size and `object-fit`
    * aside, except as an SVG image keeps its own ratio in the size it is given; one with no natural size (a gradient) is drawn
    * at that size. A larger or smaller image is sampled and not smoothed, as both pinned browsers do it: smoothing would spread its
-   * edges into pixels that are then in the shape. An animated image is its first frame. `*alpha` receives `height` rows of
+   * edges into pixels that are then in the shape; where the center of a pixel falls on the edge between two of the image's, it
+   * is the one before (to the left, or above), as at a device pixel ratio of 1.5 every third one does. An animated image is its first frame. `*alpha` receives `height` rows of
    * `width` bytes, 0 transparent and 255 opaque, `*stride` bytes from one row to the next, valid until the next call of
    * this callback or the end of the layout call. `*valid` (true on entry) false is an image that failed to load or decode,
    * or that the page may not read (the text asks for a CORS-enabled fetch): there is then no shape, as for `none`. A change
