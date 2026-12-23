@@ -197,13 +197,15 @@ def read_pins(path):
                 pins["image_id"] = parts[2]
             elif parts[0] in ENGINES and len(parts) == 2:
                 pins[parts[0]] = parts[1]
+            elif parts[0] == "fontconfig" and len(parts) == 2:
+                pins["fontconfig"] = parts[1]
             elif parts[0] == "font" and len(parts) in (3, 4):
                 pins["font"][parts[1]] = parts[2]
                 if len(parts) == 4:
                     pins["family"][parts[1]] = parts[3]
             else:
                 raise CorpusError("%s:%d: not a pin line: %r" % (path, number, line))
-    for key in ("image", "image_id", "chromium", "firefox"):
+    for key in ("image", "image_id", "chromium", "firefox", "fontconfig"):
         if key not in pins:
             raise CorpusError("%s: no %s pin" % (path, key))
     if not pins["font"]:
@@ -489,7 +491,8 @@ def read_recording(path, engine, pins, driver, images):
         raise CorpusError("%s: no header line" % path)
     header = json.loads(lines[0][1:])
     want = {"engine": engine, "browser": pins[engine], "unit": unit, "image": pins["image"],
-            "image_id": pins["image_id"], "fonts": pins["font"], "driver": driver, "images": images}
+            "image_id": pins["image_id"], "fonts": pins["font"], "driver": driver, "images": images,
+            "fontconfig": pins["fontconfig"]}
     for key, value in want.items():
         if header.get(key) != value:
             raise CorpusError("%s: the header's %s is %s, where %s is expected (PINS, and the driver's and images.py's SHA-256)" % (path, key, json.dumps(header.get(key)),
@@ -854,7 +857,7 @@ def report(corpus, scored):
 
 CASE = ('<!doctype html>\n<meta name="spec" content="css2 §10.3.3">\n<meta name="assert" content="%s">\n%s'
         '<link rel="stylesheet" href="/fonts/ahem.css">\n<div id="a">X</div><div id="b"></div>\n')
-PINS = ("image\tref@sha256:00\tsha256:11\nchromium\t1.0\nfirefox\t2.0\nfont\tAhem.ttf\taa\n")
+PINS = ("image\tref@sha256:00\tsha256:11\nchromium\t1.0\nfirefox\t2.0\nfontconfig\tbb\nfont\tAhem.ttf\taa\n")
 
 
 def _write_fixture(root, plant=None):
@@ -910,7 +913,7 @@ def _write_fixture(root, plant=None):
     for engine, (unit, _) in ENGINES.items():
         header = {"engine": engine, "browser": "1.0" if engine == "chromium" else "2.0", "unit": unit,
                   "image": "ref@sha256:00", "image_id": "sha256:11", "fonts": {"Ahem.ttf": "aa"}, "driver": driver,
-                  "images": images, "scrollbar": list(SCROLLBARS[engine])}
+                  "images": images, "fontconfig": "bb", "scrollbar": list(SCROLLBARS[engine])}
         if plant == "scrollbar-header" and engine == "firefox":
             header["scrollbar"] = [6, 12]
         icb = [1280 * unit, 800 * unit]

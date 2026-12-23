@@ -74,6 +74,7 @@ struct GLAY_Box {
   const void * text_node;     /* the text node whose data `text` is a slice of (box_internal.h); NULL: none */
   size_t text_offset;         /* the byte of that data it begins at */
   bool leader;                 /* a text run that is a leader() */
+  bool in_formula;             /* a box above it is of a formula (box_math.h) */
   uint8_t break_clear;         /* the sides a forced break clears (box_internal.h) */
   bool excludes;               /* its last laying found exclusions of its own (box_internal.h) */
   void * anchored;             /* what its containing block resolved of its anchor functions (box_internal.h) */
@@ -279,6 +280,7 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
   b->style = init->style;
   b->style_version = init->style_version;
   b->content_version = init->content_version;
+  b->in_formula = parent && (parent->math || parent->in_formula);
   if (parent && linked) {
     if (parent->last_child) {
       parent->last_child->next_sibling = b;
@@ -698,6 +700,10 @@ const GLAY_BoxFrameset * glay__box_frameset(const GLAY_Box * box) {
 
 GLAY_BoxMath * glay__box_math(const GLAY_Box * box) {
   return box->math;
+}
+
+bool glay_box_math_text(const GLAY_Box * box) {
+  return box && box->in_formula && glay_box_text(box, NULL);
 }
 
 void glay__box_set_leader(GLAY_Box * box) {

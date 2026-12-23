@@ -101,6 +101,9 @@ GLAY_Unit glay__math_block_offset(const GLAY_MathBox * parent, GLAY_Unit rise, G
  */
 GLAY_Unit glay__math_centered(GLAY_Unit outer, GLAY_Unit inner, bool * clamped);
 
+/** How far ink reaches past the baseline on one side, as a box has it: out to a whole device px. */
+GLAY_Unit glay__math_ink_px(GLAY_Unit reach, bool * clamped);
+
 /* ---- <mrow> ---- */
 
 /** One in-flow child of a row. */

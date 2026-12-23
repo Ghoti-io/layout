@@ -12,6 +12,13 @@
 image	localhost/ghoti-layout-oracle-browsers:159.0.8154.112-162.0.2@sha256:da9239a69633f8964f5e17e57094ddbab3d06b8184a15cc391eb6238187bed0c	sha256:d08b8e73d429dee8fefb3c2954f3e7d45bd675a2d9b522bb8e2df7effbb86920
 chromium	159.0.8154.112
 firefox	162.0.2
+# fontconfig: the SHA-256 of unhinted.conf, the FONTCONFIG_FILE both browsers run with. Hinting is a setting of the platform, and
+#   a token of a formula is as tall as its ink as drawn; without hinting the ink and the advances are the font's outlines. Of the
+#   cases without a formula none measures otherwise with the image's own setting.
+fontconfig	cbe2820efb8eabdc08e3fb6b5da792548ee829f28844a55be3e777bef77b97cf
+# motion-coord-box-radius measures otherwise from run to run, in Chromium only: the scrollWidth and scrollHeight of its c and p are
+#   210 by 120 and 230 by 110 CSS px in some runs, 200 by 100 and 200 by 100 in others. The recording holds the second; a new one that
+#   holds the first has found no change. Its rulings give the first.
 font	Ahem.ttf	b719ecb31c5b21fc573c03f6421c74ac63c271a5a3ff841e34f9705fb94b8448	Ahem
 font	ahem.css	5d8b9526d7be573871022125d5ec44f4893e4d851c26ab3fb6df44219422111c
 font	CSSFWOrientationTest.otf	6415b31659d4137850f284484574b9232a00ce23ee4400a6655d98031a034cce	CSSFWOrientationTest

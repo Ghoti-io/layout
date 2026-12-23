@@ -52,6 +52,11 @@ GLAY_Unit glay__math_centered(GLAY_Unit outer, GLAY_Unit inner, bool * clamped) 
   return glay_unit_from_raw(glay_unit_div_(raw(outer) - raw(inner), 2, GLAY_ROUND_ZERO), clamped);
 }
 
+GLAY_Unit glay__math_ink_px(GLAY_Unit reach, bool * clamped) {
+  const int64_t over = raw(reach) % GLAY_UNIT_PER_PX;
+  return glay_unit_from_raw(raw(reach) + (over > 0 ? GLAY_UNIT_PER_PX - over : -over), clamped);
+}
+
 void glay__math_row_init(GLAY_MathRow * row, bool add_space) {
   memset(row, 0, sizeof *row);
   row->add_space = add_space;

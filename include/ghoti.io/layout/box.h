@@ -247,6 +247,15 @@ GLAY_API const void * glay_box_content_style(const GLAY_Box * box);
 GLAY_API const char * glay_box_text(const GLAY_Box * box, size_t * length);
 
 /**
+ * @brief Whether `box` is text in a formula: a token's (`mi`, `mn`, `mo`, `ms`, `mtext`), or that of any other element in a `math`.
+ *
+ * Layout measures a token by the ink of its unhinted outlines, so a painter draws those: a hinted glyph's ink can be up to a
+ * device px off where the formula has it. The rest of a formula's text is drawn as its tokens are. False for NULL and for a box
+ * with no text.
+ */
+GLAY_API bool glay_box_math_text(const GLAY_Box * box);
+
+/**
  * @brief Where a box's text is in its text node: its text is the bytes of the node's data from `*offset` for as many as
  * glay_box_text() has.
  *

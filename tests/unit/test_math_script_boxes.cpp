@@ -293,10 +293,20 @@ TEST(MathScriptBoxes, ScriptsStandByTheInkOfAStretchedBase) {
   // The subscript's is SubscriptBaselineDropMin, 16, below the foot of it.
   EXPECT_NEAR(l.of("#w").y - b.y, b.ascent + b.descent + 16 - 56, 0.1);
   EXPECT_EQ(l.of("#u").x, a.width);
-  // Over a stretched brace: its ink, 83.5 above the baseline, and StretchStackTopShiftUp, 80.
+  // Over a stretched brace: its ink, 83.5 above the baseline and so 84, and StretchStackTopShiftUp, 80.
   Laid o("<math><mover><mo id=a>&#x23DE;</mo><mn id=u>XX</mn></mover></math>");
-  EXPECT_NEAR(o.of("#a").ascent, 83.5, 0.1);
+  EXPECT_EQ(o.of("#a").ascent, 84);
   EXPECT_NEAR(o.of("#a").y - o.of("#u").y, 80 + 56, 0.1);
+}
+
+// An assembly along the inline axis is as tall as the ink of its parts, out to whole px above and below its baseline.
+TEST(MathScriptBoxes, AnAssemblyAcrossIsAsTallAsItsPartsInWholePixels) {
+  Laid l("<math>"
+         "<mover><mn style='font-size:600px'>X</mn><mo id=c>&#x23DE;</mo></mover></math>");
+  const Drawn c = l.of("#c");
+  EXPECT_GT(c.glyphs, 1u);
+  EXPECT_EQ(c.ascent, std::ceil(c.ascent));
+  EXPECT_EQ(c.descent, std::ceil(c.descent));
 }
 
 TEST(MathScriptBoxes, LimitsMoveInCompactStyle) {

@@ -25,7 +25,7 @@
  *
  * A token's content is a block container's, laid out by the block mode and inline layout. Two things are its own: its text
  * does not wrap (glay__math_text_owner()), and where it is text and nothing else its one line is no line box but the text
- * itself, as tall as its ink, which is what this file makes of it.
+ * itself, as tall as its ink in whole device px, which is what this file makes of it.
  */
 
 #include "../core/error_internal.h"
@@ -145,10 +145,14 @@ GLAY_Result glay__math_token_fit(const GLAY_BlockModeData * data, BlockLocal * l
     const GLAYINLINE_Rect * ink = &view.line->ink;
     if (ink->width > 0 || ink->height > 0) {
       const double baseline = view.line->baseline;
-      if (!glay_unit_from_measure(baseline - ink->y, &ascent, &l->clamped) ||
-          !glay_unit_from_measure(ink->y + ink->height - baseline, &descent, &l->clamped)) {
+      /* Each reach in the whole units it covers, rounded down as the negative of a measure is: ink that passes a device px by
+         less than a unit does not pass it. */
+      if (!glay_unit_from_measure(ink->y - baseline, &ascent, &l->clamped) ||
+          !glay_unit_from_measure(baseline - (ink->y + ink->height), &descent, &l->clamped)) {
         return glay__block_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave ink bounds that are not numbers", "layout-inline");
       }
+      ascent = glay__math_ink_px(glay_unit_sub(glay_unit_zero(), ascent, &l->clamped), &l->clamped);
+      descent = glay__math_ink_px(glay_unit_sub(glay_unit_zero(), descent, &l->clamped), &l->clamped);
     }
     if ((r = italic_of(l, view.line, &l->math_content.italic_correction, error)) != GLAY_OK) {
       return r;

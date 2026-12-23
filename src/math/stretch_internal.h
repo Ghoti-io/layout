@@ -169,6 +169,14 @@ void glay__math_construction_free(GLAY_MathConstruction * construction);
 GLAY_Result glay__math_stretch(const GLAY_MathConstruction * construction, GLAY_Unit target, GLAY_MathStretched * out,
     bool * clamped, GLAY_Error * error);
 
+/**
+ * The same for an operator, whose box is its ink out to whole device px (glay__math_ink_px()): `*out` has the ink so where it
+ * is one glyph, or an assembly on the inline axis, and on the block axis a glyph is as tall as that box when it is compared with
+ * the target. An assembly is not rounded along its axis.
+ */
+GLAY_Result glay__math_stretch_boxed(const GLAY_MathConstruction * construction, GLAY_Unit target, GLAY_MathStretched * out,
+    bool * clamped, GLAY_Error * error);
+
 /** The glyph as it is, for what draws it also where the construction does not exist (a radical sign). False: the face cannot
     read it, and `*out` is zeroed. */
 bool glay__math_unstretched(const GLAY_MathConstruction * construction, GLAY_Unit target, GLAY_MathStretched * out);

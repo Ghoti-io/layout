@@ -79,7 +79,7 @@ typedef struct GLAY_BoxMath {
   bool result_over;      ///< Of an `mlongdiv`: the second is a row of the stack.
 } GLAY_BoxMath;
 
-/** Keep a copy of `math` as the box's: the box is laid out by a math mode. ::GLAY_ERR_OOM leaves it as it was. */
+/** Keep a copy of `math` as the box's, before it has a child: the box is laid out by a math mode. ::GLAY_ERR_OOM leaves it as it was. */
 GLAY_Result glay__box_set_math(GLAY_Box * box, const GLAY_BoxMath * math, GLAY_Error * error);
 /** The box's own record, which a change in the formula updates in place; NULL for a box of no formula. */
 GLAY_BoxMath * glay__box_math(const GLAY_Box * box);

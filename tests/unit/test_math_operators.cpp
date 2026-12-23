@@ -129,7 +129,140 @@ GMARK_Tree_Node * append(Page & p, GMARK_Tree_Node * parent, const char * name, 
   return n;
 }
 
+// A parenthesis of a font size beside a square of Ahem of so many em, whose ink it is stretched to.
+Drawn parenthesis(double size, double target) {
+  const Laid l("<math><mrow><mo id=t symmetric=false>(</mo><mn style='font-size:" + std::to_string(target) + "em'>X</mn></mrow></math>",
+      "math{font-size:" + std::to_string(size) + "px}");
+  return l.of("#t");
+}
+
 } // namespace
+
+// A token's and a large operator's ink reaches whole device px from the baseline, each way; an operator is then centered on the
+// axis. Chromium 159's boxes in device px, recorded with hinting off, so that its ink is the font's outline.
+TEST(MathOperators, InkIsOutToWholeDevicePixels) {
+  const struct {
+    double ratio, size;
+    const char * text;
+    double ascent, descent;
+  } rows[] = {
+      {1, 17, "∑", 15.88, 7.125}, {1, 17, "∫", 24.88, 16.12}, {1, 17, "b", 12, 1}, {1, 17, "g", 9, 4},
+      {1, 17, "4", 11, 0}, {1, 17, "Q", 12, 3}, {1, 17, "=", 7, -2}, {1, 17, "−", 5, -3},
+      {1, 40, "∑", 37.31, 16.69}, {1, 40, "∫", 57.81, 37.19}, {1, 40, "b", 29, 1}, {1, 40, "g", 20, 10},
+      {1, 40, "4", 26, 0}, {1, 40, "Q", 27, 7}, {1, 40, "=", 16, -4}, {1, 40, "−", 12, -9},
+      {1.5, 17, "∑", 24.08, 10.92}, {1.5, 17, "∫", 37.08, 23.92}, {1.5, 17, "b", 18, 1}, {1.5, 17, "g", 13, 6},
+      {1.5, 17, "4", 17, 0}, {1.5, 17, "Q", 18, 5}, {1.5, 17, "=", 11, -3}, {1.5, 17, "−", 8, -5},
+      {1.5, 40, "∑", 55.97, 25.03}, {1.5, 40, "∫", 86.47, 55.53}, {1.5, 40, "b", 43, 1}, {1.5, 40, "g", 30, 15},
+      {1.5, 40, "4", 39, 0}, {1.5, 40, "Q", 41, 11}, {1.5, 40, "=", 24, -7}, {1.5, 40, "−", 18, -13},
+      {2, 17, "∑", 31.77, 14.23}, {2, 17, "∫", 49.27, 31.73}, {2, 17, "b", 24, 1}, {2, 17, "g", 17, 8},
+      {2, 17, "4", 22, 0}, {2, 17, "Q", 23, 6}, {2, 17, "=", 14, -4}, {2, 17, "−", 10, -7},
+      {2, 40, "∑", 74.12, 32.88}, {2, 40, "∫", 115.1, 73.88}, {2, 40, "b", 57, 1}, {2, 40, "g", 39, 19},
+      {2, 40, "4", 52, 0}, {2, 40, "Q", 54, 14}, {2, 40, "=", 32, -9}, {2, 40, "−", 24, -18},
+  };
+  for (const auto & row : rows) {
+    SCOPED_TRACE(::testing::Message() << row.text << " of " << row.size << "px at " << row.ratio);
+    const AtRatio at(row.ratio);
+    const Laid l("<math display=block><mo id=t>" + std::string(row.text) + "</mo></math>",
+        "math{font-size:" + std::to_string(row.size) + "px}");
+    const Drawn d = l.of("#t");
+    EXPECT_NEAR(d.ascent, row.ascent, 0.051); // four digits were kept
+    EXPECT_NEAR(d.descent, row.descent, 0.051);
+  }
+}
+
+// So does the ink of the one glyph a stretched operator is drawn with, about its own baseline and before it is centered.
+// The font's parentheses of 1427 and 2625 units, which 1.3em and 2.45em ask for, have ink of 983 and 443, 1582 and 1042 units
+// above and below the baseline: 40px at 1 has 39.32 and 17.72, 40 and 18 px, and at 1.5, 58.98 and 26.58, 59 and 27.
+TEST(MathOperators, AStretchedGlyphIsOutToWholeDevicePixels) {
+  const struct {
+    double ratio, size, target, height;
+  } rows[] = {
+      {1, 17, 1.3, 17 + 8}, {1, 17, 2.45, 27 + 18}, {1, 40, 1.3, 40 + 18}, {1, 40, 2.45, 64 + 42},
+      {1.5, 17, 1.3, 26 + 12}, {1.5, 17, 2.45, 41 + 27}, {1.5, 40, 1.3, 59 + 27}, {1.5, 40, 2.45, 95 + 63},
+      {2, 17, 1.3, 34 + 16}, {2, 17, 2.45, 54 + 36}, {2, 40, 1.3, 79 + 36}, {2, 40, 2.45, 127 + 84},
+  };
+  for (const auto & row : rows) {
+    SCOPED_TRACE(::testing::Message() << row.size << "px at " << row.ratio << ", " << row.target << "em");
+    const AtRatio at(row.ratio);
+    const Drawn d = parenthesis(row.size, row.target);
+    EXPECT_EQ(d.glyphs, 1u);
+    EXPECT_EQ(d.ascent + d.descent, row.height);
+  }
+}
+
+// An assembly of parts is as tall as they come out. 212.156 and 90.484 device px are what Chromium 159 gives at each ratio for
+// the same size in device px.
+TEST(MathOperators, AnAssemblyIsNotRoundedToDevicePixels) {
+  for (double ratio : {1., 1.5, 2.}) {
+    for (const auto & [size, height] : {std::pair{17., 90.484}, std::pair{40., 212.156}}) {
+      SCOPED_TRACE(::testing::Message() << size << " device px at " << ratio);
+      const AtRatio at(ratio);
+      const Drawn d = parenthesis(size / ratio, 4.8);
+      const double tall = d.ascent + d.descent;
+      EXPECT_GT(d.glyphs, 1u);
+      EXPECT_NEAR(tall, height, 0.4); // (the overlap of its parts is held in 1/64 px here)
+      EXPECT_GT(std::abs(tall - std::round(tall)), 0.05);
+    }
+  }
+}
+
+// The second form is of 1187 units and its ink of 863 and 323, 35 and 13 px at 40px, and the first's 30 and 8: they are taken up
+// to targets of 48 and 38, as in Chromium 159. The mn is a square of Ahem, of whole px above and below its baseline.
+TEST(MathOperators, AFormIsAsTallAsItsBoxWhenItIsChosen) {
+  for (const auto & [target, height] : {std::pair{30, 38}, std::pair{40, 48}, std::pair{50, 58}}) {
+    const Laid l("<math><mrow><mo id=t symmetric=false>(</mo><mn style='font-size:" + std::to_string(target) + "px'>X</mn></mrow></math>",
+        "math{font-size:40px}");
+    const Drawn d = l.of("#t");
+    EXPECT_EQ(d.ascent + d.descent, height) << target;
+  }
+  for (const auto & [least, height] : {std::pair{"38px", 38}, std::pair{"38.1px", 48}, std::pair{"48px", 48}, std::pair{"48.1px", 58}}) {
+    const Laid l(std::string("<math><mrow><mo id=t minsize=") + least + ">(</mo></mrow></math>", "math{font-size:40px}");
+    const Drawn d = l.of("#t");
+    EXPECT_EQ(d.ascent + d.descent, height) << least;
+  }
+}
+
+// With nothing beside it a parenthesis is stretched to its own ink, which its glyph covers at every size.
+TEST(MathOperators, AnOperatorAloneKeepsItsSize) {
+  for (double size : {10., 17., 40., 71.}) {
+    const Laid l("<math><mrow><mo id=t>(</mo></mrow></math>", "math{font-size:" + std::to_string(size) + "px}");
+    const Drawn d = l.of("#t");
+    EXPECT_EQ(d.ascent + d.descent, std::ceil(size * 0.736) + std::ceil(size * 0.196)) << size;
+  }
+}
+
+// Which text a painter draws unhinted: a formula's, in a token or in another element in it, and nothing beside it.
+TEST(MathOperators, TheTextOfAFormulaIsMathText) {
+  const Laid l("<p id=p>X</p><math><mi id=i>X</mi><mo id=o>=</mo><mtext id=h><span id=s>X</span></mtext>"
+               "<semantics><mi></mi><annotation id=a style=display:inline>X</annotation></semantics>"
+               "<mtable><mtr><mtd id=c><mtext id=m>X</mtext></mtd></mtr></mtable></math>");
+  GLAY_ContextView view{};
+  glay__context_view(l.context.c, &view);
+  std::map<const void *, bool> said;
+  std::vector<const GLAY_Box *> todo(1, glay_box_tree_root(view.boxes));
+  while (!todo.empty()) {
+    const GLAY_Box * b = todo.back();
+    todo.pop_back();
+    if (glay_box_text(b, nullptr) && glay_box_parent(b)) {
+      const GLAY_Box * in = glay_box_parent(b);
+      while (glay_box_anonymous(in)) {
+        in = glay_box_parent(in);
+      }
+      said[glay_box_node(in)] = glay_box_math_text(b);
+    }
+    else {
+      EXPECT_FALSE(glay_box_math_text(b));
+    }
+    for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k)) {
+      todo.push_back(k);
+    }
+  }
+  const std::map<const void *, bool> want = {
+      {l.page.el("#p"), false}, {l.page.el("#i"), true}, {l.page.el("#o"), true},
+      {l.page.el("#s"), true}, {l.page.el("#a"), true}, {l.page.el("#m"), true}};
+  EXPECT_EQ(said, want);
+  EXPECT_FALSE(glay_box_math_text(nullptr));
+}
 
 TEST(MathOperators, AFenceIsStretchedToItsRow) {
   const struct {
@@ -137,34 +270,37 @@ TEST(MathOperators, AFenceIsStretchedToItsRow) {
     int glyph;
     double width, ascent, descent;
   } cases[] = {
+      // Each glyph's ink is out to whole px above and below its baseline, then centered: "(" is 74 and 20, 47 on each side of the axis.
+      // A form is as tall as that when it is chosen.
       // The Ahem letter reaches 80 above and 20 below. Symmetric about the axis: 54.2 each way, so 108.4.
-      {"<mo id=t>(</mo><mn>X</mn>", 1301, 38.1, 59.35 + 25.8, 59.35 - 25.8},
-      {"<mn>X</mn><mo id=t form=prefix>(</mo>", 1301, 38.1, 85.15, 33.55},
+      {"<mo id=t>(</mo><mn>X</mn>", 1301, 38.1, 60 + 25.8, 60 - 25.8},
+      {"<mn>X</mn><mo id=t form=prefix>(</mo>", 1301, 38.1, 85.8, 34.2},
       // Not symmetric: 100 tall, and the middle of the glyph at the middle of the letter, 30 above the baseline.
-      {"<mo id=t symmetric=false>(</mo><mn>X</mn>", 1301, 38.1, 89.35, 29.35},
+      {"<mo id=t symmetric=false>(</mo><mn>X</mn>", 1301, 38.1, 90, 30},
       // Nothing beside it, or only others that stretch: 0, then what that gives; the character's own height is its least size.
-      {"<mo id=t>(</mo>", 1064, 35.7, 46.6 + 25.8, 46.6 - 25.8},
-      {"<mo id=t>(</mo><mo>)</mo>", 1064, 35.7, 72.4, 20.8},
-      // The others are laid out as they are first: this one is 186.4 tall.
-      {"<mo id=t>(</mo><mo style='font-size:200px'>(</mo>", 1306, -1, 145, 93.4},
+      {"<mo id=t>(</mo>", 1064, 35.7, 47 + 25.8, 47 - 25.8},
+      {"<mo id=t>(</mo><mo>)</mo>", 1064, 35.7, 72.8, 21.2},
+      // The others are laid out as they are first: this one is 188 tall, and 239.6 is asked for.
+      {"<mo id=t>(</mo><mo style='font-size:200px'>(</mo>", 1306, -1, 120 + 25.8, 120 - 25.8},
       // minsize: 59.6 is asked for. The first form of 200 or more is 214.5 tall.
-      {"<mo id=t minsize=200px>(</mo><mi>X</mi>", 1305, 47.3, 107.25 + 25.8, 107.25 - 25.8},
-      {"<mo id=t minsize=200px maxsize=100px>(</mo><mi>X</mi>", 1305, 47.3, 133.05, 81.45},
-      {"<mo id=t minsize=2em>(</mo><mi>X</mi>", 1305, 47.3, 133.05, 81.45},
+      {"<mo id=t minsize=200px>(</mo><mi>X</mi>", 1305, 47.3, 108 + 25.8, 108 - 25.8},
+      {"<mo id=t minsize=200px maxsize=100px>(</mo><mi>X</mi>", 1305, 47.3, 133.8, 82.2},
+      {"<mo id=t minsize=2em>(</mo><mi>X</mi>", 1305, 47.3, 133.8, 82.2},
       // Nothing to be stretched to: minsize about the axis.
-      {"<mo id=t symmetric=false minsize=200px>(</mo><mn></mn>", 1305, 47.3, 133.05, 81.45},
+      {"<mo id=t symmetric=false minsize=200px>(</mo><mn></mn>", 1305, 47.3, 133.8, 82.2},
       // maxsize: 428.4 is asked for.
-      {"<mo id=t maxsize=120px>(</mo><mn style='font-size:300px'>X</mn>", 1302, -1, 71.35 + 25.8, 71.35 - 25.8},
-      {"<mo id=t maxsize=150%>(</mo><mn style='font-size:300px'>X</mn>", 1302, -1, 97.15, 45.55}, // 139.8
-      {"<mo id=t minsize=-4em maxsize=0>(</mo><mn>X</mn>", 1064, 35.7, 72.4, 20.8},
+      {"<mo id=t maxsize=120px>(</mo><mn style='font-size:300px'>X</mn>", 1301, 38.1, 85.8, 34.2},
+      {"<mo id=t maxsize=121px>(</mo><mn style='font-size:300px'>X</mn>", 1302, -1, 72 + 25.8, 72 - 25.8},
+      {"<mo id=t maxsize=150%>(</mo><mn style='font-size:300px'>X</mn>", 1302, -1, 97.8, 46.2}, // 141
+      {"<mo id=t minsize=-4em maxsize=0>(</mo><mn>X</mn>", 1064, 35.7, 72.8, 21.2},
       // An operator in rows of its own is told the same.
-      {"<mrow><mstyle><mo id=t>(</mo></mstyle></mrow><mn>X</mn>", 1301, 38.1, 85.15, 33.55},
+      {"<mrow><mstyle><mo id=t>(</mo></mstyle></mrow><mn>X</mn>", 1301, 38.1, 85.8, 34.2},
       // A row that is no embellished operator stretches its own.
-      {"<mrow><mo id=t>(</mo><mi>X</mi></mrow><mn>X</mn>", 1064, 35.7, 72.4, 20.8},
+      {"<mrow><mo id=t>(</mo><mi>X</mi></mrow><mn>X</mn>", 1064, 35.7, 72.8, 21.2},
       // A child's ink is what counts, a border among it and neither margins nor padding; and a comment is no text.
-      {"<mo id=t>(<!-- --></mo><mi style='margin-top:92px'>X</mi>", 1064, 35.7, 72.4, 20.8},
-      {"<mo id=t>(</mo><mi style='padding-top:92px'>X</mi>", 1064, 35.7, 72.4, 20.8},
-      {"<mo id=t>(</mo><mi style='border-top:92px solid'>X</mi>", 1303, -1, 83.35 + 25.8, 83.35 - 25.8},
+      {"<mo id=t>(<!-- --></mo><mi style='margin-top:92px'>X</mi>", 1064, 35.7, 72.8, 21.2},
+      {"<mo id=t>(</mo><mi style='padding-top:92px'>X</mi>", 1064, 35.7, 72.8, 21.2},
+      {"<mo id=t>(</mo><mi style='border-top:92px solid'>X</mi>", 1303, -1, 84 + 25.8, 84 - 25.8},
   };
   for (const auto & k : cases) {
     Laid l(std::string("<math><mrow>") + k.row + "</mrow></math>");
@@ -214,13 +350,14 @@ TEST(MathOperators, OneThatIsNotAGlyphIsText) {
 }
 
 TEST(MathOperators, ALargeOperatorIsLargeInDisplayStyle) {
-  // At least 180 tall is asked for. The largest form of the sum is 132.6 (glyph 1647).
+  // At least 180 tall is asked for. The largest form of the sum (glyph 1647) has ink 91.9 above its baseline and 40.6 below: 92 and 41
+  // in whole px, so 66.5 on each side of the axis.
   Laid l("<math display=block><mo id=e1>&sum;</mo><mo id=e2 largeop=false>&sum;</mo><mstyle style='math-style:compact'><mo id=e3>&sum;</mo></mstyle>"
          "<mo id=e4 symmetric=false>&int;</mo><mo id=e7>&int;</mo><mo id=e5 largeop=true>+</mo></math><math><mo id=e6>&sum;</mo></math>");
   const Drawn d = l.of("#e1");
   EXPECT_EQ(d.glyph, 1647);
-  EXPECT_NEAR(d.ascent, 66.3 + 25.8, 0.1);
-  EXPECT_NEAR(d.descent, 66.3 - 25.8, 0.1);
+  EXPECT_NEAR(d.ascent, 66.5 + 25.8, 0.04);
+  EXPECT_NEAR(d.descent, 66.5 - 25.8, 0.04);
   for (const char * id : {"#e2", "#e3", "#e5", "#e6"}) {
     EXPECT_EQ(l.of(id).glyph, -1) << id;
   }

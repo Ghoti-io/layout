@@ -27,6 +27,7 @@
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
+#include "row_internal.h"
 #include "stretch_internal.h"
 
 #include <ghoti.io/font/cmap.h>
@@ -559,6 +560,89 @@ GLAY_Result glay__math_stretch(const GLAY_MathConstruction * c, GLAY_Unit target
     one_glyph(&g, lo < c->size_count, out);
   }
   return r;
+}
+
+/* The glyph's ink as its box has it. */
+static void box_of(GLAY_MathGlyph * g, bool * clamped) {
+  g->ascent = glay__math_ink_px(g->ascent, clamped);
+  g->descent = glay__math_ink_px(g->descent, clamped);
+}
+
+/* Take the glyph, whatever `out` held. */
+static void take(const GLAY_MathConstruction * c, const GLAY_MathGlyph * g, GLAY_MathStretched * out) {
+  memset(out, 0, sizeof *out);
+  out->axis = c->axis;
+  one_glyph(g, true, out);
+}
+
+static bool box_covers(const GLAY_MathGlyph * g, GLAY_Unit target) {
+  return raw(g->ascent) + raw(g->descent) >= raw(target);
+}
+
+GLAY_Result glay__math_stretch_boxed(const GLAY_MathConstruction * c, GLAY_Unit target, GLAY_MathStretched * out, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_MathGlyph g = c->base;
+  GLAY_Result r = glay__math_stretch(c, target, out, clamped, error);
+  bool found = false, any = false;
+  size_t at = c->size_count;
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (c->axis == GLAY_MATH_AXIS_BLOCK) {
+    box_of(&g, clamped);
+    if (box_covers(&g, target)) {
+      take(c, &g, out);
+      return GLAY_OK;
+    }
+    /* From the first variant that is long enough by its AdvanceMeasurement, which a box is within two px of: back over those
+       whose boxes cover the target too, or on to one whose box does. */
+    at = 0;
+    for (size_t hi = c->size_count; at < hi;) {
+      const size_t mid = at + (hi - at) / 2;
+      if (glay_unit_cmp(c->sizes[mid].size, target) < 0) {
+        at = mid + 1;
+      }
+      else {
+        hi = mid;
+      }
+    }
+    for (size_t i = at; i-- > 0;) {
+      if ((r = glay__math_glyph_read(&c->font, c->sizes[i].glyph, &found, &g, clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      box_of(&g, clamped);
+      if (!found || !box_covers(&g, target)) {
+        break;
+      }
+      take(c, &g, out);
+      any = true;
+    }
+    for (size_t i = at; !any && i < c->size_count; i++) {
+      if ((r = glay__math_glyph_read(&c->font, c->sizes[i].glyph, &found, &g, clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      box_of(&g, clamped);
+      if (found && box_covers(&g, target)) {
+        take(c, &g, out);
+        any = true;
+      }
+    }
+    if (any) {
+      return GLAY_OK;
+    }
+    if (at < c->size_count && c->has_assembly) {
+      memset(out, 0, sizeof *out);
+      out->axis = c->axis;
+      assemble(c, raw(target), out, clamped);
+      return GLAY_OK;
+    }
+  }
+  /* Across the axis an assembly's ink is that of its glyphs; along it, a sum of advances. */
+  if (!out->part_count || c->axis == GLAY_MATH_AXIS_INLINE) {
+    out->ascent = glay__math_ink_px(out->ascent, clamped);
+    out->descent = glay__math_ink_px(out->descent, clamped);
+  }
+  return GLAY_OK;
 }
 
 /* ---- the glyphs ---- */

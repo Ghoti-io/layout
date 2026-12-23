@@ -25,7 +25,7 @@ DIR holds the pinned fonts, every file PINS names (third_party/fonts/, where too
 checked against its SHA-256 before anything runs, and the driver serves those files and no other fonts; images.py
 writes the corpus's images into a fresh directory, which the driver serves at /images/. The browser image must be the
 one PINS names, by image ID. The driver's self-test runs first; then the image is run with no network, with the cases and the fonts mounted read only, and
-geometry_driver.mjs measures every case. Writes recorded/<engine>.jsonl, cases sorted by name, each with the
+geometry_driver.mjs measures every case, with the platform's hinting off (PINS, fontconfig). Writes recorded/<engine>.jsonl, cases sorted by name, each with the
 SHA-256 of the case file it measured, and the header carries the browser's scrollbar thicknesses as the driver measured
 them. A case a browser could not measure fails the recording, and nothing is
 written for that engine.
@@ -93,7 +93,7 @@ def kept(path, header, cases, names):
 
 def record(engine, image, pins, fonts, pictures, names, every):
     cases = os.path.join(HERE, "cases")
-    argv = [ENGINE, "run", "--rm", "-i", "--network", "none",
+    argv = [ENGINE, "run", "--rm", "-i", "--network", "none", "--env", "FONTCONFIG_FILE=/corpus/unhinted.conf",
             "--volume", "%s:/corpus:ro" % HERE, "--volume", "%s:/fonts:ro" % fonts, "--volume", "%s:/images:ro" % pictures,
             image, "node", "/corpus/geometry_driver.mjs", engine, "/corpus/cases", "/fonts", "/images"]
     # Each pinned file, with the family its faces must have (none for a style sheet).
@@ -120,7 +120,8 @@ def record(engine, image, pins, fonts, pictures, names, every):
     header = {"engine": engine, "browser": pins[engine], "unit": unit, "image": pins["image"],
               "image_id": pins["image_id"], "fonts": pins["font"],
               "driver": corpus.sha256(os.path.join(HERE, "geometry_driver.mjs")),
-              "images": corpus.sha256(os.path.join(HERE, "images.py")), "scrollbar": scrollbar}
+              "images": corpus.sha256(os.path.join(HERE, "images.py")), "fontconfig": pins["fontconfig"],
+              "scrollbar": scrollbar}
     first = "#" + json.dumps(header, sort_keys=True)
     rows = kept(os.path.join(HERE, "recorded", engine + ".jsonl"), first, every, names)
     for answer in answers:
@@ -144,6 +145,8 @@ def main():
                 raise corpus.CorpusError("%s: no such file" % path)
             if corpus.sha256(path) != digest:
                 raise corpus.CorpusError("%s: SHA-256 %s, and PINS says %s" % (path, corpus.sha256(path), digest))
+        if corpus.sha256(os.path.join(HERE, "unhinted.conf")) != pins["fontconfig"]:
+            raise corpus.CorpusError("unhinted.conf is not the file PINS names")
         every = corpus.read_cases(os.path.join(HERE, "cases"))
         names = corpus.select(every, args.case)
         image = image_to_run(pins)

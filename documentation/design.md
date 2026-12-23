@@ -1012,7 +1012,9 @@ character the first lacks falls back to the next as in a browser, and a query
 naming none of them has no face: a case whose text would fall back to another
 font is refused rather than set in a font the browsers did not use. The
 recording serves exactly the files `PINS` names, and fails a case with a face
-of any other family or one not loaded. The same table answers markup's
+of any other family or one not loaded. Both browsers run with the
+platform's hinting off (`unhinted.conf`, pinned beside them), since a browser's token is as
+tall as its ink as drawn, and hinting is a setting of the platform; no case without a formula measures otherwise with it on. The same table answers markup's
 font-metric callbacks (§12, "Font-relative lengths"), so `ex`, `ch`, `cap`, `ic`
 and `lh` are the pinned font's, and a metric the table cannot give is refused
 rather than assumed. Each case's elements have the content language their
@@ -7334,9 +7336,17 @@ MathML 4 adds nothing for spans: `rowspan` and `columnspan` are `mtd`'s, and on 
 
 **Tokens** (`mi`, `mn`, `mtext`, `ms`, and `annotation` and `annotation-xml`, whose
 layout is "the same as `mtext`") are block containers whose text does not wrap.
-A line break that `white-space` preserves still breaks. When a token holds only text,
-its ascent and descent are those of the ink of its glyphs, not rounded; otherwise it
-is as high as its lines. An empty token has no height.
+A line break that `white-space` preserves still breaks. When a token holds only
+text, its ascent and descent are those of the ink of its glyphs, each rounded out
+to a whole device px, where ink that passes a device px by less than 1/64 of one
+does not pass it; otherwise it is as high as its lines. An empty token has no
+height. The ink is the unhinted outline's, and a painter draws the same outline:
+`glay_box_math_text()` says which text it is: all of a formula's, so that an
+`annotation` or an HTML element in a token does not stand beside it in another
+weight. A browser rounds the ink it draws, which hinting changes where the
+platform's font setup asks for it; with hinting off, Chromium agrees with this in
+every token and operator measured at ratios of 1, 1.5 and 2, and Firefox in every
+stretched bracket.
 
 **Operators** (`mo`, `math_operator.c`). An operator is a token: its text is laid out as any token's.
 What it has besides, `glay__math_operator_read()` answers from the dictionary and
@@ -7355,7 +7365,11 @@ the attributes: its form, the space about it, whether it stretches and how far.
   `math-style` is the first variant as tall as DisplayOperatorMinHeight.
 - *What is drawn* in either case is one glyph of the font, or an assembly of parts, kept as a
   graphical item in place of the text. The box is as tall as the ink of that
-  glyph, not rounded (both browsers round it to device pixels), and as wide as its
+  glyph, rounded out to device px on each side of its baseline before it is centered, as a token's is; an
+  assembly of parts is not rounded along its axis, where it is a sum of advances, and is across it. Both browsers do so in every one of 828 stretched brackets measured at ratios of 1, 1.5
+  and 2, with hinting off. That box is also what is held against the target, for the glyph as it stands and
+  for a variant, where the text has the variant's AdvanceMeasurement: the target is made of such boxes, and an operator
+  would else outgrow its like, or itself. Chromium does the same, Firefox takes the nearest variant. It is as wide as its
   advance: `glay__math_resize()` makes a box of `width: auto` that had
   room for its widest variant, and each around it, as narrow as what is
   drawn, within `min-width` and `max-width`. Firefox does so; Chromium keeps the

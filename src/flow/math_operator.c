@@ -341,17 +341,22 @@ static GLAY_Result glyph_of(const GLAY_BlockModeData * data, BlockLocal * l, boo
   return r;
 }
 
+/* How tall the operator is before it is stretched: the box of its glyph, in whole device px. */
+static GLAY_Unit unstretched_height(const Glyph * g, bool * clamped) {
+  const GLAY_MathGlyph * base = &g->kept->construction.base;
+  return glay_unit_add(glay__math_ink_px(base->ascent, clamped), glay__math_ink_px(base->descent, clamped), clamped);
+}
+
 /* The target sizes of a stretchy operator told to reach `to`, held between `minsize` and `maxsize`: *ascent and *descent. */
 static GLAY_Result target_of(const GLAY_BlockModeData * data, BlockLocal * l, const Glyph * g, const GLAY_MathStretch * to, GLAY_Unit * ascent,
     GLAY_Unit * descent, GLAY_Error * error) {
   const GLAY_Unit zero = glay_unit_zero(), axis = g->kept->axis_height;
-  const GLAY_MathGlyph * base = &g->kept->construction.base;
   GLAY_MathOperatorSizes sizes;
   GLAY_Unit t, held;
   Reader rd;
   const GLAY_MathOperatorSource s = source_of(&rd, data->props, data->inl, &l->clamped);
   GLAY_Result r = read_done(&rd, glay__math_operator_sizes(&s, &glay__box_math(l->box)->embellishment,
-                                     glay_unit_add(base->ascent, base->descent, &l->clamped), &sizes, &l->clamped, error), error);
+                                     unstretched_height(g, &l->clamped), &sizes, &l->clamped, error), error);
   if (r != GLAY_OK) {
     return r;
   }
@@ -438,7 +443,7 @@ GLAY_Result glay__math_operator_draw(const GLAY_BlockModeData * data, GLAY_ModeS
     descent = glay_unit_sub(glay_unit_zero(), ascent, &l->clamped);
     height = g.kept->display_operator_min_height;
   }
-  if ((r = glay__math_stretch(&g.kept->construction, height, &s, &l->clamped, error)) != GLAY_OK) {
+  if ((r = glay__math_stretch_boxed(&g.kept->construction, height, &s, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   if (!wide && (g.op.stretchy || g.op.symmetric)) {

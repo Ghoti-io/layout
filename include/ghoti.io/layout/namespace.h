@@ -134,6 +134,7 @@
 #define glay_box_anonymous GHOTIIO_LAYOUT(glay_box_anonymous)
 #define glay_box_content_version GHOTIIO_LAYOUT(glay_box_content_version)
 #define glay_box_first_child GHOTIIO_LAYOUT(glay_box_first_child)
+#define glay_box_math_text GHOTIIO_LAYOUT(glay_box_math_text)
 #define glay_box_mode GHOTIIO_LAYOUT(glay_box_mode)
 #define glay_box_next_sibling GHOTIIO_LAYOUT(glay_box_next_sibling)
 #define glay_box_node GHOTIIO_LAYOUT(glay_box_node)
