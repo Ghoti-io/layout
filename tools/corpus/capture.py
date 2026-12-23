@@ -497,7 +497,7 @@ def selftest():
         boxes = {e: {"x": [["a", 64, 0, 64, 0] if e == "chromium" else ["a", 60, 0, 60, 0]]} for e in corpus.ENGINES}
         layout = lambda c, f: {"chromium": {"boxes": [["a", c, 0, 64, 0]]}, "firefox": {"boxes": [["a", f, 0, 64, 0]]}}
         for state, given in (("equal", layout(64, 64)), ("chromium", layout(64, 65)), ("firefox", layout(65, 64)), ("neither", layout(65, 65)),
-                            ("refused", {"refused": "mo (8.8)"})):
+                            ("refused", {"refused": "a table (7.B7)"})):
             if stand(given, boxes, "x")[0] != state:
                 raise CaptureError("self-test: a document that is %s was found to be %s" % (state, stand(given, boxes, "x")[0]))
 
@@ -509,13 +509,13 @@ def selftest():
                 raise CaptureError(wrong[0])
 
         states("x\tequal\t-\n")
-        states("x\trefused\tmo (8.8)\n", ("refused", "mo (8.8)"))
+        states("x\trefused\ta table (7.B7)\n", ("refused", "a table (7.B7)"))
         plants.update({
             "layout answered other elements": lambda: stand({e: {"boxes": []} for e in corpus.ENGINES}, boxes, "x"),
             "gives no reason": lambda: states("x\tneither\t?\n", ("neither", None)),
             "not a name, a state": lambda: states("x\tgood\t-\n"),
             "is neither, where expected.tsv says equal": lambda: states("x\tequal\t-\n", ("neither", None)),
-            "says refused (mo (8.8))": lambda: states("x\trefused\tmo (8.8)\n", ("refused", "mfrac (8.9)")),
+            "says refused (a table (7.B7))": lambda: states("x\trefused\ta table (7.B7)\n", ("refused", "a page (7.P1)")),
             "does not have it": lambda: states(""),
             "no such document": lambda: states("x\tequal\t-\ny\tequal\t-\n"),
         })

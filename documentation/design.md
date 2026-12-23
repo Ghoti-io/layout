@@ -542,8 +542,8 @@ by hand, in the same way.
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
 | The Quirks Mode Standard: quirks mode's block quirks (3.2), the line height calculation and blocks-ignore-line-height quirks (3.3e), the table quirks (7.T6) | 3, 7.T6 | the document mode is a layout context option; the block quirks and the line height quirks are applied (§12); the table quirks are in "In quirks mode", among the tables |
-| MathML Core is built; what its conformance suite fails is not yet all fixed or ruled on | 8.13 to 8.15 | modes of its own (§20) |
-| MathML beyond Core | 8.16 to 8.19 | `menclose`, elementary math, lines in a formula and `maction` with `selection` are built, each where the caller asks (§20) |
+| MathML Core | 8 | built: modes of its own (§20) |
+| MathML beyond Core | 8 | `menclose`, elementary math, lines in a formula and `maction` with `selection` are built, each where the caller asks (§20) |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
 Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
@@ -572,14 +572,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.PT1 to 7.PT4 | layout-paint's part: floats; tables; fragments; pages |
 | 7.F8, 7.T9, 7.B8, 7.M5 | the conformance suites' failures, each fixed or ruled on |
 
-Step 8 is owned in the same way:
-
-| Slice | Builds |
-| --- | --- |
-| 8.P | layout-paint's part |
-| 8.13, 8.14 | the conformance suite's failures, each fixed or ruled on |
-| 8.15 | the end of the step |
-| 8.17 | line breaking in formulas |
+Step 8 is built. What a formula still refuses belongs to a slice of step 7.
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -7629,7 +7622,8 @@ in the ruby itself.
 The arithmetic is in `src/math/`, functions over numbers that see no box. The
 modes that call it are in `src/flow/math*.c`, one file for each kind of element,
 and box generation is in `gen_math.c`. Rows, tokens, operators, fractions, radicals, spaces,
-padding, scripts, limits and enclosures are built; any other element is refused by name with the slice that builds it. A box of a formula keeps what it is there
+padding, scripts, limits, tables, enclosures, elementary math and lines are built, the last three where the caller asks. Any other
+element is a row, as MathML Core has it. A box of a formula keeps what it is there
 (`box_math.h`): its element, and whether it is an embellished operator and of
 which core. Attributes and their lengths come from the styled tree (§10).
 
