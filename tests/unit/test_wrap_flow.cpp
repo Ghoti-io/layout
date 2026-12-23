@@ -368,6 +368,16 @@ TEST(WrapFlow, TheRootElementIsOneToTheBoxesBesideIt) {
   EXPECT_EQ(Lay(beside, "", "html{wrap-flow:both;height:20px;offset-path:path('M 50 50 h 10')}").at, (L{{0, Row(0, 1)}}));
 }
 
+TEST(WrapFlow, TheRootElementWrapsWhereItIs) {
+  // Its lines run as the body's do, whatever its own `writing-mode`: the first is at the right.
+  const std::string right = "<b class=x style='right:0;top:0;width:10px;height:50px'></b>";
+  for (const char * root : {"horizontal-tb", "vertical-lr", "sideways-lr"}) {
+    EXPECT_EQ(Lay(right + Boxes(3), "", "body{writing-mode:vertical-rl}html{writing-mode:" + std::string(root) + "}").at, (L{{50, {290}}, {60, {290}}, {70, {290}}})) << root;
+  }
+  // 40 to make 50 of its 10, half of it above.
+  EXPECT_EQ(Lay("<b class=x style='left:0;top:20px;width:30px;height:10px'></b>" + Boxes(3), "", "html{block-step-size:50px}").at, (L{{20, Row(30, 3)}}));
+}
+
 TEST(WrapFlow, OneInAnotherIsLaidOutOnce) {
   // Both have the same containing block: the outer 40px wide and in flow, the inner at 60px.
   const Laid l = Lay("<div class=s><div style='wrap-flow:both;width:40px;height:20px'><b class=x style='left:60px;top:0;width:20px;height:10px'><i></i></b></div><p id=p>" +

@@ -103,9 +103,13 @@ static void axes(GMARK_CSS_Writing_Mode mode, int along[2], int down[2]) {
   down[1] = !vertical;
 }
 
-/* From the axes of `flow` to those of `box`. */
+/* From the axes of `flow` to those of `box`. The root element's are those of its containing block, the principal writing mode, whatever its
+   style says. */
 static GLAY_WrapTurn turn_of(const GMARK_CSS_Flow * flow, const GLAY_Box * box) {
-  const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) && !glay__table_wrapper(box) ? NULL : style_of(box);
+  const GLAY_Box * around = glay_box_parent(box);
+  const bool root = around && !glay_box_parent(around) && (glay__box_out_of_flow(box) == GLAY_IN_FLOW || glay__box_floats(box));
+  const bool as_flow = root || (glay_box_anonymous(box) && !glay__table_wrapper(box));
+  const GMARK_CSS_Computed_Style * style = as_flow ? NULL : style_of(box);
   int x0[2], y0[2], x1[2], y1[2];
   axes(flow->writing_mode, x0, y0);
   axes(style ? gmark_css_computed_flow(style).writing_mode : flow->writing_mode, x1, y1);

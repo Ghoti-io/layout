@@ -91,13 +91,9 @@ typedef struct ViewportLocal {
   GLAY_LineGrid grid;
   GLAY_Unit root_end; /* the space `box-snap` puts at the root's end */
   GLAY_Unit lowered;
-  GLAY_Unit kept, kept_end; /* one of the places it was moved to, glay__round_kept(), */
+  GLAY_Unit kept, kept_end; /* one of the places it was moved to, glay__round_kept(), as BlockLineGrid::kept_to is, */
+  bool kept_free;
   bool once;          /* and it was again, so that none settles: it is moved once more from where it was */
-  /* Where it was, of what size, when it was told what it wraps around, so many times; and whether that did not settle. */
-  GLAY_LogicalRect there;
-  GLAY_LogicalRect there_kept;
-  uint32_t tellings;
-  bool told_once;
   bool stepped;       /* and before that by what `block-step-size` puts in its block-start margin, which is found */
   GLAY_Unit step;
   uint32_t moves;
@@ -462,7 +458,7 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
     l->child_space.line_grid.end = l->root_end;
   }
   if (l->wrap) {
-    const GLAY_LogicalRect first = {l->root_at, {used.border_box, glay_unit_zero()}}, rect = l->tellings ? l->there : first;
+    const GLAY_LogicalRect rect = {l->root_at, {used.border_box, glay_unit_zero()}}; /* (its height decides nothing of what is round it) */
     glay__wrap_unref(l->told);
     l->told = NULL;
     if ((r = viewport_into(l, root, l->wrap, &rect, &l->told, error)) != GLAY_OK) {
@@ -754,8 +750,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         (r = viewport_ask(vd, step, l, root, NULL, &size, error)) != GLAY_OK) {
       return r;
     }
-    if (l->grid.active && !l->embedded && !l->stepped) {
-      /* What its `block-step-size` puts before it says where it is in the grid: it is told, and that stays. */
+    if ((l->grid.active || l->wrap) && !l->embedded && !l->stepped) {
+      /* What its `block-step-size` puts before it says where it is in the grid, and what is round it: it is told, and that stays. */
       GLAY_Unit after;
       l->stepped = true;
       if ((r = glay__rhythm_margins(props, root, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow).block_size,
@@ -773,7 +769,9 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         return r;
       }
       if (!settled) {
-        if (!l->once && l->moves && glay_unit_cmp(glay__line_grid_at(&l->grid, to).offset, l->kept) == 0 && glay_unit_cmp(end, l->kept_end) == 0) {
+        const bool free = glay_unit_cmp(glay__wrap_end(l->wrap), glay_unit_add(to, l->frame.at.block_offset, &l->clamped)) <= 0;
+        const GLAY_Unit in_line = free ? glay__line_grid_at(&l->grid, to).offset : to;
+        if (!l->once && l->moves && free == l->kept_free && glay_unit_cmp(in_line, l->kept) == 0 && glay_unit_cmp(end, l->kept_end) == 0) {
           l->once = true;
           l->moves = 0;
           l->lowered = l->root_end = glay_unit_zero();
@@ -787,39 +785,14 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
         }
         else if (!l->once || l->moves == 1) {
           if (glay__round_kept(l->moves)) {
-            l->kept = glay__line_grid_at(&l->grid, to).offset; /* (whole lines lower all is the same) */
+            l->kept = in_line;
+            l->kept_free = free;
             l->kept_end = end;
           }
           l->lowered = glay_unit_add(l->lowered, glay_unit_sub(to, l->root_at.block_offset, &l->clamped), &l->clamped);
           l->root_end = end;
           return viewport_ask(vd, step, l, root, NULL, NULL, error);
         }
-      }
-    }
-    if (l->wrap) {
-      /* One that is not told, by the place and size it has now; and one that was has to be where it was told it is. */
-      const GLAY_LogicalRect rect = {l->root_at, glay_fragment_size_in(glay_layout_result_fragment(res), &l->flow)};
-      GLAY_WrapContext * now = NULL;
-      if ((r = viewport_into(l, root, l->wrap, &rect, &now, error)) == GLAY_OK && !glay__wrap_equal(now, l->told)) {
-        const bool same = l->tellings && !l->told_once && memcmp(&l->there_kept, &rect, sizeof rect) == 0;
-        if (same || (l->told_once ? !l->tellings : l->tellings < GLAY_LINE_GRID_MOVES)) {
-          /* It is told of where it is now; or, where it was there before, of where it was when it was told nothing. */
-          l->there = rect;
-          l->told_once = l->told_once || same;
-          l->tellings = same ? 0 : l->tellings + 1;
-          if (!same && glay__round_kept(l->tellings)) {
-            l->there_kept = rect;
-          }
-          glay__wrap_unref(now);
-          return viewport_ask(vd, step, l, root, NULL, NULL, error);
-        }
-        if (!l->told_once) {
-          r = viewport_refuse(l, root, "a box whose place in a wrapping context does not settle", "7.Z9", error);
-        }
-      }
-      glay__wrap_unref(now);
-      if (r != GLAY_OK) {
-        return r;
       }
     }
     if (l->paged && glay_fragment_break_token(glay_layout_result_fragment(res))) {
@@ -980,8 +953,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       l->next = 0;
       l->lowered = l->step = glay_unit_zero();
       l->stepped = false;
-      l->moves = l->tellings = 0;
-      l->once = l->told_once = false;
+      l->moves = 0;
+      l->once = false;
       glay_fragment_builder_discard(l->builder);
       l->builder = NULL;
       glay_layout_result_unref(l->root_res);

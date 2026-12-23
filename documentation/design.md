@@ -4936,10 +4936,12 @@ not to its parts, which are no block-level elements. A row or a row group that
 contains an exclusion has a set of its own (`GridExclusions`): all are found in one
 layout of the table without what is round it, and those of a group are round the
 content of all its rows. A positioned box that a row or a group contains is told what
-is round it, and where the line grid is, from where that part is. A formula has no lines of
-text, and nothing in it goes round anything. The root element is an exclusion to
-the boxes beside it, whose containing block is the initial one, and they go over
-it. A rendered legend is one to the content of its fieldset. A positioned box
+is round it, and where the line grid is, from where that part is.
+
+*The root element* is an exclusion to the boxes beside it, whose containing block is
+the initial one, and they go over it. It wraps round them itself, from its own place,
+which is found first: under what `block-step-size` puts before it. Its lines run as
+the principal writing mode has them, whatever its own `writing-mode` computes to. A rendered legend is one to the content of its fieldset. A positioned box
 wraps around what its containing block does, wherever in the tree it is. A
 transform or an offset path moves neither an area nor what wraps.
 
