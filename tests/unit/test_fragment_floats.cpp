@@ -1557,6 +1557,38 @@ const Probe kFloats[] = {
          R"(idth:100%;height:25px"></b><br><b id=y style="display:inline-block;vertical-align:top;width:100%;height:25px">)"
          R"(</b><br><b id=z style="display:inline-block;vertical-align:top;width:100%;height:25px"></b><br></span></div>)",
      "p 0:0+100 1:0+100 2:0+100 3:0+100 4:0+100 | a 0:0+100 1:0+50 | f 2:0+100 3:0+25 | b 1:50+25 | c 1:75+25 | d 3:25+25 | e 3:50+25 | g 3:75+25 | h 4:0+25 | q 4:25+25 | y 4:50+25 | z 4:75+25"},
+    {"one line that ends in a break that clears, after a box",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=a style="height:20px"></div><div id=b style=)"
+         R"("line-height:20px">X<br clear="all"></div><div id=c style="height:30px"></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | a 0:0+20 | b 0:20+80 1:0+100 2:0+50 | c 2:50+30"},
+    {"two lines, the last clears, after a box",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=a style="height:20px"></div><div id=b style=)"
+         R"("line-height:20px">X<br>X<br clear="all"></div><div id=c style="height:30px"></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | a 0:0+20 | b 0:20+80 1:0+100 2:0+50 | c 2:50+30"},
+    {"a box of a height in a cleared one",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=b style="clear:left"><div id=c style="height)"
+         R"(:30px"></div></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | b 2:50+30 | c 2:50+30"},
+    {"a box of a height, three deep, in a cleared one",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=b style="clear:left"><div id=d><div id=c sty)"
+         R"(le="height:30px"></div></div></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | b 2:50+30 | d 2:50+30 | c 2:50+30"},
+    {"a flow root in a cleared box",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=b style="clear:left"><div id=c style="height)"
+         R"(:30px;display:flow-root"></div></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | b 2:50+30 | c 2:50+30"},
+    {"a flow root with a border in a cleared box",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=b style="clear:left"><div id=c style="border)"
+         R"(:5px solid;display:flow-root"><div id=d style="height:20px"></div></div></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | b 2:50+30 | c 2:50+30 | d 2:5,55+20"},
+    {"text in a cleared box",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=b style="clear:left;line-height:20px">X<br>X)"
+         R"(</div><div id=c style="height:30px"></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | b 2:50+40 | c 2:90+10 3:0+20"},
+    {"a cleared box of a height with a border",
+     R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=b style="clear:left;border:5px solid;height:)"
+         R"(60px"><div id=c style="height:30px"></div></div>)",
+     "f 0:0+100 1:0+100 2:0+50 | b 2:50+50 3:0+20 | c 2:5,55+30"},
 };
 
 TEST(FragmentFloats, OfBlocksGoOnBesideTheFlow) {

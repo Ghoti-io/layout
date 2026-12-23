@@ -819,8 +819,7 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
         cs->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
       }
     }
-    if (b->from && (past_all(space, l) || ((l->floats.ask.cleared || l->floats.beside.on) &&
-                                              glay_unit_cmp(cs->fragmentainer.block_offset, b->within.block_size) >= 0))) {
+    if (b->from && (l->floats.ask.cleared || l->floats.beside.on) && glay_unit_cmp(cs->fragmentainer.block_offset, b->within.block_size) >= 0) {
       cs->fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
     }
     if (cs->fragmentainer_start && !glay__block_shares_context(l->child)) {
