@@ -303,6 +303,7 @@
 #define glay_fragment_index_at GHOTIIO_LAYOUT(glay_fragment_index_at)
 #define glay_fragment_index_count GHOTIIO_LAYOUT(glay_fragment_index_count)
 #define glay_fragment_index_create GHOTIIO_LAYOUT(glay_fragment_index_create)
+#define glay_fragment_index_create_pages GHOTIIO_LAYOUT(glay_fragment_index_create_pages)
 #define glay_fragment_index_destroy GHOTIIO_LAYOUT(glay_fragment_index_destroy)
 #define glay_fragment_index_find GHOTIIO_LAYOUT(glay_fragment_index_find)
 #define glay_fragment_part GHOTIIO_LAYOUT(glay_fragment_part)

@@ -22,7 +22,7 @@
  *
  * The fragments of each divided box (fragment_index.h).
  *
- * The tree is walked twice, each time in its own order, which is that of the fragmentainers. The first walk finds the boxes with a
+ * The tree, or that of each page in turn, is walked twice, each time in its own order, which is that of the fragmentainers. The first walk finds the boxes with a
  * fragment that is continued, repeated or not the last; the second lists every fragment of those. So a layout that divided nothing costs
  * a walk and no memory.
  */
@@ -60,7 +60,8 @@ typedef struct Of {
 
 struct GLAY_FragmentIndex {
   const GLAY_Allocator * a;
-  GLAY_Fragment * root; /* held */
+  GLAY_Fragment ** roots; /* held: the layout's, or those of the pages of a document */
+  size_t root_count;
   Map box_map;          /* GLAY_Box -> Of */
   Map fragment_map;     /* GLAY_Fragment -> GLAY_FragmentIndexEntry; the first of those that are the same fragment */
   Of * boxes;
@@ -178,7 +179,7 @@ static bool next(Walk * w, Visit * out) {
   }
   *out = in;
   out->fragmentainer = at.fragmentainer;
-  if (box && glay__multicol_around(glay__mutable(box)) != box) {
+  if (box && (glay_box_pseudo(box) == GLAY_PSEUDO_PAGE || glay__multicol_around(glay__mutable(box)) != box)) {
     in.fragmentainer = at.f;
   }
   if (!room_for(w->a, &w->todo, w->todo_count, n, &w->todo_cap, sizeof *w->todo)) {
@@ -193,20 +194,24 @@ static bool next(Walk * w, Visit * out) {
   return true;
 }
 
-static bool begin(Walk * w, const GLAY_Fragment * root) {
+/* All the roots, the first of them on top. */
+static bool begin(Walk * w, const GLAY_FragmentIndex * x) {
+  const size_t n = x->root_count;
   w->copies = 0;
-  if (!room_for(w->a, &w->todo, 0, 1, &w->todo_cap, sizeof *w->todo)) {
+  if (!room_for(w->a, &w->todo, 0, n, &w->todo_cap, sizeof *w->todo)) {
     return false;
   }
-  memset(&w->todo[0], 0, sizeof w->todo[0]);
-  w->todo[0].f = root;
-  w->todo_count = 1;
+  memset(w->todo, 0, n * sizeof *w->todo);
+  for (size_t i = 0; i < n; i++) {
+    w->todo[i].f = x->roots[n - 1 - i];
+  }
+  w->todo_count = n;
   return true;
 }
 
 static bool find_boxes(GLAY_FragmentIndex * x, Walk * w) {
   Visit v;
-  if (!begin(w, x->root)) {
+  if (!begin(w, x)) {
     return false;
   }
   while (w->todo_count) {
@@ -229,7 +234,7 @@ static bool find_boxes(GLAY_FragmentIndex * x, Walk * w) {
 
 static bool find_fragments(GLAY_FragmentIndex * x, Walk * w) {
   Visit v;
-  if (!begin(w, x->root)) {
+  if (!begin(w, x)) {
     return false;
   }
   while (w->todo_count) {
@@ -321,6 +326,11 @@ static bool sort_out(GLAY_FragmentIndex * x, const Walk * w) {
 
 GLAY_Result glay_fragment_index_create(const GLAY_Allocator * allocator, const GLAY_LayoutResult * result, GLAY_FragmentIndex ** out,
     GLAY_Error * error) {
+  return glay_fragment_index_create_pages(allocator, &result, 1, out, error);
+}
+
+GLAY_Result glay_fragment_index_create_pages(const GLAY_Allocator * allocator, const GLAY_LayoutResult * const * results, size_t count,
+    GLAY_FragmentIndex ** out, GLAY_Error * error) {
   const GLAY_Allocator * a = allocator ? allocator : glay_allocator_default();
   GLAY_FragmentIndex * x;
   Walk w;
@@ -328,7 +338,11 @@ GLAY_Result glay_fragment_index_create(const GLAY_Allocator * allocator, const G
   if (out) {
     *out = NULL;
   }
-  if (!out || !result) {
+  bool given = results && count > 0;
+  for (size_t i = 0; given && i < count; i++) {
+    given = results[i] != NULL;
+  }
+  if (!out || !given) {
     glay__error_set(error, GLAY_ERR_INVALID, "A fragment index needs a layout and a place for the index", out ? "result" : "out");
     return GLAY_ERR_INVALID;
   }
@@ -337,9 +351,12 @@ GLAY_Result glay_fragment_index_create(const GLAY_Allocator * allocator, const G
   x = (GLAY_FragmentIndex *)a->calloc_fn(a->ctx, 1, sizeof *x);
   if (x) {
     x->a = a;
-    x->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(result)));
+    x->roots = (GLAY_Fragment **)a->calloc_fn(a->ctx, count, sizeof *x->roots);
+    for (size_t i = 0; x->roots && i < count; i++) {
+      x->roots[x->root_count++] = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(results[i])));
+    }
   }
-  ok = x && find_boxes(x, &w) && (!x->box_count || find_fragments(x, &w)) && sort_out(x, &w);
+  ok = x && x->roots && find_boxes(x, &w) && (!x->box_count || find_fragments(x, &w)) && sort_out(x, &w);
   a->free_fn(a->ctx, w.todo);
   a->free_fn(a->ctx, w.found);
   if (!ok) {
@@ -354,7 +371,10 @@ GLAY_Result glay_fragment_index_create(const GLAY_Allocator * allocator, const G
 void glay_fragment_index_destroy(GLAY_FragmentIndex * index) {
   if (index) {
     const GLAY_Allocator * a = index->a;
-    glay_fragment_unref(index->root);
+    for (size_t i = 0; i < index->root_count; i++) {
+      glay_fragment_unref(index->roots[i]);
+    }
+    a->free_fn(a->ctx, index->roots);
     a->free_fn(a->ctx, index->box_map.slots);
     a->free_fn(a->ctx, index->fragment_map.slots);
     a->free_fn(a->ctx, index->boxes);

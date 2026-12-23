@@ -43,14 +43,16 @@ extern "C" {
  *
  * The box is its fragments put together again, without the gaps between the fragmentainers (CSS Fragmentation 3, 5.4). A box that goes on
  * fills the rest of the fragmentainer it leaves (5.1), and that room is a part of it. Only fragments in the layout count: where a clamp or
- * a last region left the rest out, or it is not shown, the last one here has `end_broken`.
+ * a last region left the rest out, or it is not shown, the last one here has `end_broken`. The pages of a document are a layout each: an index
+ * of one of them has only what is on that page, `before` and `whole` too, and glay_fragment_index_create_pages() makes that of them all.
  *
  * Block sizes are of border boxes, in the box's own writing mode.
  */
 typedef struct GLAY_FragmentIndexEntry {
   const GLAY_Fragment * fragment;
   const GLAY_Box * box;
-  /** @brief The fragment around it that is a fragmentainer: the column it is in, the innermost one. NULL where none is. */
+  /** @brief The fragment around it that is a fragmentainer, the innermost one: the column it is in, or the page (its page box's fragment).
+   * NULL where none is. */
   const GLAY_Fragment * fragmentainer;
   size_t index;       ///< Which of the box's fragments it is, from 0.
   size_t count;       ///< How many the box has; those of other copies and the `past` ones are not counted.
@@ -82,6 +84,22 @@ typedef struct GLAY_FragmentIndex GLAY_FragmentIndex;
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a NULL argument) or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_fragment_index_create(const GLAY_Allocator * allocator, const GLAY_LayoutResult * result,
+    GLAY_FragmentIndex ** out, GLAY_Error * error);
+
+/**
+ * @brief Read the pages of a document as one layout, in which its boxes are divided between the pages.
+ *
+ * As glay_fragment_index_create(), which it is with one result. The repeated places of all pages are numbered in one row, so `copy` is not
+ * the ::GLAY_PaintItem::copy of a page's own paint list.
+ *
+ * @param allocator The allocator; NULL for the default.
+ * @param results The results of glay_context_layout_page(), one a page, in order and without a gap; a reference is held to the fragments of each.
+ * @param count How many; at least 1.
+ * @param out Receives the index, NULL on failure.
+ * @param error Receives the failure; may be NULL.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a NULL argument or result, or none) or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_fragment_index_create_pages(const GLAY_Allocator * allocator, const GLAY_LayoutResult * const * results, size_t count,
     GLAY_FragmentIndex ** out, GLAY_Error * error);
 
 /** @brief Free an index. NULL is allowed. */

@@ -816,6 +816,63 @@ TEST(Page, ItsPaintOrder) {
   }
 }
 
+// Each page is a layout of its own; an index of them all puts a divided box together again, and one of a page alone has what is there.
+TEST(Page, AnIndexOfAllPagesPutsABoxTogether) {
+  Page p(block("i", "border:5px solid", "900px") + "<table id=t style='border-spacing:0;height:600px'><thead id=h style='break-inside:avoid'><tr><td style='padding:0;height:20px'></td></tr></thead>"
+          "<tbody><tr><td></td></tr><tr><td style='padding:0;height:300px'></td></tr></tbody></table>", "@page{margin:10px}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.error, "");
+  std::vector<const GLAY_LayoutResult *> results;
+  std::map<const void *, std::vector<const GLAY_Fragment *>> of;
+  for (const GLAY_Page & page : all.pages) {
+    results.push_back(page.result);
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(page.result)};
+    while (!todo.empty()) {
+      const GLAY_Fragment * f = todo.back();
+      todo.pop_back();
+      if (glay_fragment_box(f)) {
+        of[glay_box_node(glay_fragment_box(f))].push_back(f);
+      }
+      for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+        todo.push_back(glay_fragment_child(f, i));
+      }
+    }
+  }
+  GLAY_FragmentIndex * x = nullptr;
+  ASSERT_EQ(glay_fragment_index_create_pages(nullptr, results.data(), results.size(), &x, nullptr), GLAY_OK);
+  const auto said_of = [&](const GLAY_FragmentIndex * index, const GLAY_Fragment * f) {
+    GLAY_FragmentIndexEntry at;
+    EXPECT_TRUE(glay_fragment_index_find(index, f, &at));
+    return std::to_string(at.index) + "/" + std::to_string(at.count) + " " + num(glay_unit_to_px(at.before)) + "/" + num(glay_unit_to_px(at.whole)) +
+        (at.start_broken ? " s" : "") + (at.end_broken ? " e" : "") + (at.copy ? " copy " + std::to_string(at.copy) : "");
+  };
+  const std::vector<const GLAY_Fragment *> & i = of[p.el("#i")];
+  ASSERT_EQ(i.size(), 3u);
+  const char * const want[3] = {"0/3 0/910 e", "1/3 380/910 s e", "2/3 760/910 s"};
+  const char * const alone[3] = {"0/1 0/380 e", "0/1 0/380 s e", "0/1 0/150 s"};
+  for (size_t k = 0; k < 3; k++) {
+    GLAY_FragmentIndex * one = nullptr;
+    GLAY_FragmentIndexEntry at;
+    ASSERT_EQ(glay_fragment_index_create(nullptr, results[k], &one, nullptr), GLAY_OK);
+    EXPECT_EQ(said_of(x, i[k]), want[k]);
+    EXPECT_EQ(said_of(one, i[k]), alone[k]);
+    ASSERT_TRUE(glay_fragment_index_find(x, i[k], &at));
+    EXPECT_EQ(at.fragmentainer, glay_layout_result_fragment(results[k])) << k;
+    glay_fragment_index_destroy(one);
+  }
+  // A header that a later page repeats is a copy there, as in columns.
+  const std::vector<const GLAY_Fragment *> & h = of[p.el("#h")];
+  ASSERT_GT(h.size(), 1u);
+  EXPECT_EQ(said_of(x, h[0]), "0/1 0/20");
+  EXPECT_EQ(said_of(x, h[1]), "0/1 0/20 copy 1");
+  glay_fragment_index_destroy(x);
+  results[1] = nullptr;
+  EXPECT_EQ(glay_fragment_index_create_pages(nullptr, results.data(), results.size(), &x, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(x, nullptr);
+  EXPECT_EQ(glay_fragment_index_create_pages(nullptr, results.data(), 0, &x, nullptr), GLAY_ERR_INVALID);
+}
+
 // A layout that is not in pages is the same before and after one that is.
 TEST(Page, TheViewportsLayoutIsLeftAlone) {
   Page p(block("i", "", "900px"), "@page{margin:10px}");

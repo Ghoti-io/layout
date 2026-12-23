@@ -257,6 +257,9 @@ fragmentainer is a part of it (5.1), a gap between two is not, and one that a cl
 hides is not there, so that the last one shown says that the box goes on. A
 fragment that only holds what overflows a box that has ended is marked, since
 nothing of the box is drawn in it. Each copy of a repeated box is counted by itself.
+Each page of a printed document is a layout of its own, and one page alone does not say
+how long a box is that it divides: `glay_fragment_index_create_pages()` reads all the
+pages as one layout.
 Nothing is kept for a box that was not divided, and a layout that divided nothing
 costs one walk. Inline boxes, divided between lines, are not in it.
 
