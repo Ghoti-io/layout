@@ -707,6 +707,22 @@ TEST(Paint, APreserve3dBoxWithoutATransformHasANodeWhereItIsAPlane) {
   EXPECT_EQ(own->matrix.m[11], 0.0);
 }
 
+// The root of a context under a flat box of a tilted plane has a node: its depth is not that plane's. Under one that is only moved it needs
+// none. A table is one element, though it has two boxes: its rows are in the context it is in, and seen through its perspective.
+TEST(Paint, ATiltedPlaneAndATableAreNotPartsOfTheContextBelow) {
+  Page p("<div id=o class=p><div><div id=n class=p></div></div></div><div id=q class=p><div><div id=m class=p></div></div></div>"
+         "<table id=t class=p><tbody id=g class=p><tr id=r></tbody></table><table id=v><tbody id=h class=x><tr></tbody></table>",
+      std::string(kBase) + "div{height:10px}.p{transform-style:preserve-3d}#o{transform:rotateX(9deg)}#q{transform:translateX(9px)}#t,#v{display:table}"
+                           "tbody{display:table-row-group}tr{display:table-row}#v{perspective:100px}.x{transform:rotateX(9deg)}#t{transform:rotateX(9deg)}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"n", "m", "g", "h"}));
+  EXPECT_EQ(d.chain(d.first("n", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
+  EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform");
+  EXPECT_EQ(d.chain(d.first("g", GLAY_PAINT_TABLE_PART)), "scroll transform"); // it extends the table's context
+  EXPECT_EQ(d.chain(d.first("h", GLAY_PAINT_TABLE_PART)), "scroll transform transform"); // the perspective and its own
+}
+
 TEST(Paint, AFixedBoxIsInNoneOfItsAncestorsChains) {
   Page p("<div id=sc><div id=f></div></div>",
       std::string(kBase) + "#sc{overflow:scroll;width:100px;height:50px}#f{position:fixed;width:5px;height:5px}");

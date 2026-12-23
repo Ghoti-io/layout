@@ -551,7 +551,7 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
   else if (b->styled && part != GLAY_TABLE_BOX_GRID && part != GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_COLUMN_GROUP) {
     const GLAY_FlowProps * p = env->props;
     size_t element = above;
-    while (element != NONE && !m->boxes[element].styled) {
+    while (element != NONE && (!m->boxes[element].styled || glay__box_table(m->boxes[element].box)->part == GLAY_TABLE_BOX_GRID)) {
       element = info_above(m, element);
     }
     bool in_3d = element != NONE && m->boxes[element].preserves;
@@ -956,7 +956,7 @@ void glay__matrix_about(double out[16], const double matrix[16], double x, doubl
    Contexts": they reach the children of the element, and a non-transformable box has neither). */
 static const GLAY_Box * parent_element(const GLAY_Box * box) {
   const GLAY_Box * p = paint_parent(box);
-  while (p && glay_box_anonymous(p) && !glay__box_flow_root(p)) {
+  while (p && ((glay_box_anonymous(p) && !glay__box_flow_root(p)) || glay__box_table(p)->part == GLAY_TABLE_BOX_GRID)) {
     p = paint_parent(p);
   }
   return p && glay__box_flow_root(p) ? NULL : p; /* (a region is not the parent of what is shown in it) */
@@ -1054,6 +1054,11 @@ static bool fixed_chain(Make * m, size_t box, size_t within, size_t * under) {
 
 static bool page_of(const Make * m, GLAY_PhysicalRect * border);
 
+/* Whether a matrix takes the plane z = 0 to itself, with no perspective in it. */
+static bool flat_map(const double a[16]) {
+  return a[2] == 0 && a[3] == 0 && a[6] == 0 && a[7] == 0 && a[14] == 0;
+}
+
 /* The chains of fragment `i`: the one it is drawn through, under `parent`'s content or from the viewport where it is
    fixed to it, and the one its own content is. */
 static bool chain(Make * m, size_t i, size_t under) {
@@ -1085,7 +1090,7 @@ static bool chain(Make * m, size_t i, size_t under) {
   }
   /* A box with no transform of its own still needs a node where its used transform-style is preserve-3d and something
      about the chain is its own: the perspective of its parent, which its context's planes are seen through; or a chain that
-     does not flatten above the root of a new context, whose content is at no depth of that chain (CSS Transforms 2, 4).
+     does not flatten above the root of a new context, or tilts its plane: the content is at no depth of that chain (CSS Transforms 2, 4).
      The node is the identity. */
   bool placed = false;
   if (!t && box && f->box != NONE && m->boxes[f->box].preserves) {
@@ -1098,7 +1103,7 @@ static bool chain(Make * m, size_t i, size_t under) {
     placed = p != NONE && glay_fragment_perspective(m->frags[p].f);
     for (size_t at = node; !placed && root && at; at = m->list->nodes[at].parent) {
       if (m->list->nodes[at].kind == GLAY_PAINT_NODE_TRANSFORM) {
-        placed = !m->list->nodes[at].flattens;
+        placed = !m->list->nodes[at].flattens || !flat_map(m->list->nodes[at].matrix.m);
         break;
       }
     }
