@@ -63,6 +63,7 @@ const Case kCases[] = {
     {"width", kBox, "#a{width:@;height:10px}", GEOMETRY},
     {"inline-size", kBox, "#a{inline-size:@;height:10px}", GEOMETRY},
     {"flex-basis", kFlex, "#f{display:flex}#a{flex-basis:@;flex-shrink:0;height:10px}", GEOMETRY},
+    {"column-width", kFlex, "#f{width:max-content;column-fill:auto;column-width:@}#a{height:10px}", GEOMETRY},
     {"column-gap", kFlex2, "#f{display:flex;width:100px}#a,#b{width:10px;height:10px}#f{column-gap:@}", GEOMETRY},
     {"border-spacing", "<table id=a><col></table><div id=c></div>", "#a{border-spacing:@}", GEOMETRY},
     {"row-gap", kFlex2, "#f{display:flex;flex-wrap:wrap;width:100px}#a,#b{width:100px;height:10px}#f{row-gap:@}", GEOMETRY},

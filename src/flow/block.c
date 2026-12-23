@@ -171,6 +171,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     glay__flex_free(a, l->flex);
     glay__flex_break_free(a, l->flex_break);
     glay__grid_free(a, l->grid);
+    glay__multicol_free(a, l->multicol);
     for (size_t i = 0; l->held && i < l->atom_count; i++) {
       glay_layout_result_unref(l->held[i]);
     }
@@ -624,9 +625,11 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->inline_size = fixed->value;
   }
   l->independent = data->independent;
+  l->column_flow = data->anonymous ? NULL : glay__multicol_flow(box);
   /* An anonymous block box's style is its parent's, whose property is the parent's own. */
   {
-    uint8_t own = !measuring && !data->anonymous && data->inl ? glay__inline_text_group(data->inl, style) : 0;
+    /* (The lines of a multi-column container are in its column flow, one group in each column.) */
+    uint8_t own = !measuring && (!data->anonymous || data->columns) && !l->column_flow && data->inl ? glay__inline_text_group(data->inl, style) : 0;
     if (own != GLAY_TEXT_GROUP_NONE) {
       l->group_own = true;
       l->group.align = own; /* with the space a pass before this one found (`group_found`), else none */
@@ -635,7 +638,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       l->group = glay_step_space(step)->text_group;
     }
   }
-  if (!data->flex && !data->wrapper) {
+  if (!data->flex && !data->wrapper && !data->columns) {
     /* A single-line flex container's content is not aligned by align-content (CSS Flexbox 1, 8.4). */
     if (!data->math) { /* "align-content ... have no effect on MathML elements" */
       glay__align_content(data->props, glay__block_style_of(glay_step_box(step)), &l->align, &l->align_safety);
@@ -650,7 +653,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, glay__block_style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
-  if (data->flex || data->wrapper) {
+  if (data->flex || data->wrapper || data->columns) {
     /* `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
        both pinned browsers, nor does a table. */
     l->trim_start = l->trim_end = false;
@@ -2713,6 +2716,9 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
   else if (*state == 20) {
     /* A flex item answered: the flex algorithm reads it, below. */
   }
+  else if (*state == GLAY_MULTICOL_ASKED) {
+    /* A column answered: glay__multicol_content() reads it, below. */
+  }
   else if (*state == 0) {
     l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l);
     if (!l) {
@@ -2840,6 +2846,12 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
       }
       if (l->brk.push) {
         goto stopped;
+      }
+    }
+    else if (l->column_flow) {
+      bool asked = false;
+      if ((r = glay__multicol_content(step, l, &asked, error)) != GLAY_OK || asked) {
+        return r;
       }
     }
     else if (l->math) {

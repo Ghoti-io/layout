@@ -257,7 +257,7 @@ Layout has not had its first release, so its API can still change.
 | Vertical and right-to-left text, ruby | Built |
 | Container queries | Built |
 | Math (MathML Core) and framesets | Built |
-| Multi-column layout | Not built |
+| Multi-column layout | `column-fill: auto` is built; balanced columns, `column-span` and nested containers that divide are not |
 | Pages for printing | Not built. `glay_context_layout_page()` exists, but refuses |
 | Regions, page floats and footnotes | Not built |
 

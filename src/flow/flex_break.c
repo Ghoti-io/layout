@@ -125,6 +125,7 @@ struct GLAY_FlexBreak {
   RowItem * here;
   size_t here_count, here_cap, here_at;
   GLAY_Unit bottom;             /* what a stretched item in it is to reach */
+  GLAY_Unit part_end;           /* where the part of it that is here ends, if it goes on: with the fragmentainer, or its items in one with no end */
   bool goes_on;
   /* What the container has: */
   Placed * placed;
@@ -426,6 +427,16 @@ static bool several(const GLAY_FlexBreak * b) {
   return b->record->flex->column && b->record->flex->line_count > 1;
 }
 
+/* Where the flow is as it stops before a row: the rest of the fragmentainer is left blank. One with no end has none to leave, and what was
+   placed is all there is. */
+static GLAY_Unit stops_before(const BlockLocal * l) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  if (!l->brk.within.endless) {
+    return b->room;
+  }
+  return b->row_count && b->rows[b->row_count - 1].flow == b->flows[b->flow].flow ? b->rows[b->row_count - 1].bottom : b->at;
+}
+
 /* The flow stops: at its row `row`, which goes on as `at` says. */
 static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppeal appeal, bool forced, GLAY_BreakPoint * inner) {
   GLAY_FlexBreak * b = l->flex_break;
@@ -552,7 +563,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     b->avoid = at->row && (w.avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind));
     if (glay__break_wish_here(&space->fragmentainer, &w)) {
       if (at->row) {
-        b->at = b->room; /* the rest of the fragmentainer is left blank */
+        b->at = stops_before(l);
         b->wish = w;
         stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0}, GLAY_BREAK_APPEAL_PERFECT, true, NULL);
         return GLAY_OK;
@@ -799,6 +810,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
   /* How long the row is, and whether it ends here. */
   {
     GLAY_Unit most = glay_unit_zero(), over = b->bottom;
+    b->part_end = l->brk.within.endless ? b->top : b->room;
     bool overflows = false;
     b->goes_on = false;
     for (size_t i = 0; i < b->here_count; i++) {
@@ -811,6 +823,9 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
       }
       item_at(f, k->item, &from, &to, &p);
       bottom = glay_unit_add(k->top, high_of(f, k->result), &l->clamped);
+      if (l->brk.within.endless) {
+        b->part_end = glay_unit_max_of(b->part_end, bottom);
+      }
       if (!goes_on(k) && glay_unit_cmp(bottom, b->room) > 0) {
         overflows = true;
         over = glay_unit_max_of(over, bottom);
@@ -848,7 +863,8 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Flex
 static GLAY_Result row_stretch(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
   const GLAY_Flex * f = b->record->flex;
-  const GLAY_Unit past = glay_unit_add(b->room, glay_unit_from_raw(1, NULL), &l->clamped);
+  /* (Where the fragmentainer has an end, by the least there is past it, so that the item goes on as the row does.) */
+  const GLAY_Unit past = l->brk.within.endless ? b->part_end : glay_unit_add(b->part_end, glay_unit_from_raw(1, NULL), &l->clamped);
   if (f->column) {
     return GLAY_OK;
   }
@@ -893,7 +909,7 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
   const GLAY_BreakToken * forced = NULL;
   GLAY_Result r;
   passed(l, at->row);
-  if ((r = put_row(l, b->goes_on ? b->room : b->bottom, error)) != GLAY_OK) {
+  if ((r = put_row(l, b->goes_on ? b->part_end : b->bottom, error)) != GLAY_OK) {
     return r;
   }
   for (size_t i = 0; i < b->here_count; i++) {
@@ -922,11 +938,11 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
     }
   }
   if (b->goes_on) {
-    const GLAY_Unit done = glay_unit_sub(b->room, b->top, &l->clamped);
+    const GLAY_Unit done = glay_unit_sub(b->part_end, b->top, &l->clamped);
     if (forced) {
       b->wish = glay_break_token_wish(forced);
     }
-    b->at = b->room;
+    b->at = b->part_end;
     stop(step, l, (FlowAt){at->flow, at->row, 1, glay_unit_to_raw(done), glay_unit_to_raw(b->high)}, appeal, forced != NULL, inner);
   }
   else {

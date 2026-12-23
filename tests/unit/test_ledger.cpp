@@ -189,11 +189,8 @@ int main(int argc, char ** argv) {
 TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
   const std::map<std::string, std::string> want = {
       {"border-boundary", "7.Z8"},
-      {"column-count", "7.M1"},
-      {"column-fill", "7.M1,7.M2"},
       {"column-height", "7.M4"},
       {"column-span", "7.M3"},
-      {"column-width", "7.M1"},
       {"column-wrap", "7.M4"},
       {"copy-into", "7.P3"},
       {"empty-cells", "7.PT2"},

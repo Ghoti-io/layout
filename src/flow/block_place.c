@@ -93,6 +93,15 @@ GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_Constrai
     *out = l->content_block.value;
     return GLAY_OK;
   }
+  if (l->data->columns && space->available_block.kind == GLAY_SIZE_DEFINITE) {
+    *out = space->available_block.value; /* a column flow's containing block is the container's content box, */
+    l->reads_available = true;
+    return GLAY_OK;
+  }
+  if (l->data->columns && l->brk.on && !l->brk.within.endless) {
+    *out = l->brk.within.block_size; /* whose `max-height` its columns have */
+    l->brk.exact = have = true;
+  }
   if (l->fixed_max.kind == GLAY_SIZE_DEFINITE) {
     *out = glay_unit_max_of(glay_unit_sub(l->fixed_max.value, l->gutter_block, &l->clamped), glay_unit_zero());
     have = true;
@@ -1444,8 +1453,8 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     glay__block_break_at(l);
     return GLAY_OK;
   }
-  if (data->flex) {
-    l->child = NULL; /* its items are flex.c's (flex_content()) */
+  if (data->flex || l->column_flow) {
+    l->child = NULL; /* its items are flex.c's (flex_content()), its columns multicol.c's */
     return GLAY_OK;
   }
   if (data->math && glay__math_arranged(glay_step_box(step))) {

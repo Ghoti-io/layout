@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>How many columns there are</title>
+<meta name="spec" content="css-multicol-1 #pseudo-algorithm">
+<meta name="assert" content="How many columns there are, how wide they are and where: column-count, column-width, gaps that take all the room, percentages, rtl and vertical writing modes">
+<meta name="fragments" content="m1 x1 m2 x2 m3 x3 m4 x4 m5 x5 m6 x6 m7 x7 m8 x8 m9 x9 m10 x10 m11 x11 m12 x12 m13 x13 m14 x14 m15 x15 m16 x16 m17 x17 m18 x18 m19 x19 m20 x20 m21 x21 m22 x22 m23 x23 m24 x24 m25 x25 z25 m26 x26">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 150px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+</style>
+<div class="t"><div class=m id="m1" style="height:100px;columns:3"><div id="x1" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m2" style="height:100px;columns:3;width:100px"><div id="x2" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m3" style="height:100px;columns:7;width:100px"><div id="x3" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m4" style="height:100px;columns:3;width:100px;column-gap:1px"><div id="x4" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m5" style="height:100px;columns:3;width:100px;column-gap:10%"><div id="x5" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m6" style="height:100px;columns:3;column-gap:normal"><div id="x6" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m7" style="height:100px;columns:2;width:50px;column-gap:80px"><div id="x7" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m8" style="height:100px;columns:3;width:50px;column-gap:40px"><div id="x8" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m9" style="height:100px;columns:90px"><div id="x9" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m10" style="height:100px;columns:90px;column-gap:20px"><div id="x10" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m11" style="height:100px;columns:400px"><div id="x11" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m12" style="height:100px;column-width:0;width:3px"><div id="x12" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m13" style="height:100px;column-width:0.5px;width:3px"><div id="x13" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m14" style="height:100px;columns:2 90px"><div id="x14" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m15" style="height:100px;columns:5 90px"><div id="x15" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m16" style="height:100px;columns:3;direction:rtl"><div id="x16" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m17" style="height:100px;columns:3;padding:7px;border:3px solid"><div id="x17" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m18" style="height:100px;columns:3;box-sizing:border-box;padding:7px"><div id="x18" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m19" style="height:100px;columns:1"><div id="x19" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m20" style="height:100px;columns:1000;width:100px"><div id="x20" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m21" style="height:100px;columns:33.4px;width:100px"><div id="x21" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m22" style="height:100px;columns:3;column-gap:calc(10% + 1px);width:100px"><div id="x22" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m23" style="height:100px;columns:3;writing-mode:vertical-rl;width:100px;height:90px"><div id="x23" style="width:250px"></div></div></div>
+<div class="t"><div class=m id="m24" style="height:100px;columns:3;writing-mode:vertical-lr;width:100px;height:90px"><div id="x24" style="width:250px"></div></div></div>
+<div class="t"><div class=m id="m25" style="columns:3;columns:auto 0;width:4px;height:20px"><div id="x25" style="height:50px;"></div></div><div id="z25" style="height:5px"></div></div>
+<div class="t"><div class=m id="m26" style="columns:50000;height:20px"><div id="x26" style="height:50px;"></div></div></div>

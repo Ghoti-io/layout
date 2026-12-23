@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Columns that overflow are in the scrollable overflow</title>
+<meta name="spec" content="css-multicol-1 #pagination-and-overflow-outside-multicol">
+<meta name="assert" content="Columns that overflow are in the scrollable overflow, with the padding after the last">
+<meta name="fragments" content="m1 x1 z1 m2 x2 z2 m3 x3 m4 x4 m5 x5 m6 x6 m7 x7 m8 x8 m9 x9 y9 m10 x10 y10 m11 y11">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 150px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:3;height:100px;overflow:auto"><div id="x1" style="height:450px;"></div></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;height:100px;overflow:auto;direction:rtl"><div id="x2" style="height:450px;"></div></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="width:90px;height:100px;overflow:hidden;columns:3;padding:7px"><div id="x3" style="height:450px"></div></div></div>
+<div class="t"><div class=m id="m4" style="width:90px;height:100px;overflow:hidden;columns:3;padding:7px"><div id="x4" style="height:450px;break-after:column"></div></div></div>
+<div class="t"><div class=m id="m5" style="width:90px;height:100px;overflow:hidden;columns:3;padding:7px"><div id="x5" style="height:50px"></div></div></div>
+<div class="t"><div class=m id="m6" style="width:90px;height:100px;overflow:hidden;columns:3;padding:7px;direction:rtl"><div id="x6" style="height:450px"></div></div></div>
+<div class="t"><div class=m id="m7" style="width:90px;height:100px;overflow:hidden;columns:3;padding:7px;direction:rtl"><div id="x7" style="height:450px;break-after:column"></div></div></div>
+<div class="t"><div class=m id="m8" style="width:90px;height:100px;overflow:hidden;columns:3;padding:7px;direction:rtl"><div id="x8" style="height:50px"></div></div></div>
+<div class="t"><div class=m id="m9" style="overflow:hidden;width:90px;height:100px;columns:3"><div id="x9" style="height:300px;"></div><div id="y9" style="height:20px;width:5px"></div></div></div>
+<div class="t"><div class=m id="m10" style="overflow:hidden;width:90px;height:100px;columns:3"><div id="x10" style="height:200px;"></div><div id="y10" style="height:20px;width:75px"></div></div></div>
+<div class="t"><div class=m id="m11" style="overflow:hidden;width:90px;height:100px;columns:3"><div id="y11" style="height:20px;width:175px"></div></div></div>

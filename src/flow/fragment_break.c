@@ -111,6 +111,11 @@ uint8_t glay__break_inside(const GLAY_FlowProps * props, const GMARK_CSS_Compute
       : glay__is_keyword(v, "avoid-region") ? GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_REGION) : 0;
 }
 
+void glay__fragmentainer_endless(GLAY_ConstraintSpace * space) {
+  space->fragmentainer.endless = true;
+  space->fragmentainer.block_size = glay_unit_from_raw(GLAY_UNIT_MAX_RAW / 2, NULL); /* (sums with it are exact) */
+}
+
 GLAY_BreakPoint * glay__fragmentainer_better(const GLAY_LayoutResult * res) {
   return glay_fragment_break_token(glay_layout_result_fragment(res)) ? glay_layout_result_outputs(res)->best_break : NULL;
 }
@@ -169,6 +174,10 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
   data = (const GLAY_BlockModeData *)mode->ctx;
   if (data->math) {
     return WHOLE;
+  }
+  if (glay__multicol_flow(box)) {
+    *why = (Unbuilt){"fragmentation of a multi-column container", "7.M3"};
+    return LATER;
   }
   if (data->grid) {
     *why = (Unbuilt){"fragmentation of a grid container", "7.B6"};
@@ -293,6 +302,9 @@ GLAY_Result glay__block_resume_check(const GLAY_BlockModeData * data, GLAY_ModeS
   const GLAY_BreakToken * t = glay_step_break_token(step);
   if (glay_break_token_before(t)) {
     return GLAY_OK;
+  }
+  if (glay__multicol_flow(glay_step_box(step))) {
+    return glay__unbuilt(error, "fragmentation of a multi-column container", "7.M3");
   }
   if (data->grid) {
     return glay__unbuilt(error, "fragmentation of a grid container", "7.B6");
@@ -779,6 +791,7 @@ static GLAY_Result stop_before(BlockLocal * l, const GLAY_MarginStrut * strut, G
     l->leading = false;
   }
   l->placed = l->brk.stopped = l->brk.exact = true;
+  l->brk.truncated = glay_margin_strut_sum(strut);
   memset(&l->strut, 0, sizeof l->strut); /* the margins before a break are truncated */
   if (!l->brk.parted.point && l->brk.last && glay__inline_trims_before_break(l->data->inl, l->box)) {
     l->brk.parted.has_shortage = l->brk.has_shortage;
@@ -1061,9 +1074,9 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
   io->kind = space->fragmentainer.kind;
   io->room = glay_unit_sub(b->end, top, &l->clamped);
   io->full = b->within.block_size;
-  /* (That the box's own size ends here keeps no line with it, as it does a box that is not divided.) */
   io->before = glay_unit_add(top, b->origin, &l->clamped);
-  io->stays = glay_unit_cmp(io->before, glay_unit_zero()) <= 0;
+  /* (That the box's own size ends here keeps a line with it only where its edges are all that is before that: both pinned browsers.) */
+  io->stays = glay_unit_cmp(io->before, glay_unit_zero()) <= 0 || (glay_unit_cmp(own_place(l), glay_unit_zero()) <= 0 && holds(space, l));
   io->movable = may_move(space, l);
   io->from = b->from && (b->lines_were.byte || b->lines_were.met || b->lines_were.clear) ? &b->lines_were : NULL;
   if (space->stop_at && glay_break_point_box(space->stop_at) == l->box && glay_break_point_place(space->stop_at) == GLAY_BREAK_AFTER_LINES) {
@@ -1179,6 +1192,13 @@ GLAY_Unit glay__block_break_reach(BlockLocal * l, GLAY_Unit content) {
 GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content) {
   BlockBreak * b = &l->brk;
   GLAY_Unit left = glay_unit_max_of(glay_unit_sub(room(l), glay__block_content_block_start(l), &l->clamped), l->pos);
+  if (b->stopped && b->within.endless && l->content_block.kind != GLAY_SIZE_DEFINITE) {
+    /* There is no more to fill than what it holds, its least height among that: its fragmentainer ends there. What a column needs for its
+       content is found so, and counts the margins at the end of a column flow. */
+    left = glay_unit_max_of(content, glay_unit_add(l->pos, l->data->columns ? b->truncated : glay_unit_zero(), &l->clamped));
+    left = l->height_auto ? glay_unit_max_of(left, *least_of(l)) : left;
+    b->end = glay_unit_add(glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped), left, &l->clamped);
+  }
   if (b->stopped) {
     /* It goes on: it is more than this fragment holds, but for a max-height. */
     return glay_unit_add(glay_unit_max_of(content, left), glay_unit_from_raw(1, NULL), &l->clamped);

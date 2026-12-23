@@ -119,6 +119,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
     *rebuild = true;
     return GLAY_OK;
   }
+  /* (A multi-column container has an anonymous box in it too.) */
   for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
     if (glay_box_anonymous(k) || glay__inline_level(&c->inl, k)) {
       *rebuild = true;
@@ -175,7 +176,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
            &place, &made, error)) != GLAY_OK) {
     return r;
   }
-  if (!made.makes_box || made.mode != glay_box_mode(box) || c->refusal_count != kept || made.replaced ||
+  if (!made.makes_box || made.columns || made.mode != glay_box_mode(box) || c->refusal_count != kept || made.replaced ||
       made.html.align_descendants != GLAY_HTML_ALIGN_NONE || made.html.applicable_align ||
       made.html.vertical_marquee != glay__box_html(box)->vertical_marquee || made.oof != glay__box_out_of_flow(box)) {
     gmark_css_computed_free(made.style);

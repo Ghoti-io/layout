@@ -44,10 +44,10 @@ properties; and vertical writing modes and bidi. Then positioned boxes with
 sticky and anchor positioning, scrolling boxes and container queries; flex
 containers, grid and subgrid with their gap decorations; floats and shapes,
 exclusions, `shape-inside` and vertical rhythm; tables; and MathML. Boxes,
-tables and lines divide between fragmentainers (§5), but nothing makes a
-fragmentainer from a document yet: multi-column containers and pages are not
-built. A feature that is not built is refused by name
-(::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
+tables and lines divide between fragmentainers (§5), which a multi-column
+container whose columns are filled in turn makes (§17). Balanced columns,
+spanning elements and pages are not built. A feature that is not built is
+refused by name (::GLAY_ERR_UNSUPPORTED, naming it), never approximated.
 
 ## 2. The length unit
 
@@ -1912,8 +1912,10 @@ browsers), which the parent resolves, handing the child its inline size
 fixed. Chromium never reads the scrollport, and Firefox reads the scroll
 container's specified size whatever its `box-sizing`; the corpus's
 `wm-orthogonal-scroll*` cases are ruled for the text.
-Where the available inline space is infinite a block container's automatic
-size is multi-column (7.3.2), which slice 7.M1 builds with multi-column layout.
+CSS Writing Modes 4, 7.3.2, would lay every orthogonal block container with an
+automatic inline size out in columns. The section is at risk and neither pinned
+browser does it, so layout does not. One that asks for columns itself is as wide
+as any orthogonal block container, by its own intrinsic sizes (§17).
 
 **Quirks mode's block quirks** (the Quirks Mode Standard §3.5 to §3.7) are
 applied when the context's document mode is quirks. Limited-quirks mode has no
@@ -6177,8 +6179,7 @@ layout and absolute positioning read, and code they share moves into it.
 
 **Gap geometry is layout's; drawing is the painter's.** The fragment records the
 gap rectangles and their junctions, and the paint list has an item for them
-(built for flex and grid; see "Gap decorations" below). Multi-column containers
-will use the same record.
+(built for flex, grid and multi-column containers; see "Gap decorations" below).
 
 **`-webkit-box` is the flex mode with a mapped input** (built). A box of
 `display: -webkit-box` or `-webkit-inline-box` is a flex container that reads
@@ -6501,8 +6502,12 @@ are numbered from the side its items are placed from.
 its record is made as any grid's is: from its own content edges, cut by its own
 gaps of the other axis.
 
-Not built: multi-column containers; gaps cut by a
-fragmentainer's edge; grid lanes.
+**Columns.** A multi-column container has one gap between each two columns that
+exist, those that overflow it too, as high as the columns. A column's content that
+overflows it does not make the gap longer: the rule's length "is equal to the
+column height" (CSS Multi-column 1, 4), where Firefox follows the content.
+
+Not built: gaps cut by a fragmentainer's edge; grid lanes.
 
 ## 15. Tables
 
@@ -7013,7 +7018,7 @@ in size. The parts every mode shares are in `fragment_break.c`, and so is the
 block box's. Block containers break, of block-level boxes and of lines, and tables. Every
 other content stays whole and is refused by name where it would cross a break,
 until it is built (§9): floats and positioned boxes, flex and grid
-containers, and of tables what is named below. No entry of the library makes a fragmentainer yet.
+containers, and of tables what is named below. Multi-column containers make fragmentainers (§17); pages are not built yet.
 
 **Who breaks.** A box that does not begin in a fragmentainer answers with a token
 that has `before` and an empty fragment. Its parent breaks before it if a sibling
@@ -7312,9 +7317,58 @@ children are walked, and tokens are compared and freed without the stack.
 
 ## 17. Multi-column containers
 
-A multi-column container is a mode of its own (`multicol.c`) and a fragmentation
-context: it lays its content out a column at a time by resuming it. Its gaps are
-recorded as a flex container's are (§14, "Gap decorations"). Not built yet.
+Built for `column-fill: auto` (`multicol.c`; CSS Multi-column 1). A block container
+whose `column-count` or `column-width` is not `auto` is one, table cells and a
+fieldset's content below its legend included; Firefox leaves a cell one column.
+
+**Two boxes.** The container is the block box it would be without columns: its
+edges, sizes, scrollbars, containment and markers are `block.c`'s. In it is one
+box more, the *column flow*, which holds all its content and has the container's
+own style, as a table's wrapper and grid share theirs. The flow has no edges or
+sizes of its own. Its fragments are the column boxes. So the content reads its
+`::first-line`, `text-indent` and `orphans` where any block's does, and the
+container and its columns are never one box with two kinds of fragment. An outside
+marker and a rendered legend are the container's, everything else is the flow's.
+
+**Count and width** follow the pseudo-algorithm of 3.4. Column `k` starts at
+`k (U + gap) / N`, to the nearest unit, and is `W` rounded down, so that many
+columns do not drift. Where the gaps leave no room `W` is 0 and the columns are a
+gap apart. With a `column-width`, a `justify-content` other than `normal` and
+`stretch` keeps the columns at that width and shares what is left as a grid does
+among its tracks (CSS Box Alignment 3, 5.1.2). Both pinned browsers stretch them
+whatever the value; the working group has upheld the text twice (csswg-drafts 1420
+and 9614).
+
+**The columns' height** is the definite height of the content box, or a definite
+`max-height`. `min-height` alone makes the container higher and not its columns.
+With neither, all the content is in one column, unless a break is forced: then it
+is laid out twice, first in columns without an end (`GLAY_Fragmentainer::endless`),
+where only forced breaks are taken and a divided box is as high as what it holds,
+to find the tallest; and then in columns of that height. Size containment gives an
+automatic height no limit, as in both browsers.
+
+**The driver** asks for one fragment of the flow after another (§16), and once more
+where a better break was passed. Content or forced breaks make as many columns as
+they need, past `N` too, and those overflow in the inline direction. The work is
+linear in the content and the columns. At `max_columns` the last column has no end:
+it takes the rest, and what forced breaks divide there is one under another. A
+container of no height with long content costs a bounded number of boxes, and
+nothing is lost.
+
+**Intrinsic widths.** The draft gives none (csswg-drafts 4952 and 5535 are open).
+The min-content width is the smaller of the `column-width` and the content's, or
+without one the count times the content's and the gaps, as in both browsers. The
+max-content width is the count (1 where it is `auto`) times the larger of the
+`column-width` and the content's, and the gaps: Chromium's, and the only one in
+which no soft wrap opportunity is taken. A percentage gap counts as 0.
+
+**Baselines.** The first is the highest first baseline of the columns, the last
+their lowest last one.
+
+*Refused by name:* `column-fill: balance` and `balance-all`, the first being the
+initial value; `column-span`; a multi-column container that a column or a page
+would divide; `align-content`, `margin-trim` and a line clamp of one; and in the
+columns what §16 refuses.
 
 ## 18. Pages
 

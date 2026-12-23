@@ -355,6 +355,7 @@ typedef struct Made {
   bool math_table; /* the table wrapper box of an `mtable`, which `math_box` says; `math` is a table's children's: none */
   bool math_cell;  /* a cell that is an `mtd`'s: its children are in an anonymous row */
   bool frameset;   /* an HTML frameset's (glay__gen_frameset_boxes()) */
+  bool columns;    /* a multi-column container: its content goes into a box of its own in it (glay__gen_columns_box()) */
 } Made;
 
 /** One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -366,7 +367,7 @@ typedef enum FrameKind { FRAME_BLOCK = 0, FRAME_INLINE, FRAME_CONTENTS } FrameKi
 typedef struct Frame {
   GLAY_Node node;
   FrameKind kind;
-  GLAY_Box * box;                        /* block: its box; inline: its part open now; contents: NULL */
+  GLAY_Box * box;                        /* block: its box, or the column flow in it; inline: its part open now; contents: NULL */
   GMARK_CSS_Computed_Style * contents;   /* contents: its style, a reference */
   const GMARK_CSS_Computed_Style * style; /* the style text directly in it is set in */
   bool list_item;                        /* the element is a list item, so it has a ::marker (CSS Lists 3, 3.1) */
@@ -642,6 +643,10 @@ GLAY_Result glay__gen_table_end(GLAY_Context * c, size_t fi, GLAY_Error * error)
     children go into. */
 GLAY_Result glay__gen_table_box(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const Made * made, GLAY_Box * b,
     GLAY_Box ** in, GLAY_Error * error);
+
+/** Make the box all the content of `b`, a multi-column container's box, goes into: its column flow (multicol.c), an anonymous box of
+    `b`'s own style. `*in`: that box. */
+GLAY_Result glay__gen_columns_box(GLAY_Context * c, GLAY_Box * b, GLAY_Box ** in, GLAY_Error * error);
 
 /** Push the slot of frame `count - 1`, a part's (Frame::slot). */
 GLAY_Result glay__gen_table_slot(GLAY_Context * c, size_t count, GLAY_Error * error);

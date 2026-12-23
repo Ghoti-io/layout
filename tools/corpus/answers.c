@@ -1991,7 +1991,8 @@ static void print_baselines(const Declared * declared, const Placements * placed
 }
 
 /* The `fragments` member of an answer: [id, [[x, y, width, height], ...]] for each declared element, its client rectangles
-   in order, as getClientRects() lists them; and `pages`, which only a case that prints has and which is refused. */
+   in order, as getClientRects() lists them; and `pages`, which only a case that prints has and which is refused. A table without a
+   caption is one box to CSSOM View, though layout has its grid in its wrapper. */
 static void print_fragments(const Declared * declared, const Placements * placed) {
   fprintf(g_out, "\"fragments\": [");
   for (size_t i = 0; i < declared->fragment_count; i++) {
@@ -2005,7 +2006,12 @@ static void print_fragments(const Declared * declared, const Placements * placed
     fprintf(g_out, ", [");
     for (size_t k = 0; k < placed->count; k++) {
       const Placed * p = &placed->items[k];
-      if (counts_toward(placed, p, declared->fragments[i])) {
+      bool grid = false;
+      for (size_t j = k; j-- > 0 && !grid && placed->items[j].node == p->node;) {
+        const Placed * q = &placed->items[j];
+        grid = q->x == p->x && q->y == p->y && q->w == p->w && q->h == p->h && glay_fragment_child_count(q->f) && glay_fragment_child(q->f, 0) == p->f;
+      }
+      if (!grid && counts_toward(placed, p, declared->fragments[i])) {
         fprintf(g_out, "%s[%lld, %lld, %lld, %lld]", first ? "" : ", ", (long long)p->x, (long long)p->y, (long long)p->w, (long long)p->h);
         first = false;
       }

@@ -235,6 +235,27 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
   return GLAY_OK;
 }
 
+/* ---- columns ---- */
+
+GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t count, GLAY_GapSpan along,
+    GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  Record rec;
+  GLAY_Result r = record_make(a, GLAY_GAPS_MULTICOL, count, 0, 0, count ? 1 : 0, &rec, error);
+  *out = NULL;
+  if (r != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < count; i++) {
+    /* CSS Multi-column 1, 4: "Column rules are only drawn between two columns that both have content", and every column here has. */
+    set_gap(&rec.gaps[0][i], GLAY_GAP_COLUMN, gutters[i], along);
+    rec.runs[0] = (GLAY_GapRun){1, GLAY_GAP_BEFORE | GLAY_GAP_AFTER};
+    rec.gaps[0][i].runs = rec.runs;
+    rec.gaps[0][i].run_count = 1;
+  }
+  *out = rec.out;
+  return GLAY_OK;
+}
+
 /* ---- flex ---- */
 
 static int by_start(const void * a, const void * b) {

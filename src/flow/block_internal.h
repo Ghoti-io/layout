@@ -298,12 +298,18 @@ typedef struct BlockBreak {
   GLAY_BreakWish end_wish;      /* the same of its end; and while it lays its children out, that of the last one placed */
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
   GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
+  GLAY_Unit truncated;          /* what the margins before the break it took came to */
 } BlockBreak;
 
 /** Steps of a block box (glay_step_state()) that block_float.c asks in. */
 enum { BLOCK_FLOAT_MEASURED = 10, BLOCK_FLOAT_LAID_OUT = 11, BLOCK_EXCLUSION_LAID_OUT = 12 };
 /** And that math_stack_parts.c does: an out-of-flow box that a part of a stack contains. */
 enum { BLOCK_MATH_CONTAINED = 13 };
+/** And that multicol.c does. */
+enum { GLAY_MULTICOL_ASKED = 30 };
+
+/** The layout of a multi-column container's columns in progress. */
+typedef struct GLAY_Multicol GLAY_Multicol;
 
 /** The pass that breaks a flex container (flex_break.c). */
 typedef struct GLAY_FlexBreak GLAY_FlexBreak;
@@ -320,6 +326,9 @@ typedef struct BlockLocal {
   GLAY_Unit fs_legend_offset; /* the legend fragment's block offset, which align-content leaves where it is */
   GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
   GLAY_FlexBreak * flex_break;      /* and in a fragmentainer what of it is there (flex_break.c) */
+  const GLAY_Box * column_flow;     /* a multi-column container's: the box its columns are fragments of (multicol.c), */
+  GLAY_Multicol * multicol;         /* and how far it has got with them */
+  bool columns_measured;
   GLAY_Grid * grid;                 /* a grid container's content (grid.c) */
   bool flex_item;                   /* a flex container's child */
   /* A table cell, whose block size its table imposes as a flex container does an item's: laid out first as tall as its
@@ -589,6 +598,17 @@ void glay__table_wrap_reads(const BlockLocal * l, const GLAY_ConstraintSpace * s
 
 /** The height given an atomic inline of an inter-character annotation, in px: more than any content's. */
 #define COLUMN_EXTENT (1 << 22)
+
+/* ---- a multi-column container's columns (multicol.c) ---- */
+
+void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m);
+
+/** Lay the column flow out, a column at a time, and place the columns: `*asked` where one was asked for, whose answer the next call
+    reads (glay_step_state() is GLAY_MULTICOL_ASKED). Its last call leaves how high they reach in BlockLocal::pos. */
+GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * asked, GLAY_Error * error);
+
+/** Make the content's min-content and max-content sizes, which the measure found, the columns'. */
+GLAY_Result glay__multicol_sizes(BlockLocal * l, GLAY_Error * error);
 
 /* ---- block.c ---- */
 

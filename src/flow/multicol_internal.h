@@ -21,9 +21,9 @@
 /**
  * @file
  *
- * Multi-column containers (multicol.c; design.md section 17): a mode that is itself a fragmentation context. It lays its
- * content out one column at a time by resuming it, and its fragment's children are the column boxes and the spanners
- * between their rows.
+ * Multi-column containers (multicol.c; design.md section 17). The container is an ordinary block container that begins a
+ * formatting context, in whatever mode its `display` gives it. All its content is in one box of its own, the *column flow*: an
+ * anonymous box of the container's own style whose fragments are the column boxes, side by side.
  */
 
 #ifndef GHOTI_IO_GLAY_MULTICOL_INTERNAL_H
@@ -37,10 +37,10 @@
 extern "C" {
 #endif
 
-/** The mode of a multi-column container. A layout context holds one of these. */
+/** The mode of a column flow. A layout context holds one of these. */
 typedef struct GLAY_MulticolModes {
-  GLAY_BlockModeData data; ///< What the mode points to, as for a block box of its own formatting context.
-  GLAY_Mode container;
+  GLAY_BlockModeData data; ///< What the mode points to: a block box's, with GLAY_BlockModeData::columns.
+  GLAY_Mode flow;
 } GLAY_MulticolModes;
 
 /** Set the mode up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */

@@ -6,17 +6,20 @@ a float in a shape-inside	7.Z9
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
+a line clamp of a multi-column container	7.M4
 a positioned box in a fragmentainer	7.B4b
 a positioned box in a table that breaks	7.B4b
 a positioned box out of the containing block of an exclusion	7.Z9
 a rendered legend in a wrapping context	7.Z9
 a table, a formula or another writing mode in a wrapping context	7.Z9
+align-content of a multi-column container	7.M4
 an exclusion in a fragmentainer	7.B4
 an exclusion that is a rendered legend or on a path	7.Z9
 an exclusion that is the root element	7.Z9
 an exclusion whose containing block is a part of a stack of elementary math	7.Z9
 an exclusion whose containing block is a part of a table	7.Z9
 an exclusion whose containing block is an inline box	7.Z9
+balanced columns	7.M2
 block-step-insert in a table or a formula	7.Z9
 block-step-size in a fragmentainer	7.Z9
 block-step-size on a rendered legend	7.Z9
@@ -29,12 +32,13 @@ continue: discard	7.R1
 float: a page float	7.Z4
 float: footnote	7.Z5
 fragmentation of a grid container	7.B6
+fragmentation of a multi-column container	7.M3
 fragmentation of a table	7.B7
 generated content: cross-references	7.P4
 generated content: named strings	7.P3
 layout in pages	7.P1
-layout of a multi-column container	7.M1
 layout of a page	7.P1
+margin-trim of a multi-column container	7.M4
 line-grid: content that is aligned in its box and to a line grid	7.Z9
 line-snap: lines beside an initial letter	7.Z9
 line-snap: lines that text-fit scales	7.Z9
@@ -42,4 +46,5 @@ line-snap: lines whose place in their line grid is not known	7.Z9
 linebreakmultchar	8.17c
 offset-path on a frameset or a frame	7.T9
 position: running()	7.P3
+scroll buttons or a marker group of a root element that is a multi-column container	7.M4
 scroll buttons or a marker group of a root element that is a table	7.T9

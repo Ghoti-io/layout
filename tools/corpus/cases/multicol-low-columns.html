@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What has no room in a column</title>
+<meta name="spec" content="css-multicol-1 #filling-columns">
+<meta name="assert" content="What has no room in a column, a line, a box or edges, where nothing is before it in the column">
+<meta name="fragments" content="m1 x1 z1 m2 x2 y2 z2 m3 x3 y3 z3 m4 x4 y4 z4 m5 x5 y5 z5 m6 x6 y6 z6 m7 x7 y7 z7 m8 x8 y8 z8 m9 x9 y9 z9 m10 x10 y10 z10 m11 x11 y11 z11 m12 x12 y12 z12 m13 x13 y13 z13 m14 x14 y14 z14 m15 x15 y15 z15 m16 x16 y16 z16 m17 x17 y17 z17 m18 x18 y18 z18 m19 x19 y19 z19 m20 x20 y20 z20 m21 x21 y21 z21 m22 x22 y22 z22 m23 x23 y23 z23 m24 x24 y24 z24 m25 x25 y25 z25">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 60px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+</style>
+<div class="t"><div class=m id="m1" style="columns:3;height:10px"><div id="x1" style="width:20px">a b c</div></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="m2" style="columns:3;height:20px"><div id="x2" style="padding-top:5px;"><span id="y2">b</span></div></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="m3" style="columns:3;height:20px"><div id="x3" style="padding-top:5px;"><div id="y3" style="height:20px;contain:size"></div></div></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="m4" style="columns:3;height:20px"><div id="x4" style="padding-top:5px;height:15px"><span id="y4">b</span></div></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="m5" style="columns:3;height:20px"><div id="x5" style="padding-top:5px;height:15px"><div id="y5" style="height:20px;contain:size"></div></div></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="m6" style="columns:3;height:20px"><div id="x6" style="padding-top:5px;height:30px"><span id="y6">b</span></div></div><div id="z6" style="height:5px"></div></div>
+<div class="t"><div class=m id="m7" style="columns:3;height:20px"><div id="x7" style="padding-top:5px;height:30px"><div id="y7" style="height:20px;contain:size"></div></div></div><div id="z7" style="height:5px"></div></div>
+<div class="t"><div class=m id="m8" style="columns:3;height:24px"><div id="x8" style="padding-top:5px;"><span id="y8">b</span></div></div><div id="z8" style="height:5px"></div></div>
+<div class="t"><div class=m id="m9" style="columns:3;height:24px"><div id="x9" style="padding-top:5px;"><div id="y9" style="height:20px;contain:size"></div></div></div><div id="z9" style="height:5px"></div></div>
+<div class="t"><div class=m id="m10" style="columns:3;height:24px"><div id="x10" style="padding-top:5px;height:15px"><span id="y10">b</span></div></div><div id="z10" style="height:5px"></div></div>
+<div class="t"><div class=m id="m11" style="columns:3;height:24px"><div id="x11" style="padding-top:5px;height:15px"><div id="y11" style="height:20px;contain:size"></div></div></div><div id="z11" style="height:5px"></div></div>
+<div class="t"><div class=m id="m12" style="columns:3;height:24px"><div id="x12" style="padding-top:5px;height:30px"><span id="y12">b</span></div></div><div id="z12" style="height:5px"></div></div>
+<div class="t"><div class=m id="m13" style="columns:3;height:24px"><div id="x13" style="padding-top:5px;height:30px"><div id="y13" style="height:20px;contain:size"></div></div></div><div id="z13" style="height:5px"></div></div>
+<div class="t"><div class=m id="m14" style="columns:3;height:25px"><div id="x14" style="padding-top:5px;"><span id="y14">b</span></div></div><div id="z14" style="height:5px"></div></div>
+<div class="t"><div class=m id="m15" style="columns:3;height:25px"><div id="x15" style="padding-top:5px;"><div id="y15" style="height:20px;contain:size"></div></div></div><div id="z15" style="height:5px"></div></div>
+<div class="t"><div class=m id="m16" style="columns:3;height:25px"><div id="x16" style="padding-top:5px;height:15px"><span id="y16">b</span></div></div><div id="z16" style="height:5px"></div></div>
+<div class="t"><div class=m id="m17" style="columns:3;height:25px"><div id="x17" style="padding-top:5px;height:15px"><div id="y17" style="height:20px;contain:size"></div></div></div><div id="z17" style="height:5px"></div></div>
+<div class="t"><div class=m id="m18" style="columns:3;height:25px"><div id="x18" style="padding-top:5px;height:30px"><span id="y18">b</span></div></div><div id="z18" style="height:5px"></div></div>
+<div class="t"><div class=m id="m19" style="columns:3;height:25px"><div id="x19" style="padding-top:5px;height:30px"><div id="y19" style="height:20px;contain:size"></div></div></div><div id="z19" style="height:5px"></div></div>
+<div class="t"><div class=m id="m20" style="columns:3;height:40px"><div id="x20" style="padding-top:5px;"><span id="y20">b</span></div></div><div id="z20" style="height:5px"></div></div>
+<div class="t"><div class=m id="m21" style="columns:3;height:40px"><div id="x21" style="padding-top:5px;"><div id="y21" style="height:20px;contain:size"></div></div></div><div id="z21" style="height:5px"></div></div>
+<div class="t"><div class=m id="m22" style="columns:3;height:40px"><div id="x22" style="padding-top:5px;height:15px"><span id="y22">b</span></div></div><div id="z22" style="height:5px"></div></div>
+<div class="t"><div class=m id="m23" style="columns:3;height:40px"><div id="x23" style="padding-top:5px;height:15px"><div id="y23" style="height:20px;contain:size"></div></div></div><div id="z23" style="height:5px"></div></div>
+<div class="t"><div class=m id="m24" style="columns:3;height:40px"><div id="x24" style="padding-top:5px;height:30px"><span id="y24">b</span></div></div><div id="z24" style="height:5px"></div></div>
+<div class="t"><div class=m id="m25" style="columns:3;height:40px"><div id="x25" style="padding-top:5px;height:30px"><div id="y25" style="height:20px;contain:size"></div></div></div><div id="z25" style="height:5px"></div></div>

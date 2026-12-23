@@ -88,6 +88,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
+  GMARK_CSS_Property_Id column_count, column_width, column_fill;
   GMARK_CSS_Property_Id text_align_all;
   GMARK_CSS_Property_Id table_layout, border_spacing, border_collapse, caption_side, alignment_baseline, baseline_shift;
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
@@ -731,6 +732,9 @@ typedef struct GLAY_BlockModeData {
   /** A table wrapper box (table_wrap.c), with `anonymous` set: its padding, borders, sizes and overflow are the grid's. Its
       block-level children are the captions and, between them, the grid. */
   bool wrapper;
+  /** The column flow of a multi-column container (multicol.c), with `anonymous` and `independent` set: the box all of the container's
+      content is in, whose fragments are the column boxes. */
+  bool columns;
 } GLAY_BlockModeData;
 
 static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {
@@ -908,6 +912,16 @@ bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Comp
 /** The block mode's step and release (one function for every block box; the mode's data says which). */
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__block_release(const GLAY_Mode * mode, void * local);
+
+/** Whether `style` asks for columns: a `column-count` or a `column-width` that is not `auto` (CSS Multi-column 1, 3). */
+bool glay__multicol_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
+/** The column flow of `box` where that is a multi-column container, else NULL. Only its outside markers and its rendered legend are before
+    it in the box. */
+const GLAY_Box * glay__multicol_flow(const GLAY_Box * box);
+
+/** The container `box` is the column flow of; `box` itself where it is none. */
+GLAY_Box * glay__multicol_around(GLAY_Box * box);
 
 /** Whether a mode lays out a `frameset` or a `frame` in one (frameset.c), to which `position` and most properties do not apply. */
 bool glay__frameset_mode(const GLAY_Mode * mode);

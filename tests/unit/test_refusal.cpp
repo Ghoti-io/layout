@@ -181,10 +181,10 @@ TEST(Refusal, TheInitialValueHoweverWrittenIsNotRefused) {
 TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
   // background-color and color are paint; a shorthand is asked through its longhands, which are what is refused.
   EXPECT_TRUE(refused("background-color: red; color: blue").empty());
-  std::vector<std::string> r = refused("columns: 2 100px");
+  std::vector<std::string> r = refused("columns: 2 100px / 50px");
   EXPECT_FALSE(has(r, "columns"));
-  EXPECT_TRUE(has(r, "column-count"));
-  EXPECT_TRUE(has(r, "column-width"));
+  EXPECT_FALSE(has(r, "column-count"));
+  EXPECT_TRUE(has(r, "column-height"));
   // A corner shape changes how layout-paint draws a corner and nothing layout places, so its longhands and
   // shorthands are paint entries (the ledger's `corner-shape` group) and are never refused.
   EXPECT_TRUE(refused("corner-shape: bevel").empty());

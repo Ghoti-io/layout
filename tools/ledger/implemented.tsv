@@ -310,3 +310,6 @@ math-shift	not-a-length	not-a-length
 math-style	not-a-length	not-a-length
 wrap-flow	not-a-length	not-a-length
 wrap-through	not-a-length	not-a-length
+column-count	not-a-length	not-a-length
+column-fill	not-a-length	not-a-length
+column-width	saturate	zero

@@ -18,8 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Boxes laid out in one fragmentainer after another until there is no break token: nothing in the library makes a fragmentainer
-// yet, so the tests do.
+// Boxes laid out in one fragmentainer after another until there is no break token, of any kind and size, which the test gives.
 
 #ifndef GHOTI_IO_LAYOUT_TESTS_FRAGMENTS_H
 #define GHOTI_IO_LAYOUT_TESTS_FRAGMENTS_H

@@ -21,21 +21,494 @@
 /**
  * @file
  *
- * Multi-column containers (multicol_internal.h). Not built yet.
+ * Multi-column containers (multicol_internal.h): how many columns, how wide and where (CSS Multi-column 1, 3.4), and the layout of the
+ * container's column flow in them, one after another.
  */
 
+#include "../core/scale.h"
+#include "../core/box_internal.h"
 #include "../core/error_internal.h"
+#include "../core/fragment_internal.h"
 #include <ghoti.io/layout/macros.h>
+#include <ghoti.io/layout/length.h>
 
+#include <stdint.h>
+#include <string.h>
+
+#include "align.h"
+#include "block_internal.h"
+#include "break_internal.h"
+#include "flex.h"
+#include "gaps.h"
+#include "inline_internal.h"
 #include "multicol_internal.h"
 
-static GLAY_Result multicol_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error) {
-  (void)mode;
-  (void)step;
-  return glay__unbuilt(error, "layout of a multi-column container", "7.M1");
-}
+/* ---- the boxes ---- */
 
 void glay__multicol_modes_init(GLAY_MulticolModes * modes, const GLAY_BlockModeData * base) {
   modes->data = *base;
-  modes->container = (GLAY_Mode){.name = "multi-column", .step = multicol_step, .ctx = &modes->data};
+  modes->data.anonymous = modes->data.independent = modes->data.columns = true;
+  modes->flow = (GLAY_Mode){.name = "column flow", .step = glay__block_step, .release = glay__block_release, .ctx = &modes->data};
+}
+
+bool glay__multicol_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  return !glay__is_keyword(glay__value_single(gmark_css_computed_root(style, props->column_count)), "auto") ||
+      !glay__is_keyword(glay__value_single(gmark_css_computed_root(style, props->column_width)), "auto");
+}
+
+static bool is_flow(const GLAY_Box * box) {
+  const GLAY_Mode * mode = glay_box_mode(box);
+  return mode && mode->step == glay__block_step && ((const GLAY_BlockModeData *)mode->ctx)->columns;
+}
+
+const GLAY_Box * glay__multicol_flow(const GLAY_Box * box) {
+  const GLAY_Box * k = glay_box_first_child(box);
+  while (k && (glay__pseudo_marker(glay_box_pseudo(k)) || glay__box_legend(k))) {
+    k = glay_box_next_sibling(k);
+  }
+  return k && is_flow(k) ? k : NULL;
+}
+
+GLAY_Box * glay__multicol_around(GLAY_Box * box) {
+  return box && is_flow(box) ? glay_box_parent(box) : box;
+}
+
+/* ---- the columns ---- */
+
+struct GLAY_Multicol {
+  int64_t room;             /* the content box's inline size, */
+  int64_t gap;              /* the used `column-gap`, */
+  uint64_t count;           /* the used `column-count`, and */
+  GLAY_Unit width;          /* the used `column-width`, each in raw units but the last */
+  bool justified;           /* `justify-content` places the columns, which are no wider than their `column-width` */
+  bool set;                 /* those above are known */
+  bool finding;             /* the content is laid out with no limit, to find its tallest column: `tallest` so far */
+  bool limited;             /* the columns are `height` high; else there is one, as high as its content */
+  bool again;               /* the last one asked for is asked once more, to end at the break that `first` found better */
+  GLAY_Unit tallest, height;
+  GLAY_LayoutResult * first;
+  GLAY_LayoutResult ** held; /* the fragments so far, in order */
+  size_t held_count, held_cap;
+};
+
+static GLAY_Result multicol_oom(GLAY_Error * error) {
+  return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory laying a multi-column container out", NULL);
+}
+
+static void drop_held(GLAY_Multicol * m) {
+  for (size_t i = 0; i < m->held_count; i++) {
+    glay_layout_result_unref(m->held[i]);
+  }
+  m->held_count = 0;
+}
+
+void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m) {
+  if (m) {
+    drop_held(m);
+    a->free_fn(a->ctx, m->held);
+    glay_layout_result_unref(m->first);
+    a->free_fn(a->ctx, m);
+  }
+}
+
+/* The used `column-gap`: `normal` is 1em (CSS Box Alignment 3, 8.1), and a percentage of an indefinite `basis` 0. */
+static GLAY_Result gap_of(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_Unit * basis, GLAY_Unit * out,
+    bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, props->column_gap));
+  if (v && !glay__is_keyword(v, "normal")) {
+    return glay__flex_gap(style, props->column_gap, basis, out, clamped, error);
+  }
+  GLAY_LengthKind kind;
+  *out = glay_unit_zero();
+  v = glay__value_single(gmark_css_computed_root(style, props->font_size));
+  return v ? glay_length_resolve(v, NULL, glay__used_zoom(style), out, &kind, clamped, error) : GLAY_OK;
+}
+
+/* `column-count`; 0 for `auto`. */
+static uint64_t count_of(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  return glay__is_keyword(glay__value_single(gmark_css_computed_root(style, props->column_count)), "auto")
+             ? 0 : glay__inline_break_count(style, props->column_count);
+}
+
+/* `column-width` where it is not `auto` (`*has`), at least 1px. Its grammar has lengths alone. */
+static GLAY_Result width_of(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, bool * has, GLAY_Unit * out, bool * clamped,
+    GLAY_Error * error) {
+  GLAY_SizeValue sv;
+  GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
+  GLAY_Result r = glay__read_size(style, props->column_width, &sv, error);
+  *has = r == GLAY_OK && sv.kind == GLAY_SV_LENGTH;
+  *out = glay_unit_zero();
+  if (!*has) {
+    return r;
+  }
+  if ((r = glay_length_resolve(sv.value, NULL, sv.zoom, out, &kind, clamped, error)) == GLAY_OK) {
+    *out = glay_unit_max_of(*out, glay_unit_from_px_int(1, NULL));
+  }
+  return r;
+}
+
+/* Where column `k` starts, from the start of the first: k (U + gap) / N to the nearest unit, so that columns that overflow do not drift from
+   those that do not. Columns that are aligned, and those the gaps leave no room, are a width and a gap apart. */
+static int64_t column_start(const GLAY_Multicol * m, uint64_t k) {
+  const int64_t n = (int64_t)m->count, all = m->room + m->gap, i = (int64_t)k;
+  if (m->justified || all <= n * m->gap) {
+    return i * (glay_unit_to_raw(m->width) + m->gap);
+  }
+  return i / n * all + (i % n * all + n / 2) / n;
+}
+
+/* The used count and width (CSS Multi-column 1, 3.4). */
+static GLAY_Result columns_find(BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const GLAY_FlowProps * props = l->data->props;
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+  const GLAY_FlexAlign align = glay__align_read(gmark_css_computed_root(style, props->justify_content));
+  uint64_t count = count_of(props, style);
+  bool has;
+  GLAY_Unit gap, width;
+  GLAY_Result r;
+  if ((r = gap_of(props, style, &l->content_inline, &gap, &l->clamped, error)) != GLAY_OK ||
+      (r = width_of(props, style, &has, &width, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  m->room = glay_unit_to_raw(l->content_inline);
+  m->gap = glay_unit_to_raw(gap);
+  if (has) {
+    const int64_t fit = (m->room + m->gap) / (glay_unit_to_raw(width) + m->gap);
+    const uint64_t most = fit > 1 ? (uint64_t)fit : 1;
+    count = count && count < most ? count : most;
+  }
+  m->count = count;
+  if (has && align.kind != GLAY_AK_NORMAL && align.kind != GLAY_AK_STRETCH) {
+    /* CSS Box Alignment 3, 5.1.2: the columns are not stretched, and what they leave is distributed (columns_place()). */
+    m->justified = true;
+    m->width = glay_unit_min_of(width, l->content_inline);
+  }
+  else {
+    const int64_t left = m->room - ((int64_t)count - 1) * m->gap;
+    m->width = glay_unit_from_raw(left > 0 ? left / (int64_t)count : 0, &l->clamped);
+  }
+  m->set = true;
+  return GLAY_OK;
+}
+
+/* How high the columns are, where that is known before their content is laid out: the container's content box, or as much as its
+   `max-height` leaves that. A cell's is its content's, whose `height` is the least its row is; and so is that of a box with size containment
+   and an automatic height (both pinned browsers). */
+static bool height_limit(BlockLocal * l, GLAY_Unit * out) {
+  const GLAY_Unit most = l->has_max ? glay_unit_max_of(glay_unit_sub(glay_unit_max_of(l->max_block, l->min_block), l->gutter_block, &l->clamped), glay_unit_zero())
+                                    : glay_unit_zero();
+  if (l->cell) {
+    return false;
+  }
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    *out = l->content_block.value;
+    return true;
+  }
+  *out = most;
+  return l->has_max;
+}
+
+/* How far down the in-flow content of `f`, a fragment of the column flow, reaches, what overflows a box in it with it: the boxes in one
+   that is not divided are its own. */
+typedef struct Reached {
+  const GLAY_Fragment * f;
+  GLAY_Unit top;
+  size_t next;
+} Reached;
+
+static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, GLAY_Unit * out, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  const GLAY_FlowProps * props = l->data->props;
+  Reached * stack = NULL;
+  size_t count = 0, cap = 0;
+  GLAY_Result r = GLAY_OK;
+  GLAY_Unit reach = glay_fragment_size_in(f, &l->flow).block_size;
+  Reached at = {f, glay_unit_zero(), 0};
+  for (;;) {
+    if (at.next == glay_fragment_child_count(at.f)) {
+      if (!count) {
+        break;
+      }
+      at = stack[--count];
+      continue;
+    }
+    const size_t i = at.next++;
+    const GLAY_Fragment * k = glay_fragment_child(at.f, i);
+    const GLAY_Box * box = glay_fragment_box(k);
+    const GLAY_UsedEdges * used = glay__fragment_child_used(at.f, i);
+    const bool own = used && used->has_margin; /* else a line, which is no box's */
+    GLAY_Unit top = glay_unit_add(at.top, glay_fragment_child_offset(at.f, i).block_offset, &l->clamped);
+    if (own && (glay__box_out_of_flow(box) || glay_fragment_child_suppressed(at.f, i))) {
+      continue;
+    }
+    if (own && !glay_box_anonymous(box)) {
+      /* Where the flow put it: `position: relative` moves nothing but the box. */
+      GLAY_LogicalRect content;
+      GLAY_InsetBasis basis = {&l->flow, glay_unit_zero(), {GLAY_SIZE_INDEFINITE, glay_unit_zero()}};
+      GLAY_LogicalOffset moved = {glay_unit_zero(), glay_unit_zero()};
+      const GLAY_Box * split = glay__box_split_in(box);
+      if (glay__fragment_content(at.f, &content)) {
+        basis.inline_size = content.size.inline_size;
+      }
+      if ((r = glay__relative_offset(props, glay__block_style_of(box), &basis, &moved, &l->clamped, error)) != GLAY_OK ||
+          (split && (r = glay__relative_chain(props, l->data->inl, split, glay_fragment_box(at.f), &basis, glay__box_new_pass(split), &moved,
+                         &l->clamped, error)) != GLAY_OK)) {
+        break;
+      }
+      top = glay_unit_sub(top, moved.block_offset, &l->clamped);
+    }
+    reach = glay_unit_max_of(reach, glay_unit_add(top, glay_fragment_size_in(k, &l->flow).block_size, &l->clamped));
+    if (!own || !glay_fragment_child_count(k) || glay__break_never(props, &l->flow, false, box)) {
+      continue;
+    }
+    if (count == cap) {
+      const size_t more = cap ? cap * 2 : 16;
+      Reached * grown = (Reached *)a->realloc_fn(a->ctx, stack, more * sizeof *stack);
+      if (!grown) {
+        r = multicol_oom(error);
+        break;
+      }
+      stack = grown;
+      cap = more;
+    }
+    stack[count++] = at;
+    at = (Reached){k, top, 0};
+  }
+  a->free_fn(a->ctx, stack);
+  *out = reach;
+  return r;
+}
+
+/* The token the next fragment goes on from; NULL at the start and at the end. */
+static const GLAY_BreakToken * token_of(const GLAY_Multicol * m) {
+  return m->held_count ? glay_fragment_break_token(glay_layout_result_fragment(m->held[m->held_count - 1])) : NULL;
+}
+
+/* The last column there may be takes everything that is left, and overflows. */
+static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m) {
+  return m->limited && (uint64_t)m->held_count + 1 >= glay_step_limits(step)->max_columns;
+}
+
+static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const GLAY_BreakToken * from = token_of(m);
+  GLAY_Result r;
+  glay__child_space(&l->flow, m->width, &l->child_percent_block, &l->child_available_block, m->width, space->environment, &l->scrollport,
+      &l->child_space);
+  if (m->finding || m->limited) {
+    const uint64_t last = glay_step_limits(step)->max_fragmentainers - 1;
+    if ((r = glay__fragmentainer_enter(&l->child_space, GLAY_FRAGMENTATION_COLUMN, m->height,
+             (uint8_t)(space->fragmentainer.enclosing | GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)),
+             (uint64_t)m->held_count < last ? (uint64_t)m->held_count : last, from, glay_step_limits(step), error)) != GLAY_OK) {
+      return r;
+    }
+    if (m->finding || takes_rest(step, m)) {
+      glay__fragmentainer_endless(&l->child_space);
+    }
+  }
+  if (m->again) {
+    l->child_space.stop_at = glay__fragmentainer_better(m->first);
+  }
+  *glay_step_state(step) = GLAY_MULTICOL_ASKED;
+  if (from) {
+    glay_step_resume(step, l->column_flow, &l->child_space, from);
+  }
+  else {
+    glay_step_layout(step, l->column_flow, &l->child_space);
+  }
+  return GLAY_OK;
+}
+
+/* A fragment of the flow was laid out: it is held, or is to be asked for again. */
+static GLAY_Result column_take(BlockLocal * l, GLAY_Multicol * m, const GLAY_LayoutResult * res, GLAY_Error * error) {
+  GLAY_LayoutResult * own = (GLAY_LayoutResult *)glay__mutable(res);
+  glay__block_absorb(l, glay_layout_result_deps(res));
+  if (!m->again && (m->finding || m->limited) && glay__fragmentainer_better(res)) {
+    m->first = glay_layout_result_ref(own);
+    m->again = true;
+    return GLAY_OK;
+  }
+  m->again = false;
+  glay_layout_result_unref(m->first);
+  m->first = NULL;
+  if (m->held_count == m->held_cap) {
+    const size_t cap = m->held_cap ? m->held_cap * 2 : 4;
+    GLAY_LayoutResult ** grown = (GLAY_LayoutResult **)l->allocator->realloc_fn(l->allocator->ctx, m->held, cap * sizeof *grown);
+    if (!grown) {
+      return multicol_oom(error);
+    }
+    m->held = grown;
+    m->held_cap = cap;
+  }
+  m->held[m->held_count++] = glay_layout_result_ref(own);
+  if (m->finding) {
+    GLAY_Unit reach;
+    GLAY_Result r = reach_of(l, glay_layout_result_fragment(res), &reach, error);
+    m->tallest = glay_unit_max_of(m->tallest, reach);
+    return r;
+  }
+  return GLAY_OK;
+}
+
+/* The gaps between the `columns`, as high as those are. */
+static GLAY_Result columns_gaps(BlockLocal * l, const GLAY_Multicol * m, size_t columns, GLAY_LogicalOffset origin, int64_t lead, int64_t between,
+    GLAY_Unit high, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  const GLAY_GapSpan along = {origin.block_offset, glay_unit_add(origin.block_offset, high, &l->clamped)};
+  GLAY_FragmentGaps * gaps = NULL;
+  GLAY_GapSpan * spans = NULL;
+  GLAY_Result r;
+  if (columns > 1 && !(spans = (GLAY_GapSpan *)a->malloc_fn(a->ctx, (columns - 1) * sizeof *spans))) {
+    return multicol_oom(error);
+  }
+  for (size_t k = 0; k + 1 < columns; k++) {
+    const int64_t end = column_start(m, k) + (int64_t)k * between + lead + glay_unit_to_raw(m->width);
+    const int64_t start = column_start(m, k + 1) + (int64_t)(k + 1) * between + lead;
+    spans[k].start = glay_unit_add(origin.inline_offset, glay_unit_from_raw(end, &l->clamped), &l->clamped);
+    spans[k].end = glay_unit_add(origin.inline_offset, glay_unit_from_raw(start, &l->clamped), &l->clamped);
+  }
+  if ((r = glay__gaps_columns(a, spans, columns ? columns - 1 : 0, along, &gaps, error)) == GLAY_OK) {
+    glay__fragment_builder_set_gaps(l->builder, gaps);
+  }
+  a->free_fn(a->ctx, spans);
+  return r;
+}
+
+/* All fragments are there: put them side by side. */
+static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+  const uint64_t most = glay_step_limits(step)->max_columns;
+  const size_t columns = (uint64_t)m->held_count < most ? m->held_count : (size_t)most;
+  const GLAY_Unit zero = glay_unit_zero();
+  GLAY_LogicalOffset origin;
+  GLAY_Unit high = zero, stacked = zero;
+  int64_t lead = 0, between = 0;
+  GLAY_Result r;
+  origin.inline_offset = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  origin.block_offset = glay__block_content_block_start(l);
+  if (m->justified) {
+    /* The used count, columns that hold nothing among them, and those past it. */
+    const GLAY_FlexAlign align = glay__align_read(gmark_css_computed_root(style, l->data->props->justify_content));
+    const GLAY_AlignAxis axis = {false, l->flow.direction == GMARK_CSS_DIRECTION_RTL ? -1 : 1, false};
+    const int64_t n = (int64_t)(columns > m->count ? columns : m->count);
+    const int64_t free = m->room - n * glay_unit_to_raw(m->width) - (n - 1) * m->gap;
+    if (!glay__align_gutters(align.kind, free, n, &lead, &between)) {
+      lead = glay__align_shift(&align, &axis, free);
+    }
+  }
+  l->child = l->column_flow;
+  l->child_used_start = l->child_used_end = l->child_margin_start = l->child_margin_end = zero;
+  for (size_t i = 0; i < m->held_count; i++) {
+    const GLAY_LayoutResult * res = m->held[i];
+    const GLAY_Fragment * f = glay_layout_result_fragment(res);
+    const GLAY_LogicalSize size = glay_fragment_size_in(f, &l->flow);
+    const GLAY_Baselines lines = glay_fragment_baselines(f);
+    const GLAY_BaselineSource source = glay__fragment_baseline_source(f);
+    const size_t k = i < columns ? i : columns - 1; /* what forced breaks divide in the last column there may be is one under another */
+    GLAY_LogicalOffset at = origin;
+    at.inline_offset = glay_unit_add(at.inline_offset, glay_unit_from_raw(column_start(m, k) + (int64_t)k * between + lead, &l->clamped), &l->clamped);
+    if (i < columns) {
+      stacked = zero;
+    }
+    at.block_offset = glay_unit_add(at.block_offset, stacked, &l->clamped);
+    stacked = glay_unit_add(stacked, size.block_size, &l->clamped);
+    high = glay_unit_max_of(high, stacked);
+    l->clamped = l->clamped || glay_layout_result_clamped(res);
+    if ((r = glay__block_refusals_take(l->allocator, l, res, error)) != GLAY_OK ||
+        (r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error)) != GLAY_OK ||
+        (r = glay__block_record_used(l, glay__fragment_builder_child_count(l->builder) - 1, false, false, error)) != GLAY_OK ||
+        (r = glay__block_oof_from_child(l, res, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__block_inflow_reach(l, glay_unit_add(at.inline_offset, size.inline_size, &l->clamped), glay_unit_add(at.block_offset, size.block_size, &l->clamped));
+    /* CSS Box Alignment 3, 9.1: the highest first baseline of the columns, and the lowest last one. */
+    if (lines.has_first) {
+      const GLAY_Unit first = glay_unit_add(at.block_offset, lines.first, &l->clamped);
+      if (!l->baselines.has_first || glay_unit_cmp(first, l->baselines.first) < 0) {
+        l->baselines.has_first = true;
+        l->baselines.first = first;
+        l->baseline_source.first = source.first;
+      }
+    }
+    if (lines.has_last) {
+      const GLAY_Unit last = glay_unit_add(at.block_offset, lines.last, &l->clamped);
+      if (!l->baselines.has_last || glay_unit_cmp(last, l->baselines.last) > 0) {
+        l->baselines.has_last = true;
+        l->baselines.last = last;
+        l->baseline_source.last = source.last;
+      }
+    }
+  }
+  l->child = NULL;
+  l->pos = high;
+  l->placed = true;
+  l->leading = false;
+  if (glay__gaps_wanted(l->data->props, style)) {
+    return columns_gaps(l, m, columns, origin, lead, between, l->content_block.kind == GLAY_SIZE_DEFINITE && !l->cell ? l->content_block.value : high, error);
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * asked, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_Multicol * m = l->multicol;
+  GLAY_Result r;
+  if (!m) {
+    if (!(m = l->multicol = (GLAY_Multicol *)a->calloc_fn(a->ctx, 1, sizeof *m))) {
+      return multicol_oom(error);
+    }
+  }
+  else if ((r = column_take(l, m, glay_step_child_layout(step), error)) != GLAY_OK) {
+    return r;
+  }
+  if (!m->set) {
+    if ((r = columns_find(l, m, error)) != GLAY_OK) {
+      return r;
+    }
+    m->limited = height_limit(l, &m->height);
+    if ((!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
+        glay__break_forces(l->data->props, &l->flow, false, l->column_flow)) {
+      /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */
+      m->finding = true;
+    }
+  }
+  if (m->finding && m->held_count && !m->again && !token_of(m)) {
+    m->height = m->limited ? glay_unit_min_of(m->height, m->tallest) : m->tallest;
+    m->limited = true;
+    m->finding = false;
+    drop_held(m);
+  }
+  if (!m->held_count || m->again || token_of(m)) {
+    *asked = true;
+    return column_ask(step, l, m, error);
+  }
+  if ((r = columns_place(step, l, m, error)) == GLAY_OK) {
+    glay__multicol_free(a, m);
+    l->multicol = NULL;
+  }
+  return r;
+}
+
+/* ---- the measure ---- */
+
+GLAY_Result glay__multicol_sizes(BlockLocal * l, GLAY_Error * error) {
+  /* Neither draft says what these are (CSS Multi-column 1 leaves it to CSS Sizing 3, which leaves it open): what both pinned browsers do. */
+  const GLAY_FlowProps * props = l->data->props;
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+  const GLAY_Intrinsic own = l->acc;
+  const uint64_t given = count_of(props, style);
+  const int64_t count = given ? (int64_t)given : 1;
+  GLAY_Unit gap, width;
+  bool has;
+  GLAY_Result r;
+  if ((r = gap_of(props, style, NULL, &gap, &l->clamped, error)) != GLAY_OK ||
+      (r = width_of(props, style, &has, &width, &l->clamped, error)) != GLAY_OK) {
+    return r;
+  }
+  const int64_t gaps = (count - 1) * glay_unit_to_raw(gap);
+  const int64_t least = glay_unit_to_raw(own.min_content), most = glay_unit_to_raw(glay_unit_max_of(own.max_content, width));
+  const int64_t sums[2] = {least > (INT64_MAX - gaps) / count ? INT64_MAX : least * count + gaps, most > (INT64_MAX - gaps) / count ? INT64_MAX : most * count + gaps};
+  l->acc.min_content = has ? glay_unit_min_of(width, own.min_content) : glay_unit_from_raw(sums[0], &l->clamped);
+  l->acc.max_content = glay_unit_from_raw(sums[1], &l->clamped);
+  return GLAY_OK;
 }

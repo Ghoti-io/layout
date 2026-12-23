@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The min-content and max-content widths of a multi-column container</title>
+<meta name="spec" content="css-sizing-3 #multicol-intrinsic">
+<meta name="assert" content="The min-content and max-content widths of a multi-column container">
+<meta name="fragments" content="m1 x1 m2 x2 m3 x3 m4 x4 m5 x5 m6 x6 m7 x7 m8 x8 m9 x9 m10 x10 m11 x11 m12 x12 m13 x13 m14 x14 m15 x15 m16 x16 m17 x17 m18 x18 m19 x19 m20 x20 m21 x21 m22 x22 m23 x23 m24 x24 m25 x25 m26 x26 m27 x27 m28 x28 m29 x29 m30 x30 m31 m32 m33 m34 x34 m35 x35 m36 x36 m37 x37 m38 x38">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 130px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+</style>
+<div class="t"><div class=m id="m1" style="width:min-content;columns:3"><span id="x1">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m2" style="width:min-content;columns:3;column-gap:10px"><span id="x2">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m3" style="width:min-content;columns:50px"><span id="x3">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m4" style="width:min-content;columns:50px;column-gap:10px"><span id="x4">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m5" style="width:min-content;columns:200px"><span id="x5">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m6" style="width:min-content;columns:3 50px;column-gap:10px"><span id="x6">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m7" style="width:min-content;columns:3 200px;column-gap:10px"><span id="x7">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m8" style="width:min-content;columns:3;column-gap:10%"><span id="x8">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m9" style="width:min-content;columns:1"><span id="x9">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m10" style="width:max-content;columns:3"><span id="x10">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m11" style="width:max-content;columns:3;column-gap:10px"><span id="x11">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m12" style="width:max-content;columns:50px"><span id="x12">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m13" style="width:max-content;columns:50px;column-gap:10px"><span id="x13">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m14" style="width:max-content;columns:200px"><span id="x14">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m15" style="width:max-content;columns:3 50px;column-gap:10px"><span id="x15">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m16" style="width:max-content;columns:3 200px;column-gap:10px"><span id="x16">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m17" style="width:max-content;columns:3;column-gap:10%"><span id="x17">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m18" style="width:max-content;columns:1"><span id="x18">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m19" style="width:fit-content;columns:3"><span id="x19">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m20" style="width:fit-content;columns:3;column-gap:10px"><span id="x20">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m21" style="width:fit-content;columns:50px"><span id="x21">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m22" style="width:fit-content;columns:50px;column-gap:10px"><span id="x22">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m23" style="width:fit-content;columns:200px"><span id="x23">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m24" style="width:fit-content;columns:3 50px;column-gap:10px"><span id="x24">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m25" style="width:fit-content;columns:3 200px;column-gap:10px"><span id="x25">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m26" style="width:fit-content;columns:3;column-gap:10%"><span id="x26">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m27" style="width:fit-content;columns:1"><span id="x27">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m28" style="float:left;columns:3;column-gap:10px"><span id="x28">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m29" style="width:min-content;columns:3;column-gap:10px"><div id="x29" style="width:30px;height:20px"></div></div></div>
+<div class="t"><div class=m id="m30" style="width:max-content;columns:3;column-gap:10px"><div id="x30" style="width:30px;height:20px"></div></div></div>
+<div class="t"><div class=m id="m31" style="width:max-content;columns:50px"></div></div>
+<div class="t"><div class=m id="m32" style="width:min-content;columns:50px"></div></div>
+<div class="t"><div class=m id="m33" style="width:max-content;columns:3;column-gap:10px"></div></div>
+<div class="t"><div class=m id="m34" style="width:max-content;columns:50px;height:20px"><span id="x34">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m35" style="width:max-content;columns:3;column-gap:10px;contain:size;contain-intrinsic-width:80px"><span id="x35">aaa bb cccc</span></div></div>
+<div class="t"><div style="display:flex"><div class=m id="m36" style="columns:3;column-gap:10px"><span id="x36">aaa bb cccc</span></div></div></div>
+<div class="t"><div class=m id="m37" style="columns:min-content"><span id="x37">aaa bb cccc</span></div></div>
+<div class="t"><div class=m id="m38" style="columns:max-content"><span id="x38">aaa bb cccc</span></div></div>

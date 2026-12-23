@@ -30,7 +30,6 @@
 extern "C" { // the flow headers are only ever read as C elsewhere
 #include "../../src/flow/break_internal.h"
 #include "../../src/flow/math_internal.h"
-#include "../../src/flow/multicol_internal.h"
 #include "../../src/flow/page_internal.h"
 #include "../../src/flow/table_internal.h"
 }
@@ -65,11 +64,8 @@ std::string said(const GLAY_Error & e) {
 
 TEST(Unbuilt, EveryModeRefusesByItsSlice) {
   GLAY_BlockModeData base{};
-  GLAY_MulticolModes multicol;
   GLAY_PageModes page;
-  glay__multicol_modes_init(&multicol, &base);
   glay__page_modes_init(&page, &base);
-  EXPECT_EQ(refusal(&multicol.container), "layout of a multi-column container: Not supported yet (planned step 7.M1)");
   EXPECT_EQ(refusal(&page.page), "layout of a page: Not supported yet (planned step 7.P1)");
 }
 

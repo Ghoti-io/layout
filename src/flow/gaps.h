@@ -67,6 +67,13 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
     GLAY_Error * error);
 
 /**
+ * A multi-column container's record: `gutters` are between the columns that are there, in their order, as high as `along`. `*out` is one
+ * allocation of `a`'s.
+ */
+GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t count, GLAY_GapSpan along,
+    GLAY_FragmentGaps ** out, GLAY_Error * error);
+
+/**
  * A flex container's record. `gaps` are the gaps between the items, in item order, line after line, along the main axis;
  * `lines` are in line order, which with `reversed` runs from the cross axis's end. `main` is the content box's extent in
  * the main axis; `column` says that axis is the block axis.

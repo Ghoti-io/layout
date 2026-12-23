@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>justify-content places columns of their column-width</title>
+<meta name="spec" content="css-align-3 #distribution-block">
+<meta name="assert" content="justify-content places columns of their column-width">
+<meta name="fragments" content="m1 r1 m2 x2 m3 x3 m4 x4 m5 x5 m6 x6 m7 x7 m8 x8 m9 x9">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 120px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+</style>
+<div class="t"><div style="display:flex;align-items:baseline;width:300px">a<div class=m id="m1" style="columns:2;height:40px;width:80px;flex:none"></div><span id="r1">d</span></div></div>
+<div class="t"><div class=m id="m2" style="height:100px;column-gap:10px;justify-content:center;columns:60px"><div id="x2" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m3" style="height:100px;column-gap:10px;justify-content:center;columns:3 60px"><div id="x3" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m4" style="height:100px;column-gap:10px;justify-content:center;columns:3"><div id="x4" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m5" style="height:100px;column-gap:10px;justify-content:start;columns:60px"><div id="x5" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m6" style="height:100px;column-gap:10px;justify-content:start;columns:3 60px"><div id="x6" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m7" style="height:100px;column-gap:10px;justify-content:start;columns:3"><div id="x7" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m8" style="height:100px;column-gap:10px;justify-content:space-between;columns:60px"><div id="x8" style="height:250px"></div></div></div>
+<div class="t"><div class=m id="m9" style="height:100px;column-gap:10px;justify-content:space-between;columns:3 60px"><div id="x9" style="height:250px"></div></div></div>

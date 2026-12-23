@@ -177,6 +177,7 @@ typedef struct GLAY_Fragmentainer {
   GLAY_Unit block_offset; ///< Where in the fragmentainer the box's block-start edge falls: before its start where a negative margin moved it there.
   uint8_t enclosing;      ///< The kinds of the fragmentation contexts around this one (GLAY_FRAGMENTATION_BIT()): a forced break of one of them is passed out.
   bool spanners;          ///< The box is in flow in the multi-column container's own block formatting context, where `column-span` takes effect.
+  bool endless;           ///< It has no end: only a forced break ends what is in it, and a box divided there is as high as what it holds.
 } GLAY_Fragmentainer;
 
 /**

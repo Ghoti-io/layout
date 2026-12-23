@@ -349,7 +349,8 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
       return r;
     }
     made.mode = &c->marker_mode;
-    parent = item ? item : f->box;
+    /* (It is in a multi-column container's own box, before the one that its columns are of.) */
+    parent = item ? item : glay__multicol_around(f->box);
   }
   else {
     InlineRefusal ir;
@@ -368,7 +369,7 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
       return r;
     }
     if (item) {
-      parent = item;
+      parent = glay__multicol_flow(item) ? (GLAY_Box *)glay__mutable(glay__multicol_flow(item)) : item;
     }
     else if ((r = glay__gen_inline_target(c, fi, &parent, error)) != GLAY_OK) {
       gmark_css_computed_free(style);
@@ -378,6 +379,9 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
   }
   if ((r = glay__gen_append(c, parent, f->node, pseudo, &made, &b, error)) != GLAY_OK) {
     return r;
+  }
+  if (made.mode == &c->marker_mode && glay__multicol_flow(parent)) {
+    glay__box_move_to_end((GLAY_Box *)glay__mutable(glay__multicol_flow(parent)));
   }
   memset(&g, 0, sizeof g);
   g.node = f->node;

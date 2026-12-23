@@ -48,6 +48,9 @@ extern "C" {
 GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_FragmentationKind kind, GLAY_Unit block_size,
     uint8_t enclosing, uint64_t index, const GLAY_BreakToken * from, const GLAY_Limits * limits, GLAY_Error * error);
 
+/** Make the fragmentainer of `space`, just entered, one with no end (GLAY_Fragmentainer::endless). */
+void glay__fragmentainer_endless(GLAY_ConstraintSpace * space);
+
 /** Whether no break may divide `box`, in a flow of `in`: what cuts or scrolls its overflow in a column, and in either kind of
     fragmentainer what is replaced, has size containment, or has another writing mode. */
 bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box);

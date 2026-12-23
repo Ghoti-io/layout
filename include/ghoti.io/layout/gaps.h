@@ -49,7 +49,7 @@ typedef enum GLAY_GapAxis {
 typedef enum GLAY_GapContainer {
   GLAY_GAPS_FLEX = 1,
   GLAY_GAPS_GRID,
-  GLAY_GAPS_MULTICOL ///< Not recorded yet: multi-column layout is not built.
+  GLAY_GAPS_MULTICOL ///< One column gap between each two columns that are there, those that overflow too.
 } GLAY_GapContainer;
 
 /** @brief ::GLAY_GapJunction::crossing where no one gap crosses. */
