@@ -2336,6 +2336,15 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   /* CSS Overflow 4, `continue` (it applies to block containers, and an inline box or a replaced element has returned
      above): `discard` makes the box a fragmentation container (columns_check(), below); `collapse`, and `-webkit-legacy` on a vertical
      legacy box, a line-clamp container, which "must establish an independent formatting context". */
+  /* CSS Overflow 5 has two more, for flex and grid containers too. What `paginate` does is not written: its section is "Issue: Write this
+     section". */
+  if (!glay__gen_tabular(out->part) && !out->math) {
+    const GMARK_CSS_Value * more = gmark_css_computed_root(style, c->props.continue_);
+    if ((glay__is_keyword(more, "paginate") && (r = glay__gen_refuse(c, n, pseudo, "continue: paginate", "7.Z1", error)) != GLAY_OK) ||
+        (glay__is_keyword(more, "fragments") && (r = glay__gen_refuse(c, n, pseudo, "continue: fragments", "7.Z1", error)) != GLAY_OK)) {
+      goto done;
+    }
+  }
   independent = independent || glay__line_clamp_container(&c->props, style);
   {
     /* CSS Box Alignment 3, 5.1, block containers: "All values other than align-content: normal force the block container

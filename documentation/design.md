@@ -5038,7 +5038,11 @@ container* is a block container whose `continue` is `collapse`, or
 `-webkit-line-clamp` are shorthands markup expands; layout reads the longhands.
 A line-clamp container establishes an independent formatting context.
 `continue: discard` makes it a fragmentation container instead (§17, "Discarded
-content").
+content"). Refused by name and laid out as `auto`, on flex and grid containers too,
+are the two values of CSS Overflow 5: `fragments`, which copies the box for what does
+not fit (7.Z1), and `paginate`, of which the text says no more than that it is a
+paginated view inside the element: the section that is to define it is empty
+("Issue: Write this section").
 
 *The clamp point.* The container's content is walked in layout order, counting
 its descendant in-flow line boxes through the block containers in its own

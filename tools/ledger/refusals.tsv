@@ -11,10 +11,10 @@ a frameset in the top layer	7.T9
 a line clamp of a multi-column container	7.M4
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
-a positioned box out of columns in columns, contained by an inline box	7.M3
 a positioned box of the initial containing block in pages	7.P8
-a positioned box that begins on an earlier page	7.P8
+a positioned box out of columns in columns, contained by an inline box	7.M3
 a positioned box out of the containing block of an exclusion	7.Z9
+a positioned box that begins on an earlier page	7.P8
 a positioned box that is aligned in a flex or grid container that breaks	7.B4i
 a positioned box that starts in a fragmentainer before its containing block	7.B4i
 a region break beside an initial letter that is several lines high	7.Z9
@@ -39,6 +39,8 @@ box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
 container queries in pages	7.P5
+continue: fragments	7.Z1
+continue: paginate	7.Z1
 display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
 float: footnote	7.Z5
