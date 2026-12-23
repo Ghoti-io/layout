@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-collapsed-space-wrap</title>
+<meta name="spec" content="css-text-3 4.1.1; css-text-3 5.1">
+<meta name="assert" content="White space that collapses away after a space that may not wrap keeps its own soft wrap opportunity, and the line ends there; with no white space after it, or none that may wrap, the line does not end.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; }
+body { font: 10px/10px Ahem; }
+div { width: 70px; margin-bottom: 10px; }
+u { text-decoration: none; white-space: nowrap; }
+.m { width: min-content; }
+</style>
+<div id=a1><u id=a2>aaaa </u> <span id=a3>bbbb</span></div>
+<div id=b1><u id=b2>aaaa </u><i> <span id=b3>bbbb</span></i></div>
+<div id=c1><u id=c2>aaaa </u><span id=c3>bbbb</span></div>
+<div id=d1><u id=d2>aaaa  </u><span id=d3>bbbb</span></div>
+<div id=e1><u id=e2>aaaa</u> <span id=e3>bbbb</span></div>
+<div id=f1>aaaa <u> <span id=f2>bbbb</span></u></div>
+<div id=g1 class=m><u id=g2>aaaa </u> <span id=g3>bbbb</span></div>
