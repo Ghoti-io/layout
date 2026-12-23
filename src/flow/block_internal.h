@@ -308,7 +308,6 @@ typedef struct BlockBreak {
   GLAY_BreakWish end_wish;      /* the same of its end; and while it lays its children out, that of the last one placed */
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
   GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
-  GLAY_Unit truncated;          /* what the margins before the break it took came to */
   /* The float being laid out: where its margin edge was taken to be, in the context, whether it was asked for again because it
      came out elsewhere, and the better break it is to end at. */
   GLAY_Unit float_edge;

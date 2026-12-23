@@ -882,7 +882,6 @@ static GLAY_Result stop_before(BlockLocal * l, const GLAY_MarginStrut * strut, G
     l->leading = false;
   }
   l->placed = l->brk.stopped = l->brk.exact = true;
-  l->brk.truncated = glay_margin_strut_sum(strut);
   memset(&l->strut, 0, sizeof l->strut); /* the margins before a break are truncated */
   if (!l->brk.parted.point && l->brk.last && glay__inline_trims_before_break(l->data->inl, l->box)) {
     l->brk.parted.has_shortage = l->brk.has_shortage;
@@ -1783,10 +1782,9 @@ GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content) {
   }
   if ((b->stopped || b->floats_open) && b->within.endless && l->content_block.kind != GLAY_SIZE_DEFINITE) {
     /* There is no more to fill than what it holds, its least height among that: its fragmentainer ends there. What a column needs for its
-       content is found so, and counts the margins at the end of a column flow, which browsers do; `continue: discard` has none to ask, and
-       "adjoining margins before the break are truncated" (CSS Fragmentation 3, 5.2). */
+       content is found so; the margins before a break are truncated to nothing. */
     const GLAY_Unit from = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
-    left = glay_unit_max_of(content, glay_unit_add(l->pos, l->data->columns && !b->region ? b->truncated : glay_unit_zero(), &l->clamped));
+    left = glay_unit_max_of(content, l->pos);
     if (b->floats_open) {
       left = glay_unit_max_of(left, glay_unit_sub(glay__exclusions_end(l->floats.space, GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END), from, &l->clamped));
     }

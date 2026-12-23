@@ -7537,8 +7537,8 @@ text decides, and `test_discard.cpp` holds values worked by hand.
   trim it as a last line.
 - *A box the break is in* has no end edges and reaches to the end of the region, as
   at any break; a box that a clamp point is in ends there.
-  A margin before the break is truncated, and is no part of an automatic height; a
-  column's is counted there, as browsers do.
+  A margin before the break is truncated, and is no part of an automatic height, as
+  in columns.
 - *Positioned boxes* are there where their static position is before the break
   (csswg-drafts 2971 is open; `discard-multicol-017` of web-platform-tests has it so).
   They are placed, and still refused with those of any fragmentainer (7.B4b).

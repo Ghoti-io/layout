@@ -495,6 +495,13 @@ TEST(Multicol, AMarkerGoesWithTheFirstLine) {
   }
 }
 
+// "When a forced break occurs there, adjoining margins before the break are truncated" (CSS Fragmentation 3, 5.2): they make no column higher.
+TEST(Multicol, AMarginBeforeAForcedBreakIsNoHeight) {
+  for (const char * fill : {"auto"}) {
+    EXPECT_EQ(places(cols(std::string("columns:2;column-fill:") + fill, high(20, "", "margin-bottom:30px") + high(10, "", "break-before:column")), "m"), "0,0 300x20") << fill;
+  }
+}
+
 TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
   struct Case {
     const char * style, * inner, * want;
