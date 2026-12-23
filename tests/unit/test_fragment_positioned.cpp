@@ -822,6 +822,11 @@ const Probe kPositioned[] = {
      R"x(<div id=p style="position:relative;display:grid;grid-template-rows:50px 60px;height:250px"><div class=m id=a></div><div class=m )x"
          R"x(id=b></div><div id=f style="position:absolute;bottom:0;height:20px;width:9px;grid-row:2/3"></div></div>)x",
      "p 0:0+100 1:0+100 2:0+50 | b 1:0+60 | f 1:40+20"},
+    {"in a row that is still to come where another box is sent back",
+     R"x(<div id=p style="position:relative;display:grid;grid-template-rows:80px 80px 80px;height:300px"><div id=f style="position:absol)x"
+         R"x(ute;top:0;width:9px;height:20px;grid-row:3/4"></div><div class=m id=a></div><div><div class=m id=b style="height:80px"></div><d)x"
+         R"x(iv id=c style="position:absolute;top:0;width:9px;height:10px"></div></div><div class=m id=d></div></div>)x",
+     "a 0:0+80 | b 1:0+80 | c 0:0+10 | d 2:0+80 | f 2:0+20"},
     {"from the end of the first row to the end of the grid",
      R"x(<div id=p style="position:relative;display:grid;grid-template-rows:50px 60px;padding-bottom:10px"><div class=m id=a></div><div c)x"
          R"x(lass=m id=b></div><div id=f style="position:absolute;inset:0;width:9px;grid-row:2/auto"></div></div>)x",
