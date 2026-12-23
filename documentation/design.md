@@ -5847,8 +5847,9 @@ its positioned boxes and contexts of `z-index` `auto` or zero, in tree order;
 those of positive `z-index`; its outlines. A box makes a stacking context when
 it is the root element; is `fixed` or `sticky`; is positioned with a `z-index`
 other than `auto`; has `opacity` below 1, or a `filter`, `backdrop-filter`,
-`clip-path`, mask image, mask border, `mix-blend-mode` other than `normal` or
-`isolation: isolate`; is transformable and has a transform of any kind,
+`clip-path`, mask image, mask border, `mix-blend-mode` other than `normal`,
+`isolation: isolate` or a `view-transition-name`; is a flex or grid item with a
+`z-index` other than `auto`; is transformable and has a transform of any kind,
 `perspective`, `transform-style: preserve-3d`, layout or paint containment
 (`content-visibility` included), or `backface-visibility: hidden` in a 3D
 rendering context; or names any of those in `will-change`, except

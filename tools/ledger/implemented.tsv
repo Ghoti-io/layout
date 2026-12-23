@@ -253,6 +253,7 @@ transform-origin	saturate	zero
 transform-style	not-a-length	not-a-length
 translate	saturate	zero
 unicode-bidi	not-a-length	not-a-length
+view-transition-name	not-a-length	not-a-length
 visibility	not-a-length	not-a-length
 white-space-collapse	not-a-length	not-a-length
 white-space-trim	not-a-length	not-a-length

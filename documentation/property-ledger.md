@@ -6,10 +6,10 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 824 |
-| layout | 281 |
+| layout | 282 |
 | inline (layout-inline's) | 72 |
 | paint (layout-paint's) | 155 |
-| none | 138 |
+| none | 137 |
 | shorthand (expanded by markup) | 178 |
 | implemented | 314 |
 | unscheduled (`?`, needs a ruling) | 0 |
@@ -821,7 +821,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `view-timeline-name` | scroll-animations | layout | 4 | - | implemented (not-a-length, not-a-length) |  | which box a named view timeline measures (cssom.h) |
 | `view-transition-class` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
 | `view-transition-group` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
-| `view-transition-name` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
+| `view-transition-name` | css-view-transitions | layout | 4 | - | implemented (not-a-length, not-a-length) |  | a stacking context, whether a transition runs or not; the transition is the caller's animation over two layouts |
 | `view-transition-scope` | css-view-transitions | none | - | - |  |  | view transitions are the caller's animation over two layouts |
 | `visibility` | css-display | layout | 3,6,7.T5 | 5 | implemented (not-a-length, not-a-length) |  | collapse removes a flex line's item (6) and a table row or column (7.T5); hidden still lays out |
 | `voice-balance` | css-speech | none | - | - |  |  | aural rendering |

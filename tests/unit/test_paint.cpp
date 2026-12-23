@@ -525,6 +525,9 @@ TEST(Paint, EveryStackingContextTriggerMakesOne) {
       {"will-change:position", true},
       {"will-change:z-index", false},
       {"position:relative;will-change:z-index", true},
+      {"view-transition-name:none", false},
+      {"view-transition-name:x", true},
+      {"will-change:view-transition-name", true},
   };
   for (const Case & c : cases) {
     SCOPED_TRACE(c.css);
@@ -535,6 +538,20 @@ TEST(Paint, EveryStackingContextTriggerMakesOne) {
     ASSERT_NE(a, std::string::npos) << got;
     ASSERT_NE(n, std::string::npos) << got;
     EXPECT_EQ(a < n, c.context) << got;
+  }
+}
+
+// `z-index` applies to an item of a flex or a grid container, and so does naming it in `will-change`.
+TEST(Paint, WillChangeZIndexMakesAContextOfAnItem) {
+  for (const char * outer : {"flex", "inline-flex", "grid", "inline-grid", "block"}) {
+    SCOPED_TRACE(outer);
+    std::string got = paint("<div id=o><div id=a><div id=n></div></div></div>",
+        std::string("#o{display:") + outer + "}#a{width:10px;height:10px;will-change:z-index}#n{position:relative;z-index:-1;width:1px;height:1px}",
+        {"a", "n"});
+    size_t a = got.find("bg-a"), n = got.find("bg-n");
+    ASSERT_NE(a, std::string::npos) << got;
+    ASSERT_NE(n, std::string::npos) << got;
+    EXPECT_EQ(a < n, std::string(outer) != "block") << got;
   }
 }
 

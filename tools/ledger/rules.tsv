@@ -188,6 +188,7 @@ property	-webkit-text-stroke-width	paint	-	5b
 property	touch-action	none	-	-	touch handling is the caller's
 property	shape-outside	layout	7.F7	-	also an initial letter's outline under initial-letter-wrap all and first, which it is "used instead of" (css-inline-3 7.7): an atomic letter's computed by layout, an inline letter's through layout-inline's exclusion (1b)
 property	isolation	layout	4	5b	a stacking context; compositing is layout-paint's
+property	view-transition-name	layout	4	-	a stacking context, whether a transition runs or not; the transition is the caller's animation over two layouts
 property	mix-blend-mode	layout	4	5b	a stacking context; blending is layout-paint's
 property	opacity	layout	4	5b	below 1, a stacking context; drawing is layout-paint's
 property	clip	layout	4	5b	a step of the chains of a paint list

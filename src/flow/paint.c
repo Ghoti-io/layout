@@ -444,14 +444,15 @@ static bool drawn_whole(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style
 }
 
 /* Whether `style` makes a stacking context by anything but its position and `z-index`: of a box that is transformable
-   and may be contained (`boxed`: not a non-atomic inline box), in a 3D rendering context where `in_3d`. */
+   and may be contained (`boxed`: not a non-atomic inline box), in a 3D rendering context where `in_3d`, to which
+   `z-index` applies where `z_applies`. */
 static bool effects(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * style, bool boxed, bool in_3d,
-    bool positioned) {
+    bool z_applies) {
   /* CSS Will Change 1: "If any non-initial value of a property would create a stacking context on the element,
      specifying that property in will-change must create a stacking context on the element". */
   static const char * const always[] = {"opacity", "filter", "-webkit-filter", "backdrop-filter", "mix-blend-mode",
       "isolation", "clip-path", "mask", "mask-image", "-webkit-mask-image", "mask-border", "mask-border-source",
-      "-webkit-mask-box-image-source", "-webkit-mask-box-image", "-webkit-mask"};
+      "-webkit-mask-box-image-source", "-webkit-mask-box-image", "-webkit-mask", "view-transition-name"};
   static const char * const transformable[] = {"transform", "translate", "rotate", "scale", "offset-path", "offset",
       "perspective", "transform-style", "contain", "-webkit-transform", "-webkit-perspective",
       "-webkit-transform-style"};
@@ -460,9 +461,11 @@ static bool effects(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * s
   static const char * const backface[] = {"backface-visibility", "-webkit-backface-visibility"};
   const GMARK_CSS_Value * will = gmark_css_computed_root(style, p->will_change);
   if (glay__set_to_other_than(style, p->isolation, "auto") ||
+      /* CSS View Transitions 1, "named and transitioning": "Form a stacking context", "at any time". */
+      glay__set_to_other_than(style, p->view_transition_name, "none") ||
       glay__will_change_names(will, always, sizeof always / sizeof always[0]) ||
       glay__will_change_names(will, position, 1) ||
-      (positioned && glay__will_change_names(will, z_index, 1))) {
+      (z_applies && glay__will_change_names(will, z_index, 1))) {
     return true;
   }
   if (!boxed) {
@@ -566,7 +569,7 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
        children are painted as blocks are, and in both pinned browsers a negative `z-index` goes behind it. design.md section 20.) */
     /* CSS Regions 1, 3.2: regions "create a new stacking context". */
     if (root_element || glay__box_top(box) || glay__box_css_region(box) || position == GLAY_POSITION_FIXED || position == GLAY_POSITION_STICKY || has_z ||
-        whole || effects(p, style, !inline_box, in_3d, positioned)) {
+        whole || effects(p, style, !inline_box, in_3d, positioned || b->item)) {
       b->unit = UNIT_CONTEXT;
       b->whole = whole || b->clips;
       b->cut = inline_box && cut_whole(p, style);

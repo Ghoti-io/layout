@@ -216,6 +216,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"opacity", &p->opacity},
       {"mix-blend-mode", &p->mix_blend_mode},
       {"isolation", &p->isolation},
+      {"view-transition-name", &p->view_transition_name},
       {"clip-path", &p->clip_path},
       {"clip", &p->clip},
       {"mask-image", &p->mask_image},

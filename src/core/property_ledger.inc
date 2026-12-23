@@ -813,7 +813,7 @@
 {"view-timeline-name", "scroll-animations", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "which box a named view timeline measures (cssom.h)"},
 {"view-transition-class", "css-view-transitions", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "view transitions are the caller's animation over two layouts"},
 {"view-transition-group", "css-view-transitions", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "view transitions are the caller's animation over two layouts"},
-{"view-transition-name", "css-view-transitions", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "view transitions are the caller's animation over two layouts"},
+{"view-transition-name", "css-view-transitions", GLAY_PROPERTY_LAYOUT, "4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "a stacking context, whether a transition runs or not; the transition is the caller's animation over two layouts"},
 {"view-transition-scope", "css-view-transitions", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "view transitions are the caller's animation over two layouts"},
 {"visibility", "css-display", GLAY_PROPERTY_LAYOUT, "3,6,7.T5", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "collapse removes a flex line's item (6) and a table row or column (7.T5); hidden still lays out"},
 {"voice-balance", "css-speech", GLAY_PROPERTY_NONE, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "aural rendering"},
