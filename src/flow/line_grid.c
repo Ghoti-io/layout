@@ -40,8 +40,10 @@
 
 #include <string.h>
 
-/* What another laying of a box and all that is in it counts as, of GLAY_Limits::max_float_steps: 65,536 of them in a layout by default. */
+/* What another laying of a box and all that is in it counts as, of GLAY_Limits::max_float_steps: 65,536 of them in a layout by default; and
+   the first of a box that is told of the grid only then, as many boxes may need one. */
 #define AGAIN_STEPS 4096
+#define ONCE_STEPS 64
 #define UNSETTLED "box-snap: a box that no place in the grid settles", "7.Z9"
 
 /* layout-inline's kinds in ::GLAY_GridBaseline's order. */
@@ -265,6 +267,16 @@ bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, co
     }
   }
   return b == holder;
+}
+
+GLAY_Result glay__line_grid_again(GLAY_InlineEnv * env, const GLAY_Limits * limits, uint32_t rounds, GLAY_Error * error) {
+  if (env) {
+    env->root_steps += rounds ? AGAIN_STEPS : ONCE_STEPS;
+    if (env->root_steps > limits->max_float_steps) {
+      return glay__block_fail(error, GLAY_ERR_LIMIT, "Boxes in a line grid were laid out again too often", "max_float_steps");
+    }
+  }
+  return GLAY_OK;
 }
 
 void glay__line_grid_absorb(BlockLocal * l, const GLAY_Dependencies * deps) {

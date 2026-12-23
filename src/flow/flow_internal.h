@@ -257,6 +257,10 @@ enum { GLAY_LINE_GRID_MOVES = 8 };
 /** Whether the grid that `box`, a positioned box, is in is that of what is in `holder` itself, which lays it out: no box between them makes one. */
 bool glay__line_grid_from(const GLAY_FlowProps * props, const GLAY_Box * box, const GLAY_Box * holder);
 
+/** A box and what is in it is laid out again, the `rounds`th time after the first, as it was told of another place in the grid than it has.
+    Boxes in one another multiply what each takes, which is held to the budget of those that look for a place beside floats. */
+GLAY_Result glay__line_grid_again(struct GLAY_InlineEnv * env, const GLAY_Limits * limits, uint32_t rounds, GLAY_Error * error);
+
 /** How far below `at` the next baseline of kind `kind` of `grid` is, zero where one is there. */
 GLAY_Unit glay__line_grid_shift(const GLAY_LineGrid * grid, GLAY_GridBaseline kind, GLAY_Unit at);
 
@@ -1281,6 +1285,7 @@ typedef struct GLAY_OofSolve {
   GLAY_OofPartFn part;     ///< NULL where the holder is in no fragmentainer. In one, `cb` is the whole containing block.
   GLAY_WrapContext * told; ///< What the box at `next` was laid out around, and how often it was told something new.
   GLAY_LineGrid lines;     ///< The line grid in the holder, from its border box; not `active` where none is known.
+  struct GLAY_InlineEnv * lines_env; ///< With them, what glay__line_grid_again() counts in.
   const GLAY_Box * lines_box; ///< The box whose grid that is for what is in it: the holder, or NULL for the initial containing block.
   uint32_t tellings;
   bool * clamped;

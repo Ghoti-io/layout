@@ -102,6 +102,9 @@ typedef struct TableOpenCell {
   int32_t done;
 } TableOpenCell;
 
+/* How often its cells are told anew where the line grid is, however few rows it has. */
+#define LINE_ROUNDS 8
+
 /* What of a table that breaks is being asked. */
 typedef enum BreakStage {
   STAGE_ROWS = 0, /* nothing: the next row is to be placed */
@@ -155,6 +158,21 @@ typedef struct GridBreak {
 typedef struct GridRecord GridRecord;
 typedef struct GridKept GridKept;
 
+/* Where the cells are told that the line grid is, which is from their rows: each row's place is guessed when its cells are first laid out,
+   from the ones before it, and all are laid out again with better guesses where one was wrong. */
+typedef struct GridLineRow {
+  GLAY_Unit at, high; /* where it is thought to begin, and how tall its cells are */
+  GLAY_Unit step;     /* how far after it the next one began the last time, */
+  int is;             /* and whether that was less than its cells and the spacing are, or more: another thing gave it */
+} GridLineRow;
+
+typedef struct GridLines {
+  GLAY_LineGrid grid;   /* from the table's border box; not `active` where nothing is told */
+  GridLineRow * rows;
+  uint32_t row, rounds; /* the row whose cells are being laid out first; and how often all were laid out again */
+  bool reads;           /* a cell read the grid */
+} GridLines;
+
 typedef struct GridLocal {
   const GLAY_Allocator * allocator;
   GridRecord * record;                /* not NULL: it owns what the members up to `specified` point to */
@@ -203,6 +221,7 @@ typedef struct GridLocal {
   const Part * solving_part; /* whose boxes those are */
   uint8_t solving_kind;      /* GLAY_FRAGMENTATION_*: what the table is in */
   bool quirks;                        /* the document is in quirks mode */
+  GridLines lines;
 } GridLocal;
 
 /* A table laid out as if nothing broke it, shared by its fragments: immutable but for the count. */
@@ -350,8 +369,11 @@ static void grid_free(const GLAY_Allocator * a, GridLocal * l) {
   else {
     solved_free(a, l);
   }
-  if (l->refusals) {
-    a->free_fn(a->ctx, l->refusals);
+  void * const own[] = {l->refusals, l->lines.rows};
+  for (size_t i = 0; i < sizeof own / sizeof *own; i++) {
+    if (own[i]) {
+      a->free_fn(a->ctx, own[i]);
+    }
   }
   glay__placed_unref(l->placed_boxes);
   a->free_fn(a->ctx, l);
@@ -413,6 +435,7 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
 static void absorb(GridLocal * l, const GLAY_Dependencies * deps) {
   l->reads_environment = l->reads_environment || glay_deps_has(deps, GLAY_FIELD_ENVIRONMENT);
   l->reads_scrollport = l->reads_scrollport || glay_deps_has(deps, GLAY_FIELD_SCROLLPORT);
+  l->lines.reads = l->lines.reads || glay_deps_has(deps, GLAY_FIELD_LINE_GRID);
 }
 
 bool glay__table_root(const GLAY_Box * box) {
@@ -708,6 +731,8 @@ static GLAY_Result read_sized(const GLAY_FlowProps * props, GridLocal * l, const
   return r;
 }
 
+static GLAY_Result lines_begin(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error);
+
 /* The columns are known: place them. */
 static GLAY_Result layout_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -739,12 +764,91 @@ static GLAY_Result layout_begin(const GLAY_FlowProps * props, GLAY_ModeStep * st
   }
   l->cell = 0;
   l->pass = CELL_LAID_OUT;
-  return GLAY_OK;
+  return lines_begin(step, l, error);
 }
 
 /* Whether percentages in the cell are of the height its rows give it. */
 static bool resolves(const GridLocal * l, size_t cell) {
   return l->sized || l->cells[cell].specified.kind == GLAY_TABLE_SIZE_LENGTH;
+}
+
+/* ---- the line grid ---- */
+
+static GLAY_LogicalRect cell_rect(const GridLocal * l, size_t cell);
+
+static GLAY_Result lines_begin(GLAY_ModeStep * step, GridLocal * l, GLAY_Error * error) {
+  const GLAY_ConstraintSpace * space = glay_step_space(step);
+  const size_t rows = l->columns.boxes.row_count;
+  GridLines * g = &l->lines;
+  if (!space->line_grid.active || !rows) {
+    return GLAY_OK;
+  }
+  g->grid = space->line_grid;
+  if (!g->rows && !(g->rows = (GridLineRow *)take(l->allocator, rows, sizeof *g->rows))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory for the rows of a table");
+  }
+  g->rows[0].at = glay_unit_add(l->start, l->columns.row_spacing, &l->clamped);
+  return GLAY_OK;
+}
+
+/* What the cell being laid out is told: its row's place is guessed with its first layout, and stays for the others. */
+static void lines_tell(GridLocal * l, GLAY_ConstraintSpace * space) {
+  GridLines * g = &l->lines;
+  const uint32_t y = l->columns.grid.areas[l->cell].row;
+  if (!g->grid.active) {
+    return;
+  }
+  for (; l->pass == CELL_LAID_OUT && g->row < y; g->row++) {
+    const GridLineRow * w = &g->rows[g->row];
+    const GLAY_Unit own = glay_unit_add(w->high, l->columns.row_spacing, &l->clamped);
+    g->rows[g->row + 1].at = glay_unit_add(w->at, w->is < 0 ? w->step : w->is > 0 ? glay_unit_max_of(w->step, own) : own, &l->clamped);
+  }
+  space->line_grid = glay__line_grid_at(&g->grid, g->rows[y].at);
+}
+
+/* The rows have their places: whether a cell that read the grid was told of another. */
+static bool lines_moved(GridLocal * l) {
+  GridLines * g = &l->lines;
+  bool moved = false;
+  if (!g->grid.active || !g->reads) {
+    return false;
+  }
+  for (size_t i = 0; i < l->columns.grid.cells && !moved; i++) {
+    if (l->held[i] && glay_deps_has(glay_layout_result_deps(l->held[i]), GLAY_FIELD_LINE_GRID)) {
+      const GLAY_LineGrid at = glay__line_grid_at(&g->grid, cell_rect(l, i).offset.block_offset);
+      moved = glay_unit_cmp(at.offset, glay_layout_result_key(l->held[i])->line_grid.offset) != 0;
+    }
+  }
+  return moved;
+}
+
+/* Start again, with the rows' places as they were found. */
+static GLAY_Result lines_again(GLAY_ModeStep * step, const GLAY_BlockModeData * data, GridLocal ** local, GLAY_Error * error) {
+  GridLocal * l = *local, * next;
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_Result r;
+  if ((r = glay__line_grid_again(data->inl, glay_step_limits(step), l->lines.rounds, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!(next = (GridLocal *)a->calloc_fn(a->ctx, 1, sizeof *next))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory laying out a table");
+  }
+  next->allocator = a;
+  next->quirks = l->quirks;
+  next->lines.rounds = l->lines.rounds + 1;
+  next->lines.rows = l->lines.rows;
+  l->lines.rows = NULL;
+  for (size_t y = 0; y < l->columns.boxes.row_count; y++) {
+    GridLineRow * w = &next->lines.rows[y];
+    if (y + 1 < l->columns.boxes.row_count) {
+      w->step = glay_unit_sub(l->tracks[y + 1].start, l->tracks[y].start, &next->clamped);
+      w->is = glay_unit_cmp(w->step, glay_unit_add(w->high, l->columns.row_spacing, &next->clamped));
+    }
+    w->high = glay_unit_zero();
+  }
+  grid_free(a, l);
+  *local = next;
+  return grid_begin(data->props, step, next, error);
 }
 
 static void ask_layout(GLAY_ModeStep * step, GridLocal * l) {
@@ -774,6 +878,7 @@ static void ask_layout(GLAY_ModeStep * step, GridLocal * l) {
   }
   sp->cell_borders = glay__table_cell_borders(&l->columns, l->cell);
   sp->character_axis = glay__table_character_axis(&l->columns, l->cell);
+  lines_tell(l, sp);
   *glay_step_state(step) = l->pass;
   glay_step_layout(step, box, sp);
 }
@@ -788,6 +893,10 @@ static void take_cell(GridLocal * l, const GLAY_LayoutResult * res) {
     c->height = glay_fragment_size_in(f, &l->columns.flow).block_size;
     c->content_end = glay_unit_sub(c->height, c->content_end, &l->clamped); /* (it was the edges after it until now) */
     c->baseline = c->content_end;
+    if (l->lines.rows && l->columns.grid.areas[l->cell].rows == 1) {
+      GridLineRow * w = &l->lines.rows[l->columns.grid.areas[l->cell].row];
+      w->high = glay_unit_max_of(w->high, c->height);
+    }
   }
   if (l->pass != CELL_STRETCHED && c->align == GLAY_TABLE_ALIGN_BASELINE && !c->empty && baselines.has_first) {
     c->baseline = baselines.first;
@@ -2014,6 +2123,7 @@ static GLAY_Result record_make(GridLocal * l, const GLAY_BreakToken * from, GLAY
   gcu_atomic_size_init(&r->refs, 1);
   r->whole = *l;
   memset(&r->whole.brk, 0, sizeof r->whole.brk);
+  memset(&r->whole.lines, 0, sizeof r->whole.lines);
   r->whole.refusals = NULL;
   r->whole.placed_boxes = NULL;
   r->whole.refusal_count = r->whole.refusal_cap = 0;
@@ -3168,6 +3278,9 @@ static GLAY_Result answer_layout(const GLAY_BlockModeData * data, GLAY_ModeStep 
     if (l->reads_scrollport) {
       glay_deps_exact(&deps, GLAY_FIELD_SCROLLPORT, glay_unit_zero());
     }
+    if (l->lines.reads) {
+      glay_deps_exact(&deps, GLAY_FIELD_LINE_GRID, glay_unit_zero());
+    }
     if (l->reads_captions) {
       glay_deps_exact(&deps, GLAY_FIELD_TABLE_CAPTIONS, glay_unit_zero());
     }
@@ -3252,6 +3365,7 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
     break;
   }
   }
+begin:
   if (r != GLAY_OK) {
     return r;
   }
@@ -3271,6 +3385,17 @@ static GLAY_Result grid_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_
         return GLAY_OK;
       }
       if (l->pass == CELL_STRETCHED) {
+        if (lines_moved(l)) {
+          /* A row's place follows from those before it, so that one more settles with each round at the least. */
+          if (l->lines.rounds <= LINE_ROUNDS || (l->lines.rounds <= l->columns.boxes.row_count && l->lines.rounds < glay_step_limits(step)->max_restarts)) {
+            r = lines_again(step, data, &l, error);
+            *local = l;
+            goto begin;
+          }
+          if ((r = refuse(l, glay_step_box(step), "line-grid: a box whose place in its line grid does not settle", "7.Z9", error)) != GLAY_OK) {
+            return r;
+          }
+        }
         if ((r = break_begin(props, step, l, error)) != GLAY_OK) {
           return r;
         }

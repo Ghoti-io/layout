@@ -1323,6 +1323,10 @@ static GLAY_Result tell(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box 
     return r;
   }
   if (moved || !glay__wrap_equal(now, s->told)) {
+    if (moved && (r = glay__line_grid_again(s->lines_env, glay_step_limits(step), s->tellings, error)) != GLAY_OK) {
+      glay__wrap_unref(now);
+      return r;
+    }
     if (++s->tellings <= TELLINGS) {
       *again = true;
       glay__wrap_unref(s->told);

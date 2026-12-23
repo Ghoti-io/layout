@@ -5029,10 +5029,14 @@ from its place, by the rounds that tell such a box what exclusions are round it.
 is in, moves it off the grid, as it does a block. One whose place its lines change each
 time (an item at the end of its line, say) is refused by name (7.Z9). Such boxes in one
 another multiply what each takes, so each time counts against `max_float_steps`.
+*A table's cells* are told of it from their rows. A row's place is guessed from the
+heights of the rows before it as its cells are first laid out, which is right where
+nothing else makes a row taller or takes it away; else all is found again, with those
+rows as far apart as they were.
 
 *Refused by name*, for 7.Z9: a line or a box that would be snapped where the place
-of its grid is not known when it is laid out, which is in a table cell, an
-inter-character annotation, a fragmentainer, and a positioned box whose containing block
+of its grid is not known when it is laid out, which is in an inter-character
+annotation, a fragmentainer, and a positioned box whose containing block
 is not in the grid, where no box between them makes a grid; `box-snap` on a part of a
 table; snapped content that `align-content` or a `block-step` would move after it
 was placed; lines beside an initial letter, and lines that `text-fit` scales; a

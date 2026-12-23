@@ -682,9 +682,42 @@ TEST(LineGrid, FloatsAndAtomicInlinesAreToldWhereTheyAre) {
   EXPECT_EQ(refusal(".f{display:inline-block;padding-top:3px}", many), "");
 }
 
+// And the cells of a table, whose rows are as far down as those before them are tall.
+TEST(LineGrid, CellsAreToldWhereTheirRowsAre) {
+  const std::string s = "<div class=s>X</div>", table = "table{border-spacing:0}td{padding:0;vertical-align:top}";
+  EXPECT_EQ(lines_of(table, "<table><tr><td>" + s + "<tr><td>" + s + "<tr><td>" + s + "</table>"), (L{5, 35, 65})) << "at 0, 25 and 55";
+  EXPECT_EQ(lines_of(table + "table{border-spacing:3px;margin-top:4px}", "<table><tr><td>" + s + "<tr><td>" + s + "</table>"), (L{35, 65})) << "at 7 and 58";
+  EXPECT_EQ(lines_of(table + "tr{height:40px}", "<table><tr><td>" + s + "<tr><td>" + s + "</table>"), (L{5, 65})) << "at 0 and 40";
+  EXPECT_EQ(lines_of(table, "<table><caption><div class=k></div></caption><tr><td>" + s + "</table>"), (L{35})) << "under 10 of a caption";
+  EXPECT_EQ(lines_of(table, "<table><thead><tr><td><div class=k></div><tbody><tr><td rowspan=2>" + s + "<td><div class=k></div><tr><td>" + s + "</table>"),
+      (L{35, 35})) << "at 10, and at 20";
+  EXPECT_EQ(lines_of(table + "tr{visibility:collapse}tr+tr{visibility:visible}", "<table><tr><td><div class=k></div><tr><td>" + s + "</table>"), (L{5}))
+      << "a row that is not there";
+  EXPECT_EQ(lines_of("#o{display:table}", "<div id=o>" + s + "</div>"), (L{5}));
+  EXPECT_EQ(refusal("#o{display:table;writing-mode:vertical-rl;margin-top:3px}", "<div id=o>" + s + "</div>"), "") << "which has a grid of its own";
+  EXPECT_EQ(lines_of(table, "<div style='display:flex;margin-top:9px'><table><tr><td>" + s + "</table></div>"), (L{35}));
+  EXPECT_EQ(refusal(table, "<table><tr><td style='vertical-align:middle'>" + s + "<td style='height:90px'></table>"),
+      "line-grid: content that is aligned in its box and to a line grid");
+  // Rows that are as tall as their cells are guessed right at once, and one that is not moves all after it once.
+  const auto layouts = [&](const std::string & rule) {
+    std::string rows;
+    for (int i = 0; i < 200; i++) {
+      rows += "<tr><td>" + s;
+    }
+    Page p("<table>" + rows + "</table>", kBase + table + rule);
+    Context cx(p);
+    Laid l;
+    lay(cx, l);
+    EXPECT_EQ(l.refused, "");
+    return glay_context_stats(cx.c).layouts;
+  };
+  EXPECT_LE(layouts(""), 200u * 2 + 20);
+  EXPECT_LE(layouts("tr{height:33px}"), 200u * 6 + 20);
+}
+
 // A box told of the grid is laid out where it was first thought to be and where it is. Many of them, one in another, are not twice as many each.
 TEST(LineGrid, BoxesToldOfTheGridAreNotLaidOutTwiceForEachRoundThem) {
-  for (const char * rule : {"display:flex", "display:grid", "float:left", "display:inline-block", "position:absolute"}) {
+  for (const char * rule : {"display:flex", "display:grid", "float:left", "display:inline-block", "position:absolute", "display:table"}) {
     for (int depth : {10, 20}) {
       std::string body, end;
       for (int i = 0; i < depth; i++) {
@@ -750,8 +783,7 @@ TEST(LineGrid, WhatIsRefusedIsNamed) {
   EXPECT_EQ(refusal("#o{line-grid:create} #i{position:fixed}", "<div id=o><div id=i>" + s + "</div></div>"), lines) << "its containing block does not know where #o is";
   EXPECT_EQ(refusal("#o{display:flex;height:100px;align-items:end}", "<div id=o>" + s + "</div>"), "line-grid: a box whose place in its line grid does not settle")
       << "its line is 20 above the end wherever it is moved to";
-  EXPECT_EQ(refusal("#o{display:table}", "<div id=o>" + s + "</div>"), lines);
-  EXPECT_EQ(refusal("#o{display:flex} .k{box-snap:center}", "<div id=o><table><tr><td><div class=k></div></table></div>"), box);
+  EXPECT_EQ(refusal("#o{line-grid:create} #i{position:fixed} .k{box-snap:center}", "<div id=o><div id=i><div class=k></div></div></div>"), box);
   // One that makes its own grid there is on it.
   EXPECT_EQ(lines_of("#o{display:flex} #i{line-grid:create;margin-top:2px}", "<div id=o><div id=i>" + s + "</div></div>"), (L{7}));
   EXPECT_EQ(refusal("", "<table style='box-snap:center'><tr><td>X</table>"), "box-snap on a part of a table");

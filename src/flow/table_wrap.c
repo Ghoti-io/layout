@@ -139,7 +139,9 @@ void glay__table_wrap_ask(GLAY_ModeStep * step, BlockLocal * l, bool measuring) 
   l->child_used_start = l->child_used_end = l->child_inline_offset = glay_unit_zero();
   glay__block_child_floats(l);
   const GLAY_LogicalOffset at = l->child_space.bfc_offset;
+  const GLAY_LineGrid lines = l->child_space.line_grid;
   l->child_space = *space;
+  l->child_space.line_grid = lines; /* (from where the grid is, under the captions; or the wrapper's own) */
   if (glay__box_abspos(l->box)) {
     /* One that is positioned keeps the size it was positioned with, whatever columns collapse (both browsers). */
     l->child_space.table_captions = l->inline_size;

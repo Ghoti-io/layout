@@ -39,10 +39,6 @@
 
 /* How often a box is told again what is round it because its place moved: its place is found from its size, and that from its place. */
 #define MOVES 8
-/* What another laying of a box and all that is in it counts as, of GLAY_Limits::max_float_steps: the first, that many boxes may need, and
-   any after it. */
-#define ONCE_STEPS 64
-#define AGAIN_STEPS 4096
 #define UNSETTLED "a box whose place in a wrapping context does not settle", "7.Z9"
 
 bool glay__block_wraps(const BlockLocal * l) {
@@ -170,11 +166,8 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
     return GLAY_OK;
   }
   if (e->lines_again) {
-    /* Boxes in one another that are each told of a grid once more multiply what each of them takes, which is held to a budget: that of the
-       boxes that look for a place beside floats. */
-    GLAY_Result r;
-    l->floats.steps += e->rounds ? AGAIN_STEPS : ONCE_STEPS;
-    if ((r = glay__block_beside_count(l, error)) != GLAY_OK) {
+    const GLAY_Result r = glay__line_grid_again(l->data->inl, glay_step_limits(step), (uint32_t)e->rounds, error);
+    if (r != GLAY_OK) {
       return r;
     }
   }
