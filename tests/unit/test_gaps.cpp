@@ -317,6 +317,21 @@ TEST(Gaps, Bounded) {
   EXPECT_EQ(out, nullptr);
 }
 
+// Every gap has its number among the container's of its axis; those between items go on counting from line to line.
+TEST(Gaps, Numbers) {
+  GapPage flex("<div id=g class=f><i></i><i></i><i></i><i></i><i></i></div>");
+  GapPage grid("<div id=g class=g style='" + std::string(kThree) + "'><i></i></div>");
+  for (const GLAY_FragmentGaps * g : {flex.gaps("#g"), grid.gaps("#g")}) {
+    ASSERT_NE(g, nullptr);
+    ASSERT_GT(g->count[GLAY_GAP_COLUMN], 1u);
+    for (int axis = 0; axis < 2; axis++) {
+      for (size_t i = 0; i < g->count[axis]; i++) {
+        EXPECT_EQ(g->gaps[axis][i].number, i) << axis;
+      }
+    }
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

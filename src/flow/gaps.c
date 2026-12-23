@@ -209,6 +209,7 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
     }
     for (size_t i = 0; i < count[x]; i++) {
       set_gap(&rec.gaps[x][i], x, gutters[x][i], extent[1 - x]);
+      rec.gaps[x][i].number = i;
       rec.gaps[x][i].junctions = met[x];
       rec.gaps[x][i].junction_count = count[1 - x];
     }
@@ -274,6 +275,7 @@ GLAY_Result glay__gaps_flex(const GLAY_Allocator * a, const GLAY_GapLine * lines
     GLAY_GapJunction * first = &rec.junctions[n];
     size_t m = 0, made = 0;
     set_gap(g, line, (GLAY_GapSpan){low->cross.end, high->cross.start}, main);
+    g->number = lines[l].line;
     for (int side = 0; side < 2; side++) {
       const GLAY_GapLine * ln = side ? high : low;
       for (size_t i = 0; i < ln->count; i++) {
@@ -309,6 +311,7 @@ GLAY_Result glay__gaps_flex(const GLAY_Allocator * a, const GLAY_GapLine * lines
       const size_t at = lines[l].first + i;
       GLAY_Gap * g = &rec.gaps[item][at];
       set_gap(g, item, gaps[at], lines[l].cross);
+      g->number = lines[l].number + i;
       g->runs = &rec.runs[at];
       g->run_count = 1;
       if (lower < line_gaps) {

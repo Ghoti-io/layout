@@ -2719,6 +2719,8 @@ GLAY_Result glay__flex_gaps(const GLAY_Flex * f, const GLAY_Allocator * a, GLAY_
     lines[l].cross.start = glay_unit_add(cross_start, ln->cpos, &clamped);
     lines[l].cross.end = glay_unit_add(lines[l].cross.start, ln->cross, &clamped);
     lines[l].first = n;
+    lines[l].number = n;
+    lines[l].line = l;
     for (size_t i = ln->first; i < ln->first + ln->count; i++) {
       const FlexItem * it = &f->items[i];
       if (is_out(f, it)) {

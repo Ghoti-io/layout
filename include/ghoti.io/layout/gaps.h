@@ -97,6 +97,9 @@ typedef struct GLAY_Gap {
   const GLAY_GapRun * runs; ///< At least one; the last one's `end` is `junction_count + 1`.
   size_t run_count;
   GLAY_GapJunction before, after;
+  /** Which of the whole container's gaps of its axis it is, from 0. A fragment of a container that breaks has some of
+      them, and one that a break falls in is in none, but keeps its place in the rules' lists of values. */
+  size_t number;
 } GLAY_Gap;
 
 /** @brief A container's gaps. Everything it points to is the fragment's. */

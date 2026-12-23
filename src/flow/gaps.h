@@ -50,6 +50,8 @@ typedef struct GLAY_GapArea {
 typedef struct GLAY_GapLine {
   GLAY_GapSpan cross;
   size_t first, count;
+  size_t number; /* of the first gap in it, */
+  size_t line;   /* and of the line, in the whole container */
 } GLAY_GapLine;
 
 /** Whether one of the container's rules has a style that draws. */
