@@ -778,6 +778,227 @@ TEST(FragmentPositioned, BeginWhereTheWholeOfTheirContainerHasThem) {
   }
 }
 
+// "If the absolutely positioned box is inside the fragmentation context, it sees the anchor box as unfragmented" (CSS Anchor Positioning 1).
+const Probe kAnchored[] = {
+    {"top",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;width:20px;height:20px;top:anchor(top);left:anchor(lef)x"
+         R"x(t)"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 0:50+20"},
+    {"box first, top",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;width:20)x"
+         R"x(px;height:20px;top:anchor(top);left:anchor(left)"></div><div id=y style="contain:size;height:50px;">)x"
+         R"x(</div><div id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90p)x"
+         R"x(x;"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 0:50+20 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"bottom",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;width:20px;height:20px;top:anchor(bottom);left:anchor()x"
+         R"x(left)"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 1:80+20"},
+    {"box first, bottom",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;width:20)x"
+         R"x(px;height:20px;top:anchor(bottom);left:anchor(left)"></div><div id=y style="contain:size;height:50px)x"
+         R"x(;"></div><div id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:)x"
+         R"x(90px;"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 1:80+20 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"50%",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;width:20px;height:20px;top:anchor(50%);left:0"></div><)x"
+         R"x(/div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 1:15+20"},
+    {"box first, 50%",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;width:20)x"
+         R"x(px;height:20px;top:anchor(50%);left:0"></div><div id=y style="contain:size;height:50px;"></div><div )x"
+         R"x(id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><)x"
+         R"x(/div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 1:15+20 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"bottom:anchor(bottom)",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;width:20px;height:20px;bottom:anchor(bottom);left:0"><)x"
+         R"x(/div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 1:60+20"},
+    {"box first, bottom:anchor(bottom)",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;width:20)x"
+         R"x(px;height:20px;bottom:anchor(bottom);left:0"></div><div id=y style="contain:size;height:50px;"></div)x"
+         R"x(><div id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"><)x"
+         R"x(/div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 1:60+20 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"stretched",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;width:20px;top:anchor(top);bottom:anchor(bottom)"></di)x"
+         R"x(v></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 0:50+50 1:0+80"},
+    {"box first, stretched",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;width:20)x"
+         R"x(px;top:anchor(top);bottom:anchor(bottom)"></div><div id=y style="contain:size;height:50px;"></div><d)x"
+         R"x(iv id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></di)x"
+         R"x(v></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 0:50+50 1:0+80 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"size",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;width:20px;height:anchor-size(height);top:0;left:0"></)x"
+         R"x(div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 0:0+100 1:0+30"},
+    {"box first, size",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;width:20)x"
+         R"x(px;height:anchor-size(height);top:0;left:0"></div><div id=y style="contain:size;height:50px;"></div>)x"
+         R"x(<div id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></)x"
+         R"x(div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 0:0+100 1:0+30 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"area below",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;position-area:bottom center;height:10px;width:10px"></)x"
+         R"x(div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 1:45,80+10"},
+    {"box first, area below",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;position)x"
+         R"x(-area:bottom center;height:10px;width:10px"></div><div id=y style="contain:size;height:50px;"></div>)x"
+         R"x(<div id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></)x"
+         R"x(div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 1:45,80+10 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"area center",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;position-area:center;width:10px"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 1:45,15+0"},
+    {"box first, area center",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;position)x"
+         R"x(-area:center;width:10px"></div><div id=y style="contain:size;height:50px;"></div><div id=a style="an)x"
+         R"x(chor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 1:45,15+0 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"anchor-center",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height:90px;"></div><div id=f)x"
+         R"x( style="position:absolute;position-anchor:--a;width:10px;height:10px;top:0;left:0;align-self:anchor-)x"
+         R"x(center"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 1:10+10"},
+    {"box first, anchor-center",
+     R"x(<div id=p style="position:relative;"><div id=f style="position:absolute;position-anchor:--a;width:10)x"
+         R"x(px;height:10px;top:0;left:0;align-self:anchor-center"></div><div id=y style="contain:size;height:50p)x"
+         R"x(x;"></div><div id=a style="anchor-name:--a;height:130px;"></div><div id=z style="contain:size;height)x"
+         R"x(:90px;"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | f 1:10+10 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90"},
+    {"whole anchor in the 2nd",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=b sty)x"
+         R"x(le="contain:size;height:60px;"></div><div id=a style="anchor-name:--a;height:20px;"></div><div id=z )x"
+         R"x(style="contain:size;height:90px;"></div><div id=f style="position:absolute;position-anchor:--a;width)x"
+         R"x(:20px;height:20px;top:anchor(bottom);left:0"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | b 1:0+60 | a 1:60+20 | z 2:0+90 | f 1:80+20"},
+    {"whole anchor in the 1st",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:20px;"></div><div id=b style="contain:size;height:60px;"></div><div id=z )x"
+         R"x(style="contain:size;height:90px;"></div><div id=f style="position:absolute;position-anchor:--a;width)x"
+         R"x(:20px;height:20px;top:anchor(bottom);left:0"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+20 | b 1:0+60 | z 2:0+90 | f 0:70+20"},
+    {"anchor after an empty room",
+     R"x(<div id=p style="position:relative;"><div id=b style="contain:size;height:70px;"></div><div id=c sty)x"
+         R"x(le="contain:size;height:60px;"></div><div id=a style="anchor-name:--a;height:60px;"></div><div id=f )x"
+         R"x(style="position:absolute;position-anchor:--a;width:20px;height:20px;top:anchor(top);left:0"></div></)x"
+         R"x(div>)x",
+     "p 0:0+100 1:0+100 2:0+20 | b 0:0+70 | c 1:0+60 | a 1:60+40 2:0+20 | f 1:60+20"},
+    {"an inline anchor on lines",
+     R"x(<div id=p style="position:relative;">X<br>X<br>X<br><span id=a style="anchor-name:--a">X<br>X<br>X<b)x"
+         R"x(r>X</span><div id=f style="position:absolute;position-anchor:--a;width:20px;height:20px;top:anchor(b)x"
+         R"x(ottom);left:0"></div></div>)x",
+     "p 0:0+100 1:0+40 | a 0:60+20 0:80+20 1:0+20 1:20+20 | f 1:40+20"},
+    {"anchor in a nested block",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=q sty)x"
+         R"x(le=""><div id=b style="contain:size;height:20px;"></div><div id=a style="anchor-name:--a;height:130p)x"
+         R"x(x;"></div></div><div id=f style="position:absolute;position-anchor:--a;width:20px;height:20px;top:an)x"
+         R"x(chor(bottom);left:0"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+0 | y 0:0+50 | q 0:50+50 1:0+100 | b 0:50+20 | a 0:70+30 1:0+100 | f 2:0+20"},
+    {"anchored to a positioned box",
+     R"x(<div id=p style="position:relative;"><div id=a style="position:absolute;top:80px;height:90px;width:9)x"
+         R"x(px;anchor-name:--a"></div><div id=b style="contain:size;height:90px;"></div><div id=c style="contain)x"
+         R"x(:size;height:90px;"></div><div id=d style="contain:size;height:90px;"></div><div id=f style="positio)x"
+         R"x(n:absolute;position-anchor:--a;width:20px;height:20px;top:anchor(bottom);left:anchor(right)"></div><)x"
+         R"x(/div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | a 0:80+20 1:0+70 | b 0:0+90 | c 1:0+90 | d 2:0+90 | f 1:9,70+20"},
+    {"a transformed anchor",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;transform:translateX(30px);width:20px"></div><div id=z style="conta)x"
+         R"x(in:size;height:90px;"></div><div id=f style="position:absolute;position-anchor:--a;width:20px;height)x"
+         R"x(:20px;top:anchor(bottom);left:anchor(left)"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:50+50 1:0+80 | z 2:0+90 | f 1:30,80+20"},
+    {"a relative anchor",
+     R"x(<div id=p style="position:relative;"><div id=y style="contain:size;height:50px;"></div><div id=a sty)x"
+         R"x(le="anchor-name:--a;height:130px;position:relative;top:10px;left:5px"></div><div id=z style="contain)x"
+         R"x(:size;height:90px;"></div><div id=f style="position:absolute;position-anchor:--a;width:20px;height:2)x"
+         R"x(0px;top:anchor(bottom);left:anchor(left)"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | y 0:0+50 | a 0:5,60+50 1:5,10+80 | z 2:0+90 | f 1:5,90+10 2:5,0+10"},
+    {"the last column holds the container, the anchor outside it",
+     R"x(<div id=b style="contain:size;height:90px;"></div><div id=a style="anchor-name:--a;height:60px;"></d)x"
+         R"x(iv><div id=p style="position:relative;"><div id=z style="contain:size;height:30px;"></div><div id=f )x"
+         R"x(style="position:absolute;position-anchor:--a;width:20px;height:20px;top:anchor(top,7px);left:0"></di)x"
+         R"x(v></div>)x",
+     "b 0:0+90 | a 0:90+10 1:0+50 | p 1:50+30 | z 1:50+30 | f 1:57+20"},
+    {"a chain",
+     R"x(<div id=p style="position:relative"><div class=m id=y style="height:90px"></div><div class=m id=z st)x"
+         R"x(yle="height:90px"></div><div class=m id=b style="height:90px"></div><div id=q style="position:absolu)x"
+         R"x(te;width:20px;height:20px;bottom:180px;left:0;anchor-name:--q"></div><div id=r style="position:absol)x"
+         R"x(ute;width:20px;height:20px;position-anchor:--q;top:anchor(bottom);left:0;anchor-name:--r"></div><div)x"
+         R"x( id=f style="position:absolute;width:20px;height:20px;position-anchor:--r;top:anchor(bottom);left:0")x"
+         R"x(></div></div>)x",
+     "y 0:0+90 | q 0:90+10 1:0+10 | r 1:10+20 | f 1:30+20"},
+    {"an anchor past the end of the container",
+     R"x(<div id=p style="position:relative"><div class=m id=y style="height:30px"></div><div id=q style="pos)x"
+         R"x(ition:absolute;width:20px;height:20px;top:150px;anchor-name:--q"></div><div id=f style="position:abs)x"
+         R"x(olute;width:20px;height:20px;position-anchor:--q;top:anchor(bottom)"></div></div>)x",
+     "q 1:50+20 | f 1:70+20"},
+    {"an anchor past the end of the container, two fragments down",
+     R"x(<div id=p style="position:relative"><div class=m id=y style="height:30px"></div><div id=q style="pos)x"
+         R"x(ition:absolute;width:20px;height:20px;top:150px;height:120px;anchor-name:--q"></div><div id=f style=)x"
+         R"x("position:absolute;width:20px;height:20px;position-anchor:--q;top:anchor(top)"></div><div id=w style)x"
+         R"x(="position:absolute;width:20px;height:20px;position-anchor:--q;top:anchor(bottom)"></div></div>)x",
+     "q 1:50+50 2:0+70 | f 1:50+20 | w 2:70+20"},
+    {"an anchor of a definite height below its container",
+     R"x(<div id=p style="position:relative;height:50px"><div class=m id=y style="height:90px"></div><div cla)x"
+         R"x(ss=m id=a style="anchor-name:--a;height:60px"></div><div id=f style="position:absolute;width:20px;he)x"
+         R"x(ight:20px;position-anchor:--a;top:anchor(bottom);left:0"></div></div>)x",
+     "p 0:0+50 1:0+0 | a 1:0+60 | f 1:60+20"},
+    {"an inline container",
+     R"x(<div id=s><span id=p style="position:relative">X<br>X<br>X<br>X<br>X<br><span id=a style="anchor-nam)x"
+         R"x(e:--a">X</span><br>X<div id=f style="position:absolute;width:20px;height:20px;position-anchor:--a;to)x"
+         R"x(p:anchor(top);left:anchor(right)"></div></span></div>)x",
+     "a 1:0+20 | f 1:20,0+20"},
+    {"an anchor that goes back, and a fallback",
+     R"x(<div id=p style="position:relative;"><div id=b style="contain:size;height:90px;"></div><div id=c style="contain:size;height:90px;"></div>)x"
+         R"x(<div id=d style="contain:size;height:90px;"></div><div id=g style="position:absolute;bottom:200px;height:20px;width:9px;anchor-name:--a"></div>)x"
+         R"x(<div id=f style="position:absolute;position-anchor:--a;width:20px;height:10px;top:anchor(bottom, 0px);left:0"></div></div>)x",
+     "p 0:0+100 1:0+100 2:0+90 | g 0:70+20 | f 0:90+10"},
+    {"an anchor that goes on past the end",
+     R"x(<div id=p style="position:relative;height:50px"><div id=g style="position:absolute;top:20px;height:100px;width:9px;anchor-name:--a"></div>)x"
+         R"x(<div id=f style="position:absolute;position-anchor:--a;width:20px;height:10px;top:anchor(bottom, 0px);left:0"></div></div>)x",
+     "p 0:0+50 1:0+0 | g 0:20+80 1:0+20 | f 1:20+10"},
+    {"an anchor that begins well past the end",
+     R"x(<div id=p style="position:relative;height:150px"><div id=g style="position:absolute;top:330px;height:20px;width:9px;anchor-name:--a"></div>)x"
+         R"x(<div id=f style="position:absolute;position-anchor:--a;width:20px;height:10px;top:anchor(bottom, 0px);left:0"></div></div>)x",
+     "p 0:0+100 1:0+50 2:0+0 3:0+0 | g 3:30+20 | f 3:50+10"},
+    {"in an inline box",
+     R"x(<div id=p>X<br><span style="position:relative"><b id=a style="anchor-name:--a">X</b><br>X<br>X<br>X<br>X<br>X)x"
+         R"x(<b id=f style="position:absolute;position-anchor:--a;width:20px;height:10px;top:anchor(bottom, 0px);left:0"></b></span></div>)x",
+     "p 0:0+100 1:0+40 | a 0:20+20 | f 0:40+10"},
+};
+
+TEST(FragmentPositioned, SeeAnchorsWhole) {
+  for (const Probe & k : kAnchored) {
+    Flow f(k.body);
+    ASSERT_NE(f.root, nullptr) << k.name;
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << k.name << ": " << b.field << " " << b.message;
+    EXPECT_EQ(places(f, b, k.want), k.want) << k.name << "\n  " << k.body;
+    EXPECT_TRUE(b.refused.empty()) << k.name << ": " << b.refused[0];
+  }
+}
+
 std::string all_of(const Flow & f, const Broken & b) {
   std::string out;
   for (const auto & [id, where] : rects(f, b)) {

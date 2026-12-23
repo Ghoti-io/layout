@@ -285,6 +285,10 @@ TEST(Cssom, ADividedBoxIsAsLargeAsItsFragments) {
       {"", "<table style='border-spacing:0'><thead id=q style='break-inside:avoid'><tr><td style='height:20px'></thead><tr><td><p></p><tr><td><p></p><tr><td><p></p></table>", "height", "20px"},
       {"", "<table style='border-spacing:0'><thead style='break-inside:avoid'><tr id=q><td style='height:20px'></thead><tr><td><p></p><tr><td><p></p><tr><td><p></p></table>", "transform-origin", "0px 10px"},
       {"writing-mode:vertical-rl;height:230px;width:50%;padding:0 5px 0 7px", some, "height", "230px"},
+      {"position:relative} #m{writing-mode:vertical-rl;width:100px;height:300px", "<div id=o><div style='width:50px'></div><div style='width:130px;anchor-name:--a'>"
+          "</div><div style='width:60px'></div><div id=q style='position:absolute;position-anchor:--a;width:9px;height:9px;right:anchor(left)'></div></div>", "right", "180px"},
+      {"position:relative} #m{writing-mode:vertical-lr;width:100px;height:300px", "<div id=o><div style='width:50px'></div><div style='width:130px;anchor-name:--a'>"
+          "</div><div style='width:60px'></div><div id=q style='position:absolute;position-anchor:--a;width:9px;height:9px;left:anchor(right)'></div></div>", "left", "180px"},
       {"display:flex;margin:4px 0 6px", "<div id=q><div style='height:230px;width:20px'></div></div>", "margin-top", "4px"},
       {"margin:4px 0 6px;height:230px", "<div id=o><div id=q style='margin:9px 0 7px;height:120px'></div></div>", "margin-top", "9px"},
       {"margin:4px 0 6px;height:230px", "<div id=o><div id=q style='margin:9px 0 7px;height:120px'></div></div>", "margin-bottom", "7px"},

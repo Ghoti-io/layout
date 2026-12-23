@@ -286,6 +286,9 @@ TEST(Discard, FloatsAndPositionedBoxesGoWithTheirPlace) {
   // One that begins in a later column is there, and not past the end of the first.
   EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;continue:discard;height:20px'><div style='position:relative'>"
                      "<div id=x style='position:absolute;top:25px;width:5px;height:5px'></div><p>A</p><p>B</p><p>C</p><p>D</p><p>E</p></div></div>").of("x"), "50,5 5x5 ");
+  // One that an anchor places does not wait for the content that is discarded.
+  EXPECT_EQ(Seen(in + "height:20px'><div style='position:relative'><div id=x style='position:absolute;position-anchor:--a;top:anchor(bottom);width:5px;height:5px'></div>"
+                     "<p style='anchor-name:--a'>A</p><p>B</p><p>C</p></div></div>").of("x"), "0,10 5x5 ");
   // Nothing divides one.
   EXPECT_EQ(Seen(in + "height:20px'><div style='position:relative'><div id=x style='position:absolute;top:15px;width:5px;height:30px'></div><p>A</p><p>B</p><p>C</p></div></div>").of("x"),
       "0,15 5x30 ");

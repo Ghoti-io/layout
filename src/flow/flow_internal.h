@@ -1188,6 +1188,7 @@ typedef struct GLAY_Oof {
   bool begun;
   const GLAY_BreakToken * from;
   bool cb_open;               ///< More of the inline box that is its containing block may be in a later fragment,
+  bool settled;               ///< It begins in this one, by what a later fragment or an earlier layout has found.
   bool cb_set;                ///< or all of it is known, and `cb` is its rectangle.
   /** A flex container's child: how its alignment properties put it on its static position, per physical axis (x, y), in
       place of its `justify-self` and `align-self` (CSS Flexbox 1, 4.1): 0 none, else GLAY_STATIC_*. */
@@ -1287,6 +1288,10 @@ typedef struct GLAY_OofSolve {
   const GLAY_StyledTree * tree;      ///< The implicit anchor elements and the tree scopes.
   const GLAY_Mode * inline_mode;     ///< An inline box's, which is a containing block of fewer properties.
   struct GLAY_AnchorIndex * anchors; ///< Where the boxes are; NULL until a box refers to one. glay__anchor_free() frees it, and `uses`.
+  /** In a containing block that breaks, where the boxes of its earlier fragments are, and those an earlier layout found; `down` leads from
+      the whole of it to this one. Either may be NULL. */
+  const struct GLAY_AnchorsBefore * before[2];
+  GLAY_Unit down;
   size_t ordered;                    ///< The entries of the list already in the order they are laid out.
   struct GLAY_AnchorUses * uses;     ///< The anchors of the box being placed, with room for `use_capacity`.
   size_t use_capacity;
@@ -1464,6 +1469,18 @@ GLAY_Result glay__anchor_default_rect(GLAY_AnchorQuery * q, GLAY_PhysicalRect * 
 bool glay__anchor_defaulted(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 /** Keep on the box the anchors its placing referred to (glay__box_set_anchor_uses()). */
 GLAY_Result glay__anchor_end(GLAY_AnchorQuery * q, GLAY_Error * error);
+/** Whether where the out-of-flow `box` is may be measured from an anchor, and whether that is so of any in its tree. */
+bool glay__anchored(const GLAY_FlowProps * props, const GLAY_Box * box);
+bool glay__anchors_used(const GLAY_FlowProps * props, const GLAY_Box * box);
+/** Where the boxes are that the fragments of a containing block so far hold, in the whole of it: a list that its tokens share. */
+typedef struct GLAY_AnchorsBefore GLAY_AnchorsBefore;
+GLAY_AnchorsBefore * glay__anchors_ref(GLAY_AnchorsBefore * before);
+void glay__anchors_unref(GLAY_AnchorsBefore * before);
+bool glay__anchors_equal(const GLAY_AnchorsBefore * a, const GLAY_AnchorsBefore * b);
+/** Make `*out` the list with those of the fragment that `builder` makes, `holder` large in `flow`, a reference; `down` leads from the whole
+    containing block to it. */
+GLAY_Result glay__anchors_note(const GLAY_Allocator * a, const GMARK_CSS_Flow * flow, GLAY_LogicalSize holder, GLAY_Unit down,
+    const GLAY_FragmentBuilder * builder, GLAY_AnchorsBefore * before, GLAY_AnchorsBefore ** out, GLAY_Error * error);
 void glay__anchor_free(GLAY_OofSolve * s);
 /** After a layout of the fragments under `root`: how far each anchor of each anchor-positioned box has scrolled, now.
     Where the offset the view source remembers, or else that one, is not what the box was placed with, `*changed`, and

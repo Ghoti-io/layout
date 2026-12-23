@@ -7356,6 +7356,14 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
 - *An endless column's fragment* is as high as the flow in it. How far a positioned box reaches is read of it by the
   columns (§17), and only a break that is forced in the box divides it there.
 
+*Anchors.* "If the absolutely positioned box is inside the fragmentation context, it sees the anchor box as unfragmented" (CSS Anchor
+Positioning 1); one whose containing block is outside the columns takes the bounding rectangle of the fragments, as of any anchor. So
+where a tree has a box that an anchor places, a containing block's token keeps where the boxes of its fragments are in the whole of it
+(`glay__anchors_note()`), and `anchor.c` reads those beside the ones of its own fragment. A box that an anchor places waits until the
+containing block's content has ended and the positioned boxes before it are laid out, since any of them may be its anchor. It is placed
+then, or in the second layout, which is told of the anchors with the boxes. One whose anchor is itself placed there is found again
+in that layout and takes one more, so a chain takes as many as it has links.
+
 *An inline box as the containing block* goes from the start of its first piece to the end of its last, in the whole
 block container, and is known when the lines have ended or the box has: until then its positioned boxes wait, and the
 token keeps the pieces so far. The first fragment finds out whether any inline box needs that.

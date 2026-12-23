@@ -27,13 +27,14 @@
  * A containing block lays its out-of-flow boxes out in an order in which every box a later one may anchor to is already
  * placed, so an anchor is found among the fragments of the containing block's holder as they stand: the index below walks
  * them once, each new one once more as it is appended, and keeps each box's border box in the holder's coordinates, its
- * transforms applied.
+ * transforms applied. Of a containing block that fragmentainers divide, the earlier fragments' boxes are in it too.
  */
 
 #include "../core/scale.h"
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
+#include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/layout/macros.h>
 
 #include <ghoti.io/layout/fragment.h>
@@ -64,6 +65,7 @@ struct GLAY_AnchorIndex {
   Entry * entries;
   size_t count, capacity;
   size_t walked; /* the holder builder's children already in `entries` */
+  bool begun;    /* the boxes of earlier fragments are */
   Ordinal * order;
   size_t order_count, order_capacity;
   struct GLAY_AnchorWalk * stack; /* the fragments walk() is in */
@@ -511,6 +513,156 @@ static GLAY_Result update(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_F
   return GLAY_OK;
 }
 
+/* ---- a containing block in several fragments ---- */
+
+/* The boxes of one fragment of a containing block, after those of the ones before it: "it sees the anchor box as unfragmented" (CSS Anchor
+   Positioning 1, "anchor boxes"), so each is where it is in the fragments put end to end. */
+struct GLAY_AnchorsBefore {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  GLAY_AnchorsBefore * before;
+  size_t count;
+  Entry items[]; /* `f` is not kept */
+};
+
+GLAY_AnchorsBefore * glay__anchors_ref(GLAY_AnchorsBefore * b) {
+  if (b) {
+    gcu_atomic_size_fetch_add(&b->refs, 1);
+  }
+  return b;
+}
+
+void glay__anchors_unref(GLAY_AnchorsBefore * b) {
+  while (b && gcu_atomic_size_fetch_sub(&b->refs, 1) == 1) {
+    GLAY_AnchorsBefore * before = b->before;
+    for (size_t i = 0; i < b->count; i++) {
+      glay_fragment_unref((GLAY_Fragment *)glay__mutable(b->items[i].scroller));
+    }
+    b->allocator->free_fn(b->allocator->ctx, b);
+    b = before;
+  }
+}
+
+bool glay__anchors_equal(const GLAY_AnchorsBefore * a, const GLAY_AnchorsBefore * b) {
+  for (; a != b; a = a->before, b = b->before) {
+    if (!a || !b || a->count != b->count) {
+      return false;
+    }
+    for (size_t i = 0; i < a->count; i++) {
+      const Entry * x = &a->items[i], * y = &b->items[i];
+      if (x->box != y->box || x->scroller != y->scroller || x->fixed != y->fixed || x->x0 < y->x0 || x->x0 > y->x0 || x->y0 < y->y0 || x->y0 > y->y0 ||
+          x->x1 < y->x1 || x->x1 > y->x1 || x->y1 < y->y1 || x->y1 > y->y1) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool glay__anchored(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * style = style_of(box);
+  return style && (glay__style_anchored(props, style) || glay__style_anchor_placed(props, style) || gmark_css_computed_position_option_count(style) ||
+                      glay__anchor_defaulted(props, style));
+}
+
+bool glay__anchors_used(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  GLAY_AnchoredMemo * m = glay__box_anchored_memo(box);
+  if (m->any || m->epoch == glay__box_epoch(box)) { /* (once there is one, that is a reason to look and no more) */
+    return m->any;
+  }
+  m->epoch = glay__box_epoch(box);
+  for (const GLAY_Box * x = glay_box_tree_root(glay__box_tree(box)); x && !m->any;) {
+    m->any = glay__box_abspos(x) && glay__anchored(props, x);
+    if (glay_box_first_child(x)) {
+      x = glay_box_first_child(x);
+      continue;
+    }
+    while (x && !glay_box_next_sibling(x)) {
+      x = glay_box_parent(x);
+    }
+    x = x ? glay_box_next_sibling(x) : NULL;
+  }
+  return m->any;
+}
+
+/* What leads from the whole of a containing block, whose block start is 0, to its fragment in a holder of `size`, along the block axis `*x`
+   (physical); `down` leads there in `flow`. */
+static GLAY_Result way_down(const GMARK_CSS_Flow * flow, GLAY_LogicalSize size, GLAY_Unit down, bool * x, double * by, GLAY_Error * error) {
+  const bool horizontal = glay_flow_inline_is_horizontal(flow);
+  const GLAY_LogicalRect at = {{glay_unit_zero(), down}, {glay_unit_zero(), glay_unit_zero()}};
+  GLAY_PhysicalRect p;
+  bool clamped = false;
+  if (glay_logical_to_physical(flow, horizontal ? size.inline_size : size.block_size, horizontal ? size.block_size : size.inline_size, &at, &p, &clamped) !=
+      GLAY_OK) {
+    return internal(error, "A writing mode is outside markup's enumerations");
+  }
+  *x = !horizontal;
+  *by = glay_unit_to_px(horizontal ? p.y : p.x);
+  return GLAY_OK;
+}
+
+static void move(Entry * e, bool x, double by) {
+  *(x ? &e->x0 : &e->y0) += by;
+  *(x ? &e->x1 : &e->y1) += by;
+}
+
+GLAY_Result glay__anchors_note(const GLAY_Allocator * a, const GMARK_CSS_Flow * flow, GLAY_LogicalSize holder, GLAY_Unit down,
+    const GLAY_FragmentBuilder * builder, GLAY_AnchorsBefore * before, GLAY_AnchorsBefore ** out, GLAY_Error * error) {
+  GLAY_AnchorIndex ix;
+  GLAY_OofSolve s;
+  GLAY_AnchorsBefore * b = NULL;
+  GLAY_Result r;
+  bool x = false;
+  double by = 0;
+  memset(&ix, 0, sizeof ix);
+  memset(&s, 0, sizeof s);
+  ix.allocator = a;
+  s.flow = *flow;
+  s.holder = holder;
+  if ((r = way_down(flow, holder, down, &x, &by, error)) == GLAY_OK && (r = update(&s, &ix, builder, error)) == GLAY_OK) {
+    b = ix.count > (SIZE_MAX - sizeof *b) / sizeof(Entry) ? NULL : (GLAY_AnchorsBefore *)a->malloc_fn(a->ctx, sizeof *b + ix.count * sizeof(Entry));
+    r = b ? GLAY_OK : oom(error);
+  }
+  if (b) {
+    gcu_atomic_size_init(&b->refs, 1);
+    b->allocator = a;
+    b->before = glay__anchors_ref(before);
+    b->count = ix.count;
+    for (size_t i = 0; i < ix.count; i++) {
+      b->items[i] = ix.entries[i];
+      b->items[i].f = NULL;
+      (void)glay_fragment_ref((GLAY_Fragment *)glay__mutable(b->items[i].scroller));
+      move(&b->items[i], x, -by);
+    }
+  }
+  a->free_fn(a->ctx, ix.entries);
+  a->free_fn(a->ctx, ix.stack);
+  *out = b;
+  return r;
+}
+
+/* Put the boxes of earlier fragments in the index, where they are from the holder. */
+static GLAY_Result begin(const GLAY_OofSolve * s, GLAY_AnchorIndex * ix, GLAY_Error * error) {
+  bool x = false;
+  double by = 0;
+  GLAY_Result r = ix->begun || !(s->before[0] || s->before[1]) ? GLAY_OK : way_down(&s->flow, s->holder, s->down, &x, &by, error);
+  for (int k = 0; r == GLAY_OK && !ix->begun && k < 2; k++) {
+    for (const GLAY_AnchorsBefore * b = s->before[k]; b; b = b->before) {
+      for (size_t i = 0; i < b->count; i++) {
+        Entry * entries = (Entry *)room(ix->allocator, ix->entries, &ix->capacity, ix->count, sizeof *ix->entries);
+        if (!entries) {
+          return oom(error);
+        }
+        ix->entries = entries;
+        ix->entries[ix->count] = b->items[i];
+        move(&ix->entries[ix->count++], x, by);
+      }
+    }
+  }
+  ix->begun = r == GLAY_OK;
+  return r;
+}
+
 /* ---- which box ---- */
 
 /* Whether two boxes are one element's (an inline box a block broke has a box for each part). */
@@ -907,7 +1059,7 @@ GLAY_Result glay__anchor_begin(GLAY_OofSolve * s, const GLAY_FragmentBuilder * b
   GLAY_AnchorIndex * ix;
   GLAY_Result r;
   memset(q, 0, sizeof *q);
-  if ((r = index_of(s, &ix, error)) != GLAY_OK || (r = update(s, ix, builder, error)) != GLAY_OK) {
+  if ((r = index_of(s, &ix, error)) != GLAY_OK || (r = begin(s, ix, error)) != GLAY_OK || (r = update(s, ix, builder, error)) != GLAY_OK) {
     return r;
   }
   q->solve = s;

@@ -328,6 +328,7 @@ typedef struct BlockBreak {
      those its token had waiting that is not here either; and the better break the one being laid out is to end at. */
   const struct Placed * given;  /* what the space says of them (GLAY_ConstraintSpace::placed), */
   bool asked_placed;            /* which was looked up */
+  bool anchored;                /* some box of the tree is placed by an anchor */
   bool inline_oofs;             /* BlockBreakData::inline_oofs */
   void * later;
   size_t later_count, later_cap, later_from;

@@ -157,6 +157,14 @@ uint64_t glay__box_new_pass(const GLAY_Box * box);
 
 /** Changes whenever a box of the tree is added, moved or restyled, and is never zero. */
 uint64_t glay__box_epoch(const GLAY_Box * box);
+
+/** Whether some box of the tree is placed by an anchor (glay__anchors_used()), as found in `epoch`; 0: not looked for. */
+typedef struct GLAY_AnchoredMemo {
+  uint64_t epoch;
+  bool any;
+} GLAY_AnchoredMemo;
+
+GLAY_AnchoredMemo * glay__box_anchored_memo(const GLAY_Box * box);
 /* A box out of the normal flow (CSS 2 §9.3): an absolutely or fixed positioned one (CSS Positioned Layout 3), with what
    its outer display was before it was blockified, which says where it would have been in flow (CSS 2 §10.6.4), or a
    float (§9.5), a block-level child of the block container or the inline box it is met in. */

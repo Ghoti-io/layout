@@ -122,6 +122,7 @@ struct GLAY_BoxTree {
   size_t option_users; /* boxes with `position_tracked` */
   uint64_t passes;     /* glay__box_new_pass() */
   uint64_t mutations;  /* glay__box_epoch() */
+  GLAY_AnchoredMemo anchored; /* glay__box_anchored_memo() */
   bool outdated;       /* glay__box_tree_set_outdated() */
 };
 
@@ -308,6 +309,10 @@ GLAY_AncestorMemo * glay__box_memo(const GLAY_Box * box) {
 
 uint64_t glay__box_new_pass(const GLAY_Box * box) {
   return ++box->tree->passes;
+}
+
+GLAY_AnchoredMemo * glay__box_anchored_memo(const GLAY_Box * box) {
+  return &box->tree->anchored;
 }
 
 uint64_t glay__box_epoch(const GLAY_Box * box) {
