@@ -1119,6 +1119,10 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
   if (!l->ov.scroll && io != GLAY_OVERFLOW_CLIP && bo != GLAY_OVERFLOW_CLIP) {
     return GLAY_OK; /* the fragment's overflow is its own and its children's (glay_fragment_builder_finish()) */
   }
+  GLAY_Edges border = l->border, padding = l->padding;
+  if (l->brk.on && l->brk.ends_later) {
+    border.block_end = padding.block_end = zero; /* they are in the box's last fragment: this one is cut at its own end */
+  }
   memset(&sc, 0, sizeof sc);
   sc.inline_axis = io;
   sc.block_axis = bo;
@@ -1133,7 +1137,7 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
         glay_unit_sub(glay_unit_sub(size.inline_size, real_start, &l->clamped), real_end, &l->clamped), zero);
   }
   pad.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(size.block_size, l->border.block_start, &l->clamped),
-      l->border.block_end, &l->clamped), zero);
+      border.block_end, &l->clamped), zero);
   sc.gutter_inline_start = l->gutter.inline_start;
   sc.gutter_inline_end = l->gutter.inline_end;
   sc.gutter_block_start = l->gutter.block_start;
@@ -1220,7 +1224,7 @@ static GLAY_Result overflow_finish(BlockLocal * l, GLAY_LogicalSize size, bool *
   }
   else {
     /* `clip` in one axis or both, `visible` in any other (3.1 keeps the pair so): cut at the clip edge where it clips. */
-    GLAY_LogicalRect edge = glay__overflow_clip_edge(&l->ov, &l->flow, size, &l->padding, &l->border, &l->clamped);
+    GLAY_LogicalRect edge = glay__overflow_clip_edge(&l->ov, &l->flow, size, &padding, &border, &l->clamped);
     GLAY_Unit s0, e0;
     ov.offset.inline_offset = zero;
     ov.offset.block_offset = zero;

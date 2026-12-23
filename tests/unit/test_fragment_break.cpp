@@ -914,6 +914,30 @@ TEST(FragmentBreak, ScrollbarsOfABoxThatBreaks) {
   EXPECT_EQ(glay_unit_to_px(glay_fragment_size(glay_fragment_child(p, 0)).inline_size), 85);
 }
 
+// A box that clips has its border in the way only at its own ends (CSS Fragmentation 3, 5.4): in between it clips where the fragment ends.
+TEST(FragmentBreak, ABoxThatBreaksClipsAtTheEndOfTheFragment) {
+  const struct {
+    const char * style;
+    double clip[3][2]; // the start and the size of the clip edge in each fragment
+  } rows[] = {
+      {"", {{10, 90}, {0, 100}, {0, 10}}},
+      {";overflow-clip-margin:content-box", {{15, 85}, {0, 100}, {0, 5}}},
+      {";-webkit-box-decoration-break:clone;box-decoration-break:clone", {{10, 80}, {10, 80}, {10, 60}}},
+  };
+  for (const auto & k : rows) {
+    Flow f(std::string("<div id=p style=\"overflow:clip;border:solid;border-width:10px 0;padding:5px 0;height:190px") + k.style + "\"></div>");
+    const Broken b = lay(f);
+    ASSERT_EQ(b.result, GLAY_OK) << b.field;
+    ASSERT_EQ(b.pieces.size(), 3u) << k.style;
+    for (size_t i = 0; i < 3; i++) {
+      const auto * const sc = glay_fragment_scroll(glay_fragment_child(glay_layout_result_fragment(b.pieces[i]), 0));
+      ASSERT_NE(sc, nullptr);
+      EXPECT_EQ(glay_unit_to_px(sc->clip.offset.block_offset), k.clip[i][0]) << k.style << i;
+      EXPECT_EQ(glay_unit_to_px(sc->clip.size.block_size), k.clip[i][1]) << k.style << i;
+    }
+  }
+}
+
 // `box-decoration-break: clone`. Chromium's values, but Firefox's, which are the text's, where the two differ: the edges of a `border-box`
 // height are of it once; and where what is not divided takes their room, the
 // end edges are cut (CSS Fragmentation 4, 4.4). What overflows a box that ends in the fragmentainer may lie on its end edges, in both.
