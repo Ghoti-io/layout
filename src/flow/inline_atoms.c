@@ -477,7 +477,7 @@ GLAY_Result glay__inline_leader_object(Build * b, size_t span, const GLAYINLINE_
     s = owner == SIZE_MAX ? b->root_style : b->elems[owner].style;
     glay__inline_read_size(env, s, &size, clamped);
   }
-  if ((r = glay__inline_fonts_for(env, s, &fe, error)) != GLAY_OK) {
+  if ((r = glay__inline_fonts_in(b, s, &fe, error)) != GLAY_OK) {
     return r;
   }
   if (!fe) {
@@ -523,7 +523,7 @@ GLAY_Result glay__inline_marker_object(Build * b, size_t span, GLAYINLINE_TextSt
       }
     }
   }
-  if ((r = glay__inline_fonts_for(b->env, s, &f, error)) != GLAY_OK) {
+  if ((r = glay__inline_fonts_in(b, s, &f, error)) != GLAY_OK) {
     return r;
   }
   if (!f) {

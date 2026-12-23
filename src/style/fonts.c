@@ -197,6 +197,17 @@ static GLAY_Result query_of(const GLAY_Allocator * a, const GLAY_FontKey * key, 
       goto oom;
     }
   }
+  {
+    /* Then the size the faces are used at, which their line metrics are of. */
+    GLAYINLINE_SizeAdjust adjust;
+    char how[2];
+    glay__text_size_adjust(key->size_adjust, &adjust);
+    how[0] = (char)adjust.metric;
+    how[1] = (char)adjust.from_font;
+    if (!query_put(a, k, how, sizeof how) || !query_put(a, k, &adjust.value, sizeof adjust.value)) {
+      goto oom;
+    }
+  }
   k->names = (const char **)a->calloc_fn(a->ctx, count ? count : 1, sizeof *k->names);
   k->named = (bool *)a->calloc_fn(a->ctx, count ? count : 1, sizeof *k->named);
   if (!k->names || !k->named) {
@@ -330,8 +341,20 @@ GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * k
       query_free(a, &k);
       return fail(error, GLAY_ERR_CORRUPT, "A matched face has no line metrics", "fonts");
     }
-    /* `size-adjust` scales every metric of the face (CSS Fonts 5, "size-adjust"), as layout-inline has the size it is set at. */
-    const double scale = glay__face_scale(e.match.faces[e.first]) / upem;
+    /* The descriptor `size-adjust` scales every metric of the face (CSS Fonts 5, "size-adjust"), and the property
+       `font-size-adjust` changes the size it is used at, whose metrics a line is made of. A size there is none of (one too
+       large) is refused where the text is set. */
+    double factor = glay__face_scale(e.match.faces[e.first]);
+    if (key->size_adjust) {
+      bool found = false;
+      double used = 0;
+      if ((r = glay__face_factor(&e, e.first, key->size_adjust, &found, &used, error)) != GLAY_OK) {
+        query_free(a, &k);
+        return r;
+      }
+      factor = found ? used : factor;
+    }
+    const double scale = factor / upem;
     const double own = 1.0 / upem;
     e.own_ascent = m.ascent * own;
     e.own_descent = -m.descent * own;

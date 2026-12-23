@@ -1887,6 +1887,143 @@ TEST(InitialLetter, ASizeAdjustmentDoesNotShrinkTheLetter) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_EQ(l.at(p.el("#s")).w, px(90));
   EXPECT_EQ(l.at(p.el("#r")).w, px(90));
+  // The annotation stands where it does without the property: neither its text nor its own strut is adjusted.
+  Page q("<div id=a><span id=s><ruby>X<rt id=r>pp</rt></ruby></span><span id=t>XXXXXX</span></div>",
+      std::string(kBase) + "#a{width:400px} #s{initial-letter:2}");
+  Context cy(q);
+  Laid m;
+  ASSERT_NO_FATAL_FAILURE(lay(m, cy));
+  EXPECT_EQ(l.at(p.el("#r")), m.at(q.el("#r")));
+  EXPECT_EQ(l.at(p.el("#s")), m.at(q.el("#s")));
+  EXPECT_EQ(l.at(p.el("#a")), m.at(q.el("#a")));
+  // And merged annotations are one text in it, though one of them states the property: the letter's text is of one size.
+  {
+    const char * html = "<div id=a><span id=s><ruby><rb>X</rb><rb>X</rb><rt id=c>p</rt><rt id=r>ppp</rt></ruby></span></div>";
+    const std::string sheet = std::string(kBase) + "#a{width:600px} #s{initial-letter:2} ruby{ruby-merge:merge;ruby-align:start}";
+    Page u(html, sheet + "#r{font-size-adjust:0.4}"), v(html, sheet);
+    Context cu(u), cv(v);
+    Laid n, o;
+    ASSERT_NO_FATAL_FAILURE(lay(n, cu));
+    ASSERT_NO_FATAL_FAILURE(lay(o, cv));
+    for (const char * id : {"#a", "#s", "#c", "#r"}) EXPECT_EQ(n.at(u.el(id)), o.at(v.el(id))) << id;
+    EXPECT_EQ(o.at(v.el("#r")).x, o.at(v.el("#c")).x + px(45)) << "they are merged";
+  }
+  // Nor are the metrics that place the letter, and what is in it.
+  for (const char * align : {"", "initial-letter-align:border-box;"}) {
+    SCOPED_TRACE(align);
+    const char * html = "<div id=a><span id=s>X<b id=b>X</b><i id=i></i></span><span id=t>XXXXXX</span></div>";
+    const std::string sheet = std::string(kBase) + "#a{width:400px} #s{initial-letter:2;border:1px solid;" + align +
+        "} #b{vertical-align:50%;border:1px solid} #i{display:inline-block;width:3px;height:3px;vertical-align:50%}";
+    Page u(html, sheet + "#s,#b,#i{font-size-adjust:0.4}"), v(html, sheet);
+    Context cu(u), cv(v);
+    Laid n, o;
+    ASSERT_NO_FATAL_FAILURE(lay(n, cu));
+    ASSERT_NO_FATAL_FAILURE(lay(o, cv));
+    for (const char * id : {"#a", "#s", "#b", "#i", "#t"}) EXPECT_EQ(n.at(u.el(id)), o.at(v.el(id))) << id;
+  }
+}
+
+// A line is made of the metrics of the font as it is used (CSS Fonts 5, `font-size-adjust`: "The used value of font-size"), wherever they
+// are read: Ahem's x-height is 0.8, so with 0.4 everything at 20px that has no `em` in it stands as it does at 10px.
+TEST(InlineSizeAdjust, EveryLineMetricIsOfTheUsedSize) {
+  const struct {
+    const char * name;
+    const char * html;
+    const char * sheet;
+  } cases[] = {
+      {"a percentage of the line height", "<div id=a>X<span id=b>X</span></div>", "#b{vertical-align:50%}"},
+      {"in a box of its own size", "<div id=a>X<span id=b>X</span></div>", "#b{border:1px solid;padding:2px}"},
+      {"on an atomic inline", "<div id=a>X<span id=b></span></div>", "#b{display:inline-block;width:5px;height:5px;vertical-align:50%}"},
+      {"a leader", "<div id=a>X<span id=b></span>X</div>", "#a{width:100px} #b::before{content:leader('.')}"},
+      {"a leader with a line height", "<div id=a>X<span id=b></span>X</div>",
+          "#a{width:100px} #b{line-height:40px} #b::before{content:leader('.')}"},
+      {"an outside marker", "<div id=a><p id=b>X</p></div>", "#b{display:list-item;list-style:decimal outside;margin:0 0 0 50px}"},
+      {"an outside marker with a line height", "<div id=a><p id=b>X</p></div>",
+          "#b{display:list-item;list-style:decimal outside;margin:0 0 0 50px} #b::marker{line-height:50px}"},
+      {"a ruby annotation", "<div id=a>X<ruby id=b>XX<rt id=c>pp</rt></ruby></div>", "rt{font-size:inherit}"},
+      {"a ruby annotation in a column", "<div id=a>X<ruby id=b>XX<rt id=c>pp</rt></ruby></div>",
+          "rt{font-size:inherit} #a{writing-mode:vertical-rl;height:100px}"},
+      {"a raised box in an annotation", "<div id=a>X<ruby>XX<rt id=b>p<span id=c>p</span></rt></ruby></div>",
+          "rt{font-size:inherit} #c{vertical-align:50%}"},
+      {"an initial letter's block", "<div id=a><span id=b>X</span>XXXX XXXX XXXX</div>", "#a{width:80px} #b{initial-letter:2}"},
+      {"an initial letter's first line", "<div id=a><span id=b>X</span>XXXX XXXX XXXX</div>",
+          "#a{width:80px} #a::first-line{line-height:30px} #b{initial-letter:2}"},
+      {"a column of an initial letter", "<div id=a><span id=b>X</span>XXXX XXXX XXXX</div>",
+          "#a{height:80px;writing-mode:vertical-lr} #b{initial-letter:2}"},
+      {"a trimmed block", "<div id=a>X<span id=b>X</span></div>", "#a{text-box:trim-both cap alphabetic}"},
+  };
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.name);
+    const std::string base = std::string(kBase) + "div{line-height:normal}" + k.sheet;
+    Page p(k.html, base + "#a{font-size:20px;font-size-adjust:0.4}"), q(k.html, base + "#a{font-size:10px}");
+    Context cx(p), cy(q);
+    Laid l, m;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    ASSERT_NO_FATAL_FAILURE(lay(m, cy));
+    EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+    for (const char * id : {"#a", "#b", "#c"}) {
+      if (std::string(k.html).find(std::string("id=") + (id + 1)) != std::string::npos) {
+        EXPECT_EQ(l.at(p.el(id)), m.at(q.el(id))) << id;
+      }
+    }
+  }
+}
+
+// Two texts of one face and size, one of them adjusted: each has its own metrics, whichever is first, for its lines and for a percentage
+// of them.
+TEST(InlineSizeAdjust, OneFaceBothAdjustedAndNot) {
+  for (const char * sheet : {"#a{font-size-adjust:0.4}", "#c{font-size-adjust:0.4}"}) {
+    SCOPED_TRACE(sheet);
+    Page p("<div id=a>X<span id=b>X</span></div><div id=c>X<span id=d>X</span></div>",
+        std::string(kBase) + "div{line-height:normal} span{vertical-align:50%}" + sheet);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    const bool first = sheet[1] == 'a';
+    EXPECT_EQ(l.at(p.el("#a")).h, px(first ? 15 : 30));
+    EXPECT_EQ(l.at(p.el("#c")).h, px(first ? 30 : 15));
+  }
+}
+
+// What is in an initial letter is set at the letter's size and measured at it: with the property all stands as it does without.
+TEST(InlineSizeAdjust, NothingInALetterIsMeasuredByIt) {
+  const struct {
+    const char * name;
+    const char * html;
+    const char * sheet;
+  } cases[] = {
+      {"a raised box", "X<b id=b>X</b>", "#b{vertical-align:50%}"},
+      {"a leader", "X<b id=b></b>", "#s{width:120px} #b::before{content:leader('.')}"},
+      {"a ruby annotation", "<ruby>X<rt id=r>p<b id=b>p</b></rt></ruby>", ""},
+      {"a raised box in an annotation", "<ruby>X<rt id=r>p<b id=b>p</b></rt></ruby>", "#b{vertical-align:50%}"},
+      {"a raised annotation", "<ruby>X<rt id=r>p<b id=b>p</b></rt></ruby>", "#r{vertical-align:50%}"},
+      {"an annotation with no text", "<ruby>X<rt id=r><b id=b></b></rt></ruby>", "#b{padding:3px}"},
+      {"an annotation of two lines", "<ruby>X<rt id=r>p<br><b id=b>p</b></rt></ruby>", ""},
+  };
+  for (const auto & k : cases) {
+    for (const char * position : {"over", "under"}) {
+      const std::string html = std::string("<div id=a><span id=s>") + k.html + "</span><span id=t>XX</span></div>";
+      const std::string sheet = std::string(kBase) + "*{line-height:normal} #a{width:400px} #s{initial-letter:2} ruby{ruby-position:" + position +
+          "}" + k.sheet;
+      Page q(html, sheet);
+      Context cy(q);
+      Laid m;
+      ASSERT_NO_FATAL_FAILURE(lay(m, cy));
+      for (const char * adjust : {"0.4", "1.6"}) {
+        SCOPED_TRACE(std::string(k.name) + ", " + position + ", " + adjust);
+        Page p(html, sheet + "#r,#b{font-size-adjust:" + adjust + "}");
+        Context cx(p);
+        Laid l;
+        ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+        EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
+        for (const char * id : {"#a", "#s", "#b", "#r", "#t"}) {
+          if (html.find(std::string("id=") + (id + 1)) != std::string::npos) {
+            EXPECT_EQ(l.at(p.el(id)), m.at(q.el(id))) << id;
+          }
+        }
+      }
+    }
+  }
 }
 
 // Text of no size beside a letter: the letter stands between the first and last of its lines' baselines, one of a single line has no

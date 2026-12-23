@@ -43,10 +43,10 @@
 typedef struct GLAY_FontEntry {
   GLAY_FontMatch match;
   size_t first;   ///< The index of its first available font (CSS Fonts 4), which the metrics are of.
-  double ascent;  ///< That face's ascent (font-wide metrics), in ems.
+  double ascent;  ///< That face's ascent (font-wide metrics), in ems of the font size: as it is used (GLAY_FontKey::size_adjust).
   double descent; ///< Its descent, positive, in ems.
   double gap;     ///< Its line gap, in ems.
-  double own_ascent, own_descent, own_gap; ///< The three before `size-adjust`.
+  double own_ascent, own_descent, own_gap; ///< The three before `size-adjust` and `font-size-adjust`.
 } GLAY_FontEntry;
 
 /** A computed font as a query: what the table is asked, and what the cache's key is made of. */
@@ -59,6 +59,7 @@ typedef struct GLAY_FontKey {
   GFNT_Slant slant;
   bool oblique_angle_set;         ///< `oblique_angle` (degrees) is given.
   double oblique_angle;
+  const GMARK_CSS_Value * size_adjust; ///< The computed `font-size-adjust`, which the entry's line metrics then have, or NULL: `none`.
 } GLAY_FontKey;
 
 /** A cache of the table's answers. Zeroed and with no table, it answers no face to every query. */

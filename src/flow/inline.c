@@ -684,7 +684,8 @@ static GLAY_Result key_of(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
   return GLAY_OK;
 }
 
-GLAY_Result glay__inline_fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out,
+/* The faces of `style`; with `adjusted`, their line metrics at the size its font-size-adjust has them used at. */
+static GLAY_Result fonts_of(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, bool adjusted, const GLAY_FontEntry ** out,
     GLAY_Error * error) {
   GLAY_FontKey k;
   GLAY_Result r;
@@ -695,7 +696,22 @@ GLAY_Result glay__inline_fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Compute
   if ((r = key_of(env, style, &k, error)) != GLAY_OK) {
     return r;
   }
+  k.size_adjust = adjusted ? gmark_css_computed_root(style, env->t.font_size_adjust) : NULL;
   return glay__font_cache_find(&env->fonts_cache, &k, out, error);
+}
+
+GLAY_Result glay__inline_fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out,
+    GLAY_Error * error) {
+  return fonts_of(env, style, true, out, error);
+}
+
+GLAY_Result glay__inline_letter_fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out,
+    GLAY_Error * error) {
+  return fonts_of(env, style, false, out, error);
+}
+
+GLAY_Result glay__inline_fonts_in(const Build * b, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out, GLAY_Error * error) {
+  return fonts_of(b->env, style, !(b->letter_size > 0), out, error);
 }
 
 /* ---- the values: one reader each, which the checks and the layout share ---- */
@@ -1807,7 +1823,7 @@ GLAY_Result glay__inline_enter(Build * b, const GLAY_Box * box, size_t parent, G
   e->stretch = glay__text_stretch(&env->t, s);
   e->mbs = glay_unit_to_px(bs.value);
   e->mbe = glay_unit_to_px(be.value);
-  if ((r = glay__inline_fonts_for(env, s, &e->font, error)) != GLAY_OK) {
+  if ((r = glay__inline_fonts_in(b, s, &e->font, error)) != GLAY_OK) {
     return r;
   }
   if (!e->font) {

@@ -2762,8 +2762,9 @@ void glay__inline_empty_base_object(GLAYINLINE_InlineObject * ob) {
 
 /* `ts`, a box of an annotation in style `s` and at size `size` whose parent box's is `parent`: set off its baseline by
    its vertical-align, as an inline box of the paragraph is (glay__inline_read_shift(), glay__inline_shift_to()). */
-static void ann_shift(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, double size, double parent,
-    GLAYINLINE_TextStyle * ts, bool * clamped) {
+static void ann_shift(const Build * b, const GMARK_CSS_Computed_Style * s, double size, double parent, GLAYINLINE_TextStyle * ts,
+    bool * clamped) {
+  const GLAY_InlineEnv * env = b->env;
   Elem e;
   const GLAY_FontEntry * fe = NULL;
   GLAY_Error ignored;
@@ -2773,7 +2774,7 @@ static void ann_shift(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style
     return; /* (refused where the style is checked) */
   }
   e.style = s;
-  if (glay__inline_fonts_for((GLAY_InlineEnv *)env, s, &fe, &ignored) == GLAY_OK && fe) {
+  if (glay__inline_fonts_in(b, s, &fe, &ignored) == GLAY_OK && fe) {
     e.line_height = glay__inline_used_line_height(env, s, fe, size, clamped);
   }
   glay__inline_shift_to(&e, parent, &ts->alignment, &ts->baseline_shift, &ts->baseline_shift_value, clamped);
@@ -2789,7 +2790,7 @@ static GLAY_Result ann_style(Para * p, const GMARK_CSS_Computed_Style * s, GLAY_
   const GLAY_FontEntry * fe = NULL;
   GLAY_Result r;
   if ((r = glay__inline_text_style(env, s, ts, clamped, error)) != GLAY_OK || (r = glay__inline_text_props(env, s, lang, ts, &p->h->store, error)) != GLAY_OK ||
-      (r = glay__inline_fonts_for(env, s, &fe, error)) != GLAY_OK) {
+      (r = glay__inline_fonts_in(b, s, &fe, error)) != GLAY_OK) {
     return r;
   }
   if (!fe) {
@@ -2947,7 +2948,7 @@ static GLAY_Result ann_desc(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x, bo
          space, above, has none); the annotation's own box's parent is its annotation container. */
       double psize = 0;
       glay__inline_read_size(env, y->parent ? a->boxes[y->parent - 1].style : a->parent_style, &psize, clamped);
-      ann_shift(env, y->style, z->style.size, psize, &z->style, clamped);
+      ann_shift(b, y->style, z->style.size, psize, &z->style, clamped);
     }
     glay__inline_box_trim(env, y->style, b->flow, z);
     if (y->kind != ANN_BOX_BC) {
@@ -3015,7 +3016,7 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
   if ((r = glay__inline_text_style(env, a->style, &x->style, clamped, error)) != GLAY_OK ||
       (r = glay__inline_text_props(env, a->style, glay__inline_lang(env, a->box ? a->box : a->container ? a->container : b->root_box),
            &x->style, &h->store, error)) != GLAY_OK ||
-      (r = glay__inline_fonts_for(env, a->style, &fe, error)) != GLAY_OK) {
+      (r = glay__inline_fonts_in(b, a->style, &fe, error)) != GLAY_OK) {
     return r;
   }
   if (!fe) {

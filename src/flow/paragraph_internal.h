@@ -879,8 +879,14 @@ static inline GLAY_Result glay__inline_fail(GLAY_Error * error, GLAY_Result resu
 
 const GMARK_CSS_Value * glay__inline_get(const GMARK_CSS_Computed_Style * s, GMARK_CSS_Property_Id id);
 
-/** The faces `style` is set in, from the cache or the table. `*out` NULL: no face matches. */
+/** The faces `style` is set in, from the cache or the table, their line metrics as the style's `font-size-adjust` has them used.
+    `*out` NULL: no face matches. */
 GLAY_Result glay__inline_fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out,
+    GLAY_Error * error);
+
+/** glay__inline_fonts_for() for an initial letter or what is in it: "used font size calculations" set its size (CSS Inline 3,
+    Font Sizing of Initial Letters), so `font-size-adjust` does not change it again, and the metrics are of that size. */
+GLAY_Result glay__inline_letter_fonts_for(GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out,
     GLAY_Error * error);
 
 Verdict glay__inline_ok_verdict(void);
@@ -1006,6 +1012,9 @@ GLAY_Result glay__inline_add_span(Build * b, const char * text, size_t length, c
 
 /** How far text of `size` px in the first face of `f` reaches over its alphabetic baseline (`over`) or under it. */
 double glay__inline_line_side(const GLAY_FontEntry * f, double size, double dpr, bool over);
+
+/** The faces of a style in paragraph `b`: glay__inline_letter_fonts_for() in an initial letter's own, else glay__inline_fonts_for(). */
+GLAY_Result glay__inline_fonts_in(const Build * b, const GMARK_CSS_Computed_Style * style, const GLAY_FontEntry ** out, GLAY_Error * error);
 
 /** The used line height, px (CSS 2 §10.8.1; `normal` is the first face's ascent, descent and line gap), saturated
     (design.md §2). */

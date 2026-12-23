@@ -943,6 +943,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
   GLAY_InlineEnv * env = b->env;
   Letter * L = &b->letter;
   const Elem * e = &b->elems[L->elem];
+  const GLAY_FontEntry * font = NULL; /* its faces at the size it is set at: `e` is a box of the text it is in */
   LetterFrame fr;
   Initial in;
   GLAYINLINE_InitialLetterAlign align;
@@ -960,6 +961,12 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
   Holder * h;
   GLAY_Result r;
   memset(&ie, 0, sizeof ie);
+  if ((r = glay__inline_letter_fonts_for(env, e->style, &font, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!font) {
+    return glay__inline_fail(error, GLAY_ERR_INTERNAL, "An initial letter whose font matches no face was laid out", "font-family");
+  }
   read_initial(env, e->style, &in);
   if ((r = initial_limit(&in, error)) != GLAY_OK) {
     return r;
@@ -983,8 +990,8 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
       return r;
     }
     content = under - over - e->block_before - e->block_after;
-    ib.size = content > 0 ? content / (e->font->ascent + e->font->descent) : 0;
-    ib.baseline = over + drop + e->block_before + glay__inline_line_side(e->font, ib.size, b->env->grid, start_over);
+    ib.size = content > 0 ? content / (font->ascent + font->descent) : 0;
+    ib.baseline = over + drop + e->block_before + glay__inline_line_side(font, ib.size, b->env->grid, start_over);
     ib.extent = (double)in.sink * pitch;
   }
   else if ((lr = glayinline_initial_letter_box_framed(&fr.frame, body, &letter, align, pitch, first_baseline, in.size, in.sink, &ib,
@@ -1015,8 +1022,8 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
       if (border_box) {
         alphabetic += start_over ? -lh : lh;
       }
-      L->ascent = glay__inline_line_side(e->font, ib.size, b->env->grid, start_over) + (start_over ? -lh : lh);
-      L->descent = glay__inline_line_side(e->font, ib.size, b->env->grid, !start_over) + (start_over ? lh : -lh);
+      L->ascent = glay__inline_line_side(font, ib.size, b->env->grid, start_over) + (start_over ? -lh : lh);
+      L->descent = glay__inline_line_side(font, ib.size, b->env->grid, !start_over) + (start_over ? lh : -lh);
       L->size = ib.size;
       L->baseline = alphabetic;
     }
@@ -1058,8 +1065,8 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
       /* Under `border-box` the box's edges are its alignment points (7.3): the trimmed content area spans from one to
          the other, so its font size is the one at which it does. */
       if (over_part + under_part > 0 && ib.size > 0) {
-        const double size = ib.size * (e->font->ascent + e->font->descent) * ib.size / (over_part + under_part);
-        ib.baseline += glay__inline_line_side(e->font, size, grid, start_over) - glay__inline_line_side(e->font, ib.size, grid, start_over);
+        const double size = ib.size * (font->ascent + font->descent) * ib.size / (over_part + under_part);
+        ib.baseline += glay__inline_line_side(font, size, grid, start_over) - glay__inline_line_side(font, ib.size, grid, start_over);
         ib.size = size;
       }
       glay__inline_paragraph_free(b->a, L->para);
