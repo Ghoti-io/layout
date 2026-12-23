@@ -40,14 +40,21 @@
    Right to left, Core has no glyph for the radical sign where the font has neither an `rtlm` variant nor a mirrored character's: the sign is
    Bidi_Mirrored and no character is its mirror image. What a radical is then drawn with is not said. Both pinned browsers
    have the sign as it is, which is what shaping the character as text gives too. */
+static GLAY_Result sign_glyph(const GLAY_MathFont * font, uint32_t c, bool rtl, bool * found, uint32_t * glyph, GLAY_Error * error) {
+  GLAY_Result r = glay__math_glyph_for_char(font, c, rtl, found, glyph, error);
+  if (r == GLAY_OK && !*found && rtl) {
+    r = glay__math_glyph_for_char(font, c, false, found, glyph, error);
+  }
+  return r;
+}
+
 GLAY_Result glay__math_sign_read(GLAY_MathArrangement * m, const GLAY_MathFont * font, uint32_t c, bool rtl, GLAY_MathConstruction * out,
     GLAY_Error * error) {
   uint32_t glyph = 0;
   bool found = false;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
-  if ((r = glay__math_glyph_for_char(font, c, rtl, &found, &glyph, error)) != GLAY_OK ||
-      (!found && rtl && (r = glay__math_glyph_for_char(font, c, false, &found, &glyph, error)) != GLAY_OK) || !found) {
+  if ((r = sign_glyph(font, c, rtl, &found, &glyph, error)) != GLAY_OK || !found) {
     return r;
   }
   return glay__math_construction_read(font, glyph, c, GLAY_MATH_AXIS_BLOCK, m->inl->max_math_glyphs, out, m->clamped, error);
@@ -99,24 +106,34 @@ GLAY_Result glay__math_arrange_radical(GLAY_MathArrangement * m, GLAY_Error * er
   const bool rtl = gmark_css_computed_flow(m->style).direction == GMARK_CSS_DIRECTION_RTL;
   GLAY_MathFont font;
   GLAY_MathConstants c;
-  GLAY_MathConstruction sign;
+  static const GLAY_MathConstruction none;
+  const GLAY_MathConstruction * sign = &none;
+  const GLAY_MathKept * kept = NULL;
+  uint32_t glyph = 0;
+  bool found = false;
   GLAY_Result r;
   if (index && m->count != 2) {
     return glay__math_arrange_row(m, error);
   }
-  if ((r = glay__math_read_font(m, &font, &c, error)) != GLAY_OK || (r = glay__math_sign_read(m, &font, RADICAL_SIGN, rtl, &sign, error)) != GLAY_OK) {
+  if ((r = glay__math_read_font(m, &font, &c, error)) != GLAY_OK || (r = sign_glyph(&font, RADICAL_SIGN, rtl, &found, &glyph, error)) != GLAY_OK) {
     return r;
   }
+  if (found) {
+    /* Every radical of a font has the one sign, so it is kept as an operator's forms are. */
+    if ((r = glay__math_construction_keep(m->inl, &font, glyph, RADICAL_SIGN, GLAY_MATH_AXIS_BLOCK, &kept, m->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    sign = &kept->construction;
+  }
   if (m->pass == GLAY_MATH_PASS_LAYOUT) {
-    r = lay_out(m, &font, &c, &sign, error);
+    r = lay_out(m, &font, &c, sign, error);
   }
   else {
     /* "The preferred inline size of a glyph stretched along the block axis": the widest form, so the content may be narrower. */
-    m->content.inline_size = glay_unit_add(sign.preferred_inline_size, m->kids[0].metrics.inline_size, m->clamped);
+    m->content.inline_size = glay_unit_add(sign->preferred_inline_size, m->kids[0].metrics.inline_size, m->clamped);
     if (index) {
       m->content.inline_size = glay__math_root_inline_size(&c, m->kids[1].metrics.inline_size, m->content.inline_size, m->clamped);
     }
   }
-  glay__math_construction_free(&sign);
   return r;
 }
