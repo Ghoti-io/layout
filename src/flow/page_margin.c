@@ -49,14 +49,7 @@ static GMARK_CSS_Computed_Style * style_of(const GLAY_Box * box) {
 
 void glay__page_record_free(GLAY_Context * c, GLAY_PageRecord * record) {
   for (int i = 0; i < GLAY_PAGE_MARGIN_BOXES; i++) {
-    if (record->boxes[i]) {
-      const GLAY_Box * top = glay_box_tree_root(record->boxes[i]);
-      for (const GLAY_Box * b = record->running ? top : NULL; b; b = glay__gen_next_in(b, top)) {
-        glay__inline_forget(&c->inl, b);
-      }
-      glay__gen_free_styles((GLAY_Box *)glay__mutable(glay_box_tree_root(record->boxes[i])));
-      glay_box_tree_destroy(record->boxes[i]);
-    }
+    glay__gen_tree_drop(c, record->boxes[i]);
   }
   glay__page_counters_free(c->a, &record->after);
   glay__page_notes_free(c, record);
@@ -121,7 +114,7 @@ static GLAY_Result running_at(void * user, size_t i, GLAY_Error * error) {
 
 /* The tree of one margin box, whose style it takes over. */
 static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Computed_Style * style, uint64_t version, uint64_t at,
-    const GLAY_PageCounters * shown, const GLAY_PageCounters * now, GLAY_BoxTree ** out, bool * held, GLAY_Error * error) {
+    const GLAY_PageCounters * shown, const GLAY_PageCounters * now, GLAY_BoxTree ** out, GLAY_Error * error) {
   const GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
   const GMARK_CSS_Value * content = gmark_css_computed_root(style, c->props.content);
   GLAY_PageText * texts = NULL;
@@ -179,7 +172,6 @@ static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Comput
        Media 3, 1.2.3): what a counter was at the element, and what it is on the page it is shown on. */
     const GLAY_RunningIn one = {running, GLAY_NOTE_NONE};
     RunningAt ask = {c, was_at, shown, &seen};
-    *held = true;
     r = glay__gen_running(c, in, &one, 1, running_at, &ask, error);
     glay__page_counters_free(c->a, &seen);
     return r;
@@ -211,7 +203,7 @@ GLAY_Result glay__page_margins_make(GLAY_Context * c, const GLAY_Fragment * on, 
       gmark_css_computed_free(own); /* (`normal` computes to `none` there) */
       continue;
     }
-    if ((r = make_one(c, area, own, version, at, &shown, &out->now.after, &out->now.boxes[i], &out->now.running, error)) != GLAY_OK) {
+    if ((r = make_one(c, area, own, version, at, &shown, &out->now.after, &out->now.boxes[i], error)) != GLAY_OK) {
       break;
     }
     sum_box(&out->now.sum, glay_box_tree_root(out->now.boxes[i]));

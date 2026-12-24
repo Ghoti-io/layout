@@ -67,7 +67,6 @@ typedef struct GLAY_PageRecord {
   GLAY_PageCounters after;                       /**< The counters of page contexts as the page leaves them to the next. */
   GLAY_BoxTree * boxes[GLAY_PAGE_MARGIN_BOXES];  /**< A tree for each margin box of the page last laid out, NULL for none. */
   uint64_t sum;                                  /**< Of what is in them. */
-  bool running;                                  /**< A running element is in one of them. */
   double extent, moved;                          /**< The extent of the document's part of its page area along the pages, px, and GLAY_PageReach::moved. */
   GLAY_BoxTree * notes;                          /**< The footnote area's box, NULL for none; */
   GLAY_NoteGroup ** groups;                      /**< whose footnotes are in it (page_notes.c); */

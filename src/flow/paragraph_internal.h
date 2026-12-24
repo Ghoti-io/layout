@@ -1289,6 +1289,9 @@ void glay__inline_kept_put(GLAY_InlineEnv * env, const GLAY_Box * box, const GMA
     const GLAY_Size * percent_block, const GLAY_InlineAtom * atoms, size_t atom_count, const GLAY_Allocator * a, const FirstLine * first,
     Para * p, Para * q, bool twin, LineBreaking * lines, bool clamped);
 
+/** Drop the one kept of `box`, which is to be freed. */
+void glay__inline_kept_forget(GLAY_InlineEnv * env, const GLAY_Box * box);
+
 /** Whether line `n` is the last to lay. */
 bool glay__inline_stops(const LineStop * s, size_t n, double end);
 /** How many successive lines of `l`, its last and those before it, end at hyphenation points. */

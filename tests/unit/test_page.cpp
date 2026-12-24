@@ -2579,6 +2579,73 @@ TEST(Page, WhatIsTakenOutOfTheFlowIsLimited) {
 }
 
 // What is not built of them.
+// The boxes of footnotes are made for each part of a page's calls that is tried, and dropped; what was kept of them by their address is not that of the boxes made there next. Lines
+// with a note each, of which more and more go on: laid out twice by one context and once by another they are the same, and nothing is left behind.
+TEST(Page, FootnotesOfManyLines) {
+  const auto lay = [](const std::string & body, const std::string & sheet, const std::string & what, size_t least) {
+    Page p(body, sheet, false, true);
+    Counter counter;
+    std::string one, again, other;
+    {
+      Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &counter.a), fresh(p);
+      Printed first = print(cx.c);
+      ASSERT_EQ(first.error, "") << what;
+      EXPECT_GE(first.pages.size(), least) << what;
+      one = notes(first) + placed(p, first);
+      Printed second = print(cx.c);
+      again = notes(second) + placed(p, second);
+      Printed third = print(fresh.c);
+      other = notes(third) + placed(p, third);
+    }
+    EXPECT_EQ(one, again) << what;
+    EXPECT_EQ(one, other) << what;
+    EXPECT_EQ(counter.live, 0u) << what;
+    // Each is shown once, or goes on.
+    for (size_t at = 0, n = 1; at != std::string::npos; n++) {
+      const std::string name = std::to_string(n) + ". ";
+      size_t shown = one.find(name); // (not in "11. ")
+      while (shown != std::string::npos && shown && one[shown - 1] >= '0' && one[shown - 1] <= '9') {
+        shown = one.find(name, shown + 1);
+      }
+      at = body.find("<i", at);
+      if (at != std::string::npos) {
+        at++;
+        EXPECT_NE(shown, std::string::npos) << what << " lacks note " << n << ": " << one;
+      }
+    }
+  };
+  for (const char * line : {"12px", "16px", "20px"}) {
+    for (int n = 1; n <= 14; n++) {
+      std::string body = "<p>";
+      for (int i = 0; i < n; i++) {
+        body += (i ? "<br>line " : "line ") + std::to_string(i) + "<i>u</i>";
+      }
+      lay(body + "</p>", std::string("@page{size:200px;margin:20px}html{font:12px/20px Ahem}html,body,p{margin:0}i{float:footnote;font-size:10px;line-height:") + line + "}",
+          std::to_string(n) + " of " + line, 1);
+    }
+  }
+  // Drawn: up to 12 notes of any length, on pages of any height, in one paragraph or in several.
+  uint32_t seed = 20261224;
+  const auto draw = [&seed](uint32_t below) {
+    seed = seed * 1664525u + 1013904223u;
+    return (seed >> 16) % below;
+  };
+  for (int round = 0; round < 60; round++) {
+    const uint32_t n = draw(13), height = 60 + 10 * draw(15) + draw(10), size = 6 + draw(5);
+    std::string body = "<p>x";
+    for (uint32_t i = 0; i < n; i++) {
+      body += draw(3) ? "<br>line" : "</p><p>part";
+      body += "<i>";
+      for (uint32_t k = 0, words = 1 + draw(draw(4) ? 4 : 30); k < words; k++) {
+        body += (k ? " " : "") + std::string(1 + draw(6), 'n');
+      }
+      body += "</i>";
+    }
+    lay(body + "</p>", "@page{size:120px " + std::to_string(height) + "px;margin:10px 0}html{font:10px/12px Ahem;orphans:" + std::to_string(1 + draw(3)) + "}html,body,p{margin:0}i{float:footnote;font-size:" +
+            std::to_string(size) + "px;line-height:" + std::to_string(size + draw(6)) + "px}", "round " + std::to_string(round) + " of height " + std::to_string(height) + body, 1);
+  }
+}
+
 TEST(Page, FootnotesThatAreRefused) {
   for (const char * sheet : {"html{writing-mode:vertical-rl}", "i{float-reference:column}", "@page{@footnote{float:top}}", "@page{@footnote{position:absolute}}", "@page{@footnote{writing-mode:vertical-rl}}",
            "@page{@footnote{width:min-content}}"}) {

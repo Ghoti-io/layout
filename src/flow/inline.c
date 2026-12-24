@@ -441,6 +441,7 @@ void glay__inline_forget(GLAY_InlineEnv * env, const GLAY_Box * box) {
     FORGET(env->parts, env->parts_cap, j);
     env->parts_count--;
   }
+  glay__inline_kept_forget(env, box);
 }
 
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box) {

@@ -887,11 +887,15 @@ bool glay__gen_first_letter_in(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Co
     (first_letter_in()). White space that collapses is passed over, as text_given() passes it. */
 GLAY_Result glay__gen_first_letter_run(GLAY_Context * c, GLAY_Box * run, const Place * at, GLAY_Error * error);
 
+/** Free the styles of `top` and of what is in it. */
+void glay__gen_free_styles(GLAY_Box * top);
+/** Free `tree` (NULL: nothing), a box tree beside the document's (of a margin box, or of footnotes), which goes while the document's stays: its
+    styles, and all that the context keeps by the address of a box. */
+void glay__gen_tree_drop(GLAY_Context * c, GLAY_BoxTree * tree);
+
 /* ---- gen_line.c ---- */
 
 /** The next box after `b` in a pre-order walk of the subtree of `top`, or NULL. */
-/** Free the styles of `top` and of what is in it. */
-void glay__gen_free_styles(GLAY_Box * top);
 const GLAY_Box * glay__gen_next_in(const GLAY_Box * b, const GLAY_Box * top);
 
 /** The twins of the atomic inlines in the inline content of block container `a`, whose first formatted line a

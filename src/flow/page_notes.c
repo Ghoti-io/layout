@@ -160,16 +160,7 @@ static void group_unref(GLAY_Context * c, GLAY_NoteGroup * g) {
   if (!g || --g->refs) {
     return;
   }
-  if (g->tree) {
-    const GLAY_Box * top = glay_box_tree_root(g->tree);
-    for (const GLAY_Box * b = top; b; b = glay__gen_next_in(b, top)) {
-      glay__inline_forget(&c->inl, b);
-    }
-    if (top) {
-      glay__gen_free_styles((GLAY_Box *)glay__mutable(top));
-    }
-    glay_box_tree_destroy(g->tree);
-  }
+  glay__gen_tree_drop(c, g->tree);
   c->a->free_fn(c->a->ctx, (void *)g->tops);
   c->a->free_fn(c->a->ctx, g->refusals);
   c->a->free_fn(c->a->ctx, g);
@@ -189,12 +180,7 @@ void glay__page_notes_free(GLAY_Context * c, GLAY_PageRecord * record) {
     group_unref(c, record->groups[i]);
   }
   c->a->free_fn(c->a->ctx, record->groups);
-  if (record->notes) {
-    if (glay_box_tree_root(record->notes)) {
-      glay__gen_free_styles((GLAY_Box *)glay__mutable(glay_box_tree_root(record->notes)));
-    }
-    glay_box_tree_destroy(record->notes);
-  }
+  glay__gen_tree_drop(c, record->notes);
   record->rest = NULL;
   record->groups = NULL;
   record->notes = NULL;
@@ -505,12 +491,11 @@ static GLAY_Result part_lay(Notes * w, Part * p, GLAY_Unit at, GLAY_Unit room) {
     }
     better = turn ? NULL : glay__fragmentainer_better(res);
     space.stop_at = better;
+    glay_layout_result_unref(p->laid);
+    p->laid = res; /* (`better` is of it) */
     if (!better) {
-      glay_layout_result_unref(p->laid);
-      p->laid = res;
       break;
     }
-    p->laid = res; /* (`better` is of it) */
   }
   p->at = at;
   return r;

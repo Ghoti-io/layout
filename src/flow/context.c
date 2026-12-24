@@ -646,6 +646,25 @@ void glay__gen_free_styles(GLAY_Box * top) {
   }
 }
 
+/* Forget box `top`, the boxes in it, and their line twins. */
+static void forget_boxes(GLAY_Context * c, const GLAY_Box * top) {
+  for (const GLAY_Box * b = top; b; b = glay__gen_next_in(b, top)) {
+    glay__inline_forget(&c->inl, b);
+    if (glay__box_line_twin(b)) {
+      forget_boxes(c, glay__box_line_twin(b));
+    }
+  }
+}
+
+void glay__gen_tree_drop(GLAY_Context * c, GLAY_BoxTree * tree) {
+  GLAY_Box * top = tree ? glay_box_tree_root(tree) : NULL;
+  if (top) {
+    forget_boxes(c, top);
+    glay__gen_free_styles(top);
+  }
+  glay_box_tree_destroy(tree);
+}
+
 static void free_boxes(GLAY_Context * c) {
   GLAY_Box * b;
   glay__page_boxes_free(c);

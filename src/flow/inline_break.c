@@ -621,6 +621,16 @@ void glay__inline_kept_clear(GLAY_InlineEnv * env) {
   env->kept_count = 0;
 }
 
+void glay__inline_kept_forget(GLAY_InlineEnv * env, const GLAY_Box * box) {
+  for (size_t i = env->kept_count; i-- > 0;) {
+    if (env->kept[i]->box == box) {
+      kept_free(env->a, env->kept[i]);
+      env->kept_count--;
+      memmove(&env->kept[i], &env->kept[i + 1], (env->kept_count - i) * sizeof(env->kept[0]));
+    }
+  }
+}
+
 static bool same_unit(GLAY_Unit a, GLAY_Unit b) {
   return glay_unit_cmp(a, b) == 0;
 }
