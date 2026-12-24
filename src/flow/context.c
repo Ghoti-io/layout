@@ -1966,7 +1966,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     style = gmark_css_computed_retain(given);
   }
   else if (pseudo == GLAY_PSEUDO_NONE && c->fragment_node == n && n) {
-    GLAY_NamedFlow * flow = &c->regions.flows[flowed(c, n)->into];
+    GLAY_NamedFlow * flow = &c->regions.flows[flowed(c, n)->from];
     bool inside = false;
     if ((r = c->tree->fragment_style(c->tree->user, n, c->fragment_number, &style, &version, &inside, error)) != GLAY_OK ||
         (style && (r = glay__gen_fragment_check(c, flow, n, style, error)) != GLAY_OK) ||
@@ -3764,7 +3764,7 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   if (count == 1 && c->paging && !c->running_node) {
     glay__counters_footnotes(c->counters);
   }
-  if (f->fragment && c->regions.flows[flowed(c, f->node)->into].frame) {
+  if (f->fragment && flowed(c, f->node)->first_box) {
     /* A fragment box after the one its element's content went into the flow from: the element's counters and its marker were met there. */
     return glay__counters_element(c->counters, &c->props, NULL, false, error);
   }
@@ -4521,8 +4521,8 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
   if (!e || !hollow(c, f->node)) {
     return GLAY_OK;
   }
+  GLAY_RegionRecord * region = NULL;
   if (e->region) {
-    GLAY_RegionRecord * region = NULL;
     GLAY_Box * parent = NULL, * box = NULL;
     if (f->kind != FRAME_BLOCK) {
       return glay__gen_fail(error, GLAY_ERR_INTERNAL, "A region is no block container", "flow-from");
@@ -4544,12 +4544,17 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
   }
   /* The element itself is where it goes already, if it goes anywhere: only what is in it is left. */
   GLAY_RegionElement inner = *e;
-  inner.into = e->content ? e->into : GLAY_NO_FLOW;
-  if (e->own && (c->regions.flows[e->into].frame || !c->regions.flows[e->into].shown)) {
-    *n = NULL; /* its content is there from an earlier box */
-    return GLAY_OK;
+  inner.into = e->content ? e->into : e->boxes;
+  inner.content = true;
+  if (e->own) {
+    if (e->first_box) {
+      *n = NULL; /* its content is there from an earlier box */
+      return GLAY_OK;
+    }
+    glay__gen_region_at(&c->regions, f->node)->first_box = region;
   }
-  if ((r = flow_enter(c, count, &inner, true, n, np, error)) != GLAY_OK || !e->own) {
+  if ((r = flow_enter(c, count, &inner, true, n, np, error)) != GLAY_OK || inner.into != e->boxes || inner.into == GLAY_NO_FLOW ||
+      !c->regions.flows[inner.into].shown) {
     return r;
   }
   /* The first box an element with `continue: fragments` has: the flow's root stands for the element, as its box does elsewhere. */
@@ -4750,9 +4755,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         goto fail;
       }
       if (own) {
-        GLAY_NamedFlow * flow = &c->regions.flows[own->into];
-        flow->walked = !made.skips;
-        more = !made.skips && glay__gen_fragment_more(c, flow, n, number);
+        glay__gen_region_at(&c->regions, n)->walked = !made.skips;
+        more = !made.skips && glay__gen_fragment_more(c, n, number);
         if (!made.makes_box && more) {
           fragment = number + 1; /* "it still counts as though it was generated" */
           break;

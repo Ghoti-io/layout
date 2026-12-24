@@ -89,11 +89,11 @@ void glay__gen_fragments_free(const GLAY_Allocator * a, GLAY_FragmentSearch * s)
   memset(s, 0, sizeof *s);
 }
 
-bool glay__gen_fragment_more(const GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Node n, uint64_t number) {
+bool glay__gen_fragment_more(GLAY_Context * c, GLAY_Node n, uint64_t number) {
   const GLAY_FragmentCount * at = glay__gen_count_at(&c->fragments, n);
   /* "If a fragment box has a computed value of continue other than fragments then that fragment box is the last fragment." */
-  f->closed = c->fragment_last;
-  return !f->closed && at && at->node && number < at->boxes;
+  glay__gen_region_at(&c->regions, n)->closed = c->fragment_last;
+  return !c->fragment_last && at && at->node && number < at->boxes;
 }
 
 void glay__gen_fragments_begin(GLAY_Context * c, bool * again) {
@@ -146,32 +146,35 @@ static void around_forget(const GLAY_Context * c, GLAY_FragmentSearch * s, GLAY_
 GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error * error) {
   GLAY_FragmentSearch * s = &c->fragments;
   *again = false;
-  for (size_t i = 0; s->on && i < c->regions.flow_count; i++) {
-    const GLAY_NamedFlow * f = &c->regions.flows[i];
+  for (size_t i = 0; s->on && i < c->regions.element_count; i++) {
+    const GLAY_RegionElement * e = &c->regions.elements[i];
+    const GLAY_NamedFlow * f;
     GLAY_FragmentCount * k;
     uint64_t used = 0, last = 0;
-    bool seen = false, end = false;
+    bool seen = false, end = false, left;
     GLAY_Result r;
-    if (!f->own || !f->shown || !f->walked) {
+    if (!e->own || !e->walked) {
       continue;
     }
-    if (!(k = glay__gen_count_of(c->a, s, f->first_region))) {
+    f = &c->regions.flows[e->from];
+    if (!(k = glay__gen_count_of(c->a, s, e->node))) {
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting fragment boxes", NULL);
     }
-    for (const GLAY_RegionRecord * b = f->regions; b; b = b->next) {
+    left = f->left;
+    for (const GLAY_RegionRecord * b = e->first_box; b && b->node == e->node; b = b->next) {
       seen = seen || b->seen;
       end = b->seen;
       last = b->number;
       used = b->held != SIZE_MAX || !used ? b->number : used; /* an element with nothing in it has one box too */
     }
-    if (f->regions && !seen) {
+    if (e->first_box && !seen) {
       continue; /* it is in something that is not laid out */
     }
     const uint64_t boxes = k->boxes;
-    if (!f->closed && f->left && f->regions && !end) {
+    if (!e->closed && left && e->first_box && !end) {
       continue; /* what it is in had no room for the boxes it has: that has more first */
     }
-    if (!f->closed && (f->left || !f->regions)) {
+    if (!e->closed && (left || !e->first_box)) {
       if ((r = count_grow(c, k, boxes - last, error)) != GLAY_OK) {
         return r;
       }

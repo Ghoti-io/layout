@@ -66,7 +66,7 @@ bool glay__gen_fragments_on(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 GLAY_Result glay__gen_fragment_check(GLAY_Context * c, GLAY_NamedFlow * flow, GLAY_Node n, const GMARK_CSS_Computed_Style * box, GLAY_Error * error);
 
 /** Whether box `number` of element `n`, just made or found to be `display: none`, has one after it in this box tree. */
-bool glay__gen_fragment_more(const GLAY_Context * c, GLAY_NamedFlow * flow, GLAY_Node n, uint64_t number);
+bool glay__gen_fragment_more(GLAY_Context * c, GLAY_Node n, uint64_t number);
 
 /** A layout begins that keeps nothing of the last. `*again`: the box tree has the boxes of another search, so it is to be made again. */
 void glay__gen_fragments_begin(GLAY_Context * c, bool * again);

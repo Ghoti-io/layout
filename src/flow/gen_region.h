@@ -47,9 +47,14 @@ typedef struct GLAY_RegionElement {
   size_t into;        ///< The flow it goes into, or its content does; GLAY_NO_FLOW for none.
   bool content;       ///< Its content does.
   bool region;        ///< It is a region, of the flow `from`.
-  bool own;           ///< It has fragment boxes (gen_fragments.h): each is a region of the flow that its content is.
-  size_t from;        ///< The flow its `flow-from` names, GLAY_NO_FLOW for none.
+  bool own;           ///< It has fragment boxes (gen_fragments.h): each is a region of the flow `from`.
+  size_t boxes;       ///< Such: the flow without a name that its content is.
+  size_t from;        ///< The flow its `flow-from` names, or `boxes`; GLAY_NO_FLOW for none.
   size_t next_member; ///< The element after it in the flow it goes into, in document order; GLAY_NO_FLOW for the last.
+  struct GLAY_RegionRecord * first_box; ///< With `own`: its first box, the others being next to it, with which its content went where it
+                                        ///< goes; NULL before there is one.
+  bool closed;        ///< Such: a box of it is the last for its style.
+  bool walked;        ///< Such: box generation has come to it, and it does not skip its contents.
 } GLAY_RegionElement;
 
 /** A named flow. */
@@ -72,8 +77,6 @@ typedef struct GLAY_NamedFlow {
   size_t at;            ///< While it is walked in: 1 more than its frame. Else 0.
   bool left;            ///< The last layout of it had no more regions for all that is in it.
   bool own;             ///< It is the content of an element with `continue: fragments`, which is `first_region`; it has no name.
-  bool closed;          ///< Such: a box of it is the last for its style.
-  bool walked;          ///< Such: box generation has come to the element, and it does not skip its contents.
   unsigned char checked[4][GMARK_CSS_COMPUTED_HASH_LENGTH]; ///< Such: values of box styles that glay__gen_fragment_check() has seen.
   size_t check_count;   ///< How many it has seen.
 } GLAY_NamedFlow;
@@ -109,6 +112,9 @@ void glay__gen_regions_free(const GLAY_Allocator * allocator, GLAY_Regions * reg
 
 /** What is known of element `node`; NULL for one with neither property. */
 const GLAY_RegionElement * glay__gen_region_find(const GLAY_Regions * regions, GLAY_Node node);
+
+/** The same, of one that is there, to say how far the walk has come with it. */
+GLAY_RegionElement * glay__gen_region_at(GLAY_Regions * regions, GLAY_Node node);
 
 /** The first element inside `top` after `after` and all that is in it (NULL: from the start) that goes into a flow, or whose content
     does, in document order; NULL for none. */

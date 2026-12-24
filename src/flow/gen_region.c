@@ -93,6 +93,10 @@ const GLAY_RegionElement * glay__gen_region_find(const GLAY_Regions * g, GLAY_No
   }
 }
 
+GLAY_RegionElement * glay__gen_region_at(GLAY_Regions * g, GLAY_Node node) {
+  return &g->elements[glay__gen_region_find(g, node) - g->elements];
+}
+
 /* The table of the elements, once all are known. */
 static GLAY_Result slots_make(const GLAY_Allocator * a, GLAY_Regions * g, GLAY_Error * error) {
   size_t cap = 16;
@@ -189,7 +193,7 @@ static GLAY_Result flow_own(RegionWalk * w, GLAY_Node n, size_t * out, GLAY_Erro
   }
   f = &g->flows[g->flow_count];
   memset(f, 0, sizeof *f);
-  f->own = g->own = true;
+  f->own = true;
   f->scope = n;
   f->first_member = f->last_member = GLAY_NO_FLOW;
   *out = g->flow_count++;
@@ -280,8 +284,8 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Co
   return GLAY_OK;
 }
 
-/* Keep that `n` is in flow `into`, or its content is, and that it is a candidate. */
-static GLAY_Result element_keep(RegionWalk * w, GLAY_Node n, size_t into, bool content, bool own, size_t candidate, GLAY_Error * error) {
+/* Keep that `n` is in flow `into`, or its content is, and that it is a candidate; `boxes` as for GLAY_RegionElement. */
+static GLAY_Result element_keep(RegionWalk * w, GLAY_Node n, size_t into, bool content, bool own, size_t boxes, size_t candidate, GLAY_Error * error) {
   GLAY_Regions * g = w->out;
   GLAY_RegionElement * e;
   if (g->element_count == g->element_cap) {
@@ -297,6 +301,11 @@ static GLAY_Result element_keep(RegionWalk * w, GLAY_Node n, size_t into, bool c
   e->into = into;
   e->content = content;
   e->own = own;
+  e->boxes = boxes;
+  g->own = g->own || own;
+  if (boxes != GLAY_NO_FLOW) {
+    g->flows[boxes].first_member = g->flows[boxes].last_member = g->element_count;
+  }
   e->from = candidate;
   e->next_member = GLAY_NO_FLOW;
   if (into != GLAY_NO_FLOW) {
@@ -343,8 +352,8 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
   GMARK_CSS_Computed_Style * style = NULL;
   uint64_t version = 0;
   const GMARK_CSS_String * name;
-  size_t into = GLAY_NO_FLOW, candidate = GLAY_NO_FLOW, in = up->in, under = up->under;
-  bool content = false, region = false, own_flow = false, ignored;
+  size_t into = GLAY_NO_FLOW, boxes = GLAY_NO_FLOW, candidate = GLAY_NO_FLOW, in = up->in, under = up->under;
+  bool content = false, region = false, divided = false, ignored;
   GLAY_Containment contain;
   GLAY_DisplayRead display;
   GLAY_Result r;
@@ -381,22 +390,22 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
     }
   }
   if (into == GLAY_NO_FLOW && !name && w->level_count && glay__gen_fragments_on(&c->props, style)) {
-    if ((r = may_be_region(w, n, style, true, &own_flow, error)) != GLAY_OK) {
+    if ((r = may_be_region(w, n, style, true, &divided, error)) != GLAY_OK) {
       goto done;
     }
-    if (own_flow) {
-      if ((r = flow_own(w, n, &into, error)) != GLAY_OK || (r = candidate_keep(w, n, in, into, under, &candidate, error)) != GLAY_OK) {
+    if (divided) {
+      if ((r = flow_own(w, n, &boxes, error)) != GLAY_OK || (r = candidate_keep(w, n, in, boxes, under, &candidate, error)) != GLAY_OK) {
         goto done;
       }
-      region = content = true;
+      region = true;
     }
   }
-  if ((into != GLAY_NO_FLOW || region) && (r = element_keep(w, n, into, content, own_flow, candidate, error)) != GLAY_OK) {
+  if ((into != GLAY_NO_FLOW || region) && (r = element_keep(w, n, into, content, divided, boxes, candidate, error)) != GLAY_OK) {
     goto done;
   }
-  own->in = into != GLAY_NO_FLOW ? into : in;
+  own->in = into != GLAY_NO_FLOW && content ? into : boxes != GLAY_NO_FLOW ? boxes : in;
   own->under = region ? candidate : under;
-  if (into != GLAY_NO_FLOW && content) {
+  if ((into != GLAY_NO_FLOW && content) || boxes != GLAY_NO_FLOW) {
     own->under = GLAY_NO_FLOW;
   }
   *into_it = t->first_child(t->user, n) != NULL;
