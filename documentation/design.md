@@ -7632,7 +7632,9 @@ was found. The cells of one that does not are asked to break, each in the fragme
 from the row's place on. So a cell is laid out twice at most in a fragmentainer, or three
 times where its row turns out taller there than it is. What was found is kept in the
 break token as its record, which all of the table's fragments share: n rows cost n, and
-each fragmentainer costs what is in it.
+each fragmentainer costs what is in it. A cell that breaks against a rule and has a better
+point before that is asked once more, to break there: flows beside each other break apart
+from each other (CSS Fragmentation 3, 3).
 
 *A row that breaks* takes all the room there is, in each of its cells, and what is left of
 it is the larger of what is left of its height and what its cells still need. A cell whose

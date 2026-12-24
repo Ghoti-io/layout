@@ -154,6 +154,7 @@ typedef struct GridBreak {
   uint32_t best_row;
   bool passed;
   GLAY_BreakPoint * better;       /* what the table answers */
+  GLAY_BreakPoint * back;         /* where the cell being asked is to break: better than where it did */
   bool has_shortage, cut_anywhere, avoided, few_widows, trims_breaks;
   GLAY_Unit shortage, tallest;
   GLAY_Unit rise;                 /* how far above its start, no more than 0, what overflows it does */
@@ -388,6 +389,7 @@ static void grid_free(const GLAY_Allocator * a, GridLocal * l) {
   part_free(a, &l->whole);
   glay__anchor_free(&l->solve);
   glay_break_point_unref(l->brk.better);
+  glay_break_point_unref(l->brk.back);
   if (l->record) {
     if (l->brk.on) {
       for (size_t i = 0; i < l->brk.held_count; i++) {
@@ -2805,6 +2807,7 @@ static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool wh
     sp->fragmentainer.block_size = glay_unit_add(sp->fragmentainer.block_offset, glay_unit_sub(bottom, top, &l->clamped), &l->clamped);
   }
   sp->fragmentainer_start = !t && preceded(l, at->row) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
+  sp->stop_at = b->back;
   if (t) {
     glay_step_resume(step, box, sp, t);
     return;
@@ -2824,9 +2827,19 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
     return fail(error, GLAY_ERR_INTERNAL, "A cell answered with no layout");
   }
   absorb(l, glay_layout_result_deps(res));
-  const size_t cell = b->list[l->cell++];
-  hold(l, cell, res);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(res));
+  GLAY_BreakPoint * better = b->back || (t && glay_break_token_before(t)) ? NULL : glay__fragmentainer_better(res);
+  const size_t cell = b->list[l->cell];
+  glay_break_point_unref(b->back); /* (it has been answered) */
+  b->back = NULL;
+  if (better) {
+    /* The cells of a row break apart from each other, so each goes back to its own best point: one for all of them has no name. */
+    b->back = glay_break_point_ref(better);
+    return GLAY_OK;
+  }
+  l->cell++;
+  hold(l, cell, res);
   b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
   b->cut_anywhere = b->cut_anywhere || o->cut_anywhere;
   b->trims_breaks = b->trims_breaks || o->trims_breaks;
@@ -2842,6 +2855,10 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
 /* Ask the next of the listed cells that has to be; false: all of them are here. */
 static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l) {
   GridBreak * b = &l->brk;
+  if (b->back) {
+    ask_broken(step, l, b->list[l->cell], false);
+    return true;
+  }
   for (; l->cell < b->list_count; l->cell++) {
     const size_t cell = b->list[l->cell];
     const bool lower = b->stage != STAGE_STRETCH || (held(l, cell) &&

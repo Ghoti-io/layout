@@ -190,6 +190,26 @@ TEST(TableBreak, AvoidedBreaksCaptionsAndCells) {
   }
 }
 
+// A cell breaks at its best point, whatever is beside it, as the flow of a block does. (Chromium.)
+TEST(TableBreak, EachCellBreaksAtItsOwnBestPoint) {
+  const auto cells = [](const std::string & one, const std::string & two) { return table("<tr id=r1><td id=c1>" + one + "</td>" + (two.empty() ? "" : "<td id=c2>" + two + "</td>") + "</tr>") + kEnd; };
+  const std::string whole = mono(80, "m", "break-inside:avoid");
+  const Case rows[] = {
+      {"one cell", cells(mono(50) + whole, ""), "tab 0:0+100 1:0+80 | r1 0:0+100 1:0+80 | c1 0:0+100 1:0+80 | m 1:0+80 | e 1:80+10"},
+      {"beside a short one", cells(mono(50) + whole, mono(30, "h")), "tab 0:0+100 1:0+80 | r1 0:0+100 1:0+80 | c1 0:0+100 1:0+80 | m 1:0+80 | h 0:0+30 | e 1:80+10"},
+      {"beside a long one", cells(mono(50) + whole, mono(230, "h")), "tab 0:0+100 1:0+100 2:0+30 | c1 0:0+100 1:0+100 2:0+30 | m 1:0+80 | h 0:0+100 1:0+100 2:0+30 | e 2:30+10"},
+      {"each its own", cells(mono(50) + whole, mono(30) + mono(90, "n", "break-inside:avoid")), "tab 0:0+100 1:0+90 | m 1:0+80 | n 1:0+90 | e 1:90+10"},
+      {"where it goes on", cells(mono(150, "a") + whole, mono(330, "h")), "tab 0:0+100 1:0+100 2:0+100 3:0+30 | a 0:0+100 1:0+50 | m 2:0+80 | h 0:0+100 1:0+100 2:0+100 3:0+30 | e 3:30+10"},
+      {"avoided between two", cells(mono(50) + mono(30, "m", "break-after:avoid") + mono(40, "k", kSized), mono(230, "h")), "m 1:0+30 | k 1:30+40 | h 0:0+100 1:0+100 2:0+30 | e 2:30+10"},
+      {"lines", cells(mono(80) + "<div id=m style='orphans:3'>" + lines(3) + "</div>", mono(230, "h")), "m 1:0+30 | h 0:0+100 1:0+100 2:0+30 | e 2:30+10"},
+      // No better one is before it.
+      {"it begins with it", cells(mono(120, "m", "break-inside:avoid"), mono(30, "h")), "tab 0:0+100 1:0+20 | m 0:0+100 1:0+20 | h 0:0+30 | e 1:20+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // Cells moved to a baseline, the table's end edges, percentages in a cell that breaks, and tables without rows, likewise. Where
 // the end edges alone go on, the rows' fragment fills its column all the same (CSS Fragmentation 3, 5.1; Chromium ends it with
 // the rows). In a row that does not break, the shift to the baseline is Firefox's: Chromium leaves it out in a column.
@@ -888,6 +908,13 @@ TEST(TableBreak, ANestAddsLayoutsAndDoesNotMultiplyThem) {
   }
   EXPECT_LE(at[1], 3 * at[0]);
   EXPECT_LE(at[2] - at[1], 2 * (at[1] - at[0]));
+  // Nor do cells that are each asked again for a better break: each of them costs three in a column.
+  body = lines(3);
+  for (int depth = 1; depth <= 12; depth++) {
+    body = "<table><td>" + mono(1) + "<div style='break-inside:avoid'>" + body + "</div><td style='width:5px'>" + mono(97) + mono(20, "", "break-inside:avoid") + "</table>";
+    const Resumes r = resumes_of(mono(80) + body, kTables, 100);
+    EXPECT_LE(r.layouts, 1 + 3 * (uint64_t)depth * r.columns) << depth;
+  }
 }
 
 TEST(TableBreak, WhatIsNotBuiltIsRefusedByName) {
