@@ -877,6 +877,11 @@ TEST(LineGrid, IsRestartedInEachFragmentainer) {
   EXPECT_EQ(broken(".s{box-snap:none} .off{line-snap:none} #a,#b{box-snap:last-baseline;break-inside:avoid}", named("a"), like, 200), like);
   like = "a 0:10+65 | b 1:10+65";
   EXPECT_EQ(broken(".s{box-snap:none} .off{line-snap:none} #a,#b{box-snap:last-baseline;break-inside:avoid}", named("a") + named("b"), like), like);
+  // One beside a float to 22, whose place is found without the page: of three lines at 0, whose end at 45 goes to 55; of two at 10, to 40; and of two
+  // at 25, on the grid. There it has room for one.
+  like = "a 0:25+25 1:0+15";
+  EXPECT_EQ(broken("#t{width:100px} #a{line-height:15px;orphans:1;widows:1;box-snap:block-end} #f{float:left;width:60px;height:22px}",
+      "<div id=f></div><div id=a>X X X X</div>", like, 50), like);
   // One that goes on is moved by what of it is in its first fragment, and from the start of a later one it is not moved.
   like = "a 0:35+65 1:0+85";
   EXPECT_EQ(broken("#a{height:150px;box-snap:block-start}", "<div class=k></div><div id=a></div>", like), like);
@@ -899,6 +904,9 @@ TEST(LineGrid, IsRestartedInEachFragmentainer) {
   like = "a 0:0+25 | b 0:25+30 | c 0:55+30 | d 0:85+15 1:0+25 | e 1:25+30";
   EXPECT_EQ(broken("#f{display:flex;flex-direction:column}", "<div id=f>" + five("s") + "</div>", like), like);
   EXPECT_EQ(broken("#f{display:grid}", "<div id=f>" + five("s") + "</div>", like), like);
+  // Rows of 50, two to a page. The third is at 100 in the grid undivided, 25 above its line, and begins a page here, 5 above it.
+  like = "a 0:0+25 | b 0:50+35 | c 1:0+25 | d 1:50+35 | e 2:0+25";
+  EXPECT_EQ(broken("#f{display:grid;grid-auto-rows:50px;align-items:start}", "<div id=f>" + five("s") + "</div>", like), like);
   // One that has no room and stays whole was laid out 85 down, where the grid is 10 further on than at the top of the next.
   like = "a 0:0+25 | b 0:25+30 | c 0:55+30 | d 1:0+25 | e 1:25+30";
   EXPECT_EQ(broken("#f{display:grid} .s{break-inside:avoid}", "<div id=f>" + five("s") + "</div>", like), like);
@@ -1048,8 +1056,30 @@ TEST(LineGrid, LinesThatAreScaled) {
   // A page of 100 has room for one, at 19 to 59, and the next begins the grid again.
   const std::string like = "a 0:0+100 1:0+100 2:0+59";
   EXPECT_EQ(broken("#a{orphans:1;widows:1;width:40px;line-height:1;text-fit:grow}", kThree, like), like);
+  // What the box says that the grid moved is the first line as it is scaled: from 32 down to 51, and not from 16 to 21.
+  {
+    fragments::Flow f(kThree, "#t{font:20px/30px Ahem} .s{line-snap:baseline} " + fit + "}");
+    fragments::Rooms in = fragments::high_of(1000 * 64);
+    in.grid.active = true;
+    in.grid.pitch = glay_unit_from_raw(30 * 64, nullptr);
+    for (GLAY_Unit & b : in.grid.baseline) {
+      b = glay_unit_from_raw(21 * 64, nullptr);
+    }
+    const fragments::Broken b = fragments::lay(f, in);
+    ASSERT_EQ(b.pieces.size(), 1u) << b.message;
+    const GLAY_SnapReport & snap = glay_layout_result_outputs(b.pieces[0])->snap;
+    EXPECT_TRUE(snap.has);
+    EXPECT_EQ(glay_unit_to_px(snap.shift), 19);
+  }
   // One that is beside a float is not scaled, and is on the grid.
   EXPECT_EQ(lines_of(fit + "} b{float:left;width:5px;height:50px}", "<div id=a class=s><b></b>X</div>"), (L{5}));
+}
+
+// Both parts of a line that an exclusion parts are where the line is.
+TEST(LineGrid, ALineInTwoParts) {
+  const std::string sheet = "#c{position:relative;width:100px} #x{position:absolute;left:40px;top:0;width:20px;height:40px;wrap-flow:both}";
+  EXPECT_EQ(lines_of(sheet, "<div id=c><div id=x></div><div id=a class=s>X X X X X</div></div>"), (L{5, 5, 35, 35, 65}));
+  EXPECT_EQ(height_of(sheet, "<div id=c><div id=x></div><div id=a class=s>X X X X X</div></div>", "#a"), 85);
 }
 
 // The columns of a box go on with the grid it is in: lines at 5 and 35 of 60, and the third is the first of the next.

@@ -495,22 +495,26 @@ TEST(Rhythm, EachFragmentIsStepped) {
   EXPECT_EQ(broken("#a{block-step-size:40px;block-step-insert:content-box;orphans:1;widows:1}", k + five, like), like);
   // What goes on has no padding of the step yet: the last of it does.
   {
-    fragments::Flow f(k + five, "#a{block-step-size:40px;block-step-insert:padding-box;orphans:1;widows:1}");
-    const fragments::Broken b = fragments::lay(f, fragments::high_of(100 * 64));
-    std::vector<double> ends;
-    std::function<void(const GLAY_Fragment *)> walk = [&](const GLAY_Fragment * at) {
-      GLAY_Unit padding[4];
-      if (glay_fragment_box(at) && !glay_box_anonymous(glay_fragment_box(at)) && glay_box_node(glay_fragment_box(at)) == f.p.el("#a") && glay_fragment_padding(at, padding)) {
-        ends.push_back(glay_unit_to_px(padding[GMARK_CSS_SIDE_TOP]) + glay_unit_to_px(padding[GMARK_CSS_SIDE_BOTTOM]));
+    // (at its lines, and by its own height, where the step alone has no room: nothing is left, which is no step high)
+    const std::pair<std::string, std::vector<double>> both[] = {{five, {0, 20}}, {"<div id=a style='height:70px;block-step-size:120px'></div>", {0, 0}}};
+    for (const auto & [body, padding_of] : both) {
+      fragments::Flow f(k + body, "#a{block-step-size:40px;block-step-insert:padding-box;orphans:1;widows:1}");
+      const fragments::Broken b = fragments::lay(f, fragments::high_of(100 * 64));
+      std::vector<double> ends;
+      std::function<void(const GLAY_Fragment *)> walk = [&](const GLAY_Fragment * at) {
+        GLAY_Unit padding[4];
+        if (glay_fragment_box(at) && !glay_box_anonymous(glay_fragment_box(at)) && glay_box_node(glay_fragment_box(at)) == f.p.el("#a") && glay_fragment_padding(at, padding)) {
+          ends.push_back(glay_unit_to_px(padding[GMARK_CSS_SIDE_TOP]) + glay_unit_to_px(padding[GMARK_CSS_SIDE_BOTTOM]));
+        }
+        for (size_t i = 0; i < glay_fragment_child_count(at); i++) {
+          walk(glay_fragment_child(at, i));
+        }
+      };
+      for (const GLAY_LayoutResult * piece : b.pieces) {
+        walk(glay_layout_result_fragment(piece));
       }
-      for (size_t i = 0; i < glay_fragment_child_count(at); i++) {
-        walk(glay_fragment_child(at, i));
-      }
-    };
-    for (const GLAY_LayoutResult * piece : b.pieces) {
-      walk(glay_layout_result_fragment(piece));
+      EXPECT_EQ(ends, padding_of) << body;
     }
-    EXPECT_EQ(ends, (std::vector<double>{0, 20}));
   }
   // The start of what goes on is behind it, whatever the alignment, and so is the margin there.
   const std::string parts = "<div id=a><div style='height:80px'></div><div id=s style='height:20px'></div></div>";

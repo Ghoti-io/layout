@@ -269,6 +269,9 @@ TEST(FragmentBoxes, ABoxIsDividedAsAnyOther) {
     const Seen r("<div id=a style='width:100px;height:30px'><div id=b style='continue:fragments;height:10px'>" + text + "</div></div>");
     EXPECT_EQ(r.of("a"), a) << lines;
     EXPECT_EQ(r.of("b"), b) << lines;
+    const Seen within("<div id=a style='width:100px;height:30px'><div><div><div id=b style='continue:fragments;height:10px'>" + text + "</div></div></div></div>");
+    EXPECT_EQ(within.of("a"), a) << lines;
+    EXPECT_EQ(within.of("b"), b) << lines;
     // Later boxes that are higher.
     const Seen high("<div id=a style='width:100px;height:10px'><div id=b style='continue:fragments;height:10px'>" + text + "</div></div>",
         "#b::nth-fragment(n+" + std::to_string(lines + 1) + "){height:90px}");

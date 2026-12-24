@@ -194,7 +194,7 @@ typedef struct GridLines {
   bool fragments;          /* it is in a fragmentainer */
   GLAY_WrapContext * view; /* what the cells of part `view_of` wrap around, from the table's border box; owned */
   size_t view_of;
-  bool view_placed, view_has;
+  bool view_has;
   size_t settling;         /* the exclusion of the part being finished that is laid out next, */
   bool settle_asked, settled;
 } GridLines;
@@ -872,7 +872,7 @@ static GLAY_Result part_wrap(GridLocal * l, size_t part, bool placed, GLAY_WrapC
   if (!g->parts) {
     return GLAY_OK;
   }
-  if (!g->view_has || g->view_of != part || g->view_placed != placed) {
+  if (!g->view_has || g->view_of != part) {
     const GLAY_ContextFrame frame = table_frame(l);
     GLAY_WrapContext * made = glay__wrap_ref(g->wrap);
     GLAY_LogicalRect at;
@@ -898,7 +898,6 @@ static GLAY_Result part_wrap(GridLocal * l, size_t part, bool placed, GLAY_WrapC
     glay__wrap_unref(g->view);
     g->view = made;
     g->view_of = part;
-    g->view_placed = placed;
     g->view_has = true;
   }
   *out = g->view;

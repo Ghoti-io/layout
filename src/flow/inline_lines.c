@@ -1661,14 +1661,24 @@ size_t glay__inline_line_boxes(const GLAYINLINE_Layout * lay) {
 bool glay__inline_line_gap(const Para * p, const GMARK_CSS_Flow * flow, const Room * room, size_t li, bool phantom, GLAY_Unit * gap,
     bool * clamped) {
   const GLAYINLINE_Layout * lay = &p->h->layout;
+  size_t first = li; /* of the parts of the line */
   *gap = glay_unit_zero();
   if (p->gaps) {
     *gap = p->gaps[li];
     return true;
   }
+  /* The first part of a line with something on it has it, and the others are where that is. */
+  if (phantom && glay__inline_line_beside(lay, li + 1)) {
+    return true;
+  }
+  while (glay__inline_line_beside(lay, first)) {
+    if (!glay__inline_phantom(&p->b, p->h->text, &lay->lines[--first])) {
+      return true;
+    }
+  }
   if (room->letter || (room->floats && !phantom)) {
-    const double above = li ? glay__inline_line_block_pos(flow, lay, &lay->lines[li - 1]) + glay__inline_line_thickness(flow, &lay->lines[li - 1])
-                            : p->top;
+    const double above = first ? glay__inline_line_block_pos(flow, lay, &lay->lines[first - 1]) + glay__inline_line_thickness(flow, &lay->lines[first - 1])
+                               : p->top;
     const double at = glay__inline_line_block_pos(flow, lay, &lay->lines[li]);
     if (room->floats && room->floats->io->snap.kind) {
       /* A line on the grid is there to the unit, whatever the heights of those before it add up to. */

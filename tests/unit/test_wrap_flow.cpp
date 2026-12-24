@@ -986,6 +986,7 @@ TEST(WrapFlow, EachRegionOfAChainWrapsWhereItIs) {
 // Regions of flows of their own under one another: where one is is known when those over it are as high as what is in them there. The same
 // in the flow of another region.
 TEST(WrapFlow, RegionsUnderOneAnotherComeToRest) {
+  uint64_t laid = 0;
   std::mt19937 random(5);
   const auto any = [&](int from, int to) { return from + static_cast<int>(random() % static_cast<unsigned>(to - from + 1)); };
   for (int k = 0; k < 60 && !testing::Test::HasFailure(); k++) {
@@ -1010,9 +1011,16 @@ TEST(WrapFlow, RegionsUnderOneAnotherComeToRest) {
     const Laid inner = Lay(flows + "<div style='flow-into:all'>" + open + "</div><div class=s>" + areas + "<div style='flow-from:all'></div></div>", "", sheet);
     EXPECT_EQ(region.at, box.at) << k << areas << regions;
     EXPECT_EQ(region.refused, std::vector<std::string>{}) << k;
+    laid += chains ? region.layouts : 0;
     EXPECT_EQ(inner.at, box.at) << k << areas << regions;
     EXPECT_EQ(inner.refused, std::vector<std::string>{}) << k;
+    // In a box of the flow that is never divided nothing divides them either.
+    const Laid whole = Lay(flows + "<div style='flow-into:all'><div style='overflow:hidden'>" + regions + "</div></div><div class=s>" + areas + "<div style='flow-from:all'></div></div>", "", sheet);
+    EXPECT_EQ(whole.at, box.at) << k << areas << regions;
+    EXPECT_EQ(whole.refused, std::vector<std::string>{}) << k;
   }
+  // What was laid out for another place is not kept, which would cost another round (11936 with it, 9943 without).
+  EXPECT_LT(laid, 10800u);
 }
 
 // A line that an area parts is one line to a break: as high as it is once, and with one place in the count.
@@ -1029,9 +1037,22 @@ TEST(WrapFlow, ALineInTwoPartsIsOneToABreak) {
   EXPECT_EQ(lay(12, 10), (L{{0, parted}, {10, Row(0, 3)}}));
   EXPECT_EQ(lay(12, 20), (L{{0, parted}, {10, {0, 20, 30}}}));
   EXPECT_EQ(lay(33, 30), (L{{0, parted}, {10, parted}, {20, kFull}, {30, Row(0, 5)}}));
+  // One whose first part has no room for anything, which is no line then.
+  EXPECT_EQ(lay(12, 20, "#q{} .x{margin-left:-5px;width:35px!important}"), (L{{0, Row(40, 6)}, {10, Row(40, 6)}}));
+  EXPECT_EQ(Lay("<div id=q>" + Boxes(12) + "</div><div class=s><b class=x style='left:0;top:0;width:100px;height:10px'></b>"
+                "<b class=x style='left:5px;top:10px;width:35px;height:10px'></b><div id=r></div></div><div id=t></div>", "",
+                "#q{flow-into:n;orphans:1;widows:1} #r{flow-from:n;height:20px} #t{flow-from:n}").at, (L{{10, Row(40, 6)}, {20, Row(0, 6)}}));
+  // The same after white space, which is all there is in the first part.
+  EXPECT_EQ(Lay("<div id=q><br> " + Boxes(12) + "</div><div class=s><b class=x style='left:0;top:10px;width:100px;height:10px'></b>"
+                "<b class=x style='left:5px;top:20px;width:35px;height:10px'></b><div id=r></div></div><div id=t></div>", "",
+                "#q{flow-into:n;orphans:1;widows:1} #r{flow-from:n;height:30px} #t{flow-from:n}").at, (L{{20, Row(40, 6)}, {30, Row(0, 6)}}));
+  // And in a paragraph that begins with an initial letter, two lines high and 22.5px at the most.
+  EXPECT_EQ(Lay("<div class=s><b class=x style='left:0;top:30px;width:100px;height:10px'></b><b class=x style='left:5px;top:40px;width:35px;height:10px'></b>"
+                "<div id=q>XX<br>X<br>X<br> " + Boxes(12) + "</div></div>", "", "#q::first-letter{initial-letter:2}").at, (L{{40, Row(40, 6)}, {50, Row(0, 6)}}));
   // Its first line is laid out in a style of its own.
   EXPECT_EQ(lay(12, 10, "#q::first-line{color:red}"), (L{{0, parted}, {10, Row(0, 3)}}));
   EXPECT_EQ(lay(33, 20, "#q::first-line{color:red}"), (L{{0, parted}, {10, parted}, {20, Row(0, 15)}})) << "the other region is not in the box of the areas";
+  EXPECT_EQ(lay(33, 30, "#q::first-line{color:red}"), (L{{0, parted}, {10, parted}, {20, kFull}, {30, Row(0, 5)}}));
 }
 
 TEST(WrapFlow, ARegionThatNoPlaceSettlesIsRefused) {
@@ -1040,6 +1061,10 @@ TEST(WrapFlow, ARegionThatNoPlaceSettlesIsRefused) {
                "<div style='flow-from:n;height:20px'></div><div style='flow-from:n;margin-left:50px'></div></div>");
   };
   EXPECT_EQ(lay(25).refused, std::vector<std::string>{"a box whose place in a wrapping context does not settle (7.Z9)"});
+  // The same where they are in the flow of another region, in a box that is never divided.
+  EXPECT_EQ(Lay("<div style='flow-into:n'>" + Boxes(25) + "</div><div style='flow-into:m'><div style='overflow:hidden'><div style='flow-from:n;height:20px'></div>"
+                "<div style='flow-from:n;margin-left:50px'></div></div></div><div class=s><b class=x style='left:0;bottom:10px;width:50px;height:10px'></b>"
+                "<div style='flow-from:m'></div></div>").refused, std::vector<std::string>{"a box whose place in a wrapping context does not settle (7.Z9)"});
   // With 20 there is one line for the other, and the area is beside the first.
   const Laid l = lay(20);
   EXPECT_EQ(l.at, (L{{0, kFull}, {10, Row(50, 5)}, {20, Row(50, 5)}}));

@@ -184,13 +184,11 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
   size_t n = 0, length = 0, seen = 0;
   for (int i = 0; i < 2; i++) {
     const GLAYINLINE_Layout * lay = ps[i] ? &ps[i]->h->layout : NULL;
-    size_t head = 0; /* the first segment of the line, */
-    bool counted = false; /* which is one of the lines */
+    bool counted = false; /* a part of the line before `li` is one of the lines */
     for (size_t li = 0; lay && li < lay->line_count; li++) {
       const GLAYINLINE_Line * l = &lay->lines[li];
       GLAY_Unit gap, high;
       if (!glay__inline_line_beside(lay, li)) {
-        head = li;
         counted = false;
         seen++;
       }
@@ -211,7 +209,7 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
       if (!grow(k, n + 1, error)) {
         return GLAY_ERR_OOM;
       }
-      if (!glay__inline_line_gap(ps[i], flow, room, head, false, &gap, clamped) ||
+      if (!glay__inline_line_gap(ps[i], flow, room, li, false, &gap, clamped) ||
           !glay_unit_from_measure(glay__inline_line_thickness(flow, ps[i]->fit && ps[i]->fit[li] ? &ps[i]->fit[li]->layout.lines[0] : l), &high, clamped)) {
         return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a place that is not a number", "layout-inline");
       }

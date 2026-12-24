@@ -1175,8 +1175,8 @@ static GLAY_Result flows_lay(RegionWalk * w, const size_t * order, const GLAY_En
   return glay__gen_lay_out(c, env, false, out, error);
 }
 
-/* Whether some region of document `res` is not where its part of the flow was laid out for. */
-static GLAY_Result regions_moved(RegionWalk * w, const size_t * order, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error) {
+/* Whether some region of document `res`, which shows what is in each, is not where its part of the flow was laid out for. */
+static GLAY_Result regions_moved(RegionWalk * w, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error) {
   GLAY_Regions * g = &w->c->regions;
   bool any = false;
   GLAY_Result r;
@@ -1193,12 +1193,6 @@ static GLAY_Result regions_moved(RegionWalk * w, const size_t * order, const GLA
   w->reading++;
   if ((r = regions_read(w, glay_layout_result_fragment(res), error)) != GLAY_OK) {
     return r;
-  }
-  for (size_t i = 0; i < g->flow_count; i++) {
-    const GLAY_NamedFlow * f = &g->flows[order[i]];
-    if (f->holds_regions && (r = flow_read(w, f, error)) != GLAY_OK) {
-      return r;
-    }
   }
   for (size_t i = 0; i < g->flow_count; i++) {
     bool other = false; /* one before had another part of the flow where the heights were measured, so that this has */
@@ -1230,7 +1224,7 @@ static GLAY_Result steps(RegionWalk * w, const size_t * order, const GLAY_Enviro
   }
   for (int round = 0;; round++) {
     bool moved;
-    if ((r = flows_lay(w, order, env, out, error)) != GLAY_OK || ((r = regions_moved(w, order, *out, &moved, error)) == GLAY_OK && !moved)) {
+    if ((r = flows_lay(w, order, env, out, error)) != GLAY_OK || ((r = regions_moved(w, *out, &moved, error)) == GLAY_OK && !moved)) {
       return r;
     }
     glay_layout_result_unref(*out);
