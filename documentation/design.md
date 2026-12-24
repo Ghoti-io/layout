@@ -7644,6 +7644,16 @@ first line has room, also where `align-content` puts that lower. A column stays 
 `justify-content` does that. A column of several lines goes if the first item of any one of
 them has no room, whatever the others could place. Both are as in both pinned browsers.
 
+*Break values at its start.* "The `break-before` values on the first line" are "propagated to the
+flex container" (CSS Flexbox 1), as those on the first row are to a grid container (CSS Grid 2), an
+avoided break as well as a forced one. Which items are in the first line is known only once it is
+laid out, so the container says it with its answer (`GLAY_LayoutOutputs::break_before`), and the
+box around it reads it there before it judges the break before the container. Chromium does the
+same; Firefox does not count an avoided one. Text in that row then breaks against
+`orphans`, since a start padding is no gap and leaves no break point before the row (4.1, class C;
+Chromium breaks there). Space that alignment leaves is a gap: a grid's row goes on without its
+text broken, and in a flex container the text breaks, as in both pinned browsers.
+
 *Going back.* The points a container of one flow offers are those before its rows and, where a
 row is one item, those in the item. Flows side by side each go back to their own, and so do the
 items of one row, which are asked again with it. An avoided break between two lines is taken

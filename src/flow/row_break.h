@@ -172,6 +172,7 @@ struct GLAY_FlexBreak {
   bool any;                     /* a row of it is in this fragment */
   bool aligned;                 /* alignment leaves space before its first row, which is the current one */
   bool avoid;                   /* a break before the current row is avoided */
+  bool leads_avoid;             /* it is the first one, and a break before it is one before the container, which is avoided */
   /* The best break point of a flow beside others, which goes back to it itself. */
   bool has_best;
   uint32_t best_row;

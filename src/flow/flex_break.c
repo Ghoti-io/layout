@@ -1068,6 +1068,18 @@ static GLAY_Result spans_end(GLAY_ModeStep * step, BlockLocal * l, const void * 
   return GLAY_OK;
 }
 
+/* `avoid`, of the current row, is of the break before the container where nothing of that is before the row. */
+static void avoid_start(const GLAY_ConstraintSpace * space, BlockLocal * l, uint8_t avoid) {
+  GLAY_FlexBreak * b = l->flex_break;
+  if (l->brk.from || b->flows[b->flow].row) {
+    return;
+  }
+  l->brk.start_wish.avoid |= l->brk.within.contained ? 0 : avoid;
+  /* What alignment leaves before the row is a gap, where a break is allowed whatever is avoided (4.1, class C); in a flex container both
+     browsers break the row's text all the same. */
+  b->leads_avoid = b->leads_avoid || (!(b->aligned && glay__block_break_grid(l->box)) && (avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)));
+}
+
 /* Row `row` of the flow is about to be placed: stop before it, or list its items. */
 static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -1116,6 +1128,8 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
         wish_add(&w, &glay_layout_result_outputs(k->result)->break_after);
       }
     }
+    avoid_start(space, l, w.avoid);
+    b->leads_avoid = b->leads_avoid && !at->row;
     b->avoid = at->row && (w.avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind));
     if (glay__break_wish_here(&space->fragmentainer, &w)) {
       if (at->row) {
@@ -1322,6 +1336,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       l->brk.tallest = glay_unit_max_of(l->brk.tallest, o->tallest_unbreakable);
       l->brk.cut_anywhere = l->brk.cut_anywhere || o->cut_anywhere;
       l->brk.avoided = l->brk.avoided || o->avoided;
+      avoid_start(glay_step_space(step), l, o->break_before.avoid);
       l->brk.few_widows = l->brk.few_widows || o->few_widows;
       if (o->has_shortage) {
         glay__block_break_short(l, o->shortage);
@@ -1350,7 +1365,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
           continue;
         }
       }
-      else if (t && glay_break_token_before(t) && (spaced(step, l, k) || (b->avoid && b->any && !b->begun))) {
+      else if (t && glay_break_token_before(t) && (spaced(step, l, k) || (b->avoid && b->any && !b->begun) || b->leads_avoid)) {
         /* Rule 3 is the first to be dropped, or one that is avoided is as good in the item as before its row (Chromium). */
         k->rather = !spaced(step, l, k);
         k->again = true;

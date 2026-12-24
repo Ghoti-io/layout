@@ -547,7 +547,8 @@ typedef struct GLAY_LayoutOutputs {
       settled there; and whether they were placed for more than one. */
   bool has_float_estimate, float_estimates_differ;
   GLAY_Unit float_estimate;
-  GLAY_BreakWish break_before; ///< Of a box that does not begin here for a forced break which only its layout found, as in a wrapped flex line: that break.
+  GLAY_BreakWish break_before; ///< Of a box that does not begin here for a forced break which only its layout found, as in a wrapped flex line: that break. Of any
+                               ///< other: whether its content avoids a break before it, where only its layout found that.
   GLAY_BreakWish break_after;  ///< Of one that ends here: what the end of its content asks of the point after it, where only its layout found that.
   GLAY_BreakAppeal break_appeal; ///< With a break token: how good the break is that it took.
   GLAY_BreakPoint * best_break;  ///< The best possible break it passed, where that is better than the one it took (NULL: none); gains a reference.

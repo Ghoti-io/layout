@@ -1643,6 +1643,12 @@ GLAY_Result glay__block_break_child(GLAY_ModeStep * step, BlockLocal * l, const 
   const GLAY_BreakWish * asks = &glay_layout_result_outputs(res)->break_before; /* (of a break the child alone knows of) */
   const bool told = at && glay_break_point_place(at) == GLAY_BREAK_BEFORE_CHILD && glay_break_point_index(at) == b->index;
   const bool parted = !told && b->parted.point && b->parted.next == l->child;
+  if (kind == BREAKS && asks->avoid && !(l->brk.from && glay__block_break_resumes(l))) {
+    /* What a container that wraps asks for at its start is known once it has its lines. */
+    b->avoid = b->avoid || (asks->avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind));
+    b->exact = b->exact || asks->avoid != 0xe;
+    b->start_wish.avoid |= !b->from && !b->placed && !b->within.contained ? asks->avoid : 0;
+  }
   absorb_room(l, res, kind == BREAKS, glay_unit_add(l->floats.ask.at, high, &l->clamped));
   if (glay_layout_result_outputs(res)->collapsed_through && cuts(l)) {
     l->child_margin_end = glay_unit_zero(); /* it collapses with the one before it, which adjoins the break */
@@ -2342,8 +2348,11 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
   if (b->push) {
     out->break_before = b->start_wish;
   }
-  else if (!b->token && !l->contain_layout) {
-    out->break_after = b->end_wish;
+  else {
+    out->break_before.avoid = b->start_wish.avoid;
+    if (!b->token && !l->contain_layout) {
+      out->break_after = b->end_wish;
+    }
   }
   if (!l->floats.stopped && b->push && b->passed) {
     /* (A box that moves says no more than that: how it may break is for one that knows what a break before it is worth.) */
