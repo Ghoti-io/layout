@@ -641,8 +641,8 @@ bool glay__inline_only_math(const Build * b, const Holder * h, const GLAYINLINE_
   return nothing_on(b, h, l, true) && !nothing_on(b, h, l, false);
 }
 
-static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, double left, double right, double top,
-    double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
+static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, const GLAYINLINE_BoxPiece * pc, double left,
+    double right, double top, double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error);
 
 /* The y of the alphabetic baseline of inline box `ei` on line `v`, a box that is not one of layout-inline's (a box
    that is gives its place itself, GLAYINLINE_BoxPiece: box_on_line()): the pen of a run in the box, its own or a
@@ -868,7 +868,7 @@ static GLAY_Result box_on_line(Build * b, size_t ei, const LineView * v, double 
     if (hi < lo) {
       hi = lo;
     }
-    r = box_fragment(b, e, v, lo, hi, top, bottom, origin, content_px, line_builder, error);
+    r = box_fragment(b, e, v, pc, lo, hi, top, bottom, origin, content_px, line_builder, error);
   }
   return r;
 }
@@ -904,7 +904,7 @@ void glay__inline_atom_used(const Build * b, const GLAY_InlineAtom * at, GLAY_Fr
   glay__fragment_builder_set_child_margins(line_builder, glay__fragment_builder_child_count(line_builder) - 1, margin);
 }
 
-/* glay__inline_frag_of() of a box of whose length `hung_left` and `hung_right` are spaces that hang there. */
+/* glay__inline_frag_of() of a box of whose length `hung_left` and `hung_right` are what hangs there. */
 static GLAY_Result frag_of(Build * b, const GLAY_Box * box, double left, double right, double top, double bottom, double origin,
     double content_px, double hung_left, double hung_right, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   const GMARK_CSS_Flow * flow = b->flow;
@@ -1030,11 +1030,13 @@ static void hung_in(const LineView * v, double lo, double hi, double * left, dou
   *right = v->line->rtl ? 0 : hung;
 }
 
-/* One fragment of inline box `e` on a line. */
-static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, double left, double right, double top,
-    double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
+/* The fragment of piece `pc` of inline box `e` on a line. */
+static GLAY_Result box_fragment(Build * b, const Elem * e, const LineView * v, const GLAYINLINE_BoxPiece * pc, double left,
+    double right, double top, double bottom, double origin, double content_px, GLAY_FragmentBuilder * line_builder, GLAY_Error * error) {
   double hung_left, hung_right;
   hung_in(v, left, right, &hung_left, &hung_right);
+  hung_left += pc->hung_low;
+  hung_right += pc->hung_high;
   return frag_of(b, e->box, left, right, top, bottom, origin, content_px, hung_left, hung_right, line_builder, error);
 }
 

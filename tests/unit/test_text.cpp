@@ -1495,6 +1495,26 @@ TEST(TextRules, HangingPunctuationIsTheElementsTheMarkIsIn) {
   EXPECT_EQ(Measured(stop, base + "span{hanging-punctuation:allow-end}").at("#d").h, px(40));
 }
 
+// CSS Text 4, 8.1: a mark that hangs is still inside its inline box, which is drawn under it, and is ink overflow, not what is scrolled to.
+TEST(TextRules, TheInlineBoxOfAHangingMarkReachesOverIt) {
+  for (const bool rtl : {false, true}) {
+    Measured m("<div id=d><b id=b>aaa<span id=s>a)</span></b></div>",
+        std::string("body{font:20px/20px Ahem} #d{width:80px;hanging-punctuation:last}") + (rtl ? "#d{direction:rtl}*{unicode-bidi:bidi-override}#s{direction:rtl}#b{direction:rtl}" : ""));
+    const Rect d = m.at("#d");
+    EXPECT_EQ(m.at("#s").w, px(40)) << rtl;
+    EXPECT_EQ(m.at("#b"), d) << rtl << ": the negative margin is the span's alone";
+    if (!rtl) {
+      EXPECT_EQ(m.at("#s").x, d.x + px(60));
+    }
+    const GLAY_Fragment * f = glay_layout_result_fragment(m.l.result);
+    while (glay_fragment_child_count(f) && (!glay_fragment_box(f) || glay_box_node(glay_fragment_box(f)) != m.page.el("#d"))) {
+      f = glay_fragment_child(f, 0);
+    }
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(f).inline_size), 80) << rtl;
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_overflow(f).size.inline_size), 80) << rtl;
+  }
+}
+
 // What applies to text and CSS sets per element is each inline box's own.
 TEST(TextRules, EachInlineBoxAndTheFirstLineHaveTheirOwn) {
   // 100px: "aaaaaaaa" is 160px and breaks only where a box's word-break or overflow-wrap say.
