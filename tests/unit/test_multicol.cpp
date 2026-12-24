@@ -1368,6 +1368,56 @@ TEST(Multicol, OrphansCountsTheLinesBeforeABlockInAnInlineBox) {
   EXPECT_EQ(places(cols("columns:6;width:600px;height:80px;orphans:3", "<div>" + text + "</div>"), "f"), "100,0 20x80");
 }
 
+// A positioned box that begins before the positioned box that contains it, in columns that are in columns: also where that box begins in the first
+// column of a later row of them. As Chromium; Firefox does not divide it.
+TEST(Multicol, APositionedBoxBeforeItsContainerInNestedColumns) {
+  const struct {
+    const char * name, * body, * want;
+  } rows[] = {
+      {"nested: the page",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:400px'><div id=b style='position:absolute;width:20px;top:-400px;height:400px'></div></div></div></div></div>",
+          "a 120,0 20x0; b 0,0 20x100 30,0 20x100 60,0 20x100 90,0 20x100"},
+      {"nested: 200 above",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:400px'><div id=b style='position:absolute;width:20px;top:-200px;height:200px'></div></div></div></div></div>",
+          "a 120,0 20x0; b 60,0 20x100 90,0 20x100"},
+      {"nested: 50 above",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:400px'><div id=b style='position:absolute;width:20px;top:-50px;height:50px'></div></div></div></div></div>",
+          "a 120,0 20x0; b 90,50 20x50"},
+      {"nested: 30 above, a box with a height",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:210px;height:20px'><div id=b style='position:absolute;width:20px;top:-30px;height:50px'></div></div></div></div></div>",
+          "a 60,10 20x20; b 30,80 20x20 60,0 20x30"},
+      {"nested: 150 above, the same",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:210px;height:20px'><div id=b style='position:absolute;width:20px;top:-150px;height:50px'></div></div></div></div></div>",
+          "a 60,10 20x20; b 0,60 20x40 30,0 20x10"},
+      {"nested: 150 above, in flow",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div style='height:210px'></div><div id=r style='position:relative;height:20px'><div id=b style='position:absolute;width:20px;top:-150px;height:50px'></div></div></div></div>",
+          "b 0,60 20x40 30,0 20x10"},
+      {"nested: bottom",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:210px;height:20px'><div id=b style='position:absolute;width:20px;bottom:150px;height:50px'></div></div></div></div></div>",
+          "a 60,10 20x20; b 0,30 20x50"},
+      {"nested: three deep",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:2;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:310px;height:20px'><div id=b style='position:absolute;width:20px;top:-100px;height:20px'><div id=c style='position:absolute;width:20px;top:-100px;height:20px'></div></div></div></div></div></div>",
+          "a 90,10 20x20; b 60,10 20x20; c 30,10 20x20"},
+      {"nested, three: the page",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:3;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:400px'><div id=b style='position:absolute;width:20px;top:-400px;height:400px'></div></div></div></div></div>",
+          "a 80,0 20x0; b 0,0 20x100 20,0 20x100 40,0 20x100 60,0 20x100"},
+      {"nested, three: 200 above",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:3;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:400px'><div id=b style='position:absolute;width:20px;top:-200px;height:200px'></div></div></div></div></div>",
+          "a 80,0 20x0; b 40,0 20x100 60,0 20x100"},
+      {"nested, three: 50 above",
+          "<div class=m style='columns:4;column-fill:auto;column-gap:0;width:240px;height:100px'><div style='columns:3;column-fill:auto;column-gap:0;'><div id=r style='position:relative;'><div id=a style='position:absolute;width:20px;top:400px'><div id=b style='position:absolute;width:20px;top:-50px;height:50px'></div></div></div></div></div>",
+          "a 80,0 20x0; b 60,50 20x50"},
+  };
+  for (const auto & k : rows) {
+    std::string got;
+    for (const char id : std::string("abc")) {
+      const std::string at = places(std::string("<div style='display:flow-root;position:relative;width:300px'>") + k.body + "</div>", std::string(1, id));
+      got += at.empty() ? "" : (got.empty() ? "" : "; ") + std::string(1, id) + " " + at;
+    }
+    EXPECT_EQ(got, k.want) << k.name;
+  }
+}
+
 // A box that a flex or grid container aligns, contained by a box round the columns that the container goes on in: it is in the column that has the edge
 // or the point it is aligned by, and hangs from that. As in Chromium, but where that is in the second column and no more than a column's height into the
 // container: there a box that a grid aligns, or that a flex container centers, stays in the first, below its end. Firefox aligns it in the first alone.

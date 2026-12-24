@@ -67,7 +67,7 @@ GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_Fragmen
   space->fragmentainer.kind = kind;
   space->fragmentainer.block_size = glay_unit_max_of(block_size, glay__least_progress(space->environment));
   space->fragmentainer.enclosing = enclosing;
-  space->fragmentainer.later = index > 0;
+  space->fragmentainer.later = index > 0 || from; /* (columns in columns are counted anew in each of those) */
   space->after_break = from != NULL;
   space->fragmentainer_start = !from ? GLAY_FRAGMENTAINER_FIRST
       : glay_break_token_cause(from) != GLAY_BREAK_CAUSE_ROOM ? GLAY_FRAGMENTAINER_AFTER_FORCED : GLAY_FRAGMENTAINER_AFTER_UNFORCED;
