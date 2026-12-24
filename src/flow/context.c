@@ -5538,7 +5538,7 @@ static GLAY_Result running_one(GLAY_Context * c, const GLAY_RunningIn * one, GLA
   if (one->pseudo != GLAY_PSEUDO_NONE) {
     GMARK_CSS_Computed_Style * style = NULL;
     uint64_t version;
-    if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) == GLAY_OK) {
+    if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &style, &version, error)) == GLAY_OK) {
       r = style ? glay__gen_generated_for(c, 1, n, style, one->pseudo, true, error) : glay__gen_fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
       gmark_css_computed_free(style);
     }

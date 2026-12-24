@@ -38,6 +38,7 @@
 #include "inline_internal.h"
 #include "page_internal.h"
 
+#include <ghoti.io/math/basic.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -508,7 +509,7 @@ static double content_end(const GLAY_Fragment * f, double y) {
   for (size_t i = 0; glay_fragment_box(f) && i < count; i++) {
     double dx = 0, dy = 0;
     glay__fragment_child_origin(f, i, &dx, &dy);
-    end = fmax(end, content_end(glay_fragment_child(f, i), y + dy));
+    end = gmath_fmax(end, content_end(glay_fragment_child(f, i), y + dy));
   }
   return end;
 }
@@ -877,7 +878,7 @@ static GLAY_Result share(Notes * w, const GLAY_Fragment * on, GLAY_Unit had, GLA
   qsort(k.calls, k.count, sizeof *k.calls, by_line);
   k.calls[k.count].top = k.first;
   /* It stands if the footnotes have room below it. */
-  if ((r = fill_to(w, k.calls, k.count, k.count, units(w, px(w->height) - fmax(px(had), k.last)), &f, &g)) != GLAY_OK) {
+  if ((r = fill_to(w, k.calls, k.count, k.count, units(w, px(w->height) - gmath_fmax(px(had), k.last)), &f, &g)) != GLAY_OK) {
     goto done;
   }
   fits = f.whole;
@@ -919,8 +920,8 @@ static GLAY_Result share(Notes * w, const GLAY_Fragment * on, GLAY_Unit had, GLA
     if ((r = fill_to(w, k.calls, k.count, stay, units(w, px(w->height) - k.calls[stay - 1].bottom), &f, &g)) != GLAY_OK) {
       goto done;
     }
-    down = fmax(k.calls[stay - 1].bottom, px(w->height) - px(f.outer));
-    down = stay < k.count ? fmin(down, k.calls[stay].bottom - one) : down;
+    down = gmath_fmax(k.calls[stay - 1].bottom, px(w->height) - px(f.outer));
+    down = stay < k.count ? gmath_fmin(down, k.calls[stay].bottom - one) : down;
     filled_free(w, &f);
   }
   else {
@@ -935,9 +936,9 @@ static GLAY_Result share(Notes * w, const GLAY_Fragment * on, GLAY_Unit had, GLA
       double before = cut->bottom;
       for (size_t i = low; i < k.count && k.calls[i].bottom == cut->bottom; i++) {
         /* "a forced page break is introduced before the paragraph that contains the footnote", if that is not where the page begins. */
-        before = k.calls[i].policy == 2 && k.calls[i].paragraph > k.first ? fmin(before, k.calls[i].paragraph) : before;
+        before = k.calls[i].policy == 2 && k.calls[i].paragraph > k.first ? gmath_fmin(before, k.calls[i].paragraph) : before;
       }
-      down = fmin(down, before < cut->bottom ? before : before - one); /* (nothing of a paragraph is in no room, and what is above it is whole) */
+      down = gmath_fmin(down, before < cut->bottom ? before : before - one); /* (nothing of a paragraph is in no room, and what is above it is whole) */
     }
   }
   if (down < px(had)) {
@@ -1010,7 +1011,7 @@ GLAY_Result glay__page_notes_settle(GLAY_Context * c, const GLAY_Environment * e
   alone = alone || (w.left_count && before->ended);
   if (r == GLAY_OK && (w.own_count || w.left_count)) {
     GLAY_PageRecord * now = &margins->now;
-    const GLAY_Unit outer = alone ? height : units(&w, glay_unit_to_px(height) - fmax(glay_unit_to_px(had), last));
+    const GLAY_Unit outer = alone ? height : units(&w, glay_unit_to_px(height) - gmath_fmax(glay_unit_to_px(had), last));
     if ((r = fill(&w, w.group, outer, alone, &f)) != GLAY_OK) {
       goto done;
     }

@@ -262,7 +262,7 @@ static GLAY_Result text(GLAY_Context * c, GLAY_Node node, RefKind kind, char ** 
   static const char * const kWhat[] = {NULL, "text", "first-letter", "before", "after"};
   GMARK_CSS_Computed_Style * style = NULL;
   uint64_t version;
-  GLAY_Result r = c->tree->style(c->tree->user, node, GLAY_PSEUDO_NONE, &style, &version, error);
+  GLAY_Result r = glay__gen_style(c, node, GLAY_PSEUDO_NONE, &style, &version, error);
   if (r == GLAY_OK && !style) {
     return glay__gen_fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
   }

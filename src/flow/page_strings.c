@@ -218,7 +218,7 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
   GMARK_CSS_Computed_Style * style = NULL;
   GLAY_DisplayRead d;
   uint64_t version;
-  GLAY_Result r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error);
+  GLAY_Result r = glay__gen_style(c, n, pseudo, &style, &version, error);
   const GMARK_CSS_Value * content = r == GLAY_OK && style ? gmark_css_computed_root(style, c->props.content) : NULL;
   if (content && (pseudo == GLAY_PSEUDO_MARKER ? glay__marker_generates(&c->props, style, of) : !glay__is_keyword(content, "none") && !glay__is_keyword(content, "normal")) &&
       (r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK && d.kind != GLAY_DISPLAY_NONE) {
@@ -320,7 +320,7 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
   one = &w->items[w->count++];
   memset(one, 0, sizeof *one);
   one->node = n;
-  if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &one->style, &version, error)) != GLAY_OK) {
+  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &one->style, &version, error)) != GLAY_OK) {
     return r;
   }
   if (!one->style) {
@@ -457,7 +457,7 @@ GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t dep
     /* "the 'string-set' property must have no effects on descendants of that element" (CSS Generated Content 3) */
     return contained ? GLAY_OK : note_strings(c, n, made->style, at, around, made->contents, error);
   }
-  if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK || !style) {
+  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK || !style) {
     return r;
   }
   if (made->running) {
@@ -503,7 +503,7 @@ GLAY_Result glay__page_note_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GL
     GLAY_PageName one;
     uint64_t version;
     memset(&one, 0, sizeof one);
-    if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &one.style, &version, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &one.style, &version, error)) != GLAY_OK) {
       return r;
     }
     one.node = n;
@@ -881,7 +881,7 @@ static GLAY_Result edge_of(GLAY_Context * c, GLAY_Node n, bool * makes_none, GMA
   GMARK_CSS_Computed_Style * style = NULL;
   GLAY_DisplayRead d;
   uint64_t version;
-  GLAY_Result r = t->style(t->user, n, GLAY_PSEUDO_NONE, &style, &version, error);
+  GLAY_Result r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &style, &version, error);
   *makes_none = true;
   if (r == GLAY_OK && style && (r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK && d.kind != GLAY_DISPLAY_NONE) {
     *makes_none = false;

@@ -182,9 +182,7 @@ TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
   // background-color and color are paint; a shorthand is asked through its longhands, which are what is refused.
   EXPECT_TRUE(refused("background-color: red; color: blue").empty());
   std::vector<std::string> r = refused("columns: 2 100px / 50px");
-  EXPECT_FALSE(has(r, "columns"));
-  EXPECT_FALSE(has(r, "column-count"));
-  EXPECT_TRUE(has(r, "column-height"));
+  EXPECT_TRUE(r.empty()); // (all of its longhands are built)
   // A corner shape changes how layout-paint draws a corner and nothing layout places, so its longhands and
   // shorthands are paint entries (the ledger's `corner-shape` group) and are never refused.
   EXPECT_TRUE(refused("corner-shape: bevel").empty());
@@ -192,7 +190,7 @@ TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
 }
 
 TEST(Refusal, RefusalsComeInTheLedgersOrder) {
-  std::vector<std::string> r = refused("string-set: a 'b'; float-offset: 10px; fit-tolerance: 10px");
+  std::vector<std::string> r = refused("float-reference: column; float-offset: 10px; fit-tolerance: 10px");
   ASSERT_GE(r.size(), 3u);
   for (size_t i = 1; i < r.size(); i++) {
     EXPECT_LT(r[i - 1], r[i]);
@@ -207,7 +205,7 @@ bool stop_first(void * user, const GLAY_PropertyEntry *) {
 } // namespace
 
 TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
-  GMARK_CSS_Computed_Style * s = styles().style("string-set: a 'b'; float-offset: 10px; fit-tolerance: 10px");
+  GMARK_CSS_Computed_Style * s = styles().style("float-reference: column; float-offset: 10px; fit-tolerance: 10px");
   int calls = 0;
   size_t count = 99;
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, stop_first, &calls, &count, nullptr), GLAY_OK);
@@ -215,7 +213,7 @@ TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
   EXPECT_EQ(count, 1u);
   // NULL counts them all.
   EXPECT_EQ(glay_refusal_check_style(styles().check(), s, nullptr, nullptr, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(count, refused("string-set: a 'b'; float-offset: 10px; fit-tolerance: 10px").size());
+  EXPECT_EQ(count, refused("float-reference: column; float-offset: 10px; fit-tolerance: 10px").size());
   gmark_css_computed_free(s);
 }
 
