@@ -277,6 +277,32 @@ TEST(Ruby, BoxesAroundNoText) {
   }
 }
 
+// A base whose boxes hold no text has an annotation as an empty base has: the annotation stands where one over no base does.
+TEST(Ruby, AnAnnotationOverBoxesAroundNoText) {
+  for (const char * rt : {"pp", ""}) {
+    std::vector<Rect> want;
+    for (const char * base : {"", "<b></b>", "<b><i></i></b>", "<b></b><i></i>", "<object></object>", "<slot></slot>", "<rb></rb>", "<rb><b></b></rb>"}) {
+      SCOPED_TRACE(base);
+      Page p(std::string("<div id=a>Y<ruby id=r>") + base + "<rt id=t>" + rt + "</rt></ruby><span id=y>Y</span></div><div id=b>Y<ruby>X<rt>p</rt>" + base +
+              "<rt id=u>" + rt + "</rt></ruby><span id=z>Y</span></div>",
+          kBase);
+      Context cx(p, false);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+      std::vector<Rect> got;
+      for (const char * id : {"#a", "#r", "#t", "#y", "#b", "#u", "#z"}) {
+        got.push_back(l.at(p.el(id)));
+      }
+      if (want.empty()) {
+        want = got;
+        EXPECT_EQ(got[2].w, *rt ? 20 * 64 : 0);
+      }
+      EXPECT_EQ(got, want);
+    }
+  }
+}
+
 // An annotation of font size 0 (`rt { font-size: 0 }`) takes no room of its own, so its base stands as it does alone.
 TEST(Ruby, AnAnnotationOfFontSizeZero) {
   Page p("<div id=a>Y<ruby>XX<rt id=t style='font-size:0'>pppppp</rt></ruby><span id=y>Y</span></div>", kBase);

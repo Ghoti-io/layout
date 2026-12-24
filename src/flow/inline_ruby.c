@@ -1842,6 +1842,13 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
         if (r != GLAY_OK) {
           goto done;
         }
+        /* An anonymous base of boxes that hold no text (`<ruby><b></b><rt>`): an empty one's object too. */
+        if (base->kind == GLAY_RUBY_BASE_ANON && b->count == spans[2 * i]) {
+          if ((r = glay__inline_add_span(b, "\xEF\xBF\xBC", 3, in == SIZE_MAX ? b->root_style : b->elems[in].style, in, error)) != GLAY_OK) {
+            goto done;
+          }
+          b->info[b->count - 1].ruby_empty = true;
+        }
         /* A base box that holds no text (`<rb></rb>`): an object of no advance in it, as in an anonymous empty one, for
            its column to stand on. */
         if (base->kind == GLAY_RUBY_BASE_BOX && b->count == spans[2 * i] && first_elem < b->ecount &&
