@@ -2548,8 +2548,8 @@ internal error. Box generation inlinifies what markup cannot, here and in a
 run-in: a form control or a fieldset whose `display` is a part of a table
 (inlinification leaves a layout-internal display alone, but these make a block
 container whatever part they name), a marker group and scroll buttons, which
-go beside their scroll container and not in it, and the formula in a `math` of
-an inline flow display, and a frameset, which is an atomic inline there.
+go beside their scroll container and not in it, and a frameset, which is an atomic
+inline there.
 
 A float inside a ruby box takes no part in the ruby. Floats "are trapped by the ruby container's containing
 block, not any of the ruby box types" (CSS Ruby 1, 2.1), so it is one of the floats of the paragraph the ruby is in: it goes to
@@ -3200,8 +3200,10 @@ not between two, so it stays where it was, and collapses. Any other run-in is
 an inline box like any other, in an anonymous block box with the inline
 content after it. A run-in inlinifies its contents (CSS Display 3 §5, and
 §2.7 through the inline boxes in it), which markup computes: a block inside it
-is an `inline-block`, so it holds no in-flow block-level box, and one that
-reaches layout is an internal error. No pinned browser implements `run-in`, so its cases are unit
+is an `inline-block`. Where a box is made it is known which box holds it, so that is
+where one that is block-level is an internal error, as in a ruby box: not a child
+element's, since a details' children are in its `::details-content` and a control's in
+the control's own box, which are atomic inlines there and hold blocks. No pinned browser implements `run-in`, so its cases are unit
 tests only (`test_marker.cpp`), worked from the section's text. A restyle that
 makes or unmakes a run-in rebuilds the boxes.
 

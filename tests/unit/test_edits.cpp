@@ -57,6 +57,7 @@ const char * const kSheet =
     ".cr{counter-reset:k 3} .rv{counter-reset:reversed(k)} .ci{counter-increment:k} .cn::before{content:counter(k,lower-roman) ' '}"
     ".cs::after{content:counters(k,'.')} .st{contain:style}"
     "body{quotes:'X' 'XX' 'XXX' 'XXXX'} .qo::before{content:open-quote} .qc::after{content:close-quote}"
+    ".di::details-content{display:inline} .dc::details-content{display:contents} button{appearance:none;font:inherit;padding:0}"
     ".be::before{content:'XX '} .af::after{content:'';display:block;height:3px}"
     ".l{float:left} .r{float:right} .ab{position:absolute} .fd{position:fixed;top:3px} .re{position:relative;top:1px}"
     ".mc{columns:2;column-gap:4px} .pr{white-space:pre} .lc{line-clamp:2} .sk{content-visibility:hidden} .vr{writing-mode:vertical-rl;height:50px}"
@@ -64,11 +65,11 @@ const char * const kSheet =
     ".h{height:7px} .w{width:60px} .p{padding:2px} .m{margin:5px 0} .f{font-size:20px}";
 
 const char * const kClasses[] = {"bl", "in", "co", "co", "no", "ib", "ro", "li", "is", "ri", "tb", "it", "tg", "th", "tr", "td", "td", "tc", "cl",
-    "rb", "kr", "rt", "ba", "fx", "fi", "gd", "lb", "od", "fl", "fe", "ff", "cr", "rv", "ci", "cn", "cs", "st", "qo", "qc", "be", "af", "l", "r",
+    "rb", "kr", "rt", "ba", "fx", "fi", "gd", "lb", "od", "fl", "fe", "ff", "cr", "rv", "ci", "cn", "cs", "st", "qo", "qc", "be", "af", "di", "dc", "l", "r",
     "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "gr", "sm", "h", "w", "p", "m", "f", "", "", "", "", "", ""};
 
 const char * const kTags[] = {"div", "div", "div", "div", "p", "span", "span", "span", "b", "q", "ul", "ol", "li", "table", "tbody", "tr", "td",
-    "ruby", "rt", "br", "fieldset", "legend", "details", "summary"};
+    "ruby", "rt", "br", "fieldset", "legend", "details", "details", "summary", "button", "object"};
 
 const char * const kTexts[] = {"X", "XX XXX X", " ", "", "\n", "'", " XXXX ", "XXXXXXXXXXXXXXXXXXXXXXXX", "XX XX XX XX XX XX XX XX XX XX XX XX"};
 
@@ -105,6 +106,16 @@ Node * element(Page & p, const char * tag, const std::string & cls) {
   return n;
 }
 
+// One of the kinds of element there are; half of the details are open.
+Node * any_element(std::mt19937 & rng, Page & p, const std::string & cls) {
+  const char * tag = one(rng, kTags);
+  Node * n = element(p, tag, cls);
+  if (std::string(tag) == "details" && rng() % 2) {
+    EXPECT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "open", "", 0), GMARK_TREE_OK);
+  }
+  return n;
+}
+
 void insert(Node * parent, Node * child, Node * before = nullptr) {
   EXPECT_EQ(gmark_tree_insert_before(parent, child, before), GMARK_TREE_OK);
 }
@@ -114,10 +125,11 @@ std::string written(const Node * n) {
   if (is_text(n)) {
     return data(n);
   }
-  GMARK_Tree_Attribute a{};
+  GMARK_Tree_Attribute a{}, o{};
   const bool any = gmark_tree_element_get_attribute(n, nullptr, "class", &a) && a.value_length;
   const std::string name = gmark_tree_element_local_name(n);
-  std::string s = "<" + name + (any ? " class='" + std::string(a.value, a.value_length) + "'" : "") + ">";
+  const bool open = gmark_tree_element_get_attribute(n, nullptr, "open", &o);
+  std::string s = "<" + name + (open ? " open" : "") + (any ? " class='" + std::string(a.value, a.value_length) + "'" : "") + ">";
   for (const Node * k = gmark_tree_node_first_child(n); k; k = gmark_tree_node_next_sibling(k)) {
     s += written(k);
   }
@@ -253,7 +265,7 @@ void grow(std::mt19937 & rng, Page & p, Node * parent, int deep, int * left) {
     if (rng() % 4 == 0) {
       cls += std::string(" ") + one(rng, kClasses);
     }
-    Node * n = element(p, one(rng, kTags), cls);
+    Node * n = any_element(rng, p, cls);
     insert(parent, n);
     if (deep > 1) {
       grow(rng, p, n, deep - 1, left);
@@ -343,7 +355,7 @@ bool edit(std::mt19937 & rng, Page & p, Edit * made, std::vector<GLAY_Change> * 
     }
     else {
       int left = 6;
-      child = element(p, one(rng, kTags), one(rng, kClasses));
+      child = any_element(rng, p, one(rng, kClasses));
       grow(rng, p, child, 2, &left);
     }
     insert(at.node, child, a_child(rng, at.node));
@@ -395,7 +407,7 @@ bool edit(std::mt19937 & rng, Page & p, Edit * made, std::vector<GLAY_Change> * 
 class RandomEdits : public ::testing::TestWithParam<unsigned> {};
 
 TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
-  size_t compared = 0, changed[kKinds][kDepths] = {};
+  size_t compared = 0, one_build = 0, changed[kKinds][kDepths] = {};
   for (unsigned seq = 0; seq < 30; seq++) {
     std::mt19937 rng(GetParam() * 30 + seq + 7001);
     Page p("", kSheet);
@@ -429,7 +441,12 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
                                << before << "\nbecame\n" << written(p.el("body")) << "\n" << apart(got, want);
       ASSERT_EQ(want.result, GLAY_OK) << want.said << "\n" << written(p.el("body"));
       const GLAY_ContextStats fresh = glay_context_stats(scratch.c);
-      ASSERT_EQ(fresh.boxes, fresh.box_builds * want.count);
+      // (A reversed counter's value is known when the tree has been made once: until then there is no number to take a first letter from.)
+      ASSERT_LE(fresh.boxes, fresh.box_builds * want.count);
+      if (fresh.box_builds == 1) {
+        ASSERT_EQ(fresh.boxes, want.count);
+        one_build++;
+      }
       ASSERT_LE(is.boxes - was.boxes, std::max<uint64_t>(is.box_builds - was.box_builds, 1) * want.count);
       if (edits.size() == 1 && !(got == last)) {
         changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
@@ -439,6 +456,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     }
   }
   EXPECT_EQ(compared, 600u);
+  EXPECT_GE(one_build, 100u);
   // The population: edits that changed what is laid out, of each kind, and of the content at every depth.
   size_t content[kDepths] = {}, all = 0;
   for (int kind = 0; kind < kKinds; kind++) {

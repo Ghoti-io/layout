@@ -1740,20 +1740,6 @@ static bool one_picture(const GLAY_Context * c, GLAY_Node n) {
          html_named(c, n, "meter") || html_named(c, n, "progress");
 }
 
-/* glay__gen_control(), of an element whose rendering has not been read. */
-static GLAY_Result control_found(GLAY_Context * c, GLAY_Node n, bool * is, GLAY_Error * error) {
-  GLAY_HtmlRendering html;
-  GLAY_Result r = GLAY_OK;
-  memset(&html, 0, sizeof html);
-  html.size = sizeof html;
-  html.frameset_border_width = -1;
-  if (html_named(c, n, "input") && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_HTML_RENDERING)) {
-    r = c->tree->html_rendering(c->tree->user, n, &html, error);
-  }
-  *is = r == GLAY_OK && glay__gen_control(c, n, html.input);
-  return r;
-}
-
 bool glay__gen_display_has(const GMARK_CSS_Value * v, const char * word) {
   if (v && v->kind == GMARK_CSS_VAL_LIST) {
     for (size_t i = 0; i < v->child_count; i++) {
@@ -2171,24 +2157,24 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   if (place && place->inlinifies && !out->oof && !out->top &&
       (display.kind == GLAY_DISPLAY_BLOCK || display.kind == GLAY_DISPLAY_FLOW_ROOT) &&
-      (scroll_pseudo(pseudo) || out->math || (!out->part && glay__gen_table_part(display.table))) &&
+      (scroll_pseudo(pseudo) || (!out->part && glay__gen_table_part(display.table))) &&
       glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "none")) {
     /* Inlinified here, where markup cannot. Inlinification "has no effect on layout-internal boxes" (CSS Display 3, 2.7), so
        the `display` of a part of a table is left as it is; but an element that HTML makes a block container whatever part it
        is (a control, a fieldset) is none. The boxes beside a scroll container are its siblings, not its children, so that what
-       holds them is not what markup knows to be their parent. And markup takes inlinification no further than a `math`,
-       though one with an inline flow display is an inline box like any other (both pinned browsers, in a ruby). */
+       holds them is not what markup knows to be their parent. */
     display.kind = GLAY_DISPLAY_INLINE_BLOCK;
   }
-  if (place && place->ruby && !out->oof && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
+  if (place && place->inlinifies && !out->oof && !out->top && display.kind != GLAY_DISPLAY_INLINE && display.kind != GLAY_DISPLAY_INLINE_BLOCK &&
       display.kind != GLAY_DISPLAY_CONTENTS && (!out->part || out->part == GLAY_TABLE_BOX_WRAPPER)) {
     /* (Inlinification "has no effect on layout-internal boxes", CSS Display 3, 2.7: an anonymous inline-table goes around
        a part of a table.) CSS Ruby 1, 2.2 step 1 inlinifies every in-flow box a ruby box directly contains, and an inline box inlinified
        inlinifies its own in-flow children in turn (CSS Display 3, 2.7), which markup computes: no in-flow box inside a
        ruby box is block-level. One that is, is a float or absolutely positioned, and takes no part in the ruby (inline_ruby.c,
-       ruby_oofs()). */
-    r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup computed a block-level display for an in-flow box inside a ruby box, which "
-                                        "CSS Ruby 1, 2.2 inlinifies", "display");
+       ruby_oofs()). A run-in box does the same (CSS Display 3, 5): a block-level box in it would break it around that block (CSS 2
+       §9.2.1.1), and the block box after it, moved into, could not hold it. */
+    r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup computed a block-level display for an in-flow box inside a ruby or run-in box, which "
+                                        "CSS Ruby 1, 2.2 and CSS Display 3, 5 inlinify", "display");
     goto done;
   }
   if ((r = metrics_check(c, n, pseudo, style, error)) != GLAY_OK) {
@@ -4214,82 +4200,11 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
   return GLAY_OK;
 }
 
-/* Whether element `n`'s content holds an in-flow block-level box in its own flow: a child whose display is block-level
-   and that is neither floated nor absolutely positioned, or one inside a child that is an inline box or has `display:
-   contents`. */
-static GLAY_Result holds_block(GLAY_Context * c, GLAY_Node n, bool * out, GLAY_Error * error) {
-  const GLAY_StyledTree * t = c->tree;
-  GMARK_CSS_Computed_Style * own = NULL;
-  uint64_t version = 0;
-  GLAY_DisplayRead self;
-  GLAY_Result r;
-  *out = false;
-  if ((r = t->style(t->user, n, GLAY_PSEUDO_NONE, &own, &version, error)) != GLAY_OK) {
-    return r;
-  }
-  if (own) {
-    bool control = false;
-    if ((r = control_found(c, n, &control, error)) != GLAY_OK || control) {
-      gmark_css_computed_free(own);
-      return r; /* a block container whatever its display (element_in()) */
-    }
-  }
-  if (own) {
-    r = glay__read_display(&c->props, own, &self, error);
-    gmark_css_computed_free(own);
-    if (r != GLAY_OK || self.kind != GLAY_DISPLAY_INLINE) {
-      return r; /* an atomic run-in (`run-in flow-root`, `run-in flex`, `run-in grid`) holds blocks and items of its own */
-    }
-  }
-  /* The subtree in order, walked by the tree's own links and not by a call, so that any depth of inline boxes takes no
-     more of the C stack (design.md §1). */
-  GLAY_Node k = t->first_child(t->user, n);
-  while (k && !*out && r == GLAY_OK) {
-    bool into = false;
-    GMARK_CSS_Computed_Style * s = NULL;
-    uint64_t v = 0;
-    GLAY_DisplayRead d;
-    if (t->kind(t->user, k) == GLAY_NODE_ELEMENT && !elsewhere_goes(c, k) &&
-        (r = t->style(t->user, k, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
-      return r;
-    }
-    if (s) {
-      r = glay__read_display(&c->props, s, &d, error);
-      if (r == GLAY_OK && (d.kind == GLAY_DISPLAY_BLOCK || d.kind == GLAY_DISPLAY_FLOW_ROOT)) {
-        const GMARK_CSS_Value * pos = gmark_css_computed_root(s, c->inl.p.position);
-        *out = glay__is_keyword(gmark_css_computed_root(s, c->inl.p.float_), "none") &&
-               !glay__is_keyword(pos, "absolute") && !glay__is_keyword(pos, "fixed");
-      }
-      gmark_css_computed_free(s);
-      into = r == GLAY_OK && !*out && (d.kind == GLAY_DISPLAY_INLINE || d.kind == GLAY_DISPLAY_CONTENTS) &&
-             t->first_child(t->user, k);
-      if (into) {
-        bool control = false;
-        r = control_found(c, k, &control, error);
-        into = r == GLAY_OK && !control;
-      }
-    }
-    if (into) {
-      k = t->first_child(t->user, k);
-      continue;
-    }
-    while (k && !t->next_sibling(t->user, k)) {
-      k = t->parent(t->user, k);
-      if (k == n) {
-        k = NULL;
-      }
-    }
-    k = k ? t->next_sibling(t->user, k) : NULL;
-  }
-  return r;
-}
-
 /* A run-in element `n` of block frame `fi`: whether it waits for the block box after it, and if so it is kept. */
 static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * deferred, GLAY_Error * error) {
   GLAY_Node target = NULL, next = NULL;
   GLAY_Pseudo tp = GLAY_PSEUDO_NONE, np = GLAY_PSEUDO_NONE;
   Kids k = frame_kids(&c->frames[fi]);
-  bool block = false;
   GLAY_Result r;
   *deferred = false;
   if (n == c->runin_emitting || c->frames[fi].kind != FRAME_BLOCK) {
@@ -4301,16 +4216,6 @@ static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * 
   kids_next(c, &k, n, GLAY_PSEUDO_NONE, &next, &np);
   if ((r = following_block(c, fi, next, np, &target, &tp, error)) != GLAY_OK || !target) {
     return r;
-  }
-  /* A run-in box with a flow inner display inlinifies its contents (CSS Display 3, 5), and an inline box inlinified
-     inlinifies its own in-flow children in turn (2.7), which markup computes: it holds no in-flow block-level box, which
-     would break it around that block (CSS 2 §9.2.1.1) and which the block after it, moved into, could not hold. */
-  if ((r = holds_block(c, n, &block, error)) != GLAY_OK) {
-    return r;
-  }
-  if (block) {
-    return glay__gen_fail(error, GLAY_ERR_INTERNAL,
-        "markup computed a block-level display for an in-flow box inside a run-in, which CSS Display 3, 5 inlinifies", "display");
   }
   if (c->runin_count && (c->runin_target != target || c->runin_target_pseudo != tp || c->runin_frame != fi)) {
     return glay__gen_fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");

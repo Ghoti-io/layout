@@ -588,6 +588,70 @@ TEST(TableBoxes, AFormulaInAnInlineMathInARuby) {
   }
 }
 
+// What a run-in box and a ruby one hold is inlinified, through each inline box in them (CSS Display 3, 2.7 and 5; CSS Ruby 1, 2.2),
+// and what is in another box there is as it is: in a details' ::details-content, a control or a fieldset, whatever their own
+// display. The boxes that no element is for count, not the elements around: `P` is the block box asked about.
+TEST(TableBoxes, WhatIsInlinifiedInARunInAndARuby) {
+  const struct {
+    const char * open;
+    const char * close;
+    char p; // B: a block box, J: an inline-block
+    bool held; // by the box of `K`, where that is one, and not by one in it
+    const char * sheet = "";
+  } all[] = {
+      {"<x-y id=K>", "</x-y>", 'J', true},
+      {"<x-y id=K><x-y class=n>", "</x-y></x-y>", 'J', true},
+      {"<slot id=K>", "</slot>", 'J', true},
+      {"<object id=K>", "</object>", 'J', true},
+      {"<ruby id=K>", "</ruby>", 'J', false},
+      {"<details open id=K>x", "</details>", 'B', true},
+      {"<details open id=K><summary id=S>s</summary>x", "</details>", 'B', true},
+      {"<details open id=K>x", "</details>", 'J', false, "#K::details-content{display:inline}"},
+      {"<details open id=K>x", "</details>", 'J', false, "#K::details-content{display:contents}"},
+      {"<details open id=K><summary id=S class=i>", "</summary></details>", 'J', false},
+      {"<fieldset id=K>", "</fieldset>", 'B', true},
+      {"<fieldset id=K><legend id=L class=i>", "</legend></fieldset>", 'B', false},
+      {"<fieldset id=K><legend id=L>l</legend><x-y>", "</x-y></fieldset>", 'B', true},
+      {"<fieldset class=n>", "</fieldset>", 'J', true},
+      {"<button id=K>", "</button>", 'B', true},
+      {"<button id=K><x-y>", "</x-y></button>", 'B', true},
+      {"<button class=n>", "</button>", 'J', true},
+  };
+  const std::string z = "<x-y class=b id=Z>z</x-y>";
+  for (const auto & k : all) {
+    const std::string body = std::string(k.open) + "<x-y class=b id=P>p</x-y>" + k.close, sheet = std::string(kParts) + "button{appearance:none}.i{display:inline}" + k.sheet;
+    const std::string want = std::string(1, k.p) + "P['p']";
+    for (const char * display : {"inline", "block", "inline-block", "run-in"}) {
+      const std::string own = sheet + "#K{display:" + display + "}";
+      const bool own_box = std::string(k.open).find("id=K") != std::string::npos;
+      const bool block = std::string(display) == "block" || std::string(display) == "inline-block"; // it is an inline-block, and what is in it a block
+      const std::string held = k.held && own_box && block ? "BP['p']" : want;
+      if (!k.held && block) {
+        continue; /* (the box between has a display of its own) */
+      }
+      for (const std::string & around : {"<x-y id=Y style='display:run-in'>x" + body + "</x-y>" + z, "<x-y id=Y style='display:run-in'><x-y id=I>x" + body + "</x-y></x-y>" + z,
+               "<ruby id=Y>x" + body + "</ruby>" + z}) {
+        const std::string got = boxes(around, own);
+        EXPECT_NE(got.find(held), std::string::npos) << display << " " << around << ": " << got;
+      }
+      if (own_box && std::string(display) == "run-in") {
+        const std::string got = boxes(body + z, own);
+        EXPECT_NE(got.find(want), std::string::npos) << "itself " << body << ": " << got;
+      }
+    }
+  }
+  // A pseudo-element is a box like another, and has none in it.
+  for (const char * display : {"block", "flow-root", "list-item"}) {
+    const std::string sheet = std::string(kParts) + ".x::before,.x::after{content:'v';display:" + display + "}";
+    const std::string got = boxes("<x-y class=x id=Y style='display:run-in'><x-y class=x id=I>x</x-y></x-y>" + z, sheet);
+    size_t count = 0;
+    for (size_t at = 0; (at = got.find("J::", at)) != std::string::npos; at++) {
+      count++;
+    }
+    EXPECT_EQ(count, 4u) << display << ": " << got;
+  }
+}
+
 // The legend of a fieldset is in no ruby box, though the fieldset's display names one.
 TEST(TableBoxes, TheLegendOfABlockRubyFieldset) {
   EXPECT_EQ(boxes("<fieldset id=F style='display:block ruby'><legend id=L>l</legend>x</fieldset>"), "BF[BL['l']b['x']]");
