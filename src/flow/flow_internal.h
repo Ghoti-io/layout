@@ -169,7 +169,21 @@ GLAY_Result glay__block_in_filled(const GLAY_Box * box, bool * out, GLAY_Error *
     which says what `*definite` and `*content` are). */
 GLAY_Result glay__calc_content(const GLAY_SizeValue * sv, const GLAY_Unit * basis, bool border_box, GLAY_Unit pb,
     GLAY_Unit * out, bool * clamped, GLAY_Error * error);
+/** What a box's automatic block size goes through that is not a length known beforehand: the calc-size() of its height, min and max
+    whose basis is that size (`sv[0]`, `sv[1]` and `sv[2]`; `calc` NULL for none), percentages of `basis` (NULL: of zero). */
+typedef struct GLAY_BlockCalc {
+  const GLAY_SizeValue * sv;
+  const GLAY_Unit * basis;
+  bool border_box;
+  GLAY_Unit pb; ///< The block-axis padding and border.
+} GLAY_BlockCalc;
+/** The content-box block size for the automatic one `content`: `calc` and the max and min applied, the max first (CSS 2, 10.7). */
+GLAY_Result glay__block_held(const GLAY_BlockCalc * calc, GLAY_Unit content, const GLAY_Unit * max, GLAY_Unit min, GLAY_Unit * out,
+    bool * clamped, GLAY_Error * error);
 GLAY_Result glay__block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
+    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error);
+/* The same of a min size, a percentage of which with no basis "is treated as '0'" (CSS 2, 10.7), whatever length is added to it. */
+GLAY_Result glay__block_axis_min(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
     bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error);
 
 /** Read a sizing property of `style`. ::GLAY_ERR_INTERNAL when markup has no value for it, or one layout does not know. */
@@ -182,9 +196,6 @@ bool glay__size_is_intrinsic(GLAY_SizeValueKind kind);
 
 /** Whether a size value is stretch-fit sizing: `stretch`, `stretch()` and `contain` (GLAY_SV_CONTAIN). */
 bool glay__size_is_stretch(GLAY_SizeValueKind kind);
-/* The same of a min size, a percentage of which with no basis "is treated as '0'" (CSS 2, 10.7), whatever length is added to it. */
-GLAY_Result glay__block_axis_min(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
-    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error);
 
 /** CSS Overflow 4, `continue`: whether a block container with `style` is a line-clamp container (`continue: collapse`, or
     `-webkit-legacy` on a vertical legacy box, gmark_css_computed_is_vertical_webkit_box()). Box generation makes such a

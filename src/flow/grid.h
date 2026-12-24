@@ -264,6 +264,7 @@ typedef struct GLAY_GridInput {
   GLAY_Unit min_block;
   bool has_max;
   GLAY_Unit max_block;
+  GLAY_BlockCalc calc; ///< What its automatic block size goes through besides (`sv` NULL: nothing).
   bool no_items; ///< Size the tracks as if there were no item (size containment).
   /** For a subgrid: the box's border, padding and scrollbar gutters, and its margins (`auto` as zero), by its own inline
       start and end and block start and end. */

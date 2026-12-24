@@ -2102,10 +2102,12 @@ again:
       for (size_t l = 0; l < f->line_count; l++) {
         f->inner = glay_unit_max_of(f->inner, f->lines[l].outer);
       }
-      if (in->has_max) {
-        f->inner = glay_unit_min_of(f->inner, in->max_block);
+      f->automatic = f->inner;
+      f->has_automatic = true;
+      if ((r = glay__block_held(&in->calc, f->inner, in->has_max ? &in->max_block : NULL, in->min_block, &f->inner, in->clamped,
+               error)) != GLAY_OK) {
+        return r;
       }
-      f->inner = glay_unit_max_of(f->inner, in->min_block);
     }
     for (size_t l = 0; l < f->line_count; l++) {
       resolve(f, &f->lines[l], f->inner, in->clamped);
@@ -2267,10 +2269,12 @@ again:
           ln->cross = in->content_block->value;
         }
         else {
-          if (in->has_max) {
-            ln->cross = glay_unit_min_of(ln->cross, in->max_block);
+          f->automatic = ln->cross;
+          f->has_automatic = true;
+          if ((r = glay__block_held(&in->calc, ln->cross, in->has_max ? &in->max_block : NULL, in->min_block, &ln->cross,
+                   in->clamped, error)) != GLAY_OK) {
+            return r;
           }
-          ln->cross = glay_unit_max_of(ln->cross, in->min_block);
           f->cross_extent = ln->cross;
         }
       }
@@ -2290,11 +2294,12 @@ again:
         cross = in->content_block->value;
       }
       else {
-        cross = total;
-        if (in->has_max) {
-          cross = glay_unit_min_of(cross, in->max_block);
+        f->automatic = total;
+        f->has_automatic = true;
+        if ((r = glay__block_held(&in->calc, total, in->has_max ? &in->max_block : NULL, in->min_block, &cross, in->clamped,
+                 error)) != GLAY_OK) {
+          return r;
         }
-        cross = glay_unit_max_of(cross, in->min_block);
         f->cross_extent = cross;
       }
       f->cross_inner = cross;
@@ -2452,6 +2457,14 @@ GLAY_Unit glay__flex_lines_total(const GLAY_Flex * f) {
 
 GLAY_Unit glay__flex_cross_extent(const GLAY_Flex * f) {
   return f ? f->cross_extent : glay_unit_zero();
+}
+
+bool glay__flex_automatic(const GLAY_Flex * f, GLAY_Unit * out) {
+  if (!f || !f->has_automatic) {
+    return false;
+  }
+  *out = f->automatic;
+  return true;
 }
 
 size_t glay__flex_baseline_item(const GLAY_Flex * f, bool last, bool * item_last) {

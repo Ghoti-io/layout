@@ -699,6 +699,32 @@ TEST(Measure, AMinimumOfALengthAndAPercentageOfNothing) {
   EXPECT_EQ(m.h("#y"), 40) << "a maximum is none";
 }
 
+// The items of a container whose automatic height goes through a calc-size() are sized, stretched and aligned in the height
+// that comes of it, as in one its max-height holds (web-platform-tests, calc-size-flex-008 the first).
+TEST(Measure, ACalculatedAutomaticHeightHoldsWhatIsInIt) {
+  const struct {
+    const char * sheet, * item;
+    int box, height;
+    int last;   // the last item's place in the container
+  } cases[] = {
+      {"display:flex;flex-flow:column wrap;height:calc-size(auto, min(size, 100px))", "height:60px", 100, 50, 50},
+      {"display:flex;flex-direction:column;height:calc-size(auto, size + 40px)", "height:60px;flex-grow:1", 160, 80, 80},
+      {"display:flex;height:calc-size(auto, size + 40px)", "min-height:60px", 100, 100, 0},
+      {"display:flex;height:calc-size(auto, size + 40px);align-items:end", "min-height:60px", 100, 60, 40},
+      {"display:flex;flex-wrap:wrap;height:calc-size(auto, size + 40px);align-content:end", "height:60px;width:100%", 160, 60, 100},
+      {"display:flex;height:auto;max-height:calc-size(max-content, size / 2);align-items:end", "height:60px", 30, 60, -30},
+      {"display:grid;height:calc-size(auto, size + 40px);align-content:end", "height:60px", 160, 60, 100},
+      {"display:grid;height:calc-size(auto, size * 2);grid-template-rows:50% 50%", "min-height:60px", 240, 120, 120},
+  };
+  for (const auto & k : cases) {
+    Widths t(std::string("<div id=r><div id=x><div id=a style='") + k.item + "'></div><div id=b style='" + k.item + "'></div></div></div>",
+        std::string("#r{display:flow-root;width:200px} #x{") + k.sheet + "}");
+    EXPECT_EQ(t.h("#x"), k.box) << k.sheet;
+    EXPECT_EQ(t.h("#b"), k.height) << k.sheet;
+    EXPECT_EQ((t.at("#b").y - t.at("#x").y) / 64.0, k.last) << k.sheet;
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -56,6 +56,7 @@ typedef struct GLAY_FlexInput {
   GLAY_Unit min_block;                ///< Its min block size (content box),
   bool has_max;                       ///< and whether it has a max block size,
   GLAY_Unit max_block;                ///< which is this.
+  GLAY_BlockCalc calc;                ///< What its automatic block size goes through besides (`sv` NULL: nothing).
   const GLAY_Scrollport * scrollport; ///< The nearest scroll container, for the items' spaces.
   GLAY_Unit ortho_room;               ///< Where an item is orthogonal: the room its inline size fits into, in the container's block axis (CSS Writing Modes 4, 7.3.1).
   void (*absorb)(void * user, const GLAY_Dependencies * deps); ///< Take what an item's answer read.
@@ -152,6 +153,8 @@ size_t glay__flex_baseline_item(const GLAY_Flex * state, bool last, bool * item_
  * is definite or the container is a column.
  */
 GLAY_Unit glay__flex_cross_extent(const GLAY_Flex * state);
+/** The container's automatic block size as its lines give it, which a calc-size() is put on once; false where it was not found. */
+bool glay__flex_automatic(const GLAY_Flex * state, GLAY_Unit * out);
 void glay__flex_item(const GLAY_Flex * state, size_t index, GLAY_FlexPlaced * out);
 /**
  * The gaps of a container the run is done with (gaps.h), in the border box the content box starts at (`inline_start`,

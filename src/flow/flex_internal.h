@@ -134,6 +134,8 @@ struct GLAY_Flex {
   GLAY_Unit lines_total;  /* the sum of the lines' cross sizes and the gaps between them */
   const GLAY_Unit * line_room; /* set while an item's cross size is found again at its line's (9.4, step 11): the available space */
   GLAY_Unit cross_extent; /* the cross size of a row container of automatic height: its lines' (9.4, step 15), 0 otherwise */
+  GLAY_Unit automatic; /* the container's automatic block size before anything holds it, where `has_automatic` */
+  bool has_automatic;
   bool round;        /* the second round, with the collapsed items struts (9.4, step 10) */
   GMARK_CSS_Flow flow;    /* the container's */
   GLAY_AlignKind jdist;   /* `justify-content`: the distributing value, or GLAY_AK_NORMAL */

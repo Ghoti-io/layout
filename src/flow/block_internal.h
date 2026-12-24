@@ -690,6 +690,8 @@ GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error);
 
 /* ---- a multi-column container's columns (multicol.c) ---- */
 
+/* What the box's automatic block size goes through: `l`'s calculations, borrowed. */
+GLAY_BlockCalc glay__block_calc(BlockLocal * l);
 /** How high the box's content may be, where that is known before it is laid out: its content box, or as much as its `max-height` leaves that. */
 bool glay__block_height_limit(BlockLocal * l, GLAY_Unit * out);
 

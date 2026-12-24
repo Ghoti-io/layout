@@ -650,6 +650,7 @@ GLAY_Result glay__block_grid_input(const GLAY_BlockModeData * data, GLAY_ModeSte
   in->min_block = l->min_block;
   in->has_max = l->has_max;
   in->max_block = l->max_block;
+  in->calc = glay__block_calc(l);
   in->block_floor = !measuring && l->ratio_floor;
   in->scrollport = &l->scrollport;
   in->absorb = glay__block_flex_absorb;
@@ -711,6 +712,7 @@ static GLAY_Result flex_cross_trial(const GLAY_BlockModeData * data, GLAY_ModeSt
   in.min_block = l->min_block;
   in.has_max = l->has_max;
   in.max_block = l->max_block;
+  in.calc = glay__block_calc(l);
   in.scrollport = &l->scrollport;
   in.absorb = glay__block_flex_absorb;
   in.user = l;

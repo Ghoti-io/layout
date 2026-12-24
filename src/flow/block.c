@@ -88,6 +88,26 @@ GLAY_Result glay__calc_content(const GLAY_SizeValue * sv, const GLAY_Unit * basi
   return GLAY_OK;
 }
 
+GLAY_Result glay__block_held(const GLAY_BlockCalc * calc, GLAY_Unit content, const GLAY_Unit * max, GLAY_Unit min, GLAY_Unit * out,
+    bool * clamped, GLAY_Error * error) {
+  GLAY_Unit v[3] = {content, content, content};
+  GLAY_Result r;
+  for (int i = 0; calc->sv && i < 3; i++) {
+    if ((r = glay__calc_content(&calc->sv[i], calc->basis, calc->border_box, calc->pb, &v[i], clamped, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  *out = max ? glay_unit_min_of(v[0], *max) : v[0];
+  *out = glay_unit_max_of(*out, min);
+  if (calc->sv && calc->sv[2].calc) {
+    *out = glay_unit_min_of(*out, v[2]);
+  }
+  if (calc->sv && calc->sv[1].calc) {
+    *out = glay_unit_max_of(*out, v[1]);
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
     bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error) {
   GLAY_LengthKind kind;
@@ -140,6 +160,16 @@ GLAY_Result glay__block_axis(const GLAY_SizeValue * sv, const GLAY_Unit * basis,
   return glay__calc_content(sv, basis, border_box, pb, out, clamped, error);
 }
 
+GLAY_Result glay__block_axis_min(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
+    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error) {
+  const GLAY_Unit zero = glay_unit_zero();
+  GLAY_Result r = glay__block_axis(sv, basis, available, margins, border_box, pb, out, definite, content, clamped, error);
+  if (r != GLAY_OK || *definite || basis || sv->kind != GLAY_SV_LENGTH) {
+    return r;
+  }
+  return glay__block_axis(sv, &zero, available, margins, border_box, pb, out, definite, content, clamped, error);
+}
+
 /* Whether a sizing value is a length-percentage with a percentage in it. */
 bool glay__block_needs_basis(const GLAY_SizeValue * sv) {
   GLAY_Unit out;
@@ -158,16 +188,6 @@ static bool is_zero(GLAY_Unit u) {
 GLAY_Unit glay__block_content_block_start(BlockLocal * l) {
   return glay_unit_add(glay_unit_add(l->border.block_start, l->gutter.block_start, &l->clamped), l->padding.block_start,
       &l->clamped);
-}
-
-GLAY_Result glay__block_axis_min(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
-    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error) {
-  const GLAY_Unit zero = glay_unit_zero();
-  GLAY_Result r = glay__block_axis(sv, basis, available, margins, border_box, pb, out, definite, content, clamped, error);
-  if (r != GLAY_OK || *definite || basis || sv->kind != GLAY_SV_LENGTH) {
-    return r;
-  }
-  return glay__block_axis(sv, &zero, available, margins, border_box, pb, out, definite, content, clamped, error);
 }
 
 void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
@@ -1533,6 +1553,16 @@ static GLAY_Result content_size(BlockLocal * l, int which, GLAY_Unit content, GL
   return GLAY_OK;
 }
 
+GLAY_BlockCalc glay__block_calc(BlockLocal * l) {
+  GLAY_BlockCalc c;
+  c.sv = l->content_calc;
+  c.basis = l->has_calc_basis ? &l->calc_basis : NULL;
+  c.border_box = l->calc_bb;
+  c.pb = glay_unit_add(glay_unit_add(l->padding.block_start, l->border.block_start, &l->clamped),
+      glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
+  return c;
+}
+
 /* The box's border-box block size for its automatic block size `content` (its content box's, the block-axis gutter in it):
    its height, or that clamped by its min and max (§10.7), and the fill quirk's. */
 static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out, GLAY_Error * error) {
@@ -2537,6 +2567,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   in.min_block = l->min_block;
   in.has_max = l->has_max;
   in.max_block = l->max_block;
+  in.calc = glay__block_calc(l);
   in.scrollport = &l->scrollport;
   in.absorb = glay__block_flex_absorb;
   in.user = l;
@@ -2753,6 +2784,10 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
      placed in it need not reach. */
   /* A grid's content is its rows, whatever its items reach. */
   end = parts ? l->pos : data->grid ? glay__grid_block_extent(grid) : glay_unit_max_of(end, glay__flex_cross_extent(flex));
+  if (!parts && !data->grid && (l->content_calc[0].calc || l->content_calc[1].calc || l->content_calc[2].calc)) {
+    /* The items are already where the calculated size puts them, and it is calculated from the size before that. */
+    glay__flex_automatic(flex, &end);
+  }
   l->pos = end;
   if (data->grid) {
     GLAY_FragmentTracks * tracks;

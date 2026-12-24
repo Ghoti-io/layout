@@ -3161,8 +3161,9 @@ static GLAY_GridSpace row_space(const GLAY_Grid * g, const GLAY_GridInput * in) 
 }
 
 /* The rows placed in the container's block size: the definite one, or what the rows give held by its limits. */
-static void place_rows(GLAY_Grid * g, const GLAY_GridInput * in) {
+static GLAY_Result place_rows(GLAY_Grid * g, const GLAY_GridInput * in, GLAY_Error * error) {
   GLAY_Unit height;
+  GLAY_Result r;
   if (in->content_block->kind == GLAY_SIZE_DEFINITE) {
     height = in->content_block->value;
     if (in->block_floor) {
@@ -3177,10 +3178,13 @@ static void place_rows(GLAY_Grid * g, const GLAY_GridInput * in) {
   else {
     height = glay_unit_from_raw(
         glay__grid_tracks_total(g->tracks[1], g->extent.tracks[1], glay_unit_to_raw(g->gap[1])), in->clamped);
-    height = in->has_max ? glay_unit_min_of(height, in->max_block) : height;
-    height = glay_unit_max_of(height, in->min_block);
+    if ((r = glay__block_held(&in->calc, height, in->has_max ? &in->max_block : NULL, in->min_block, &height, in->clamped, error)) !=
+        GLAY_OK) {
+      return r;
+    }
   }
   place_tracks(g, in, 1, &height);
+  return GLAY_OK;
 }
 
 static GLAY_Result size_rows(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
@@ -3202,7 +3206,9 @@ static GLAY_Result size_rows(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
   if ((r = size_axis(g, step, in, 1, &space, error)) != GLAY_OK) {
     return r;
   }
-  place_rows(g, in);
+  if ((r = place_rows(g, in, error)) != GLAY_OK) {
+    return r;
+  }
   g->block_extent = glay_unit_from_raw(
       glay__grid_tracks_total(g->tracks[1], g->extent.tracks[1], glay_unit_to_raw(g->gap[1])), in->clamped);
   bool flexible = false;
@@ -3215,8 +3221,10 @@ static GLAY_Result size_rows(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
        that was already only that part of the content's. Browsers do, and a web-platform-tests page holds them to it
        (documentation/design.md, "Grid: what is built"). */
     GLAY_Unit height = g->block_extent;
-    height = in->has_max ? glay_unit_min_of(height, in->max_block) : height;
-    height = glay_unit_max_of(height, in->min_block);
+    if ((r = glay__block_held(&in->calc, height, in->has_max ? &in->max_block : NULL, in->min_block, &height, in->clamped, error)) !=
+        GLAY_OK) {
+      return r;
+    }
     if ((r = resolve_tracks(g, in, 1, &height, error)) != GLAY_OK) {
       return r;
     }
