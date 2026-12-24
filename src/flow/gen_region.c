@@ -274,7 +274,7 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Co
   gmark_css_computed_free(made.style);
   if (own) {
     /* (What is not taken here is refused as its box is made: element_in().) */
-    *out = *out && !made.part && !made.fieldset && !made.legend && !made.run_in && c->tree->fragment_style;
+    *out = *out && !made.fieldset && !made.legend && !made.run_in && c->tree->fragment_style;
     return GLAY_OK;
   }
   if (*out && made.fieldset) {

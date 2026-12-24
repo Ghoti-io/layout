@@ -36,7 +36,6 @@ column-height or column-wrap in a region	7.M5
 column-span in a region with columns	7.M5
 columns that move in a wrapping context	7.Z9
 continue: fragments on a flex or grid container	7.Z1b
-continue: fragments on a table cell or a caption	7.Z1b
 continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow	7.Z1b
 continue: paginate	7.Z1
 copy-into	7.P3b

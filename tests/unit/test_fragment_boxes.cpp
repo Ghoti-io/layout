@@ -30,6 +30,7 @@ extern "C" {
 
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -436,6 +437,30 @@ TEST(FragmentBoxes, ARunInStaysBeforeThem) {
   rows({{"width:50px;height:10px", "<div id=r>R</div><p>A</p><p>B</p>", "0,0 50x10 RA| 0,10 50x10 B|"}}, "#r{display:run-in}");
 }
 
+// The boxes of a cell are siblings, so cells of its row, each in a column of the table's own; those of a caption are captions.
+TEST(FragmentBoxes, CellsAndCaptions) {
+  const std::string sheet = "table{border-spacing:0} td,caption{padding:0;text-align:left} b{display:block;break-before:region;font-weight:normal}";
+  const auto table = [&](const std::string & in, const std::string & more = "") { return new Seen("<table id=t>" + in + "</table>", sheet + more); };
+  std::unique_ptr<Seen> r(table("<tr><td id=a>AA<b>B</b><b>CCC</b><td id=n>N<tr><td id=m>M"));
+  EXPECT_EQ(r->of("a"), "0,0 30x10 AA| 30,0 30x10 B| 60,0 30x10 CCC|") << "each as wide as all that is in them asks";
+  EXPECT_EQ(r->of("n"), "90,0 10x10 N|") << "in the column after them";
+  EXPECT_EQ(r->of("m"), "0,10 30x10 M|") << "the row after has a cell in the first";
+  // Each spans what the cell does: "the fragment box ... is created as a next sibling of the previous one".
+  r.reset(table("<tr><td id=a colspan=2>AA<b>B</b><td id=n>N<tr><td>1<td>2<td>3<td>4<td id=m>5"));
+  EXPECT_EQ(r->of("a"), "0,0 20x10 AA| 20,0 20x10 B|");
+  EXPECT_EQ(r->of("n"), "40,0 10x10 N|");
+  EXPECT_EQ(r->of("m"), "40,10 10x10 5|");
+  // `max-lines` ends a box, and a row is as high as its highest.
+  r.reset(table("<tr><td id=a>A<br>B<br>C<td id=n>N", "#a{max-lines:2;vertical-align:top}"));
+  EXPECT_EQ(r->of("a"), "0,0 10x20 A|B| 10,0 10x20 C|");
+  // The height of a cell is only the least it has, so that nothing overflows it.
+  r.reset(table("<tr><td id=a style='height:10px'>A<br>B"));
+  EXPECT_EQ(r->of("a"), "0,0 10x20 A|B|");
+  r.reset(table("<caption id=a style='height:10px'>A<br>B</caption><tr><td id=n>NNN"));
+  EXPECT_EQ(r->of("a"), "0,0 30x10 A| 0,10 30x10 B|");
+  EXPECT_EQ(r->of("n"), "0,20 30x10 NNN|");
+}
+
 TEST(FragmentBoxes, WhatIsRefused) {
   const auto refused = [&](const std::string & css, const std::string & body = "<div id=a>a<i>b</i></div>") {
     const Seen r(body, css, false);
@@ -463,7 +488,6 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(refused("#a::nth-fragment(1){continue:collapse;max-lines:1}"), "a fragment box that clamps its lines (7.Z1b);");
   EXPECT_EQ(refused("#a{display:flex}"), "continue: fragments on a flex or grid container (7.Z1b);");
   EXPECT_EQ(refused("#a{display:inline-grid}"), "continue: fragments on a flex or grid container (7.Z1b);");
-  EXPECT_EQ(refused("#a{display:table-cell}"), "continue: fragments on a table cell or a caption (7.Z1b);");
   const std::string rest = "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow (7.Z1b);";
   EXPECT_EQ(refused("#a{flow-from:x}"), rest);
   EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), rest);

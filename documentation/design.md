@@ -8933,9 +8933,12 @@ element give it other styles it is not one content. A box whose style changes no
 in it is laid out; whether it does is asked of `style_with_parents`, for the text, the
 pseudo-elements and the children. Any other is refused by name.
 
+**In a table.** The boxes of a cell are cells of its row, each with the cell's spans and in
+a column of its own, and those of a caption are captions. The height of a cell is only the
+least it has, so nothing overflows it: `max-lines` and forced breaks make the next.
+
 *Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
-the subject of a selector; `continue: fragments` on flex and grid containers, on table
-cells and captions, on the root, pseudo-elements, fieldsets, legends, run-ins and in
+the subject of a selector; `continue: fragments` on flex and grid containers, on the root, pseudo-elements, fieldsets, legends, run-ins and in
 named flows; and a fragment box that clamps its lines, or that is a query container or
 has position options. `continue: paginate` has no text: its section says only that it is
 to be written.
