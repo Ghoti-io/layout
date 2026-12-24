@@ -24486,22 +24486,22 @@ multicol-trim	s12	rects	chromium	css-box-4 §margin-trim: "margins adjacent to t
 multicol-trim	o13	rects	chromium	css-box-4 §margin-trim: "margins adjacent to the box's specified edges are truncated to zero"; Firefox does not implement margin-trim
 multicol-trim	s13	rects	chromium	css-box-4 §margin-trim: "margins adjacent to the box's specified edges are truncated to zero"; Firefox does not implement margin-trim
 multicol-trim	a13	rects	chromium	css-box-4 §margin-trim: "margins adjacent to the box's specified edges are truncated to zero"; Firefox does not implement margin-trim
-initial-letter-raised-lines	a	height	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	a1	x	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	a1	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	d	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	d	height	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	d1	x	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	d1	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	e	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	e	height	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	e1	x	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	e1	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	f	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	f	height	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	f1	x	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	f1	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	g	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	g	height	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	g1	x	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
-initial-letter-raised-lines	g1	y	chromium	css-inline-3 #initial-letter-model: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height (#raised-sunken-caps)
+initial-letter-raised-lines	a	height	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	a1	x	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	a1	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	d	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	d	height	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	d1	x	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	d1	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	e	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	e	height	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	e1	x	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	e1	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	f	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	f	height	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	f1	x	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	f1	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	g	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	g	height	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	g1	x	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
+initial-letter-raised-lines	g1	y	chromium	css-inline-3 #raised-sunken-caps: Firefox implements no initial-letter; the value is Chromium's, and the lines move down by the raised lines' height
