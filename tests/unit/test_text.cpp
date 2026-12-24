@@ -1045,7 +1045,8 @@ TEST(InitialLetterInLato, ItsBoxHoldsItsCapitalsAndNotItsAscent) {
            Case{"O", "initial-letter:3", base - cap, 48 + cap + over, 0, 3},
            Case{"O", "initial-letter:3;padding:2px 0", base - cap - over - 2, 48 + cap + 2 * over + 4, 0, 3},
            Case{"H", "initial-letter:3;padding:2px 0", base - cap - 2, 48 + cap + 4, 0, 3},
-           Case{"H", "initial-letter:3 1", 0, 48 + cap, 48 - (base - cap), 1}}) {
+           // (Raised: the lines go down by whole line heights, three less the one it sinks, so the letter stands as far down as a sunken one.)
+           Case{"H", "initial-letter:3 1", base - cap, 48 + cap, 48, 1}}) {
     SCOPED_TRACE(std::string(c.letter) + " " + c.css);
     Page p((std::string("<div id=a>") + c.letter + "x xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx</div>").c_str(),
         std::string("body{font:16px/24px Lato} #a{width:160px} #a::first-letter{") + c.css + "}");
