@@ -1088,10 +1088,9 @@ are all answered, and 24 cases from CSS 2 §9.2.1.1, §9.4.2, §10.6.1 and §10.
 CSS Inline 3 and CSS Text 3's white space were added with inline layout. Three
 of them needed rulings. `line-height: normal` in Ahem, whose line gap metric is
 zero, is one em (CSS Inline 3 §5.3), which is Chromium's 30px line and not
-Firefox's 36px. `vertical-align: sub` and `super` without the parent's font
-metrics are a fifth and a third of the parent's font-size (CSS Inline 3, 4.2):
-Firefox's subscript drop is that, Chromium's is not, and neither browser's
-superscript is, so that value is ruled as a length.
+Firefox's 36px. How far `vertical-align: sub` and `super` move is left open (CSS
+Inline 3, 4.2) and the browsers differ, so those values are ruled as Chromium's
+(§12).
 
 Intrinsic sizing (3.5) added 20 cases, from CSS Sizing 3 and 4 and CSS Text 4's
 `text-indent`: the min-content and max-content sizes of text and of nested
@@ -2092,8 +2091,7 @@ box's lines are 20px) but not a br's.
 A `font-size` of zero is passed through as it is: its text takes no room and
 its content area has no height, so with `line-height: normal` or a number its
 line is 0 tall and with a length the whole length is leading (§10.8.1), and
-what is a share of the size (a spacing percentage, `sub` and `super` under a
-parent at 0) is 0. A length that `font-size`, `line-height`, `letter-spacing`,
+what is a share of the size (a spacing percentage) is 0. A length that `font-size`, `line-height`, `letter-spacing`,
 `word-spacing`, `text-indent` or a `vertical-align` shift gives past the range
 of §2 (an infinity, `calc(infinity * 1px)`, or a finite length such as 1e30px)
 is saturated to +/- (2^25 - 1/64) px before it is passed on, as is a used
@@ -2335,9 +2333,12 @@ aligns the text top and then raises it 5px): a baseline (`alphabetic`,
 `ideographic`, `central`, `mathematical`, `hanging`, and `text-before-edge` and
 `text-after-edge` as the legacy names of `text-top` and `text-bottom`, CSS
 Inline 3 §4.2.2), `text-top`, `text-bottom` and `middle`, and a shift by a length, a percentage of
-the box's own line height, or `sub` and `super`, which are a fifth and a third
-of the parent's font size (CSS Inline 3, 4.2: layout does not read a font's
-subscript and superscript metrics), given to layout-inline as lengths. A
+the box's own line height, or `sub` and `super`, given to layout-inline as
+lengths. CSS Inline 3, 4.2 lets those two be of the parent's font metrics or a
+fifth and a third of its font size, "appropriate"; no browser reads the font,
+Firefox takes 0.2 and 0.34 of the size, and Chromium a fifth and a third and one
+device px more, whatever `zoom` and the device pixel ratio are, with the size to
+the nearest 1/64 px and the share of it down to one, which is taken here. A
 box's alignment is against its parent inline box, so a box inside a shifted one
 is shifted with it, and `top` and `bottom` make a box an anchor whose content
 aligns within it. `dominant-baseline` is passed for the paragraph and for each

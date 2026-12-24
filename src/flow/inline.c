@@ -2660,12 +2660,15 @@ void glay__inline_shift_to(const Elem * e, double parent, GLAYINLINE_Alignment *
   *align = e->shift.align;
   *kind = e->shift.kind;
   *value = 0;
-  /* CSS Inline 3, 4.2 (baseline-shift): sub lowers by the offset for subscripts of the parent's box and super raises
-     by the one for superscripts, which, without using the parent's font metrics, are a fifth and a third of the
-     parent's used font-size. Given to layout-inline as lengths, because it takes them from the box's own size. */
+  /* CSS Inline 3, 4.2 (baseline-shift): sub lowers by "the offset appropriate for subscripts of the parent's box" and
+     super raises by the one for superscripts, which the text leaves to the user agent. As Chromium has them: a fifth and
+     a third of the parent's used font-size, that size to the nearest 1/64 px and the share down to one, and one device px
+     more, which neither `zoom` nor the device pixel ratio scales. Given to layout-inline as lengths, because it takes them from the box's own size. */
   if (e->shift.kind == GLAYINLINE_BASELINE_SHIFT_SUB || e->shift.kind == GLAYINLINE_BASELINE_SHIFT_SUPER) {
     *kind = GLAYINLINE_BASELINE_SHIFT_LENGTH;
-    *value = e->shift.kind == GLAYINLINE_BASELINE_SHIFT_SUB ? -parent / 5 : parent / 3;
+    bool sub = e->shift.kind == GLAYINLINE_BASELINE_SHIFT_SUB;
+    double by = floor(floor(parent * GLAY_UNIT_PER_PX + 0.5) / (sub ? 5 : 3)) / GLAY_UNIT_PER_PX + 1;
+    *value = sub ? -by : by;
     return;
   }
   if (e->shift.kind == GLAYINLINE_BASELINE_SHIFT_LENGTH) {

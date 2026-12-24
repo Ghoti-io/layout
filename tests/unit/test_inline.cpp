@@ -300,13 +300,40 @@ TEST(Lines, VerticalAlignShifts) {
   // -25% of 40px lowers by 10px: the box's 10px of half-leading below its 4px descent reaches 24px under the baseline,
   // and its top (26px above its own baseline) 16px above the line's, the strut's.
   EXPECT_EQ(l.at(p.el("#b")).h, px(16 + 24));
-  // sub lowers by a fifth of the parent's font-size (CSS Inline 3, 4.2), 4px.
-  EXPECT_EQ(l.at(p.el("#c")).h, px(16 + 4 + 4));
-  EXPECT_EQ(l.at(p.el("#u")).y, l.at(p.el("#c")).y + px(4));
-  // super raises by a third of the parent's (20px), not of its own (10px).
-  int32_t base = l.at(p.el("#d")).y + px(16);
-  int32_t raised = glay_unit_to_raw(glay_unit_from_px_int(20, nullptr)) / 3;
-  EXPECT_NEAR(double(l.at(p.el("#v")).y), double(base - raised - px(8)), 1.0);
+  // sub lowers by a fifth of the parent's font-size and 1px, 5px (design.md §12).
+  EXPECT_EQ(l.at(p.el("#c")).h, px(16 + 5 + 4));
+  EXPECT_EQ(l.at(p.el("#u")).y, l.at(p.el("#c")).y + px(5));
+  // super raises by a third of the parent's (20px, not its own 10px) and 1px, down to 1/64 px: 7.65625px.
+  EXPECT_EQ(l.at(p.el("#v")).y, l.at(p.el("#d")).y + px(16) - 490 - px(8));
+}
+
+// `vertical-align: super` and `sub` move by a third and a fifth of the parent's used size and one px of the device, which
+// neither the ratio nor `zoom` makes more of, the size to the nearest 1/64 px and the share down to one: what Chromium 159 gives, in 1/64 device px.
+TEST(Lines, SuperAndSubMoveByAShareOfTheSizeAndADevicePx) {
+  static const struct {
+    double ratio;
+    const char * parent;
+    int32_t up, down;
+  } cases[] = {
+      {1, "font-size:10px", 277, 192},
+      {1.5, "font-size:10px", 384, 256},
+      {2, "font-size:10px", 490, 320},
+      {1.5, "font-size:13.3px", 489, 319},
+      {1, "font-size:20px;zoom:2", 917, 576},
+      {1.5, "font-size:16px;zoom:1.5", 832, 524},
+      {1, "font-size:0", 64, 64},
+      {1, "font-size:13.3px;zoom:0.5", 206, 149}, // 6.65px is 426/64: 205 of the size as it is
+  };
+  for (const auto & c : cases) {
+    const AtRatio at(c.ratio);
+    Page p("<div><b id=a>X</b><b id=u style='vertical-align:super'>X</b><b id=d style='vertical-align:sub'>X</b></div>",
+        "body{font:10px/1 Ahem}b{font-size:10px}div{" + std::string(c.parent) + "}", false, true);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).y - l.at(p.el("#u")).y, c.up) << c.ratio << " " << c.parent;
+    EXPECT_EQ(l.at(p.el("#d")).y - l.at(p.el("#a")).y, c.down) << c.ratio << " " << c.parent;
+  }
 }
 
 // CSS Display 3, 2.5: a `display: contents` element generates no box, but what is in it inherits from it, its text
@@ -771,8 +798,8 @@ TEST(Paragraph, MatchParentUsesTheParentsDirection) {
 
 // CSS 2 §10.8 with CSS Inline 3 §5.3: text at font-size 0 has a content area of no height and takes no room, so with
 // line-height: normal (Ahem's line gap is 0) or a multiple its line is 0 tall, and with a length the whole length is
-// leading, half above and half below; a span at 0 among 20px text takes no room and sits on the baseline. The half of
-// a percentage spacing and of sub and super that come from the size are 0 too, and a length of spacing still adds.
+// leading, half above and half below; a span at 0 among 20px text takes no room and sits on the baseline. A percentage
+// spacing is 0 too, and a length of spacing still adds.
 TEST(FontSizeZero, TextAtSizeZero) {
   Page p("<div id=a>XX XX</div><div id=b>XX</div><div id=c>XX<span id=s>YY</span>XX</div><div id=d>XX</div>"
          "<div id=e>XX</div><div id=f>XX</div><div id=g><span id=t>X</span></div><div id=h><span id=u>X</span></div>",
@@ -804,7 +831,8 @@ TEST(FontSizeZero, TextAtSizeZero) {
   // 10% and 50% of 0 add nothing; 3px of letter-spacing still adds after each of the two letters.
   EXPECT_DOUBLE_EQ(extent("#e"), 0);
   EXPECT_DOUBLE_EQ(extent("#f"), 6);
-  // sub and super under a parent at 0 shift by 0: each box sits on the 0-tall strut's baseline.
+  // sub and super under a parent at 0 shift by the 1px that is not of its size: each box is still over all of the 0-tall
+  // strut, so its line is as tall as it.
   EXPECT_EQ(l.at(p.el("#g")).h, px(20));
   EXPECT_EQ(l.at(p.el("#t")), R(0, l.at(p.el("#g")).y / 64.0, 20, 20));
   EXPECT_EQ(l.at(p.el("#h")).h, px(20));
@@ -1400,10 +1428,10 @@ TEST(Quirks, ABoxOfBreaksBelowItsContentArea) {
           36, 56},
       {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
        "vertical-align:super'><br></span></div>",
-          31, 56},
+          30, 56},
       {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
        "vertical-align:sub'><br></span></div>",
-          47, 56},
+          48, 56},
       {"<div id=a style='font:30px/30px Ahem'><span class=ib style='vertical-align:40px'></span><span style='line-height:0;"
        "vertical-align:text-top'><br></span></div>",
           26, 56},
