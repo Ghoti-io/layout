@@ -1120,6 +1120,9 @@ double glay__text_line_padding(const GLAY_TextProps * t, const GMARK_CSS_Compute
   return n > LENGTH_MAX ? LENGTH_MAX : n < -LENGTH_MAX ? -LENGTH_MAX : n;
 }
 
+/* Room enough on the stack for the features of most spans (more than this takes the store). */
+#define FEATURES_ON_STACK 96
+
 /* The features a face of a span set from `s` is shaped with, its rule's and its family's alternates among them, from `store`. */
 static GLAY_Result span_features(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * s, const GFNT_ShapeFeature * rule,
     size_t rule_count, const GMARK_CSS_Value * numeric,
@@ -1133,10 +1136,19 @@ static GLAY_Result span_features(const GLAY_TextProps * t, const GMARK_CSS_Compu
   fs.cap = 11 + sizeof keyword_features / sizeof keyword_features[0] + rule_count + alternate_count +
            (v && v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 0);
   fs.n = 0;
-  if (!(fs.f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.cap * sizeof *fs.f))) {
+  /* The store keeps what is used, not the room for the most there could be: a span of a long document has one list, mostly empty. */
+  GFNT_ShapeFeature local[FEATURES_ON_STACK];
+  fs.f = local;
+  if (fs.cap > FEATURES_ON_STACK && !(fs.f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.cap * sizeof *fs.f))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
   }
   features_of(t, s, rule, rule_count, numeric, alternates, alternate_count, letter_spacing, &fs);
+  if (fs.f == local && fs.n) {
+    if (!(fs.f = (GFNT_ShapeFeature *)glay__text_store_alloc(store, fs.n * sizeof *fs.f))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory setting a span's features", NULL);
+    }
+    memcpy(fs.f, local, fs.n * sizeof *fs.f);
+  }
   *out = fs.n ? fs.f : NULL;
   *count = fs.n;
   return GLAY_OK;
