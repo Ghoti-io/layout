@@ -900,6 +900,32 @@ TEST(Page, ARelayoutEndsWhereTheBreaksFallAsBefore) {
   }
 }
 
+// A grid that breaks lets go of what its items had before their fragment: a change of one is laid as from nothing.
+TEST(Page, AGridItemThatChangedIsLaidAsFromNothing) {
+  std::string body;
+  for (int i = 0; i < 40; i++) {
+    body += "<div class=g id=g" + std::to_string(i) + "><p>aa bb</p><p id=t" + std::to_string(i) + ">cc</p></div>";
+  }
+  Page p(body, "p{margin:0}.g{display:grid;break-inside:avoid;grid-template-columns:1fr 1fr}main{columns:2}");
+  Context cx(p);
+  for (const char * id : {"#t2", "#t39", "#t7"}) {
+    Printed was = print(cx.c);
+    ASSERT_EQ(was.error, "") << id;
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el(id), nullptr, nullptr, "style", "height:90px", 11), GMARK_TREE_OK);
+    p.sync();
+    const GLAY_Change change = {p.el(id), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    Printed now = print(cx.c, 400, 400, 40, &was);
+    ASSERT_EQ(now.error, "") << id;
+    Context fresh(p);
+    Printed all = print(fresh.c);
+    ASSERT_EQ(now.pages.size(), all.pages.size()) << id;
+    for (size_t i = 0; i < all.pages.size(); i++) {
+      EXPECT_EQ(flat(now.pages[i]), flat(all.pages[i])) << id << " page " << i + 1;
+    }
+  }
+}
+
 // Floats that wait for a later page are one token, of the first of them: a change of another counts too.
 TEST(Page, ARelayoutReachesTheFloatsThatWait) {
   std::string body;

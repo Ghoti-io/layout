@@ -101,7 +101,7 @@ TEST(Memory, AnEntryOfALongDocumentHoldsABoundedNumberOfBytes) {
   ASSERT_GT(large, small);
   const size_t each = (large - small) / 100;
   printf("held an entry: %zu bytes\n", each);
-  EXPECT_LT(each, 200000u);
+  EXPECT_LT(each, 100000u);
 }
 
 int main(int argc, char ** argv) {

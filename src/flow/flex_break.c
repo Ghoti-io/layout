@@ -1883,6 +1883,11 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
   if (b->record->kind->moves && b->placed_count > 1) {
     qsort(b->placed, b->placed_count, sizeof *b->placed, by_item); /* they may lie over one another: their order is that they are painted in */
   }
+  /* A grid sized its items as they would be unbroken and then laid them in the fragmentainer, and each keeps both: twice the text of a long document. Only the last, which is the
+     fragment's, stays. Here and not where the picture is freed, which may be while the boxes are being destroyed. */
+  for (size_t i = 0; b->record->kind->moves && i < b->placed_count; i++) {
+    glay__box_forget_earlier(facts_of(b, b->placed[i].item).box);
+  }
   l->pos = b->end;
   l->brk.stopped = b->later_count != 0;
   if (l->brk.stopped) {

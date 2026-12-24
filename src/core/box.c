@@ -164,6 +164,40 @@ static void cache_clear_layouts(const GLAY_BoxTree * tree, GLAY_Box * box) {
   }
 }
 
+/* The next box of the subtree of `top` after `box`, in document order; NULL after the last. */
+static GLAY_Box * next_in(const GLAY_Box * top, GLAY_Box * box) {
+  if (glay_box_first_child(box)) {
+    return glay_box_first_child(box);
+  }
+  for (; box != top; box = glay_box_parent(box)) {
+    if (glay_box_next_sibling(box)) {
+      return glay_box_next_sibling(box);
+    }
+  }
+  return NULL;
+}
+
+/* A subtree of more boxes than this keeps what it has: laying it out again could cost as much as the document. */
+#define FORGET_BOXES 8
+
+void glay__box_forget_earlier(const GLAY_Box * box) {
+  GLAY_Box * top = (GLAY_Box *)(uintptr_t)box; /* the cache is the tree's, not the mode's view of the box */
+  size_t count = 0;
+  for (GLAY_Box * b = top; b; b = next_in(top, b)) {
+    if (++count > FORGET_BOXES) {
+      return;
+    }
+  }
+  for (GLAY_Box * b = top; b; b = next_in(top, b)) {
+    for (size_t i = 0; i < b->older_count; i++) {
+      glay_layout_result_unref(b->older[i]);
+    }
+    b->tree->allocator->free_fn(b->tree->allocator->ctx, b->older);
+    b->older = NULL;
+    b->older_count = b->older_cap = 0;
+  }
+}
+
 static void fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
   glay__error_set(error, result, message, field);
 }

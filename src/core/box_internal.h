@@ -75,6 +75,9 @@ GLAY_LayoutResult * glay__box_cached(const GLAY_Box * box);
 /* A layout result of the box's that admits `space`, the last one or an older one, which then becomes the last; NULL for none
    (and when the tree does not cache). Borrowed. */
 GLAY_LayoutResult * glay__box_cached_admitting(const GLAY_Box * box, const GLAY_ConstraintSpace * space);
+/* Let go of the results the boxes of `box`'s subtree had before their last one, where the subtree is small enough to lay
+   out again at little cost. A result is counted, so one something still holds stays. */
+void glay__box_forget_earlier(const GLAY_Box * box);
 /* Keep `result` (a reference is taken) as the box's cached result, when the tree caches. */
 void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result);
 /* How many answers to a resume a box keeps. A container asks an item again in the same fragmentainer to stretch it, or where a
