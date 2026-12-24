@@ -7560,6 +7560,10 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
 - *A place in the whole of the containing block* is found in its parts by how much of their fragmentainers they go down, not by how high they
   are: one that something undivided makes higher than its column has room for passes that room, and one that has ended all that is under it.
   Under a legend higher than the column, which is its fieldset's border, the padding box starts further down than the part does.
+- *Edges that `box-decoration-break: clone` repeats* are under a positioned box and not beside it, those of its containing block and of the boxes round
+  that: it has the whole fragmentainer (`GLAY_Fragmentainer::cloned_start` and `cloned_end` say what they take). The height of the whole is that of the
+  fragments' border boxes end to end, less the first start edge and the last end edge (both browsers for the containing block's own edges, Chromium for
+  those round it and for the height).
 - *Above a box that spans the columns* the part of the containing block goes on to the end of the row for a positioned box that comes before the
   spanning one, as it does anywhere. For one that comes after it the part ends where it does, and the blank under it is none of the whole's
   height: what begins past that end is under the spanning box, and what is placed from the end of the whole goes on right above that box

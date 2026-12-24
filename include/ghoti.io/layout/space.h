@@ -191,6 +191,7 @@ typedef struct GLAY_Fragmentainer {
   bool blank;             ///< A page that is left blank, for a break to the other side: only what is fixed to every page is on it.
   uint32_t lines_before;  ///< How many lines of the box's paragraph come before the box: more than none where a block in an inline box divides the paragraph. `orphans` counts them.
   GLAY_Unit cloned_end;   ///< How much lies under it for the edges that the boxes around repeat at their breaks: what is not divided may take that room.
+  GLAY_Unit cloned_start; ///< And above its start: a positioned box, which is over those edges and not between them, has the whole.
   const GLAY_Box * spanner; ///< The box that spans the columns before which the row of them ends, where `spanners`: what follows it is after it. NULL: there is none.
   bool after_spanner;     ///< It is a column of a row that follows a box which spans the columns: `text-box-trim` of the container is not for its first line.
   bool before_spanner;    ///< It is a column of a row that such a box ends: nor for its last line.

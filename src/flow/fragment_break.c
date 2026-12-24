@@ -589,6 +589,7 @@ void glay__fragmentainer_within(GLAY_Fragmentainer * f, const GLAY_ClonedEdges *
   f->block_offset = glay_unit_sub(f->block_offset, edges->start, clamped);
   f->block_size = glay_unit_max_of(glay_unit_sub(f->block_size, glay_unit_add(edges->start, edges->end, clamped), clamped), glay_unit_zero());
   f->cloned_end = glay_unit_max_of(glay_unit_sub(end, f->block_size, clamped), glay_unit_zero());
+  f->cloned_start = glay_unit_add(f->cloned_start, edges->start, clamped);
 }
 
 /* What is left of a size that is `now`, of which `done` of `of` is laid out: "progress is recorded as a percentage" (CSS
@@ -735,6 +736,7 @@ void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l) {
     const GLAY_Unit most = glay_unit_max_of(l->content_block.kind == GLAY_SIZE_DEFINITE ? l->content_block.value : l->max_block, *least_of(l));
     if (glay_unit_cmp(glay_unit_add(b->within.block_offset, glay_unit_add(b->cloned.start, most, &l->clamped), &l->clamped), b->within.block_size) <= 0) {
       b->within.block_size = glay_unit_add(b->within.block_size, b->cloned.end, &l->clamped);
+      b->within.cloned_end = space->fragmentainer.cloned_end;
     }
   }
   b->origin = l->independent ? b->within.block_offset
@@ -2318,7 +2320,7 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
     /* (Both browsers keep them beside a piece of an empty box, which may be as short as a pixel.) */
     *block_size = init.ended || (own && least) || glay_unit_cmp(with, most) <= 0 ? with : glay_unit_max_of(*block_size, most);
   }
-  glay__positioned_reach(l, *block_size, ended, space->fragmentainer.block_size, &above, &passed, &tall);
+  glay__positioned_reach(l, *block_size, ended, &above, &passed, &tall);
   ((BlockBreakData *)glay__mutable(init.data))->above = glay_unit_to_raw(above);
   ((BlockBreakData *)glay__mutable(init.data))->passed = glay_unit_to_raw(passed);
   ((BlockBreakData *)glay__mutable(init.data))->tall = ended ? glay_unit_to_raw(tall) : 0;

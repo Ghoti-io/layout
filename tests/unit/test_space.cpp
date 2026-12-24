@@ -624,6 +624,9 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   s = k2;
   s.fragmentainer.cloned_end = U(1);
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
+  s = k2;
+  s.fragmentainer.cloned_start = U(1);
+  EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = key;
   s.fragmentainer.block_size = U(5);
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s));

@@ -488,17 +488,42 @@ static const Placed * placed_of(const GLAY_PlacedBoxes * p, const GLAY_Box * box
 
 /* ---- the whole containing block ---- */
 
-/* Where in the box its padding box starts. */
-static GLAY_Unit padding_start(BlockLocal * l) {
-  return glay_unit_add(l->border.block_start, l->gutter.block_start, &l->clamped);
+/* What the boxes around the box repeat above it. */
+static GLAY_Unit repeated_above(BlockLocal * l) {
+  return glay_unit_sub(l->brk.within.cloned_start, l->brk.cloned.start, &l->clamped);
 }
 
-/* Where in the fragmentainer, as the box's content has it, the box starts. */
+/* Where in the fragmentainer the box starts, and how high that is: the whole of it, with the room of the edges that `box-decoration-break: clone`
+   repeats, of the box and of those around it. A positioned box is over them (both browsers). */
 static GLAY_Unit starts_in(BlockLocal * l) {
-  return glay_unit_sub(l->brk.place, l->brk.cloned.start, &l->clamped);
+  return glay_unit_add(l->brk.place, repeated_above(l), &l->clamped);
+}
+
+static GLAY_Unit fragmentainer_size(BlockLocal * l) {
+  const GLAY_Fragmentainer * f = &l->brk.within;
+  return glay_unit_add(f->block_size, glay_unit_add(f->cloned_start, f->cloned_end, &l->clamped), &l->clamped);
+}
+
+/* Where in this fragment of the box its part of the padding box starts: one that goes on has the start edge it repeats in that. */
+static GLAY_Unit part_start(BlockLocal * l) {
+  return l->brk.from && glay_unit_cmp(l->brk.cloned.start, glay_unit_zero()) > 0 ? glay_unit_zero()
+                                                                                 : glay_unit_add(l->border.block_start, l->gutter.block_start, &l->clamped);
+}
+
+/* And where the place of positioned boxes in it goes on: at the start of the fragmentainer, above what the boxes around repeat. */
+static GLAY_Unit padding_start(BlockLocal * l) {
+  return l->brk.from ? glay_unit_sub(part_start(l), repeated_above(l), &l->clamped) : part_start(l);
+}
+
+/* How much higher that part is than the padding box that the fragment by itself has, which is between its edges. */
+static GLAY_Unit part_more(BlockLocal * l) {
+  return glay_unit_sub(glay_unit_add(l->border.block_start, l->gutter.block_start, &l->clamped), part_start(l), &l->clamped);
 }
 
 GLAY_Unit glay__positioned_content_start(BlockLocal * l) {
+  if (l->brk.from && glay_unit_cmp(l->brk.within.cloned_start, glay_unit_zero()) > 0) {
+    return glay_unit_sub(glay__block_content_block_start(l), glay_unit_from_raw(l->brk.was.laid, NULL), &l->clamped);
+  }
   return glay_unit_add(glay_unit_sub(padding_start(l), glay_unit_from_raw(l->brk.was.passed, NULL), &l->clamped), l->brk.starts[1], &l->clamped);
 }
 
@@ -507,10 +532,10 @@ static bool ends_here(const BlockLocal * l) {
   return !l->brk.token || glay_break_token_ended(l->brk.token);
 }
 
-void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit full, GLAY_Unit * above, GLAY_Unit * passed, GLAY_Unit * tall) {
+void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit * above, GLAY_Unit * passed, GLAY_Unit * tall) {
   BlockBreak * b = &l->brk;
-  const GLAY_Unit start = padding_start(l);
-  GLAY_Unit part = glay_unit_sub(glay_unit_sub(high, start, &l->clamped), b->ends_later ? glay_unit_zero() : l->border.block_end, &l->clamped);
+  const bool repeats = !ended && glay_unit_cmp(b->cloned.end, glay_unit_zero()) > 0; /* the end edge here, which is not the last */
+  GLAY_Unit part = glay_unit_sub(glay_unit_sub(high, part_start(l), &l->clamped), b->ends_later || repeats ? glay_unit_zero() : l->border.block_end, &l->clamped);
   *above = glay_unit_from_raw(b->was.above, NULL);
   *tall = b->from && glay_break_token_ended(b->from) ? glay_unit_from_raw(b->was.tall, NULL)
       : glay_unit_add(*above, glay_unit_sub(part, l->gutter.block_end, &l->clamped), &l->clamped);
@@ -518,7 +543,10 @@ void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Uni
   if (!b->within.endless) {
     /* What overflows the fragmentainer is not passed. (Nor what is blank before a box that spans the columns: Chromium.) Less than nothing is
        where the padding box starts further down, under a legend that is higher than this. */
-    const GLAY_Unit room = glay_unit_sub(full, glay_unit_add(b->place, start, &l->clamped), &l->clamped);
+    const GLAY_Unit room = glay_unit_sub(fragmentainer_size(l), glay_unit_add(starts_in(l), padding_start(l), &l->clamped), &l->clamped);
+    /* What the boxes around repeat is, too. */
+    part = glay_unit_add(part, glay_unit_sub(part_start(l), padding_start(l), &l->clamped), &l->clamped);
+    part = glay_unit_add(part, repeats ? glay_unit_sub(b->within.cloned_end, b->cloned.end, &l->clamped) : b->within.cloned_end, &l->clamped);
     part = ended ? room : glay_unit_min_of(part, room);
   }
   *passed = glay_unit_add(glay_unit_from_raw(b->was.passed, NULL), part, &l->clamped);
@@ -539,7 +567,7 @@ static bool whole_height(BlockLocal * l, GLAY_Unit here, GLAY_Unit * out) {
     *out = glay_unit_from_raw(b->was.tall, NULL);
     return true;
   }
-  *out = glay_unit_add(glay_unit_from_raw(b->was.above, NULL), here, &l->clamped);
+  *out = glay_unit_add(glay_unit_from_raw(b->was.above, NULL), glay_unit_add(here, part_more(l), &l->clamped), &l->clamped);
   if (ends_here(l) || b->within.discards) {
     return true;
   }
@@ -746,7 +774,7 @@ GLAY_Result glay__positioned_take(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
   w = waiting_before(l, &b->later_from);
   if (w) {
     /* Those that start above where this fragmentainer ends. */
-    const GLAY_Unit end = glay_unit_sub(glay_unit_add(glay_unit_from_raw(b->was.passed, NULL), b->within.block_size, &l->clamped),
+    const GLAY_Unit end = glay_unit_sub(glay_unit_add(glay_unit_from_raw(b->was.passed, NULL), fragmentainer_size(l), &l->clamped),
         glay_unit_add(starts_in(l), padding_start(l), &l->clamped), &l->clamped);
     for (; b->later_from < w->count && glay_unit_cmp(w->items[b->later_from].at, end) < 0; b->later_from++) {
       if ((r = take(l, &w->items[b->later_from], error)) != GLAY_OK) {
@@ -894,10 +922,12 @@ static bool rows_open(const BlockLocal * l, const GLAY_Oof * e) {
 }
 
 /* `space` is in the fragmentainer that the containing block is in, from `top` of it on. */
-static void in_fragmentainer(GLAY_ModeStep * step, const BlockLocal * l, GLAY_ConstraintSpace * space, GLAY_Unit top) {
+static void in_fragmentainer(GLAY_ModeStep * step, BlockLocal * l, GLAY_ConstraintSpace * space, GLAY_Unit top) {
   space->fragmentainer = l->brk.within;
   space->placed = glay_step_space(step)->placed;
   space->fragmentainer.block_offset = top;
+  space->fragmentainer.block_size = fragmentainer_size(l);
+  space->fragmentainer.cloned_start = space->fragmentainer.cloned_end = glay_unit_zero();
   space->fragmentainer.spanners = space->fragmentainer.contained = false;
   space->fragmentainer.spanner = NULL;
   space->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
@@ -916,7 +946,7 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     bool parted, bool reads, GLAY_ConstraintSpace * space, GLAY_LogicalRect * rect, GLAY_OofFate * fate, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
   BlockBreak * b = &l->brk;
-  const GLAY_Unit zero = glay_unit_zero(), own = starts_in(l), end = b->within.block_size;
+  const GLAY_Unit zero = glay_unit_zero(), own = starts_in(l), end = fragmentainer_size(l);
   GLAY_Unit top = glay_unit_add(own, rect->offset.block_offset, &l->clamped), low;
   const char * feature, * at_step;
   GLAY_Unit whole;
@@ -999,7 +1029,7 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     /* Of a box that comes after one which spans the columns, the part above that one ends where it does, and what is blank under it is none of the
        height: what begins past that end is below, and what is placed from the end of the whole begins as much lower (Chromium). For one that
        comes before it the part goes on to the column's end (both browsers). */
-    const GLAY_Unit stop = glay_unit_add(glay_unit_add(own, padding_start(l), &l->clamped), b->part_high, &l->clamped);
+    const GLAY_Unit stop = glay_unit_add(glay_unit_add(own, part_start(l), &l->clamped), b->part_high, &l->clamped);
     const bool blank = !e->from && !ends_here(l) && glay_unit_cmp(stop, end) < 0 && after_spanner(l, e);
     const int past = glay_unit_cmp(top, blank ? stop : end);
     if (blank && reads && past < 0) {
@@ -1077,13 +1107,14 @@ void glay__positioned_solve(BlockLocal * l, GLAY_OofSolve * s) {
   if (l->brk.on) {
     BlockBreak * b = &l->brk;
     GLAY_Unit whole;
-    b->part_high = s->cb.size.block_size;
+    const GLAY_Unit down = glay_unit_sub(padding_start(l), glay_unit_add(l->border.block_start, l->gutter.block_start, &l->clamped), &l->clamped);
     (void)whole_height(l, s->cb.size.block_size, &whole);
+    b->part_high = glay_unit_add(s->cb.size.block_size, part_more(l), &l->clamped);
     if (height_so_far(l)) {
-      whole = glay_unit_add(glay_unit_from_raw(b->was.above, NULL), s->cb.size.block_size, &l->clamped);
+      whole = glay_unit_add(glay_unit_from_raw(b->was.above, NULL), b->part_high, &l->clamped);
     }
     s->part = glay__positioned_part;
-    s->cb.offset.block_offset = glay_unit_sub(s->cb.offset.block_offset, glay_unit_from_raw(l->brk.was.passed, NULL), &l->clamped);
+    s->cb.offset.block_offset = glay_unit_add(s->cb.offset.block_offset, glay_unit_sub(down, glay_unit_from_raw(l->brk.was.passed, NULL), &l->clamped), &l->clamped);
     s->cb.size.block_size = whole;
     s->before[0] = held_before(l) ? held_before(l)->anchors : NULL;
     s->before[1] = l->brk.given ? l->brk.given->anchors : NULL;

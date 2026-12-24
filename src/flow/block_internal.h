@@ -1388,7 +1388,7 @@ GLAY_Result glay__block_break_hold(GLAY_ModeStep * step, BlockLocal * l, void * 
 
 /** How much of the padding box is in the fragments up to this one, which is `high`; how much of their fragmentainers that is, and all that is
     left of this one, `full` high, where the box has `ended`; and how high it is in all, if it has. */
-void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit full, GLAY_Unit * above, GLAY_Unit * passed, GLAY_Unit * tall);
+void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit * above, GLAY_Unit * passed, GLAY_Unit * tall);
 /** Add to the box's out-of-flow boxes those its token holds that are in this fragment. Its size is known. */
 GLAY_Result glay__positioned_take(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** Those of the box's out-of-flow boxes that were added since the last call and are known, by the token or an earlier layout, are not begun by
