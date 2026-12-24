@@ -1329,12 +1329,13 @@ TEST(FragmentPositioned, AreInTreeOrder) {
 
 // A column is as high as the tallest of them that no break divides.
 TEST(FragmentPositioned, WhatBalancingIsTold) {
-  for (int high : {40, 90, 130}) {
+  /* One that crosses the end of the column is told with what is above it there: a column that holds it is as high as both. */
+  for (const auto [high, told] : {std::pair{40, 40}, {90, 90}, {95, 105}, {130, 140}}) {
     Flow f(R"(<div id=p style="position:relative;height:20px"><div id=f class=m style="position:absolute;top:10px;width:20px;height:)" + std::to_string(high) +
         R"(px"></div></div>)");
     const Broken b = lay(f);
     ASSERT_EQ(b.result, GLAY_OK) << b.message;
-    EXPECT_EQ(glay_unit_to_raw(glay_layout_result_outputs(b.pieces[0])->tallest_unbreakable) / 64, high);
+    EXPECT_EQ(glay_unit_to_raw(glay_layout_result_outputs(b.pieces[0])->tallest_unbreakable) / 64, told);
   }
 }
 

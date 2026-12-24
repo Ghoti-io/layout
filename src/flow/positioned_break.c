@@ -776,6 +776,15 @@ static bool rows_open(const BlockLocal * l, const GLAY_Oof * e) {
   return l->brk.grid_rows && s->grid && !s->grid_rows && !e->inline_cb && glay__grid_abspos_rows(s->grid, l->data->props, e->box);
 }
 
+/* `space` is in the fragmentainer that the containing block is in, from `top` of it on. */
+static void in_fragmentainer(GLAY_ModeStep * step, const BlockLocal * l, GLAY_ConstraintSpace * space, GLAY_Unit top) {
+  space->fragmentainer = l->brk.within;
+  space->placed = glay_step_space(step)->placed;
+  space->fragmentainer.block_offset = top;
+  space->fragmentainer.spanners = space->fragmentainer.contained = false;
+  space->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
+}
+
 GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_Oof * e, const GLAY_LogicalRect * position, const GLAY_LayoutResult * res,
     bool parted, bool reads, GLAY_ConstraintSpace * space, GLAY_LogicalRect * rect, GLAY_OofFate * fate, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
@@ -796,9 +805,18 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
   }
   /* (A break that is forced in it is one where the column has no end too.) */
   const bool unending = b->within.endless && !glay__break_forces(l->data->props, &l->flow, b->pages, e->box);
-  if ((unending || b->within.discards) && !parted && !e->from && !earlier) {
-    if (glay__break_never(l->data->props, &l->flow, b->pages, e->box)) {
+  if ((unending || b->within.discards) && !e->from && !earlier) {
+    if (parted) {
+      parted_breaks(l, res);
+    }
+    else if (glay__break_never(l->data->props, &l->flow, b->pages, e->box)) {
       b->tallest = glay_unit_max_of(b->tallest, rect->size.block_size); /* no column is less high (both browsers) */
+    }
+    else if (!b->within.discards && glay__block_break_divides(l, e->box, &feature, &at_step)) {
+      *fate = GLAY_OOF_ASKED; /* nor is it than what is in the box and no break divides, which only a layout that may break says */
+      in_fragmentainer(step, l, space, top);
+      glay_step_layout(step, e->box, space);
+      return GLAY_OK;
     }
     /* Nothing of it is in another; but with less room than this it is asked again. */
     if (res) {
@@ -863,16 +881,13 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
       if (feature && crosses) {
         return glay__block_refusal_add(l->allocator, l, e->box, feature, at_step, error);
       }
-      b->tallest = glay_unit_max_of(b->tallest, rect->size.block_size);
+      /* Where it crosses the end of a column, one that is to hold it is as high as that (both browsers). */
+      b->tallest = glay_unit_max_of(b->tallest, !b->pages && crosses ? low : rect->size.block_size);
       /* On a page the rest of it is on the next. */
       return b->pages && crosses ? keep(l, e, position, rect->offset.block_offset, NULL, GOES_ON, error) : GLAY_OK;
     }
     *fate = GLAY_OOF_ASKED;
-    space->fragmentainer = b->within;
-    space->placed = glay_step_space(step)->placed;
-    space->fragmentainer.block_offset = top;
-    space->fragmentainer.spanners = space->fragmentainer.contained = false;
-    space->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
+    in_fragmentainer(step, l, space, top);
     if (e->from) {
       space->fragmentainer.block_offset = zero;
       rect->offset.block_offset = glay_unit_neg(own);

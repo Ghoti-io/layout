@@ -7842,7 +7842,10 @@ goes on to the least, as Firefox does to within a pixel.
 *Positioned boxes* whose containing block is in the columns "do affect column balancing": how far
 one reaches counts as the length of the flow does, and it is to end in the used count of columns too.
 What it has after a forced break in it is beside the flow, so that is no piece to share out. A break that something
-avoids in it, and its `widows`, make no column higher, in neither browser. One that begins in an
+avoids in it, and its `widows`, make no column higher, in neither browser. One that no break divides stays where its
+insets have it, so where it crosses the end of a column, the column is made high enough to hold it there; and what no break
+divides inside a positioned box is asked for with the rest, in the columns without an end. Of heights that would do, the one
+reached so is taken, as in Chromium; where it is in a later column a lower one might do too, which Firefox looks for. One that begins in an
 earlier column than knew of it is laid out before the heights are looked for (`placed_again()`).
 Columns that are filled in turn and have no definite height are as high as what is in them reaches: such a box does
 affect "the block-size of the multi-column container" (section 3), and so does what overflows a box in the flow, in both

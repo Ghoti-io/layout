@@ -452,6 +452,38 @@ TEST(Multicol, BalancedColumnsAreAsLowAsTheContentLetsThem) {
   }
 }
 
+// The boxes that `want` names, in balanced columns 100px wide, as it writes them.
+std::string held(const char * name, const std::string & style, const std::string & inner, const std::string & want) {
+  const Page p(cols(std::string("columns:3;column-fill:balance;") + style, inner), kBase + "div{min-width:0}");
+  const RecycledContext cx(p);
+  const Laid l(cx, viewport());
+  EXPECT_EQ(l.result, GLAY_OK) << name << " " << l.field;
+  if (l.result != GLAY_OK) {
+    return "";
+  }
+  std::string got;
+  std::istringstream like(want);
+  for (std::string word; like >> word;) {
+    if (!std::isalpha(static_cast<unsigned char>(word[0]))) {
+      continue;
+    }
+    got += (got.empty() ? "" : " | ") + word;
+    const size_t own = got.size();
+    bool beside = false;
+    std::istringstream all(of(p, l.r, word));
+    double x, y, w, h;
+    for (char c; all >> x >> c >> y >> w >> c >> h;) {
+      const int left = static_cast<int>(x) % 100;
+      const std::string one = " " + std::to_string(static_cast<int>(x) / 100) + ":" + (left ? std::to_string(left) + "," : "") + std::to_string(std::lround(y)) + "+" + std::to_string(std::lround(h));
+      if ((h || !beside) && got.find(one, own) == std::string::npos) { // not a box's fragments beside what goes on past its end, nor a table's grid
+        got += one;
+      }
+      beside = true;
+    }
+  }
+  return got;
+}
+
 // What is positioned in the columns is content that they hold, as in both browsers: `column:left,top+height` in whole pixels, as Chromium has
 // them, but for the static one, where it takes 50px and 45 will do (Firefox divides nothing in a table cell or beside an inline box, and forgets forced breaks in a positioned box).
 // Columns that are filled in turn and have no height of their own are as high as what is in them reaches, in both too; but a break that is forced in
@@ -673,31 +705,48 @@ TEST(Multicol, BalancedColumnsHoldWhatIsPositionedInThem) {
           "m 0:0+50 | x 0:0+50 1:0+50 2:0+20 | d 0:0+40 | e 1:0+50 | f 2:0+20"},
   };
   for (const auto & k : rows) {
-    const Page p(cols(std::string("columns:3;column-fill:balance;") + k.style, k.inner), kBase + "div{min-width:0}");
-    const RecycledContext cx(p);
-    const Laid l(cx, viewport());
-    ASSERT_EQ(l.result, GLAY_OK) << k.name << " " << l.field;
-    std::string got;
-    std::istringstream like(k.want);
-    for (std::string word; like >> word;) {
-      if (!std::isalpha(static_cast<unsigned char>(word[0]))) {
-        continue;
-      }
-      got += (got.empty() ? "" : " | ") + word;
-      const size_t own = got.size();
-      bool beside = false;
-      std::istringstream all(of(p, l.r, word));
-      double x, y, w, h;
-      for (char c; all >> x >> c >> y >> w >> c >> h;) {
-        const int left = static_cast<int>(x) % 100;
-        const std::string one = " " + std::to_string(static_cast<int>(x) / 100) + ":" + (left ? std::to_string(left) + "," : "") + std::to_string(std::lround(y)) + "+" + std::to_string(std::lround(h));
-        if ((h || !beside) && got.find(one, own) == std::string::npos) { // not a box's fragments beside what goes on past its end, nor a table's grid
-          got += one;
-        }
-        beside = true;
-      }
-    }
-    EXPECT_EQ(got, k.want) << k.name;
+    EXPECT_EQ(held(k.name, k.style, k.inner, k.want), k.want) << k.name;
+  }
+}
+
+// What no break divides in a positioned box: columns are as high as lets it end where it is, or, in one that breaks, begin the next column. As
+// Chromium has them. Firefox differs in the first (300px), "in the second of three" (120px) and "its container goes on" (130px, `f` whole).
+TEST(Multicol, BalancedColumnsHoldWhatNoBreakDividesInAPositionedBox) {
+  const auto p = [](const std::string & kids, int h, const char * style = "") {
+    return "<div id=p style='position:relative;height:" + std::to_string(h) + "px;" + style + "'>" + kids + "</div>";
+  };
+  const auto whole = [](const char * id, int h, const std::string & style = "") { return high(h, id, "contain:size;" + style); };
+  const auto f = [&](int h, int top, const char * id = "f") { return whole(id, h, "position:absolute;width:20px;top:" + std::to_string(top) + "px"); };
+  const auto holds = [](const std::string & kids, const char * style) { return std::string("<div id=f style='position:absolute;width:20px;") + style + "'>" + kids + "</div>"; };
+  const struct {
+    const char * name;
+    int columns;
+    std::string inner;
+    const char * want, * style = "";
+  } rows[] = {
+      {"below others, whole", 2, whole("z", 100) + p(whole("f", 100, "position:absolute;width:20px"), 100) + "<div style='position:relative'>" + whole("g", 100, "position:absolute;width:20px") + "</div>",
+          "m 0:0+200 | z 0:0+100 | p 0:100+100 | f 0:100+100 | g 1:0+100"},
+      {"holds one that avoids breaks", 2, whole("z", 100) + p(holds(high(200, "g", "break-inside:avoid"), ""), 200), "m 0:0+200 | p 0:100+100 1:0+100 | f 0:100+100 1:0+100 | g 0:100+100 1:0+100"},
+      {"crosses", 2, p(f(60, 70), 200), "m 0:0+130 | p 0:0+130 1:0+70 | f 0:70+60"},
+      {"has room", 2, p(f(60, 30), 200), "m 0:0+100 | f 0:30+60"},
+      {"may be divided", 2, p(high(60, "f", "position:absolute;width:20px;top:70px"), 200), "m 0:0+100 | f 0:70+30 1:0+30"},
+      {"avoids breaks, and has no room", 2, p(high(60, "f", "position:absolute;width:20px;top:70px;break-inside:avoid"), 200), "m 0:0+100 | f 0:70+30 1:0+30"},
+      {"two", 2, p(f(60, 70) + f(60, 130, "g"), 200), "m 0:0+130 | f 0:70+60 | g 1:0+60"},
+      {"in the second column", 2, p(f(60, 170), 200), "m 0:0+115 | f 1:55+60"},
+      {"in the first of three", 3, p(f(60, 50), 200), "m 0:0+110 | f 0:50+60"},
+      {"in the second of three", 3, p(f(60, 170), 300), "m 0:0+130 | f 1:40+60"},
+      {"a height that caps", 2, p(f(60, 70), 200), "m 0:0+110 | f 0:70+60", "max-height:110px"},
+      {"a height that does not", 2, p(f(60, 70), 200), "m 0:0+130 | f 0:70+60", "max-height:150px"},
+      {"longer than a column", 2, p(f(150, 50), 200), "m 0:0+200 | p 0:0+200 | f 0:50+150"},
+      {"holds one that goes on", 2, p(holds(whole("h", 20) + whole("g", 60), "top:70px"), 200), "m 0:0+100 | f 0:70+30 1:0+60 | h 0:70+20 | g 1:0+60"},
+      {"its container goes on", 2, p(holds(whole("g", 60), "top:70px"), 200), "m 0:0+100 | f 0:70+30 1:0+60 | g 1:0+60"},
+      {"from the end", 2, p(whole("f", 60, "position:absolute;width:20px;bottom:70px"), 200), "m 0:0+130 | f 0:70+60"},
+      {"beside pieces", 2, p(f(60, 70) + whole("a", 120) + whole("b", 80), 200, "height:auto"), "m 0:0+130 | f 0:70+60 | a 0:0+120 | b 1:0+80"},
+      {"in a flex container", 2, p(f(60, 70), 200, "display:flex"), "m 0:0+130 | p 0:0+130 1:0+70 | f 0:70+60"},
+      {"lines", 2, p(holds("XX<br>XX<br>XX", "width:40px;top:80px;orphans:2"), 200), "m 0:0+100 | f 0:80+20 1:0+40"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(held(k.name, "columns:" + std::to_string(k.columns) + ";width:" + std::to_string(k.columns * 100) + "px;" + k.style, k.inner, k.want), k.want) << k.name;
   }
 }
 
