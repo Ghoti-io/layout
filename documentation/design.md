@@ -5724,10 +5724,14 @@ group does not move. A sticky inline box is one box however many lines it is on:
 constrained where all its fragments are and they move as one, carrying what it
 holds, the absolutely positioned boxes it is the containing block of among
 them. One that a block breaks is still one box: its pieces and the block move
-together. A box that columns divide moves as one too, and is
-to be constrained as high as it is undivided, in its containing block's fragments put end to end. *Not built yet:* it is constrained
-by the rectangle round its fragments, in the first one's column, which lets a divided box go nowhere in the block direction
-and keeps a whole one from leaving its column. A `scroll-state(stuck)` container query is
+together. A box that columns divide moves as one too. It is
+as high as its pieces put end to end, from where the first one is, and its containing block goes on past the first
+piece's column by as much as the later fragments of the block hold after the box: Chromium's answer, but for a box in a
+later column, which Chromium lets out of its containing block by the height of what is before it there. Toward the start
+the block ends where its fragment in the first piece's column does, though there may be more of it in the columns before:
+both pinned browsers stop there. So they do toward the end where the blocks run to the left (`vertical-rl`), and so does
+layout. A repeated header or footer is as high as it is once, wherever it is over again. `sticky_stitch()` does this at the scroll
+container, where all the fragments are there; what no column divides costs nothing. A `scroll-state(stuck)` container query is
 answered from the same shifts.
 
 *Anchor positioning* (CSS Anchor Positioning 1). An absolutely positioned box

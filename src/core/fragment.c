@@ -2986,9 +2986,27 @@ static void area_union(Area * a, const Area * b, bool * clamped) {
   a->height = glay_unit_sub(bottom, a->y, clamped);
 }
 
+/* The fragment whose content box entry `e` of `builder`'s list has for its containing block. NULL: that is further up. */
+static const GLAY_Fragment * entry_containing(const GLAY_FragmentBuilder * builder, const Sticky * e) {
+  const GLAY_Fragment * f = builder->children[e->child].fragment, * found = NULL;
+  size_t index = e->inner;
+  for (;;) {
+    if (index != SIZE_MAX && f->sticky->e[index].own_content) {
+      found = f;
+    }
+    if (index == SIZE_MAX) {
+      return found;
+    }
+    e = &f->sticky->e[index];
+    f = f->children[e->child].fragment;
+    index = e->inner;
+  }
+}
+
 /* CSS Positioned Layout 3, 3.4 shifts a box: the fragments of one inline box, on however many lines, are one box, which
    is constrained where all of them are and moves as one. They are in the list of the block that holds the lines, where
-   they are joined under the first; false for want of memory. */
+   they are joined under the first; false for want of memory. Those of a box that columns divide move as one too: they
+   are in several fragments of its containing block, and are measured end to end once all are there (sticky_stitch()). */
 static bool sticky_group(const GLAY_FragmentBuilder * builder, StickyList * l, bool * clamped) {
   const GLAY_Allocator * a = builder->allocator;
   size_t n = 0;
@@ -3010,7 +3028,10 @@ static bool sticky_group(const GLAY_FragmentBuilder * builder, StickyList * l, b
       first = i;
       continue;
     }
-    area_union(&l->e[boxed[first].entry].box, &l->e[boxed[i].entry].box, clamped);
+    if (entry_containing(builder, &l->e[boxed[first].entry]) ==
+        entry_containing(builder, &l->e[boxed[i].entry])) {
+      area_union(&l->e[boxed[first].entry].box, &l->e[boxed[i].entry].box, clamped);
+    }
     l->e[boxed[i].entry].group = boxed[first].entry;
   }
   for (size_t i = 0; i < l->count; i++) {
@@ -3040,6 +3061,140 @@ static bool sticky_port(const GLAY_Fragment * f, Area * port, bool * clamped) {
         glay_unit_add(p[GMARK_CSS_SIDE_TOP], p[GMARK_CSS_SIDE_BOTTOM], clamped), clamped));
   }
   return true;
+}
+
+/* A fragment of a containing block that columns divide: where its content begins, the contents of those before it put
+   end to end, and its size, along the axis they follow one another on. */
+typedef struct Stitch {
+  const GLAY_Fragment * f;
+  GLAY_Unit start, size;
+} Stitch;
+
+/* The fragments of `box` under the children of `builder`, in their order: how many are in `*out`, which holds `*capacity`
+   and is grown; SIZE_MAX for want of memory. */
+static size_t stitches_of(const GLAY_FragmentBuilder * builder, const GLAY_Box * box, Stitch ** out, size_t * capacity,
+    bool * clamped) {
+  const GLAY_Allocator * a = builder->allocator;
+  const GLAY_Fragment ** stack = NULL;
+  size_t count = 0, depth = 0, cap = 0;
+  for (size_t k = 0; k < builder->child_count; k++) {
+    const GLAY_Fragment * f = builder->children[k].fragment;
+    for (;;) {
+      const bool found = f->box == box && f->has_content && f->part <= GLAY_FRAGMENT_CONTINUED;
+      if (found) {
+        if (count == *capacity) {
+          size_t grown = *capacity ? *capacity * 2 : 8;
+          Stitch * more = grown > SIZE_MAX / sizeof **out ? NULL : (Stitch *)a->realloc_fn(a->ctx, *out, grown * sizeof **out);
+          if (!more) {
+            goto oom;
+          }
+          *out = more;
+          *capacity = grown;
+        }
+        Stitch * s = &(*out)[count];
+        s->f = f;
+        s->start = count ? glay_unit_add(s[-1].start, s[-1].size, clamped) : glay_unit_zero();
+        s->size = f->content.size.block_size;
+        count++;
+      }
+      else if (f->child_count > cap - depth) {
+        size_t grown = cap ? cap : 16;
+        while (grown - depth < f->child_count) {
+          grown *= 2;
+        }
+        const GLAY_Fragment ** more = (const GLAY_Fragment **)a->realloc_fn(a->ctx, (void *)stack, grown * sizeof *more);
+        if (!more) {
+          goto oom;
+        }
+        stack = more;
+        cap = grown;
+      }
+      for (size_t i = found ? 0 : f->child_count; i-- > 0;) {
+        stack[depth++] = f->children[i].fragment;
+      }
+      if (!depth) {
+        break;
+      }
+      f = stack[--depth];
+    }
+  }
+  a->free_fn(a->ctx, (void *)stack);
+  return count;
+oom:
+  a->free_fn(a->ctx, (void *)stack);
+  return SIZE_MAX;
+}
+
+/* The boxes of `l`, the list of the scroll container `builder` makes, that are in a containing block which columns
+   divide: one that they divide too is as high as its pieces are end to end, and it may go on past the column it is in as
+   far as what follows it in the later ones is high. Where the blocks go up or to the left it may not: there both pinned
+   browsers keep it in the first piece's column (design.md, "Positioning"). False for want of memory. */
+static bool sticky_stitch(const GLAY_FragmentBuilder * builder, StickyList * l, bool * clamped) {
+  const GLAY_Allocator * a = builder->allocator;
+  Stitch * all = NULL;
+  size_t capacity = 0;
+  bool fits = true;
+  for (size_t i = 0; i < l->count && fits; i++) {
+    Sticky * e = &l->e[i];
+    size_t count, own = SIZE_MAX;
+    const GLAY_Fragment * in = e->mark && e->group == SIZE_MAX && e->claimed ? entry_containing(builder, e) : NULL;
+    if (!in || !in->break_token) {
+      continue;
+    }
+    count = stitches_of(builder, in->box, &all, &capacity, clamped);
+    fits = count != SIZE_MAX;
+    for (size_t k = 0; fits && k < count; k++) {
+      if (all[k].f == in) {
+        own = k;
+      }
+    }
+    if (own == SIZE_MAX) {
+      continue;
+    }
+    const bool vertical = gmark_css_flow_axis(&in->flow, false) == GMARK_CSS_AXIS_VERTICAL; /* the blocks go down or up */
+    const GMARK_CSS_Side end = gmark_css_flow_block_side(&in->flow, true);
+    const bool high = end == GMARK_CSS_SIDE_BOTTOM || end == GMARK_CSS_SIDE_RIGHT;
+    GLAY_Unit * at = vertical ? &e->box.y : &e->box.x, * size = vertical ? &e->box.height : &e->box.width;
+    GLAY_Unit * from = vertical ? &e->containing.y : &e->containing.x;
+    GLAY_Unit * room = vertical ? &e->containing.height : &e->containing.width;
+    /* Where a piece begins in its containing block's fragment, along the blocks. */
+    const GLAY_Unit begins = high ? glay_unit_sub(*at, *from, clamped)
+        : glay_unit_sub(glay_unit_add(*from, *room, clamped), glay_unit_add(*at, *size, clamped), clamped);
+    const GLAY_Unit first = glay_unit_add(all[own].start, begins, clamped);
+    GLAY_Unit last = glay_unit_add(first, *size, clamped);
+    for (size_t j = i + 1; j < l->count; j++) {
+      const Sticky * o = &l->e[j];
+      const GLAY_Fragment * there = o->group == i ? entry_containing(builder, o) : NULL;
+      size_t k = 0;
+      if (!there) {
+        continue;
+      }
+      while (k < count && all[k].f != there) {
+        k++;
+      }
+      if (k == count) {
+        continue;
+      }
+      const GLAY_Unit o_at = vertical ? o->box.y : o->box.x, o_size = vertical ? o->box.height : o->box.width;
+      const GLAY_Unit o_from = vertical ? o->containing.y : o->containing.x;
+      const GLAY_Unit o_room = vertical ? o->containing.height : o->containing.width;
+      const GLAY_Unit o_begins = high ? glay_unit_sub(o_at, o_from, clamped)
+          : glay_unit_sub(glay_unit_add(o_from, o_room, clamped), glay_unit_add(o_at, o_size, clamped), clamped);
+      last = glay_unit_max_of(last,
+          glay_unit_add(glay_unit_add(all[k].start, o_begins, clamped), o_size, clamped));
+    }
+    const GLAY_Unit whole = glay_unit_sub(last, first, clamped);
+    if (high) {
+      *room = glay_unit_add(begins, glay_unit_sub(glay_unit_add(all[count - 1].start, all[count - 1].size, clamped), first, clamped),
+          clamped);
+    }
+    else {
+      *at = glay_unit_sub(glay_unit_add(*at, *size, clamped), whole, clamped);
+    }
+    *size = whole;
+  }
+  a->free_fn(a->ctx, all);
+  return fits;
 }
 
 static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * f, GLAY_Result * r, GLAY_Error * error) {
@@ -3260,6 +3415,9 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
               GLAY_OK) {
         return false;
       }
+    }
+    if (!sticky_stitch(builder, l, &clamped)) {
+      goto oom;
     }
   }
   f->clamped = f->clamped || clamped;

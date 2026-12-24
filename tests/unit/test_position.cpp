@@ -490,8 +490,8 @@ TEST(Position, ARestyleTakesABoxOutOfFlowAndBack) {
 
 namespace {
 
-// A scroll container's sticky shifts at a block offset, px: each fragment's y.
-std::map<const GLAY_Fragment *, double> shifted(const GLAY_Fragment * f, double block) {
+// A scroll container's sticky shifts at a block offset, px: each fragment's y, or its x.
+std::map<const GLAY_Fragment *, double> shifted(const GLAY_Fragment * f, double block, bool x = false) {
   GLAY_ScrollState at{};
   at.size = sizeof at;
   at.block_offset = U(block);
@@ -503,7 +503,7 @@ std::map<const GLAY_Fragment *, double> shifted(const GLAY_Fragment * f, double 
   EXPECT_EQ(glay_fragment_sticky_shifts(f, &at, s.data(), s.size(), &count, &e), GLAY_OK);
   EXPECT_EQ(count, s.size());
   for (const GLAY_StickyShift & k : s) {
-    out[k.fragment] += glay_unit_to_px(k.y);
+    out[k.fragment] += glay_unit_to_px(x ? k.x : k.y);
   }
   return out;
 }
@@ -539,6 +539,83 @@ TEST(Position, AStickyBoxInALaterColumnStaysInItsContainingBlock) {
   Seen s;
   ASSERT_NO_FATAL_FAILURE(s.lay(cx));
   const auto got = shifted(s.fragments[p.el("#s")], 90);
+  ASSERT_EQ(got.size(), 1u);
+  EXPECT_EQ(got.begin()->second, 10);
+}
+
+// CSS Positioned Layout 3, 3.4, and css-break-3 5: a box that columns divide, or that is in a block they divide, moves as
+// one, as high as its pieces end to end, and as far as what follows it in the later columns is high. Chromium 159 at each
+// scroll offset (probes st1, st2 and st3), but where a comment says otherwise.
+TEST(Position, StickyBoxesInSeveralColumnsMoveAsOne) {
+  const auto d = [](const std::string & style, const std::string & inner = "") { return "<div style='" + style + "'>" + inner + "</div>"; };
+  const auto t = [](const std::string & style, const std::string & inner = "") {
+    return "<div id=t style='position:sticky;" + style + "'>" + inner + "</div>";
+  };
+  const std::string columns = "columns:4;column-gap:0;column-fill:auto;height:100px";
+  const std::string header = "<table style='border-spacing:0'><thead id=t style='position:sticky;top:0'><tr><td><div style='height:20px'></div>"
+                             "</td></tr></thead><tbody>";
+  std::string rows;
+  for (int i = 0; i < 7; i++) {
+    rows += "<tr><td><div style='height:30px'></div></td></tr>";
+  }
+  const struct {
+    std::string name, columns, inner;
+    std::vector<std::pair<double, double>> at; // the scroll offset, and the shift there
+  } cases[] = {
+      {"divided", columns, d("", d("height:50px") + t("top:0;height:100px") + d("height:60px")), {{0, 0}, {30, 0}, {70, 20}, {200, 60}}},
+      {"divided, at the bottom", "columns:4;column-gap:0;column-fill:auto;height:200px",
+          d("", d("height:150px") + t("bottom:0;height:100px") + d("height:10px")), {{0, -150}, {30, -120}, {60, -90}}},
+      {"whole, at the end of the first column", columns, d("", d("height:50px") + t("top:0;height:20px") + d("height:70px")),
+          {{60, 10}, {90, 40}, {200, 70}}},
+      {"in three columns", columns, d("", d("height:50px") + t("top:0;height:20px") + d("height:160px")), {{90, 40}, {150, 100}, {250, 160}}},
+      {"divided by three columns", columns, d("", d("height:50px") + t("top:0;height:200px") + d("height:70px")), {{60, 10}, {150, 70}}},
+      {"the block begins below the column's start", columns,
+          d("height:40px") + d("", d("height:20px") + t("top:0;height:20px") + d("height:70px")), {{50, 0}, {70, 10}, {100, 40}}},
+      // Chromium moves it 80 at 90, past the end of its containing block; the text does not let it (UQ 219).
+      {"whole, in the second", columns, d("height:40px") + d("", d("height:70px") + t("top:0;height:20px") + d("height:40px")),
+          {{30, 20}, {90, 40}}},
+      {"edges and margins", columns,
+          d("padding:10px 0;border:5px solid", d("height:40px") + t("top:0;height:20px;margin:10px 0 15px") + d("height:60px")),
+          {{65, 0}, {90, 25}, {200, 60}}},
+      {"edges over again", columns,
+          d("padding:10px 0;border:5px solid;box-decoration-break:clone", d("height:50px") + t("top:0;height:20px") + d("height:70px")),
+          {{65, 0}, {90, 25}, {200, 70}}},
+      {"an inline box", columns,
+          d("", d("height:60px") + "<span id=t style='position:sticky;top:0'>X<br>X<br>X<br>X</span>" + d("height:60px")), {{70, 10}, {100, 40}}},
+      {"columns in columns", columns,
+          d("columns:2;column-gap:0;column-fill:auto", d("", d("height:50px") + t("top:0;height:20px") + d("height:120px"))), {{60, 10}, {90, 40}}},
+      {"a repeated header", columns, header + rows + "</tbody></table>", {{20, 20}, {100, 100}, {170, 170}, {200, 200}}},
+      // Both browsers keep it above the block's place in its own column, though there is room in the one before.
+      {"at the bottom, in the second", "columns:4;column-gap:0;column-fill:auto;height:200px",
+          d("", d("height:190px") + d("height:30px;break-inside:avoid") + t("bottom:0;height:20px;margin-top:90px") + d("height:10px")), {{0, -30}}},
+  };
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.name);
+    Page p("<div id=s><div style='" + k.columns + "'>" + k.inner + "</div><div style='height:500px'></div></div>",
+        std::string(kBase) + "#s{width:300px;height:100px;overflow:hidden;font:20px/1 Ahem}td{padding:0}div{orphans:1;widows:1}");
+    Context cx(p);
+    Seen s;
+    ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+    for (const auto & at : k.at) {
+      const auto got = shifted(s.fragments[p.el("#s")], at.first);
+      EXPECT_FALSE(got.empty());
+      for (const auto & g : got) {
+        EXPECT_EQ(g.second, at.second) << at.first;
+      }
+    }
+  }
+}
+
+// Where the blocks go to the left, the later fragments of the containing block are past its end, not its start: the text (probe st4).
+// Chromium 159 moves this one 20, and Firefox 162 90, which is out of the containing block.
+TEST(Position, AStickyBoxInVerticalColumnsStaysAfterItsContainingBlocksStart) {
+  Page p("<div id=s><div id=c><i style='width:100px'></i><div><i style='width:10px'></i><i id=t></i><i style='width:20px'></i></div></div></div>",
+      std::string(kBase) + "#s{writing-mode:vertical-rl;width:100px;height:300px;overflow:hidden}"
+                           "#c{columns:4;column-gap:0;column-fill:auto;width:200px;height:300px}i{display:block}#t{position:sticky;left:0;width:80px}");
+  Context cx(p);
+  Seen s;
+  ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+  const auto got = shifted(s.fragments[p.el("#s")], 0, true);
   ASSERT_EQ(got.size(), 1u);
   EXPECT_EQ(got.begin()->second, 10);
 }
