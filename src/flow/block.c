@@ -2563,7 +2563,7 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
   for (const GLAY_Box * b = glay_box_first_child(l->box); b; b = glay_box_next_sibling(b)) {
     GLAY_Oof e;
     int main, cross;
-    bool column, safe, starts = true;
+    bool column, safe, starts = !grid || !l->brk.on || glay__static_at_start(l->data->props, b, glay__block_style_of(l->box), &l->flow);
     if (glay__box_out_of_flow(b) == GLAY_IN_FLOW || glay__pseudo_marker(glay_box_pseudo(b))) {
       continue;
     }
@@ -2609,12 +2609,11 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
     if (starts ? l->brk.from != NULL : goes_on) {
       continue;
     }
-    if (starts ? grid && (goes_on || past) : l->brk.from || goes_on || past) {
+    if (!starts && (l->brk.from || past)) {
       /* Where it goes is known in the whole of the container, and here only one that is in the fragmentainer can find that. */
-      e.flex_static[gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1] |= sized || !goes_on ? GLAY_STATIC_PARTED : GLAY_STATIC_PARTED | GLAY_STATIC_OPEN;
+      e.flex_static[gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1] |= GLAY_STATIC_PARTED;
       e.static_part[0] = part;
-      e.static_part[1] = goes_on || past ? part_end : glay_unit_max();
-      e.static_after = glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped);
+      e.static_part[1] = past ? part_end : glay_unit_max();
       e.static_consumed = l->brk.from ? glay_break_token_consumed_block_size(l->brk.from) : glay_unit_zero();
     }
     if (l->brk.from) {

@@ -1389,7 +1389,6 @@ typedef struct GLAY_Oof {
   uint8_t flex_static[2];
   GLAY_Unit static_part[2]; ///< With GLAY_STATIC_PARTED: from where to where of the rectangle the fragment it was found in has.
   GLAY_Unit static_consumed; ///< And the block size that fragment's box has before it.
-  GLAY_Unit static_after;    ///< With GLAY_STATIC_OPEN: that box's block-end padding and border.
   bool of_legend;            ///< It is in the holder's rendered legend, which is in no part of the fieldset's content box: its containing block
   GLAY_Unit legend_room;     ///< begins at the fieldset's own border, so much above that of the content's (GLAY_OofSolve::cb).
   struct GLAY_Ahead * ahead; ///< It begins before its containing block does, and is on its way to the fragmented flow, or there. A reference.
@@ -1415,6 +1414,9 @@ typedef struct GLAY_Ahead {
   GLAY_AheadLevel * levels;  ///< In the same block. The first is the box that has the containing block in it, or is it.
 } GLAY_Ahead;
 
+/** Whether the static position of `box`, a child of a grid container of the style `grid` and the writing mode `flow`, is at the start of its content box
+    in the block axis. */
+bool glay__static_at_start(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * grid, const GMARK_CSS_Flow * flow);
 /** One of entry `e`, whose containing block is `cb` where it is not an inline box. */
 GLAY_Result glay__ahead_begin(const GLAY_Allocator * a, const GLAY_Oof * e, const GLAY_Box * box, const GLAY_LogicalRect * cb, const GMARK_CSS_Flow * flow,
     GLAY_Ahead ** out, GLAY_Error * error);
@@ -1436,7 +1438,7 @@ enum { GLAY_STATIC_NONE, GLAY_STATIC_LOW, GLAY_STATIC_HIGH, GLAY_STATIC_CENTER }
 enum { GLAY_STATIC_SAFE = 4 };
 /** Or'ed in, in the container's block axis: a break divides the container, and the rectangle is all of it; and its block size is not
     known in this fragment. */
-enum { GLAY_STATIC_PARTED = 8, GLAY_STATIC_OPEN = 16, GLAY_STATIC_SIDE = 3 };
+enum { GLAY_STATIC_PARTED = 8, GLAY_STATIC_SIDE = 3 };
 /** Or'ed in, in grid lanes that are reversed. In the content box's rectangle whatever contains the box (`fill-reverse`); and at the
     far side where its alignment says nothing (`track-reverse`). */
 enum { GLAY_STATIC_CONTENT = 32, GLAY_STATIC_FROM_END = 64 };

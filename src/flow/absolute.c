@@ -145,7 +145,6 @@ GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const 
     memcpy(e.flex_static, in->flex_static, sizeof e.flex_static);
     memcpy(e.static_part, in->static_part, sizeof e.static_part);
     e.static_consumed = in->static_consumed;
-    e.static_after = in->static_after;
     e.child = child;
     e.ahead = glay__ahead_ref(in->ahead);
     if (e.ahead && (r = glay__ahead_into(a, f, flow, &e.ahead, clamped, error)) != GLAY_OK) {
@@ -208,7 +207,6 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     memcpy(made[k].flex_static, e->flex_static, sizeof made[k].flex_static);
     memcpy(made[k].static_part, e->static_part, sizeof made[k].static_part);
     made[k].static_consumed = e->static_consumed;
-    made[k].static_after = e->static_after;
     if ((r = glay__oof_static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
       glay__oof_outputs_free(a, made, n);
       return r;
@@ -425,6 +423,19 @@ static Align alignment(const GLAY_FlowProps * props, const Geometry * g, const G
 static bool static_unaligned(const GLAY_Box * box, bool grid_child) {
   const GLAY_Box * parent = glay_box_parent(box);
   return (parent && glay__box_math(parent)) || (!grid_child && glay__box_math(box));
+}
+
+bool glay__static_at_start(const GLAY_FlowProps * props, const GLAY_Box * box, const GMARK_CSS_Computed_Style * grid, const GMARK_CSS_Flow * flow) {
+  const int a = 1 - inline_axis(flow);
+  Geometry g;
+  memset(&g, 0, sizeof g);
+  g.style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  if (!g.style || static_unaligned(box, true)) {
+    return true;
+  }
+  g.flow = gmark_css_computed_flow(g.style);
+  const Align st = alignment(props, &g, flow, inline_axis(flow), grid, false, a);
+  return st.side == SIDE_NORMAL || st.side == (glay__start_is_low(flow, a) ? SIDE_LOW : SIDE_HIGH);
 }
 
 /* One inset of the box on axis `a`, its anchor functions resolved (glay__inset() where it has none). */
@@ -854,11 +865,6 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         g->static_low[a] = static_low;
         g->static_size[a] = static_size;
         g->static_start_low[a] = glay__start_is_low(&e->static_flow, a);
-      }
-      if ((e->flex_static[a] & GLAY_STATIC_OPEN) && !(e->flex_static[a] & GLAY_STATIC_SIDE) && !(in_grid && glay_box_parent(e->box) == s->holder_box) &&
-          g->statically[a] != (g->static_start_low[a] ? SIDE_LOW : SIDE_HIGH) &&
-          (r = s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4n", error)) != GLAY_OK) {
-        return r; /* (how high the grid is, is found in a later fragment; the grid itself waits for that) */
       }
       if (g->statically[a] == SIDE_LOW) {
         g->low[a] = static_low;
@@ -1383,43 +1389,6 @@ static bool found_start(const GLAY_OofSolve * s, const FoundList * l, const GLAY
   return false;
 }
 
-/* The rectangle that `e` is aligned in is as high as its container was found to be, where all the fragments of that are in `builder`. */
-static GLAY_Result close_open(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_FragmentBuilder * builder, GLAY_Oof * e, GLAY_Error * error) {
-  const int a = 1 - inline_axis(&s->flow);
-  const bool low = glay__start_is_low(&e->static_flow, a);
-  FoundList l = {NULL, 0, 0};
-  GLAY_Unit start[2];
-  GLAY_Result r;
-  if (s->part || !(e->flex_static[a] & GLAY_STATIC_OPEN)) {
-    return GLAY_OK;
-  }
-  r = fragments_of(s, glay_step_allocator(step), builder, glay_box_parent(e->box), &l, error);
-  const GLAY_Fragment * last = r == GLAY_OK && l.count ? l.items[l.count - 1].f : NULL;
-  const GLAY_BreakToken * t = last ? glay_fragment_break_token(last) : NULL;
-  if (last && (!t || glay_break_token_ended(t)) && found_start(s, &l, e, a, low, start)) {
-    GLAY_LogicalRect at;
-    if ((r = glay__oof_static_rect(e, builder, &at, s->clamped, error)) == GLAY_OK) {
-      const bool horizontal = a == 1;
-      const GLAY_Unit was = at.size.block_size;
-      const GLAY_Unit all = glay_unit_add(glay_fragment_consumed_block_size(last), glay_fragment_size_in(last, &s->flow).block_size, s->clamped);
-      GLAY_PhysicalRect p;
-      r = glay_logical_to_physical(&s->flow, horizontal ? s->holder.inline_size : s->holder.block_size, horizontal ? s->holder.block_size : s->holder.inline_size,
-          &at, &p, s->clamped);
-      const GLAY_Unit from = a ? p.y : p.x;
-      const GLAY_Unit above = low ? glay_unit_sub(from, start[a], s->clamped) : glay_unit_sub(start[a], glay_unit_add(from, was, s->clamped), s->clamped);
-      e->rect.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(all, above, s->clamped), e->static_after, s->clamped), glay_unit_zero());
-      if (low != glay__start_is_low(&s->flow, a)) {
-        e->rect.offset.block_offset = glay_unit_sub(glay_unit_add(e->rect.offset.block_offset, was, s->clamped), e->rect.size.block_size, s->clamped);
-      }
-      e->flex_static[a] &= (uint8_t)~GLAY_STATIC_OPEN;
-    }
-  }
-  if (l.items) {
-    glay_step_allocator(step)->free_fn(glay_step_allocator(step)->ctx, l.items);
-  }
-  return r;
-}
-
 /* A box whose static position, aligned in a container that a break divides, is in another fragmentainer than the one it was found in, where what
    contains it is around the fragmentainers: move it to there. It is where the edge or the point that it is aligned by is, and hangs from that, as
    in Chromium. (Firefox aligns it in the container's first fragment.) */
@@ -1766,9 +1735,6 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       s->edges = glay__measure_result_table_edges(res);
       s->sized = true;
       *s->clamped = *s->clamped || glay_measure_result_clamped(res);
-    }
-    if (!s->asked && (r = close_open(s, step, builder, &list->items[s->next], error)) != GLAY_OK) {
-      return r;
     }
     if (s->begun != s->next + 1 && (r = glay__fallback_begin(s, &list->items[s->next], builder, error)) != GLAY_OK) {
       return r;
