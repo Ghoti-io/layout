@@ -988,6 +988,19 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c);
 }
 
+GLAY_Result glay_context_font_for(GLAY_Context * c, const GFNT_FontQuery * query, uint32_t codepoint, GFNT_Tag language,
+    GLAY_FontFor * out, GLAY_Error * error) {
+  if (out) {
+    memset(out, 0, sizeof *out);
+  }
+  if (!c || !query || !out) {
+    glay__error_set(error, GLAY_ERR_INVALID, "A face is asked of a context, for a query, into somewhere to go",
+        !c ? "context" : !query ? "query" : "out");
+    return GLAY_ERR_INVALID;
+  }
+  return glay__font_for(&c->inl.fonts_cache, query, codepoint, language, out, error);
+}
+
 GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
   GLAY_ContextStats s;
   memset(&s, 0, sizeof s);

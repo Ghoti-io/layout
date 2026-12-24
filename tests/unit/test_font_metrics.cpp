@@ -1185,6 +1185,103 @@ TEST(FontMetrics, WithoutTheMathConstantsTheSizeIsRefused) {
   EXPECT_TRUE(named);
 }
 
+// What the table was asked and answers with: two faces, the first of which has no U+0042, and a provider with a third.
+struct Asked {
+  std::vector<std::string> families;
+  std::vector<bool> named;
+  int32_t weight = 0;
+  int calls = 0;
+  uint32_t provided = 0;
+};
+
+GLAY_Result match_two(void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error *) {
+  static GFNT_Face * no_b = nullptr;
+  static GFNT_Blob * blob = nullptr;
+  static const GFNT_Face * faces[2];
+  static const GFNT_ShapeFeature feature = {GFNT_TAG('s', 's', '0', '1'), 1, 0, GFNT_SHAPE_END};
+  static const GFNT_ShapeFeature * const features[2] = {nullptr, &feature};
+  static const size_t counts[2] = {0, 1};
+  static const GFNT_F16Dot16 place[1] = {7};
+  static const GFNT_F16Dot16 * const axes[2] = {nullptr, place};
+  static const bool optical[2] = {false, true};
+  Asked * a = static_cast<Asked *>(user);
+  a->calls++;
+  a->families.assign(query->families, query->families + query->family_count);
+  a->named.assign(query->family_named, query->family_named + query->family_count);
+  a->weight = query->weight;
+  if (!no_b) {
+    GFNT_FaceDescriptors d;
+    memset(&d, 0, sizeof d);
+    static const GFNT_CodeRange only_a[1] = {{0x20, 0x41}};
+    d.ranges = only_a;
+    d.range_count = 1;
+    EXPECT_EQ(gfnt_blob_create_file("tests/data/fonts/os2-v1.ttf", nullptr, nullptr, &blob, nullptr), GFNT_OK);
+    EXPECT_EQ(gfnt_face_load_described(blob, 0, &d, nullptr, nullptr, &no_b, nullptr), GFNT_OK);
+  }
+  faces[0] = no_b;
+  faces[1] = os2_v2();
+  out->faces = faces;
+  out->count = 2;
+  out->features = features;
+  out->feature_counts = counts;
+  out->axes = axes;
+  out->optical_size_set = optical;
+  return GLAY_OK;
+}
+
+TEST(FontMetrics, TheFaceOfACharacterIsTheFirstOfTheTablesThatHasItElseTheProviders) {
+  Asked asked;
+  GLAY_Fonts t{};
+  t.size = sizeof t;
+  t.match = &match_two;
+  t.user = &asked;
+  t.provider.ctx = &asked;
+  t.provider.font_for = [](void * ctx, uint32_t codepoint, GFNT_Tag, GFNT_Tag, const GFNT_Face *) -> const GFNT_Face * {
+    static_cast<Asked *>(ctx)->provided = codepoint;
+    return codepoint == 0x2030 ? math_face() : nullptr;
+  };
+  Page p("<p>x</p>", "");
+  Context cx(p, false, GLAY_DOCUMENT_NO_QUIRKS, &t);
+  const char * families[2] = {"Report", "serif"};
+  const bool named[2] = {true, false};
+  GFNT_FontQuery q;
+  gfnt_fontquery_init(&q);
+  q.families = families;
+  q.family_named = named;
+  q.family_count = 2;
+  q.weight = 700 * 65536;
+  GLAY_FontFor f;
+  ASSERT_EQ(glay_context_font_for(cx.c, &q, 'A', 0, &f, nullptr), GLAY_OK);
+  EXPECT_EQ(asked.families, (std::vector<std::string>{"Report", "serif"}));
+  EXPECT_EQ(asked.named, (std::vector<bool>{true, false}));
+  EXPECT_EQ(asked.weight, 700 * 65536);
+  EXPECT_EQ(f.order, 0u);
+  EXPECT_NE(f.face, nullptr);
+  EXPECT_EQ(f.features, nullptr);
+  ASSERT_EQ(glay_context_font_for(cx.c, &q, 'B', 0, &f, nullptr), GLAY_OK);
+  EXPECT_EQ(f.face, os2_v2()) << "the first has no B";
+  EXPECT_EQ(f.order, 1u);
+  EXPECT_EQ(f.feature_count, 1u);
+  ASSERT_NE(f.axes, nullptr);
+  EXPECT_EQ(f.axes[0], 7);
+  EXPECT_TRUE(f.optical_size_set);
+  EXPECT_EQ(asked.calls, 1) << "the answer is kept";
+  ASSERT_EQ(glay_context_font_for(cx.c, &q, 0x2030, 0, &f, nullptr), GLAY_OK);
+  EXPECT_EQ(f.face, math_face());
+  EXPECT_EQ(f.order, 2u);
+  EXPECT_TRUE(f.provided);
+  ASSERT_EQ(glay_context_font_for(cx.c, &q, 0x2031, 0, &f, nullptr), GLAY_OK);
+  EXPECT_EQ(f.face, nullptr);
+  EXPECT_EQ(asked.provided, 0x2031u);
+  EXPECT_EQ(glay_context_font_for(cx.c, nullptr, 'A', 0, &f, nullptr), GLAY_ERR_INVALID);
+  t.match = &match_fails;
+  Context bad(p, false, GLAY_DOCUMENT_NO_QUIRKS, &t);
+  EXPECT_EQ(glay_context_font_for(bad.c, &q, 'A', 0, &f, nullptr), GLAY_ERR_LIMIT);
+  Context none(p, false, GLAY_DOCUMENT_NO_QUIRKS, nullptr);
+  ASSERT_EQ(glay_context_font_for(none.c, &q, 'A', 0, &f, nullptr), GLAY_OK);
+  EXPECT_EQ(f.face, nullptr) << "a context without fonts";
+}
+
 // One feature per bit of markup's marks, named by the unit markup names for the bit.
 TEST(FontMetrics, FeatureNames) {
   EXPECT_STREQ(glay_font_metric_feature(GMARK_CSS_ASSUMED_EX), "ex units without the font's metric");

@@ -4317,6 +4317,12 @@ query says which entries of `font-family` are names
 (`GFNT_FontQuery::family_named`), because `"serif"` in quotation marks is a
 family that a rule may describe and never the generic one.
 
+Text that something else sets is in the document's fonts as well: that of an
+inline `svg` element, which its renderer sets. `glay_context_font_for()` answers
+for one character with the face, its place on its axes and its features, out of
+the same table and the same kept answers, so that the renderer needs no fonts of
+the page from the caller a second time.
+
 **font-variant-alternates** (CSS Fonts 4, 6.8 and 6.9). `historical-forms` is
 `hist`. The functions name feature indices through the family's
 `@font-feature-values`: `stylistic()` is `salt` *n*, `styleset()` `ss`*nn* for

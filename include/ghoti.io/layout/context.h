@@ -654,6 +654,33 @@ typedef struct GLAY_ContextStats {
 /** @brief The context's counts. Zeroes for NULL. */
 GLAY_API GLAY_ContextStats glay_context_stats(const GLAY_Context * context);
 
+/** @brief The face one character is set in (glay_context_font_for()). What it points to is the fonts table's (::GLAY_FontMatch). */
+typedef struct GLAY_FontFor {
+  const GFNT_Face * face;               ///< NULL: neither the faces of the query nor the table's `provider` have the character.
+  size_t order;                         ///< Its place among the faces of the query, 0 the most preferred; past them all for the provider's.
+  const GFNT_Variation * variation;     ///< As ::GLAY_FontMatch has it for the face, like the fields below.
+  const GFNT_F16Dot16 * axes;
+  bool optical_size_set;
+  const GFNT_ShapeFeature * features;
+  size_t feature_count;
+  bool provided;                        ///< The face is the `provider`'s, and of none of the families asked for.
+} GLAY_FontFor;
+
+/**
+ * @brief The face the context's fonts give a character: the first of the faces ::GLAY_Fonts::match has for `query` that maps it, else the
+ * `provider`'s.
+ *
+ * It is for text that layout does not set and that is in the document's fonts all the same, `@font-face` rules and all: that of an inline
+ * `svg` element, which its renderer sets. The table is asked, and its answer kept, as for the text layout sets.
+ *
+ * @param query The family list and the style. `family_named` says which names are generic families' keywords; NULL: none is.
+ * @param language The OpenType language system tag of the text, or 0: for the provider.
+ * @param out Receives the face, which is as valid as the table's answers are.
+ * @return ::GLAY_OK, with no face too, and for a context without fonts; ::GLAY_ERR_INVALID; ::GLAY_ERR_OOM; and what `match` returns.
+ */
+GLAY_API GLAY_Result glay_context_font_for(GLAY_Context * context, const GFNT_FontQuery * query, uint32_t codepoint, GFNT_Tag language,
+    GLAY_FontFor * out, GLAY_Error * error);
+
 #ifdef __cplusplus
 }
 #endif

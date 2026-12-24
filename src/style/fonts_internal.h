@@ -121,6 +121,10 @@ void glay__font_cache_free(GLAY_FontCache * cache);
 GLAY_Result glay__font_cache_find(GLAY_FontCache * cache, const GLAY_FontKey * key, const GLAY_FontEntry ** out,
     GLAY_Error * error);
 
+/** glay_context_font_for() of a cache; `query` and `out` are not NULL. */
+GLAY_Result glay__font_for(GLAY_FontCache * cache, const GFNT_FontQuery * query, uint32_t codepoint, GFNT_Tag language,
+    GLAY_FontFor * out, GLAY_Error * error);
+
 /**
  * The x-height (`cap` false) or the cap height (`cap` true) of the first face of `f`, at its variation, in ems (CSS Values
  * 4, the `ex` and `cap` units): glayinline_face_height(), so that `ex`, `vertical-align: middle` and `font-size-adjust` have
