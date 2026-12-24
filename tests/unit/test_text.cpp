@@ -1537,20 +1537,24 @@ TEST(TextRules, EachInlineBoxAndTheFirstLineHaveTheirOwn) {
                 .at("#d")
                 .h,
       px(40));
-  // The first line's are the ::first-line's, the rest the element's.
-  const std::string lines = "<div id=d style='width:100px'>aaaaaaaa aaaaaaaa</div>";
-  EXPECT_EQ(Measured(lines, "").at("#d").h, px(40));
-  EXPECT_EQ(Measured(lines, "#d::first-line{word-break:break-all}").at("#d").h, px(60));
 }
 
-// `white-space-collapse` and `text-wrap-mode` are a ::first-line's own too.
-TEST(FirstLine, WhiteSpaceAndWrapModeAreTheLinesOwn) {
+// The properties of white space, wrapping, breaking and emphasis marks do not apply to a ::first-line: both pinned
+// browsers leave them out, and web-platform-tests asks it of `word-break`. The line has the element's.
+TEST(FirstLine, WhiteSpaceAndBreakingAreTheElementsOnTheLine) {
+  const std::string lines = "<div id=d style='width:100px'>aaaaaaaa aaaaaaaa</div>";
+  for (const char * d : {"color:red", "word-break:break-all", "overflow-wrap:anywhere", "line-break:anywhere", "all:initial;font:inherit"}) {
+    EXPECT_EQ(Measured(lines, std::string("#d::first-line{") + d + "}").at("#d").h, px(40)) << d;
+  }
+  EXPECT_EQ(Measured(lines, "#d{word-break:break-all}").at("#d").h, px(80)) << "the control: the element's applies";
   const std::string spaces = "<div id=d style='width:160px'>aa    bb cc</div>";
   EXPECT_EQ(Measured(spaces, "").at("#d").h, px(20));
-  EXPECT_EQ(Measured(spaces, "#d::first-line{white-space-collapse:preserve}").at("#d").h, px(40));
+  EXPECT_EQ(Measured(spaces, "#d::first-line{white-space-collapse:preserve}").at("#d").h, px(20));
+  EXPECT_EQ(Measured(spaces, "#d{white-space-collapse:preserve}").at("#d").h, px(40)) << "the control";
   const std::string words = "<div id=d style='width:100px'>aaaa bbbb</div>";
-  EXPECT_EQ(Measured(words, "").at("#d").h, px(40));
-  EXPECT_EQ(Measured(words, "#d::first-line{text-wrap-mode:nowrap}").at("#d").h, px(20));
+  EXPECT_EQ(Measured(words, "#d::first-line{text-wrap-mode:nowrap}").at("#d").h, px(40));
+  EXPECT_EQ(Measured(words, "#d::first-line{white-space:pre}").at("#d").h, px(40)) << "nor through the shorthand";
+  EXPECT_EQ(Measured(words, "#d{text-wrap-mode:nowrap}").at("#d").h, px(20)) << "the control";
 }
 
 // CSS Text 4, text-group-align: every line box of a block formatting context under it is padded by the shortest room

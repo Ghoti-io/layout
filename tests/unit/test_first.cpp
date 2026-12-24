@@ -713,7 +713,7 @@ TEST(FirstLine, Refusals) {
       {"<div id=a>X<img id=s></div>", "#a::first-line{font-size:30px} #s{width:1em}", nullptr},
       {"<div id=a><details id=s open></details></div>", "#a::first-line{font-size:30px} #s{display:inline-block}", nullptr},
       {"<div id=a><div id=b>X</div></div>", "#a::first-line{font-size:30px} #b{font-size:10px}", nullptr},
-      // Its white space is the line's own (FirstLine.WhiteSpaceAndWrapModeAreTheLinesOwn, test_text.cpp).
+      // Its white space does not apply (FirstLine.WhiteSpaceAndBreakingAreTheElementsOnTheLine, test_text.cpp).
       {"<div id=a>X</div>", "#a::first-line{white-space:pre}", nullptr},
       // The text properties a span reads are the line's own (FirstLine.TextPropertiesAreTheLinesOwn, test_text.cpp).
       {"<div id=a>X</div>", "#a::first-line{text-transform:uppercase}", nullptr},
