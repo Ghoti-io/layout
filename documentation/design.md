@@ -3579,6 +3579,12 @@ reads the space treats it as a float but for these:
   letter's own line, where it "moves past the initial letter towards the
   containing block edge". One on the other side may stand beside it, which the
   text leaves open; Chromium does so.
+  A line shortens or moves for a float beside the letter where the letter
+  "shifts inward or moves downward to clear a float" (7.9.3), and where the
+  letter overlaps none, only for one that the line is itself next to (CSS 2
+  §9.5). Chromium asks the letter's line for the room along the whole letter,
+  and breaks it early for a float on the other side, or a wide part of a shape,
+  that begins below the line (corpus `initial-letter-float-beside`).
 
 The letter's line takes its place among floats by the letter's margin box
 (`glay__inline_floats_letter_room()`): it "is shifted inward or downward until

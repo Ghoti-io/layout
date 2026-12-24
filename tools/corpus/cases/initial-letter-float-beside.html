@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-float-beside</title>
+<meta name="spec" content="css-inline-3 7.9.3; css2 9.5; css-shapes-1 1.2">
+<meta name="assert" content="The line of an initial letter shortens or moves for a float beside the letter only where the letter itself has to clear it; otherwise a float on the other side shortens the lines that are next to it and no other.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/20px Ahem; }
+.w { height: 140px; }
+.t { display: flow-root; position: relative; width: 300px; }
+.i::first-letter { initial-letter: 3; }
+.r::first-letter { initial-letter: 3 1; }
+b { float: right; width: 60px; height: 20px; }
+u { float: right; width: 0; }
+.l b, .l u { float: left; }
+b { clear: both; }
+i { display: inline-block; width: 5px; height: 5px; }
+</style>
+<!-- beside the letter, below its line -->
+<div class="w"><div id=k1 class="t"><u style="height:30px"></u><b></b><div class=i>XXXXX<i id=k1a></i> XXXXX<i id=k1b></i> XXXXX<i id=k1c></i></div></div></div>
+<!-- a shape that is wider below the line -->
+<div class="w"><div id=k2 class="t"><b style="width:100px;height:100px;shape-outside:circle(50px)"></b><div class=i>XXX<i id=k2a></i> XX<i id=k2b style="width:30px"></i> XXX<i id=k2c></i></div></div></div>
+<!-- next to the line -->
+<div class="w"><div id=k3 class="t"><b></b><div class=i>XXXXX<i id=k3a></i> XXXXX<i id=k3b></i> XXXXX<i id=k3c></i></div></div></div>
+<!-- below the letter -->
+<div class="w"><div id=k4 class="t"><u style="height:80px"></u><b></b><div class=i>XXXXX<i id=k4a></i> XXXXX<i id=k4b></i> XXXXX<i id=k4c></i></div></div></div>
+<!-- right to left -->
+<div class="w"><div id=k5 class="t l" style="direction:rtl"><u style="height:30px"></u><b></b><div class=i>XXXXX<i id=k5a></i> XXXXX<i id=k5b></i> XXXXX<i id=k5c></i></div></div></div>
+<!-- a raised letter, the float above its line -->
+<div class="w"><div id=k6 class="t"><b style="height:30px"></b><div class=r>XXXXX<i id=k6a></i> XXXXX<i id=k6b></i> XXXXX<i id=k6c></i></div></div></div>
+<!-- beside the letter and too wide for it: the letter goes below it, and its line with it -->
+<div class="w"><div id=k7 class="t"><u style="height:30px"></u><b style="width:250px"></b><div class=i>XXXXX<i id=k7a></i> XXXXX<i id=k7b></i> XXXXX<i id=k7c></i></div></div></div>
+<!-- beside the letter on its own side: the letter goes in past it, and its line with it -->
+<div class="w"><div id=k8 class="t l"><u style="height:30px"></u><b style="width:40px"></b><div class=i>XXXXX<i id=k8a></i> XXXXX<i id=k8b></i> XXXXX<i id=k8c></i></div></div></div>
