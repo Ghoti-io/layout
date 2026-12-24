@@ -90,13 +90,13 @@ GLAY_Result glay__icb_boxes(const GLAY_ViewportData * vd, GLAY_ModeStep * step, 
     const GLAY_BreakToken * from, const GLAY_BreakToken * root, GLAY_OofList * oof, const GLAY_OofSolve * solve, BlockLocal ** out, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   IcbBoxes * all = (IcbBoxes *)a->calloc_fn(a->ctx, 1, sizeof *all);
-  BlockLocal * l = &all->l;
+  BlockLocal * l;
   BlockBreak * b;
   GLAY_Result r;
   if (!all) {
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory placing the positioned boxes of a page", NULL);
   }
-  *out = l;
+  *out = l = &all->l;
   b = &l->brk;
   all->data.props = vd->props;
   all->data.inl = vd->inl;
