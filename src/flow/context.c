@@ -109,6 +109,27 @@ static bool map_put(const GLAY_Allocator * a, Map * m, GLAY_Node node, GLAY_Box 
   return true;
 }
 
+void glay__gen_map_delete(Map * m, GLAY_Node node) {
+  size_t j, mask = m->cap - 1;
+  if (!m->cap) {
+    return;
+  }
+  for (j = map_hash(node, m->cap); m->slots[j].node != node; j = (j + 1) & mask) {
+    if (!m->slots[j].node) {
+      return;
+    }
+  }
+  /* What follows in the run moves back over the gap where its own place is not after it. */
+  for (size_t k = (j + 1) & mask; m->slots[k].node; k = (k + 1) & mask) {
+    if (((k - map_hash(m->slots[k].node, m->cap)) & mask) >= ((k - j) & mask)) {
+      m->slots[j] = m->slots[k];
+      j = k;
+    }
+  }
+  memset(&m->slots[j], 0, sizeof m->slots[j]);
+  m->count--;
+}
+
 GLAY_Box * glay__gen_map_get(const Map * m, GLAY_Node node) {
   if (!m->cap || !node) {
     return NULL;
@@ -1000,6 +1021,7 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->inherited);
   c->a->free_fn(c->a->ctx, c->note_starts);
   c->a->free_fn(c->a->ctx, c->restyled);
+  c->a->free_fn(c->a->ctx, c->listed);
   c->a->free_fn(c->a->ctx, c->top);
   c->a->free_fn(c->a->ctx, c->twin_blocks);
   glay__counters_destroy(c->name_counters);
@@ -1051,6 +1073,7 @@ GLAY_ContextStats glay_context_stats(const GLAY_Context * c) {
   memset(&s, 0, sizeof s);
   if (c) {
     s.box_builds = c->box_builds;
+    s.list_builds = c->list_builds;
     s.layouts = c->retired.layouts;
     s.cache_hits = c->retired.hits;
     s.measures = c->retired.measures;
@@ -4406,6 +4429,7 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
   c->runin_text[c->runin_count] = text_style;
   c->runin_before[c->runin_count] = before;
   c->runin_count++;
+  c->saw_runin = true;
   return GLAY_OK;
 }
 
@@ -5426,7 +5450,8 @@ static GLAY_Result root_scroll_mixed(GLAY_Context * c, GLAY_Node root, const GMA
 }
 
 /* The walk of the styled tree below the root. */
-static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, const Made * root_made, GLAY_Error * error) {
+GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, const Made * root_made, const GMARK_CSS_Flow * list_flow,
+    GLAY_Error * error) {
   size_t count = 0;
   Frame fr;
   GLAY_Result r;
@@ -5458,8 +5483,8 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
         ((root_made->math || root_made->math_table || root_made->math_cell) &&
             (r = glay__gen_math_box(c, root_made, root_box, &fr.box, error)) != GLAY_OK) ||
         (root_made->columns && (r = glay__gen_columns_box(c, root_box, &fr.box, error)) != GLAY_OK) ||
-        (!fr.skips && !fr.flex && !tabular && fr.math != GEN_MATH_ROW && (r = prescan(c, &kids, fr.style, &c->icb_flow, root_made->math, &fr.mixed, error)) != GLAY_OK) ||
-        (!fr.skips && !fr.mixed && !tabular && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
+        (!fr.skips && !fr.flex && !tabular && fr.math != GEN_MATH_ROW && (r = prescan(c, &kids, fr.style, list_flow ? list_flow : &c->icb_flow, root_made->math, &fr.mixed, error)) != GLAY_OK) ||
+        (!list_flow && !fr.skips && !fr.mixed && !tabular && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||
         ((fr.mixed = fr.mixed || holds), false) ||
         (r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
@@ -5474,7 +5499,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
     }
     count++;
   }
-  c->frames[0].scroller = !c->embedded || glay__gen_scrolls_here(c, root, fr.style);
+  c->frames[0].scroller = (!list_flow && !c->embedded) || glay__gen_scrolls_here(c, root, fr.style);
   if (c->frames[0].scroller) {
     /* The root's group and buttons are its own children: a group before its content, the buttons after that, and a
        group after it moved there once the walk is done. */
@@ -5875,6 +5900,7 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   glay__page_uses_begin(c);
   c->box_builds++;
   c->cq_boxes = 0;
+  c->saw_runin = false;
   if ((r = glay_box_tree_create(c->a, &c->limits, &c->boxes, error)) != GLAY_OK) {
     return r;
   }
@@ -5966,7 +5992,7 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     glay__counters_reset(c->counters, t, &c->langs);
     glay__box_set_point(root_box, false, 0);
     r = glay__page_names_meet(c, NULL, 0, root, &made, error);
-    r = r != GLAY_OK ? r : walk(c, root, root_box, &made, error);
+    r = r != GLAY_OK ? r : glay__gen_walk(c, root, root_box, &made, NULL, error);
   }
   if (r != GLAY_OK) {
     return r;
@@ -6087,9 +6113,16 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   }
   c->edited = false;
   c->restyle_all = false;
+  if (!c->rebuild && c->boxes && c->listed_count && (r = glay__gen_lists_plan(c, error)) != GLAY_OK) {
+    c->rebuild = true;
+    return r;
+  }
   if (!c->rebuild && c->boxes) {
     bool rebuild = c->regions.own && c->restyled_count; /* (a fragment box has a style that is not its element's) */
     for (size_t i = 0; i < c->restyled_count && !rebuild; i++) {
+      if (c->listed_count && glay__gen_lists_hold(c, c->restyled[i])) {
+        continue;
+      }
       if ((r = glay__gen_restyle(c, c->restyled[i], &rebuild, error)) != GLAY_OK) {
         c->rebuild = true;
         c->restyled_count = 0;
@@ -6138,6 +6171,13 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     }
     c->rebuild = now != c->inl.feature_values_version;
   }
+  if (!c->rebuild && c->boxes && c->listed_count && (r = glay__gen_lists_build(c, error)) != GLAY_OK) {
+    free_boxes(c);
+    c->rebuild = true;
+    c->listed_count = 0;
+    return r;
+  }
+  c->listed_count = 0;
   if (c->rebuild || !c->boxes) {
     if ((r = build_settled(c, error)) == GLAY_OK) {
       bool more = false;

@@ -373,7 +373,9 @@ GLAY_API void glay_context_destroy(GLAY_Context * context);
  *   inline content, a table or one of its parts - the box tree is generated again.
  * - A change of text, of a child list, of replaced content or of a size given from outside generates the whole box tree
  *   again, wherever in the document it is, and no cached result is kept.
- * - With ::GLAY_ContextOptions::restyles_reported, a restyled element with an element among its children takes no new
+ * - With ::GLAY_ContextOptions::restyles_reported, a change of text or of a child list generates again the content of
+ *   one block container alone where nothing in the document reaches from one element's content to another's
+ *   (design.md §12), and a restyled element with an element among its children takes no new
  *   style in place: it is generated again with all in it.
  * - An environment change drops nothing by itself: a cached result that read the environment is checked against the new
  *   one when it is next asked.
@@ -667,6 +669,7 @@ typedef struct GLAY_ContextStats {
   uint64_t container_passes; ///< Layouts done again inside a glay_context_layout() because a query container's box answered otherwise than its styles had read.
   uint64_t float_steps;  ///< Steps taken to place the floats in text and to find the room lines and formatting context roots have beside floats.
   uint64_t boxes;        ///< Boxes generated from the styled tree, in every generation together.
+  uint64_t list_builds;  ///< Times one element's content was generated again alone (::GLAY_ContextOptions::restyles_reported).
 } GLAY_ContextStats;
 
 /** @brief The context's counts. Zeroes for NULL. */

@@ -271,6 +271,10 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   }
 }
 
+bool glay__counters_quiet(const GLAY_Counters * c) {
+  return !c->inst_count && !c->op_count && !c->quote_depth && !c->styles_read;
+}
+
 void glay__counters_refs(GLAY_Counters * c, GLAY_CounterRefFn fn, void * user) {
   c->refs = fn;
   c->refs_user = user;

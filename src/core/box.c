@@ -104,6 +104,7 @@ struct GLAY_Box {
   GLAY_PositionState position;
   bool position_tracked;
   GLAY_AncestorMemo memo;
+  bool freed; /* taken away (glay__box_drop_children()): its place waits for another box, chained by `next_sibling` */
 };
 
 typedef struct Chunk {
@@ -129,6 +130,7 @@ struct GLAY_BoxTree {
   uint64_t mutations;  /* glay__box_epoch() */
   GLAY_AnchoredMemo anchored; /* glay__box_anchored_memo() */
   bool outdated;       /* glay__box_tree_set_outdated() */
+  GLAY_Box * spare;    /* the free places, chained by `next_sibling` */
 };
 
 /* A number no box of the process had before: 64 bits do not come round. */
@@ -197,6 +199,53 @@ GLAY_Result glay_box_tree_create(const GLAY_Allocator * allocator, const GLAY_Li
   return GLAY_OK;
 }
 
+/* Release what box `box` holds. */
+static void box_release(GLAY_BoxTree * tree, GLAY_Box * box) {
+  cache_clear_layouts(tree, box);
+  for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
+    glay_measure_result_unref(box->measured[k]);
+  }
+  tree->allocator->free_fn(tree->allocator->ctx, box->text);
+  tree->allocator->free_fn(tree->allocator->ctx, box->replaced);
+  tree->allocator->free_fn(tree->allocator->ctx, box->math);
+  tree->allocator->free_fn(tree->allocator->ctx, box->frameset);
+  tree->allocator->free_fn(tree->allocator->ctx, box->anchored);
+  tree->allocator->free_fn(tree->allocator->ctx, box->uses);
+  tree->allocator->free_fn(tree->allocator->ctx, box->memory);
+  if (box->option_style) {
+    box->option_release(box->option_style);
+  }
+}
+
+void glay__box_drop_children(GLAY_Box * box) {
+  GLAY_BoxTree * tree = box->tree;
+  GLAY_Box * b = box->first_child;
+  /* Leaves first, so that no walk holds a box that is gone. */
+  while (b) {
+    if (b->first_child) {
+      b = b->first_child;
+      continue;
+    }
+    GLAY_Box * parent = b->parent;
+    parent->first_child = b->next_sibling;
+    GLAY_Box * next = b->next_sibling ? b->next_sibling : parent == box ? NULL : parent;
+    box_release(tree, b);
+    memset(b, 0, sizeof *b);
+    b->tree = tree;
+    b->freed = true;
+    b->next_sibling = tree->spare;
+    tree->spare = b;
+    tree->count--;
+    b = next;
+  }
+  box->first_child = box->last_child = NULL;
+  tree->mutations++;
+}
+
+void glay__box_set_mode(GLAY_Box * box, const GLAY_Mode * mode) {
+  box->mode = mode;
+}
+
 void glay_box_tree_destroy(GLAY_BoxTree * tree) {
   Chunk * c;
   if (!tree) {
@@ -206,20 +255,7 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
   while (c) {
     Chunk * next = c->next;
     for (size_t i = 0; i < c->used; i++) {
-      cache_clear_layouts(tree, &c->boxes[i]);
-      for (size_t k = 0; k < GLAY_MEASURE_SLOTS; k++) {
-        glay_measure_result_unref(c->boxes[i].measured[k]);
-      }
-      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].text);
-      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].replaced);
-      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].math);
-      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].frameset);
-      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].anchored);
-      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].uses);
-      tree->allocator->free_fn(tree->allocator->ctx, c->boxes[i].memory);
-      if (c->boxes[i].option_style) {
-        c->boxes[i].option_release(c->boxes[i].option_style);
-      }
+      box_release(tree, &c->boxes[i]); /* (a free place holds nothing, and releasing nothing does nothing) */
     }
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
@@ -272,7 +308,7 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
     fail(error, GLAY_ERR_LIMIT, "The tree has as many boxes as the limit allows", "max_boxes");
     return GLAY_ERR_LIMIT;
   }
-  if (!tree->chunks || tree->chunks->used == tree->chunks->cap) {
+  if (!tree->spare && (!tree->chunks || tree->chunks->used == tree->chunks->cap)) {
     Chunk * c = (Chunk *)tree->allocator->malloc_fn(tree->allocator->ctx, sizeof(Chunk) + tree->chunk * sizeof(GLAY_Box));
     if (!c) {
       fail(error, GLAY_ERR_OOM, "Out of memory growing the box tree", NULL);
@@ -284,7 +320,13 @@ static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY
     tree->chunks = c;
     tree->chunk = BOXES_PER_CHUNK;
   }
-  b = &tree->chunks->boxes[tree->chunks->used++];
+  if (tree->spare) {
+    b = tree->spare;
+    tree->spare = b->next_sibling;
+  }
+  else {
+    b = &tree->chunks->boxes[tree->chunks->used++];
+  }
   memset(b, 0, sizeof(*b));
   b->tree = tree;
   b->parent = parent;
@@ -331,7 +373,7 @@ GLAY_AnchoredMemo * glay__box_anchored_memo(const GLAY_Box * box) {
 bool glay__box_any(const GLAY_Box * box, bool (*is)(const void * user, const GLAY_Box * box), const void * user) {
   for (const Chunk * c = box->tree->chunks; c; c = c->next) {
     for (size_t i = 0; i < c->used; i++) {
-      if (is(user, &c->boxes[i])) {
+      if (!c->boxes[i].freed && is(user, &c->boxes[i])) {
         return true;
       }
     }

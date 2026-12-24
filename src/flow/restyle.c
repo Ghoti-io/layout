@@ -421,7 +421,9 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
     if (why == GLAY_CHANGE_STYLE) {
       c->restyled[c->restyled_count++] = changes[i].node;
     }
-    else if (why != GLAY_CHANGE_ENVIRONMENT) {
+    else if (why != GLAY_CHANGE_ENVIRONMENT &&
+             !(c->restyles_reported && c->boxes && !(why & ~(uint32_t)(GLAY_CHANGE_TEXT | GLAY_CHANGE_CHILDREN)) &&
+                 glay__gen_lists_add(c, changes[i].node, why == GLAY_CHANGE_TEXT))) {
       /* Text (white space or not), a child list, replaced content or a size given from outside: the boxes
          are generated again. An environment change drops nothing (the cache compares it). */
       c->rebuild = true;

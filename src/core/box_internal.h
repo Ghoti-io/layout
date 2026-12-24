@@ -140,6 +140,13 @@ bool glay__box_alone(const GLAY_Box * box);
 void glay__box_cache_drop_up(GLAY_Box * box);
 /* Replace a box's style in place (a style change that generates the same boxes). */
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version);
+
+/** Take away every box below `box`, releasing what each holds; their places are used by boxes appended later. The caller
+ *  has released their styles and forgotten what names them. */
+void glay__box_drop_children(GLAY_Box * box);
+
+/** Give `box` another mode. */
+void glay__box_set_mode(GLAY_Box * box, const GLAY_Mode * mode);
 /* A block-level box inside an inline box is the block container's child, not the inline box's (CSS 2 §9.2.1.1 splits the
    inline box around it); the inline box it broke, the innermost one, still positions it (CSS 2 §9.4.3). */
 void glay__box_set_split_in(GLAY_Box * box, const GLAY_Box * inline_box);

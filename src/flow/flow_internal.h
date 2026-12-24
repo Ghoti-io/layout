@@ -1243,6 +1243,9 @@ typedef struct GLAY_GenContent {
   GLAY_PseudoText * said; ///< Where its text is kept besides, whether or not it has a box; NULL: nowhere.
 } GLAY_GenContent;
 
+/** Whether the generation made no counter and no operation on one, ends at quote depth 0 and read no counter style. */
+bool glay__counters_quiet(const GLAY_Counters * c);
+
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);
 /** What a target-counter(), target-counters() or target-text() shows: the counters of its name where its link leads, the outermost first, or text;
     either outlives the text it goes into. */

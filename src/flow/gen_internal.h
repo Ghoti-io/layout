@@ -285,6 +285,10 @@ struct GLAY_Context {
   size_t restyled_count, restyled_cap;
   bool restyles_reported, check_restyles; /* GLAY_ContextOptions, the two of the names */
   bool edited;      /* an edit was told since the last layout's check of the promise (gen_list.c) */
+  bool saw_runin;   /* the last generation met a run-in */
+  GLAY_Node * listed; /* the elements an edit changed the text or the children of, to be generated alone (gen_list.c) */
+  size_t listed_count, listed_cap;
+  uint64_t list_builds; /* GLAY_ContextStats::list_builds */
   bool restyle_all; /* every style may be another than it was for a reason that is no edit's: nothing to check */
   /* The top layer at the last generation (the tree's top_layer), by node (top_read()). */
   struct TopElement * top;
@@ -609,6 +613,19 @@ bool glay__gen_seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsi
 void glay__gen_seen_clear(const GLAY_Allocator * a, Seen * m);
 /** GLAY_ContextOptions::check_restyles: ::GLAY_ERR_INVALID where an element box's style version moved unreported (gen_list.c). */
 GLAY_Result glay__gen_restyles_check(GLAY_Context * c, GLAY_Error * error);
+/** Keep that `node`'s text or child list changed; false where it cannot be kept, so that all boxes are to be made. */
+bool glay__gen_lists_add(GLAY_Context * c, GLAY_Node node, bool text);
+/** Make `listed` the elements whose boxes' content is to be generated again, or set `rebuild` where all boxes are. */
+GLAY_Result glay__gen_lists_plan(GLAY_Context * c, GLAY_Error * error);
+/** Whether the restyle of `node` needs nothing: it is generated again with a list, or is no longer in the document. */
+bool glay__gen_lists_hold(const GLAY_Context * c, GLAY_Node node);
+/** Generate what glay__gen_lists_plan() left, or set `rebuild` where all boxes are to be made after all. */
+GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error);
+void glay__gen_map_delete(Map * m, GLAY_Node node);
+/** The walk below box `root_box` of element `root`: the root element's, or with `list_flow`, the box's own flow, that of
+ *  an element whose content is generated again alone. */
+GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, const Made * root_made, const GMARK_CSS_Flow * list_flow,
+    GLAY_Error * error);
 
 static inline GLAY_Result glay__gen_fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
   glay__error_set(error, result, message, field);

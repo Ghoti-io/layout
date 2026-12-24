@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <random>
 #include <set>
@@ -75,6 +76,13 @@ const char * const kTags[] = {"div", "div", "div", "div", "p", "span", "span", "
 
 const char * const kTexts[] = {"X", "XX XXX X", " ", "", "\n", "'", " XXXX ", "XXXXXXXXXXXXXXXXXXXXXXXX", "XX XX XX XX XX XX XX XX XX XX XX XX"};
 
+// Documents with nothing in them that reaches from one element's content to another's, where generating one alone is what
+// happens to an edit (GLAY_ContextOptions::restyles_reported).
+const char * const kPlainClasses[] = {"bl", "bl", "in", "co", "no", "ib", "ro", "tb", "tg", "tr", "td", "tc", "rb", "rt", "fx", "gd", "od", "l", "r",
+    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "h", "w", "p", "m", "f", "", "", "", "", "", ""};
+const char * const kPlainTags[] = {"div", "div", "div", "div", "div", "p", "span", "span", "b", "br", "table", "tbody", "tr", "td", "object"};
+bool g_plain = false;
+
 template <size_t N> const char * one(std::mt19937 & rng, const char * const (&of)[N]) {
   return of[rng() % N];
 }
@@ -110,7 +118,7 @@ Node * element(Page & p, const char * tag, const std::string & cls) {
 
 // One of the kinds of element there are; half of the details are open.
 Node * any_element(std::mt19937 & rng, Page & p, const std::string & cls) {
-  const char * tag = one(rng, kTags);
+  const char * tag = g_plain ? one(rng, kPlainTags) : one(rng, kTags);
   Node * n = element(p, tag, cls);
   if (std::string(tag) == "details" && rng() % 2) {
     EXPECT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "open", "", 0), GMARK_TREE_OK);
@@ -263,9 +271,9 @@ void grow(std::mt19937 & rng, Page & p, Node * parent, int deep, int * left) {
       insert(parent, text_node(p, one(rng, kTexts)));
       continue;
     }
-    std::string cls = one(rng, kClasses);
+    std::string cls = (g_plain ? one(rng, kPlainClasses) : one(rng, kClasses));
     if (rng() % 4 == 0) {
-      cls += std::string(" ") + one(rng, kClasses);
+      cls += std::string(" ") + (g_plain ? one(rng, kPlainClasses) : one(rng, kClasses));
     }
     Node * n = any_element(rng, p, cls);
     insert(parent, n);
@@ -357,7 +365,7 @@ bool edit(std::mt19937 & rng, Page & p, Edit * made, std::vector<GLAY_Change> * 
     }
     else {
       int left = 6;
-      child = any_element(rng, p, one(rng, kClasses));
+      child = any_element(rng, p, (g_plain ? one(rng, kPlainClasses) : one(rng, kClasses)));
       grow(rng, p, child, 2, &left);
     }
     insert(at.node, child, a_child(rng, at.node));
@@ -394,7 +402,7 @@ bool edit(std::mt19937 & rng, Page & p, Edit * made, std::vector<GLAY_Change> * 
     if (!at.node) {
       return false;
     }
-    set_class(at.node, one(rng, kClasses));
+    set_class(at.node, (g_plain ? one(rng, kPlainClasses) : one(rng, kClasses)));
     made->depth = at.depth;
     changes->push_back({at.node, GLAY_CHANGE_STYLE});
     return true;
@@ -436,12 +444,13 @@ void report_moved(Page & p, const Versions & before, std::vector<GLAY_Change> * 
 
 // Every edit, wherever it is made, lays out as from scratch. No edit generates more boxes than there are, for each time the tree is
 // generated.
-class RandomEdits : public ::testing::TestWithParam<std::tuple<unsigned, bool>> {};
+class RandomEdits : public ::testing::TestWithParam<std::tuple<unsigned, bool, bool>> {};
 
 TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   const unsigned seed = std::get<0>(GetParam());
   const bool promised = std::get<1>(GetParam()); // GLAY_ContextOptions::restyles_reported, checked
-  size_t compared = 0, one_build = 0, changed[kKinds][kDepths] = {};
+  g_plain = std::get<2>(GetParam());
+  size_t compared = 0, one_build = 0, lists = 0, changed[kKinds][kDepths] = {};
   // The population: edits that changed what is laid out, of each kind, and of the content at every depth. (Deep edits are rare: a series
   // that has not met enough of them goes on.)
   const auto of_kind = [&](int kind) {
@@ -511,14 +520,24 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
         ASSERT_EQ(fresh.boxes, want.count);
         one_build++;
       }
-      ASSERT_LE(is.boxes - was.boxes, std::max<uint64_t>(is.box_builds - was.box_builds, 1) * want.count);
+      // (A content generated alone and then found to reach further is generated twice.)
+      ASSERT_LE(is.boxes - was.boxes, (std::max<uint64_t>(is.box_builds - was.box_builds, 1) + promised) * want.count);
       if (edits.size() == 1 && !(got == last)) {
         changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
       }
       last = got;
+      lists += is.list_builds - was.list_builds;
       compared++;
     }
   }
+  // (A population: what was generated alone, so that a slip back to making everything is seen. The documents here hold much that
+  // makes everything: counters, quotes, run-ins, ::first-line.)
+  std::printf("lists: %zu\n", lists);
+  EXPECT_TRUE(promised || lists == 0);
+  if (promised && g_plain) {
+    EXPECT_GE(lists, 100u);
+  }
+  g_plain = false;
   EXPECT_GE(compared, 600u);
   EXPECT_GE(one_build, 100u);
   size_t all = 0;
@@ -533,7 +552,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 4u), ::testing::Bool()));
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 4u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
@@ -567,6 +586,190 @@ TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
     }
     glay_layout_result_unref(result);
   }
+}
+
+namespace {
+
+// A page of `count` paragraphs, the middle one #p.
+std::string paragraphs(size_t count) {
+  std::string body;
+  for (size_t i = 0; i < count; i++) {
+    body += i == count / 2 ? "<div id=p>X <b>XX</b> X</div>" : "<div>X <b>XX</b> X</div>";
+  }
+  return body;
+}
+
+// An allocator that counts the bytes it holds.
+struct Held {
+  size_t bytes = 0;
+  std::map<void *, size_t> of;
+  GLAY_Allocator a{};
+  static void * take(void * ctx, void * p, size_t n) {
+    Held * h = static_cast<Held *>(ctx);
+    if (p) {
+      h->bytes -= h->of[p];
+      h->of.erase(p);
+    }
+    void * q = std::realloc(p, n ? n : 1);
+    h->of[q] = n;
+    h->bytes += n;
+    return q;
+  }
+  Held() {
+    a.ctx = this;
+    a.malloc_fn = [](void * ctx, size_t n) { return take(ctx, nullptr, n); };
+    a.calloc_fn = [](void * ctx, size_t n, size_t each) {
+      void * q = take(ctx, nullptr, n * each);
+      std::memset(q, 0, n * each);
+      return q;
+    };
+    a.realloc_fn = [](void * ctx, void * p, size_t n) { return take(ctx, p, n); };
+    a.free_fn = [](void * ctx, void * p) {
+      Held * h = static_cast<Held *>(ctx);
+      if (p) {
+        h->bytes -= h->of[p];
+        h->of.erase(p);
+        std::free(p);
+      }
+    };
+  }
+};
+
+// Edits `p`'s content once as `change` says, lays out, and returns whether the result is a new context's.
+bool equals_scratch(Page & p, Context & inc, const GLAY_Change & change) {
+  const GLAY_Environment env = viewport(300, 400, 1);
+  p.sync();
+  EXPECT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+  inc.refused.features.clear();
+  const Made got = lay(inc, env);
+  Context scratch(p, false);
+  const Made want = lay(scratch, env);
+  EXPECT_EQ(got.result, GLAY_OK) << got.said;
+  EXPECT_TRUE(got == want) << apart(got, want);
+  return got == want;
+}
+
+Context * promised_context(const Page & p, const GLAY_Allocator * allocator = nullptr) {
+  return new Context(p, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, allocator, true);
+}
+
+} // namespace
+
+// An edit in one paragraph makes that paragraph's boxes and no others, however many paragraphs there are.
+TEST(Edits, ALetterGeneratesItsParagraphAlone) {
+  uint64_t boxes[2][3], layouts[2][3];
+  for (int size = 0; size < 2; size++) {
+    Page p(paragraphs(size ? 200 : 20), kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+    Node * para = p.el("#p");
+    Node * first = gmark_tree_node_first_child(para);
+    for (int step = 0; step < 3; step++) {
+      const GLAY_ContextStats was = glay_context_stats(inc->c);
+      GLAY_Change change{first, GLAY_CHANGE_TEXT};
+      if (step == 0) {
+        ASSERT_EQ(gmark_tree_node_set_data(first, "XXX ", 4), GMARK_TREE_OK);
+      }
+      else {
+        change = {para, GLAY_CHANGE_CHILDREN};
+        if (step == 1) {
+          insert(para, element(p, "div", "h"));
+        }
+        else {
+          ASSERT_EQ(gmark_tree_remove(gmark_tree_node_last_child(para)), GMARK_TREE_OK);
+        }
+      }
+      ASSERT_TRUE(equals_scratch(p, *inc, change)) << step;
+      const GLAY_ContextStats is = glay_context_stats(inc->c);
+      EXPECT_EQ(is.box_builds, was.box_builds) << step;
+      EXPECT_EQ(is.list_builds, was.list_builds + 1) << step;
+      boxes[size][step] = is.boxes - was.boxes;
+      layouts[size][step] = is.layouts - was.layouts;
+    }
+  }
+  for (int step = 0; step < 3; step++) {
+    EXPECT_EQ(boxes[0][step], boxes[1][step]) << step;
+    EXPECT_EQ(layouts[0][step], layouts[1][step]) << step;
+  }
+}
+
+// What reaches from one element's content to another's makes all the boxes, whether the document held it or the edit brings it.
+TEST(Edits, WhatReachesMakesEverything) {
+  const struct {
+    const char * body, * what;
+  } cases[] = {{"<div class=cr></div><div id=p>X</div>", "a counter"}, {"<ol><li>X</li></ol><div id=p>X</div>", "a list item"},
+      {"<div id=p>X</div><div class=qo>X</div>", "a quote"}, {"<b class=ri>X</b><div id=p>X</div>", "a run-in"},
+      {"<div class=fl><div id=p>X</div></div>", "a ::first-line"}, {"<div class=fe><div id=p>X</div></div>", "a ::first-letter"},
+      {"<div id=p><span class=be>X</span></div>", "a ::before"}, {"<div class=gr><div id=p>X</div></div>", "a marker group"}};
+  for (const auto & k : cases) {
+    Page p(k.body, kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK) << k.what;
+    Node * first = gmark_tree_node_first_child(p.el("#p"));
+    Node * target = is_text(first) ? first : gmark_tree_node_first_child(first);
+    ASSERT_EQ(gmark_tree_node_set_data(target, "XX", 2), GMARK_TREE_OK);
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    ASSERT_TRUE(equals_scratch(p, *inc, {target, GLAY_CHANGE_TEXT})) << k.what;
+    EXPECT_GE(glay_context_stats(inc->c).box_builds, was.box_builds + 1) << k.what;
+    EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds) << k.what;
+  }
+  // Brought by the edit: found when the content has been generated, and all is made.
+  for (const char * cls : {"ci", "cr", "fl", "be"}) {
+    Page p("<div id=p>X</div><div>X</div>", kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+    Node * n = element(p, "div", cls);
+    insert(n, text_node(p, "X"));
+    insert(p.el("#p"), n);
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    ASSERT_TRUE(equals_scratch(p, *inc, {p.el("#p"), GLAY_CHANGE_CHILDREN})) << cls;
+    EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds + 1) << cls;
+  }
+}
+
+// Ten thousand edits hold no more memory than ten: the boxes' places, the map's entries and the inline paragraphs of what
+// went are used again.
+TEST(Edits, ManyEditsHoldNoMore) {
+  Page p(paragraphs(10), kSheet);
+  Held held;
+  std::unique_ptr<Context> inc(promised_context(p, &held.a));
+  const GLAY_Environment env = viewport(300, 400, 1);
+  ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+  Node * para = p.el("#p");
+  Node * first = gmark_tree_node_first_child(para);
+  Node * more[3] = {element(p, "div", "h"), element(p, "div", "h"), element(p, "span", "ib")};
+  insert(more[2], text_node(p, "X"));
+  size_t after_ten = 0;
+  for (int step = 0; step < 12 * 834; step++) {
+    // (A letter, then none to three elements put after it, or taken out again: the same content every twelve edits.)
+    const int n = step / 3 % 4;
+    GLAY_Change change{para, GLAY_CHANGE_CHILDREN};
+    if (step % 3 == 0) {
+      ASSERT_EQ(gmark_tree_node_set_data(first, step % 2 ? "XXX " : "X ", step % 2 ? 4 : 2), GMARK_TREE_OK);
+      change = {first, GLAY_CHANGE_TEXT};
+    }
+    else if (step % 3 == 1) {
+      if (n) {
+        insert(para, more[n - 1]);
+      }
+    }
+    else if (n == 3) {
+      for (Node * m : more) {
+        ASSERT_EQ(gmark_tree_remove(m), GMARK_TREE_OK);
+      }
+    }
+    p.sync();
+    ASSERT_EQ(glay_context_changed(inc->c, &change, 1, nullptr), GLAY_OK);
+    inc->refused.features.clear();
+    GLAY_LayoutResult * result = nullptr;
+    ASSERT_EQ(glay_context_layout(inc->c, &env, &result, nullptr), GLAY_OK);
+    glay_layout_result_unref(result);
+    if (step == 12 * 3 - 1) {
+      after_ten = held.bytes;
+    }
+  }
+  EXPECT_EQ(glay_context_stats(inc->c).box_builds, 1u);
+  EXPECT_EQ(held.bytes, after_ten);
 }
 
 // A break is no box that holds anything, though a tree can have elements in one: what is in it is not looked at, for whether the box around
