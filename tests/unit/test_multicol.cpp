@@ -3040,6 +3040,16 @@ TEST(Multicol, WhatHasNoRoomInARowLeavesTheRestOfItToWhatIsBesideIt) {
       {cells(a + high(80, "g", "break-inside:avoid"), high(400, "h")), "h", "5,50 5x50 15,50 5x50 25,50 5x50 35,50 5x50 45,50 5x50 55,0 5x100 65,0 5x50"},
       {"<div style='float:left;width:100%'>" + a + high(100, "g", whole) + "</div>" + high(400, "h"), "h", "0,50 10x50 10,50 10x50 20,50 10x50 30,50 10x50 40,50 10x50 50,0 10x100 60,0 10x50"},
       {"<div style='float:left;width:100%'>" + a + high(100, "g", whole) + "</div>" + high(400, "h"), "g", "50,0 10x100"},
+      // An item that goes on, and a table that begins with what has no room.
+      {"<div style='display:flex'><div id=b style='width:100%'>" + a + f + high(100, "g", whole) + "</div></div>" + high(50, "h"), "f", "10,50 10x50 20,50 10x50"},
+      {"<div style='display:flex'><div id=b style='width:100%'>" + a + f + high(100, "g", whole) + "</div></div>" + high(50, "h"), "b",
+          "0,50 10x50 10,50 10x50 20,50 10x50 30,50 10x50 40,50 10x50 50,0 10x100"},
+      {a + f + "<div id=b style='display:table;width:100%'>" + high(100, "g", whole) + "</div>" + high(50, "h"), "g", "50,0 10x100"},
+      {a + f + "<div id=b style='display:table;width:100%'>" + high(100, "g", whole) + "</div>" + high(50, "h"), "h", "60,0 10x50"},
+      // A positioned box has its place, and overflows the column there.
+      {box("position:relative", a + "<div id=e style='position:absolute;top:50px;width:100%'>" + high(100, "", whole) + "</div>" + f + high(100, "g", whole)), "e", "10,50 10x100"},
+      // What overflows a float is of it, so all of the container goes.
+      {a + "<div id=b style='float:left;width:100%;height:10px'>" + high(100, "g", whole) + "</div>" + high(50, "h"), "n", "50,0 50x100"},
       // Too few `widows` alone are borne (both browsers).
       {a + "<div id=b style='orphans:2;widows:2'>X<br>X<br>X</div>", "b", "10,50 10x50 20,50 10x20"},
   };
