@@ -1034,7 +1034,8 @@ static GLAY_Result hold(GLAY_ModeStep * step, BlockLocal * l, GLAY_AnchorsBefore
       (r = glay__inline_pieces_note(l, before ? before->pieces : NULL, glay_unit_neg(down_to(l)), &pieces, error)) != GLAY_OK) {
     return r;
   }
-  if (!asking && !pieces && !((anchors || b->grid_rows || every || (before && before->every)) && glay__block_break_goes_on(l)) && !left && !waiting_left(l)) {
+  const bool followed = b->icb && !b->token && glay_step_space(step)->fragmentainer.followed;
+  if (!followed && !asking && !pieces && !((anchors || b->grid_rows || every || (before && before->every)) && glay__block_break_goes_on(l)) && !left && !waiting_left(l)) {
     return GLAY_OK;
   }
   if (begun > (SIZE_MAX - sizeof *h) / sizeof *later || !(h = (Held *)l->allocator->calloc_fn(l->allocator->ctx, 1, sizeof *h + begun * sizeof *later))) {

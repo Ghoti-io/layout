@@ -42,8 +42,8 @@ typedef struct GLAY_PaintEnv {
   const GLAY_Limits * limits;
 } GLAY_PaintEnv;
 
-/** The paint order of `result`, a layout of `env`'s boxes. */
-GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * result, GLAY_PaintList ** out,
+/** The paint order of page `index` of `pages`, layouts of `env`'s boxes; `count` 1 for a layout that is in no pages, or a page alone. */
+GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * const * pages, size_t count, size_t index, GLAY_PaintList ** out,
     GLAY_Error * error);
 
 #endif // GHOTI_IO_GLAY_PAINT_INTERNAL_H

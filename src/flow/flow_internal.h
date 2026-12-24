@@ -74,6 +74,8 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id transform, translate, rotate, scale, transform_origin, transform_box, transform_style;
   GMARK_CSS_Property_Id perspective, perspective_origin;
   GMARK_CSS_Property_Id filter, backdrop_filter, backface_visibility, will_change, overlay;
+  GMARK_CSS_Property_Id shadow_offset, shadow_blur, shadow_spread, text_shadow, border_image_outset; /* read for how far a box draws: page_reach.c */
+  GMARK_CSS_Property_Id outline_style, outline_width, outline_offset;
   GMARK_CSS_Property_Id offset_path, offset_distance, offset_position, offset_anchor, offset_rotate;
   GMARK_CSS_Property_Id anchor_name, anchor_scope, position_anchor, position_area;
   GMARK_CSS_Property_Id position_try_order, position_try_fallbacks, position_visibility, visibility;

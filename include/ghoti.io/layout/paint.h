@@ -239,6 +239,11 @@ typedef struct GLAY_PaintItem {
    */
   bool again;
   /**
+   * Which page it is of: an index into the pages glay_context_paint_list_page() was given, 0 in any other list. What a page shows of another is
+   * drawn where the other would have it if it followed (or came before) without a gap.
+   */
+  size_t page;
+  /**
    * Physical, from the top left corner of the layout's root fragment, as laid out: before scrolling, sticky shifts and
    * transforms, which the chain applies.
    */
@@ -275,6 +280,25 @@ typedef struct GLAY_PaintList GLAY_PaintList;
  * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a NULL argument, or no layout), ::GLAY_ERR_LIMIT or ::GLAY_ERR_OOM.
  */
 GLAY_API GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_LayoutResult * result,
+    GLAY_PaintList ** out, GLAY_Error * error);
+/**
+ * @brief The paint order of a page, with what other pages move onto it.
+ *
+ * "In order to reduce dataloss when printing, the separation and transfer of page boxes should occur last" (CSS Fragmentation 4, 5.4): the
+ * pages are one picture, cut at the page breaks. What a transform, a relative offset or a negative margin moves past the end of its page, or
+ * before its start, and a shadow or an outline there, is on the pages it comes to. Where nothing of another page is on this one, the list is that
+ * of glay_context_paint_list().
+ *
+ * @param context The context that made the pages.
+ * @param pages The results (GLAY_Page::result) of all pages of the document, in order, as glay_context_pages_settled() has them. The list holds
+ *   what it needs of them.
+ * @param count How many.
+ * @param index Which one to list.
+ * @param out Receives the list.
+ * @param error Receives the failure; may be NULL.
+ * @return As glay_context_paint_list(); ::GLAY_ERR_INVALID too for an `index` past the end and for a result that is no page.
+ */
+GLAY_API GLAY_Result glay_context_paint_list_page(const GLAY_Context * context, const GLAY_LayoutResult * const * pages, size_t count, size_t index,
     GLAY_PaintList ** out, GLAY_Error * error);
 /** @brief How many items the list has. 0 for NULL. */
 GLAY_API size_t glay_paint_list_count(const GLAY_PaintList * list);

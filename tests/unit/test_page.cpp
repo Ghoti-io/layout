@@ -1821,6 +1821,189 @@ TEST(Page, ContainersOfPagesThatAreChangedBeforeTheySettle) {
   }
 }
 
+// The pages are one picture that is cut last: where each box with an id of one letter is painted, as placed() says it, by the paint lists of all pages.
+std::string painted(const Page & p, const Context & cx, const Printed & all) {
+  std::map<const void *, std::string> ids;
+  std::map<std::string, std::string> at;
+  std::vector<const GLAY_LayoutResult *> pages;
+  std::string out;
+  const void * faint = p.el("[style*=opacity]");
+  for (char k = 'a'; k <= 'z'; k++) {
+    if (const void * el = p.el((std::string("#") + k).c_str())) {
+      ids[el] = std::string(1, k);
+    }
+  }
+  for (const GLAY_Page & page : all.pages) {
+    pages.push_back(page.result);
+  }
+  for (size_t i = 0; i < pages.size(); i++) {
+    GLAY_PaintList * list = nullptr;
+    size_t canvases = 0;
+    std::vector<const GLAY_PaintItem *> in; // the groups round an item
+    EXPECT_EQ(glay_context_paint_list_page(cx.c, pages.data(), pages.size(), i, &list, nullptr), GLAY_OK);
+    for (size_t k = 0; k < glay_paint_list_count(list); k++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, k);
+      canvases += it->kind == GLAY_PAINT_CANVAS;
+      if (it->kind == GLAY_PAINT_CONTEXT_END) {
+        in.pop_back();
+      }
+      else if (it->kind == GLAY_PAINT_CONTEXT_BEGIN) {
+        in.push_back(it);
+      }
+      else if (ids.count(glay_box_node(it->box))) { // a group with an effect is one for each page; one without is one for all
+        for (const GLAY_PaintItem * around : in) {
+          EXPECT_TRUE(!faint || glay_box_node(around->box) != faint || around->page == it->page) << "on page " << i + 1 << " item " << k << " of kind " << it->kind << ", phase " << it->phase << ", box " << ids[glay_box_node(it->box)] << " of page " << it->page + 1 << " in the group of page " << around->page + 1;
+        }
+      }
+      if (it->kind != GLAY_PAINT_DECORATIONS || !it->box || glay_box_pseudo(it->box) != GLAY_PSEUDO_NONE || !ids.count(glay_box_node(it->box))) {
+        continue;
+      }
+      double r[4] = {glay_unit_to_px(it->rect.x), glay_unit_to_px(it->rect.y), 0, 0};
+      r[2] = r[0] + glay_unit_to_px(it->rect.width);
+      r[3] = r[1] + glay_unit_to_px(it->rect.height);
+      for (size_t n = it->node; n; n = glay_paint_list_node(list, n)->parent) {
+        const GLAY_PaintNode * node = glay_paint_list_node(list, n);
+        if (node->kind == GLAY_PAINT_NODE_TRANSFORM) { // (each scales or moves)
+          const double * m = node->matrix.m;
+          for (int a = 0; a < 4; a++) {
+            r[a] = m[a % 2 ? 5 : 0] * r[a] + m[a % 2 ? 13 : 12];
+          }
+        }
+        else if (node->kind == GLAY_PAINT_NODE_CLIP) {
+          const double x = glay_unit_to_px(node->rect.x), y = glay_unit_to_px(node->rect.y);
+          if (node->clip_x) {
+            r[0] = std::max(r[0], x), r[2] = std::min(r[2], x + glay_unit_to_px(node->rect.width));
+          }
+          if (node->clip_y) {
+            r[1] = std::max(r[1], y), r[3] = std::min(r[3], y + glay_unit_to_px(node->rect.height));
+          }
+        }
+      }
+      if (r[2] > r[0] && r[3] > r[1]) {
+        std::string & s = at[ids[glay_box_node(it->box)]];
+        s += (s.empty() ? "" : " ") + std::to_string(i + 1) + ":" + num(r[0]) + "," + num(r[1]) + "+" + num(r[2] - r[0]) + "x" + num(r[3] - r[1]);
+      }
+    }
+    EXPECT_EQ(canvases, 1u) << "page " << i + 1;
+    glay_paint_list_destroy(list);
+  }
+  for (const auto & [id, where] : at) {
+    out += (out.empty() ? "" : " | ") + id + " " + where;
+  }
+  return std::to_string(pages.size()) + (out.empty() ? "" : " | ") + out;
+}
+
+// "A transformed fragment that spans pages should be sliced at the page breaks and print in its entirety rather than being clipped by its originating
+// page", since "the separation and transfer of page boxes should occur last" (CSS Fragmentation 4, 5.4). Both browsers have as many pages as that
+// takes; Firefox shows nothing on a page before, which the text does not except.
+TEST(Page, WhatIsMovedIsOnThePageItComesTo) {
+  const std::string f = "<div class=f></div>", n = "<div class='n b' id=n></div>";
+  const auto a = [](const std::string & style, const std::string & in = "") { return "<div class=a id=a style='" + style + "'>" + in + "</div>"; };
+  struct Case {
+    std::string sheet, body;
+    const char * want;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"", f + a("position:relative;top:15px") + n, "2 | a 1:20,175+100x5 2:20,20+100x15 | n 2:20,20+260x40"},
+           {"", f + a("position:relative;top:15px"), "2 | a 1:20,175+100x5 2:20,20+100x15"},
+           {"", f + a("transform:translateY(200px)"), "3 | a 3:20,40+100x20"},
+           {"", a("position:relative;top:350px") + n + "<div class='n b'></div>", "3 | a 3:20,50+100x20 | n 2:20,20+260x40"},
+           {"", f + n + a("position:relative;top:-60px"), "2 | a 1:20,160+100x20 | n 2:20,20+260x40"},
+           {"", a("position:relative;top:-10px"), "1 | a 1:20,20+100x10"},
+           {"", f + "<div class=b></div><div class=n id=n style='margin-top:-60px'></div>", "2 | n 1:20,120+260x40"},
+           {"", a("transform:translateY(20000px)"), "126 | a 126:20,20+100x20"},
+           {"", f + a("transform:scale(1,40)"), "4 | a 1:20,20+100x160 2:20,20+100x160 3:20,20+100x160 4:20,20+100x70"},
+           {"", f + "<div style='transform:translateY(200px)'>" + a("transform:translateY(160px)") + "</div>", "4 | a 4:20,40+100x20"},
+           {"", f + "<div style='position:relative;top:200px;height:0'>" + a("") + "</div>", "3 | a 3:20,40+100x20"},
+           // Each fragment of a box is moved by itself; one that is not divided is there once.
+           {"", f + a("position:relative;top:15px;height:60px") + "<div class=n id=n></div>", "2 | a 1:20,175+100x5 2:20,20+100x15 2:20,35+100x40 | n 2:20,60+260x40"},
+           {"", f + a("position:relative;top:15px;height:300px;contain:size"), "3 | a 2:20,35+100x145 3:20,20+100x155"},
+           {"", "<div style='position:relative;top:15px;overflow:clip'>" + a("height:300px;contain:size") + "</div>",
+               "2 | a 1:20,35+100x145 2:20,20+100x15 2:20,35+100x140"},
+           {"", "<div style='position:relative;top:15px;overflow:clip'>" + a("height:460px;contain:size") + "</div>",
+               "3 | a 1:20,35+100x145 2:20,20+100x15 2:20,35+100x145 3:20,20+100x15 3:20,35+100x140"},
+           {"", f + a("position:relative;top:15px;height:60px;opacity:.5"), "2 | a 1:20,175+100x5 2:20,20+100x15 2:20,35+100x40"},
+           {"", f + "<div style='opacity:.5;transform:translateY(15px)'>" + a("position:relative;height:60px") + "</div>", "2 | a 1:20,175+100x5 2:20,20+100x15 2:20,35+100x40"},
+           {"html{opacity:.5}", f + a("position:relative;top:15px") + n, "2 | a 1:20,175+100x5 2:20,20+100x15 | n 2:20,20+260x40"},
+           // Along the pages the areas follow each other without a gap, whatever their sizes, and across them they begin alike.
+           {"@page q{size:200px 150px;margin:10px 40px}", f + a("position:relative;top:15px") + "<div class='n b' id=n style='page:q'></div>",
+               "2 | a 1:20,175+100x5 2:40,10+100x15 | n 2:40,10+120x40"},
+           {"@page q{size:200px;margin:20px}html{direction:rtl}", f + a("position:relative;top:15px") + "<div class='n b' id=n style='page:q'></div>",
+               "2 | a 1:180,175+100x5 | n 2:20,20+160x40"},
+           {"html{writing-mode:vertical-rl}", "<div style='block-size:240px'></div><div id=a style='block-size:20px;inline-size:100px;position:relative;left:-15px'></div>",
+               "2 | a 1:20,20+5x100 2:265,20+15x100"},
+           {"@page q{size:200px;margin:20px}html{writing-mode:vertical-rl}",
+               "<div style='block-size:240px'></div><div id=a style='block-size:20px;inline-size:100px;position:relative;left:-15px'></div><div id=n style='block-size:40px;break-before:page;page:q'></div>",
+               "2 | a 1:20,20+5x100 2:165,20+15x100 | n 2:140,20+40x160"},
+           {"html{writing-mode:vertical-lr}", "<div style='block-size:240px'></div><div id=a style='block-size:20px;inline-size:100px;position:relative;left:15px'></div>",
+               "2 | a 1:275,20+5x100 2:20,20+15x100"},
+           // What makes a page of its own: a box that has a size, seen or not, and no effect.
+           {"", f + a("position:relative;top:200px;visibility:hidden"), "3 | a 3:20,40+100x20"},
+           {"", f + "<div style='position:relative;top:200px'></div>", "1"},
+           {"", f + "<div style='position:relative;top:200px'>text</div>", "3"},
+           {"", f + "<div style='overflow:clip;height:20px'>" + a("position:relative;top:200px") + "</div>", "1"},
+           {"", f + a("box-shadow:0 15px 0 blue"), "1 | a 1:20,160+100x20"},
+           {"", f + a("position:relative;left:200px"), "1 | a 1:220,160+60x20"},
+           // What is fixed to the pages is on those too.
+           {"", "<div id=n style='position:fixed;bottom:-10px;left:0;width:30px;height:30px'></div>" + f + a("position:relative;top:200px"),
+               "3 | a 3:20,40+100x20 | n 1:20,160+30x20 2:20,160+30x20 3:20,160+30x20"},
+       }) {
+    Page p(k.body, "@page{size:300px 200px;margin:20px}html,body{margin:0}.f{height:140px}.a{height:20px;width:100px}.n{height:40px}.b{break-before:page}" + k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c, 400, 400, 200);
+    ASSERT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(painted(p, cx, all), k.want) << k.sheet << k.body;
+  }
+}
+
+// A page that is there for what is moved onto it has no name and is not blank, and is one of the pages that are counted.
+TEST(Page, APageForWhatIsMovedIsAPage) {
+  Page p("<div style='height:140px;page:q'></div><div style='page:q;position:relative;top:200px;height:20px'></div>",
+      "@page{size:300px 200px;margin:20px;@top-left{content:counter(pages)}}@page q{size:200px}@page :blank{size:100px}html,body{margin:0}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 3u) << all.error;
+  EXPECT_EQ(all.passes, 2); // (the number of pages was not known)
+  EXPECT_EQ(glay_unit_to_px(all.pages[0].width), 200);
+  EXPECT_EQ(glay_unit_to_px(all.pages[1].width), 300);
+  EXPECT_EQ(glay_unit_to_px(all.pages[2].width), 300);
+  EXPECT_FALSE(all.pages[1].context.blank);
+  EXPECT_EQ(all.pages[1].context.side, GMARK_CSS_PAGE_SIDE_LEFT);
+  GLAY_PaintList * list = nullptr;
+  const GLAY_LayoutResult * one = all.pages[0].result;
+  EXPECT_EQ(glay_context_paint_list_page(cx.c, &one, 1, 1, &list, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_context_paint_list_page(cx.c, nullptr, 1, 0, &list, nullptr), GLAY_ERR_INVALID);
+}
+
+// A page's list has what is on another whose effects reach it (Chromium; Firefox cuts them at the page), and is its own list where nothing does.
+TEST(Page, EffectsReachOtherPages) {
+  struct Case {
+    const char * style, * next;
+    bool down, up;
+  };
+  for (const Case & k : {Case{"", "", false, false}, Case{"box-shadow:0 15px 0 blue", "", true, false}, Case{"box-shadow:0 0 0 1px blue", "", true, false},
+           Case{"outline:10px solid blue", "", true, false}, Case{"outline:0 solid blue;outline-offset:1px", "", true, false}, Case{"outline-width:10px", "", false, false},
+           Case{"filter:blur(2px)", "", true, false}, Case{"border-image-outset:1", "", true, false}, Case{"", "box-shadow:0 0 3px blue", false, true},
+           Case{"font:20px/20px Ahem;text-shadow:0 1px blue", "", true, false}, Case{"font:60px/20px Ahem", "", true, false}}) {
+    Page p(std::string("<div style='height:140px'></div><div style='height:20px;") + k.style + "'>X</div><div style='height:40px;break-before:page;" + k.next + "'></div>",
+        "@page{size:300px 200px;margin:20px}html,body{margin:0;font:10px/20px Ahem}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 2u) << all.error << k.style;
+    const GLAY_LayoutResult * pages[] = {all.pages[0].result, all.pages[1].result};
+    for (size_t i = 0; i < 2; i++) {
+      GLAY_PaintList * list = nullptr;
+      size_t others = 0;
+      ASSERT_EQ(glay_context_paint_list_page(cx.c, pages, 2, i, &list, nullptr), GLAY_OK);
+      for (size_t n = 0; n < glay_paint_list_count(list); n++) {
+        others += glay_paint_list_item(list, n)->page != i;
+      }
+      EXPECT_EQ(others != 0, i ? k.down : k.up) << k.style << k.next << " on page " << i + 1;
+      glay_paint_list_destroy(list);
+    }
+  }
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 TEST(Page, WhatIsNotBuiltIsRefused) {
   struct Case {
@@ -1836,11 +2019,7 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
                "@page{size:400px;margin:0}@page :left{margin-right:100px}.c{container-type:inline-size}.q{height:100px;break-inside:avoid;contain:size}@container (width>350px){.q{height:50px}}",
                "a query that moves its container to a page that answers it otherwise (a layout cycle)"},
            Case{"<div>X</div>", "@page{@top-left{content:string(x)}}", "generated content"},
-           Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"},
-           Case{"<div style='height:380px'></div><div style='height:20px;position:relative;top:40px'></div>", "", "a box moved off its page"},
-           Case{"<div style='height:380px'></div><div style='height:20px;transform:translateY(40px)'></div>", "", "a box moved off its page"},
-           Case{"<div style='height:20px'></div><div style='height:20px;break-before:page;margin-top:-10px'></div>", "", "a box moved off its page"},
-           Case{"<div style='position:absolute;width:50px;top:500px'><div style='height:20px;position:relative;top:-120px'></div></div>", "", "a box moved off its page"}}) {
+           Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"}}) {
     Page p(k.body, k.sheet);
     Context cx(p);
     Printed all = print(cx.c);
@@ -1884,6 +2063,41 @@ TEST(Page, EveryAllocationMayFail) {
     }
     EXPECT_LE(quiet, kind ? 12u : 4u); // the viewport, the root, the body and `i` go on, and each keeps its answers
   }
+}
+
+// The same of the list of a page that others reach.
+TEST(Page, EveryAllocationOfAPagesListMayFail) {
+  Page p("<div style='height:350px'></div><div style='opacity:.5;transform:translateY(20px)'>X<div style='position:relative;height:90px;overflow:clip'>Y</div></div>", "");
+  Counter counter;
+  Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &counter.a);
+  counter.fail = SIZE_MAX;
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 2u) << all.error;
+  const std::vector<const GLAY_LayoutResult *> pages = {all.pages[0].result, all.pages[1].result};
+  GLAY_PaintList * list = nullptr;
+  ASSERT_EQ(glay_context_paint_list_page(cx.c, pages.data(), 2, 1, &list, nullptr), GLAY_OK);
+  bool other = false;
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    other = other || glay_paint_list_item(list, i)->page == 0;
+  }
+  EXPECT_TRUE(other) << "nothing of the first page is on the second";
+  glay_paint_list_destroy(list);
+  const size_t live = counter.live;
+  size_t failed = 0;
+  for (GLAY_Result r = GLAY_ERR_OOM; r != GLAY_OK; failed++) {
+    GLAY_Error e{};
+    list = nullptr;
+    counter.fail = counter.count + failed;
+    r = glay_context_paint_list_page(cx.c, pages.data(), 2, 1, &list, &e);
+    counter.fail = SIZE_MAX;
+    if (r != GLAY_OK) {
+      ASSERT_EQ(r, GLAY_ERR_OOM) << said(e);
+      EXPECT_EQ(list, nullptr);
+      EXPECT_EQ(counter.live, live) << failed;
+    }
+  }
+  glay_paint_list_destroy(list);
+  EXPECT_GT(failed, 10u);
 }
 
 // A float after a box with a break after it is after the break, on the side the break asks for, whether anything in flow follows or not;

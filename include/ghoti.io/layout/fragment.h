@@ -512,6 +512,16 @@ typedef struct GLAY_SnapReport {
   GLAY_Unit room;  ///< And until the box is as tall as its `max-height` lets it be; no less than `gap`.
 } GLAY_SnapReport;
 
+/**
+ * @brief How far what is on a page goes along the pages, which follow each other in the block direction of the document's flow: px from the
+ * start of its page area, its effects such as shadows too, and no less than it does.
+ */
+typedef struct GLAY_PageReach {
+  double low;   ///< Negative where something goes before the page.
+  double high;  ///< No less than the area's extent.
+  double moved; ///< The end of what a transform or a relative offset moves, without effects; 0 for none. The document has pages as far as this.
+} GLAY_PageReach;
+
 /** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */
 typedef struct GLAY_LayoutOutputs {
   const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
@@ -519,6 +529,7 @@ typedef struct GLAY_LayoutOutputs {
   const GLAY_LayoutRefusal * refusals; ///< Copied: those met in the box's subtree.
   size_t refusal_count;
   GLAY_ClampReport clamp;              ///< For a box laid out with an active line clamp.
+  GLAY_PageReach page_reach;           ///< Of a page.
   /** Whether its block formatting context has an in-flow line box in the box, none where the box begins one of its own. */
   bool has_line_room;
   GLAY_Unit line_room; ///< With `has_line_room`: the least room left on those line boxes before alignment, never negative.

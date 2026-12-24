@@ -63,7 +63,11 @@ typedef struct GLAY_PageRecord {
   GLAY_PageCounters after;                       /**< The counters of page contexts as the page leaves them to the next. */
   GLAY_BoxTree * boxes[GLAY_PAGE_MARGIN_BOXES];  /**< A tree for each margin box of the page last laid out, NULL for none. */
   uint64_t sum;                                  /**< Of what is in them. */
+  double extent, moved;                          /**< Its page area's extent along the pages, px, and GLAY_PageReach::moved. */
 } GLAY_PageRecord;
+
+/** How far a page's contents go past its area along the pages (page_reach.c). */
+GLAY_Result glay__page_reach(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GLAY_Fragment * area, GLAY_PageReach * out, GLAY_Error * error);
 
 /** The margin boxes of a page that is being laid out, before they are the page's. */
 typedef struct GLAY_PageMargins {

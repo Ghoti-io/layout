@@ -106,6 +106,7 @@ typedef struct PFrag {
   size_t copy;         /* GLAY_PaintItem::copy */
   bool again;          /* GLAY_PaintItem::again */
   size_t column;       /* the innermost fragmentainer round it, a PFrag; NONE */
+  size_t page;         /* GLAY_PaintItem::page */
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
 } PFrag;
 
@@ -177,6 +178,13 @@ typedef struct Scope {
   size_t first;          /* a pattern's: the scope of the flow's first region, NONE while there is none */
 } Scope;
 
+/* The page area of a page that has something on the one that is listed, or of that itself: its fragment, and where its corner is. */
+typedef struct Sheet {
+  const GLAY_Fragment * area;
+  size_t page;
+  double x, y;
+} Sheet;
+
 typedef struct Make {
   const GLAY_PaintEnv * env;
   const GLAY_Allocator * a;
@@ -203,6 +211,10 @@ typedef struct Make {
   size_t entry_count, entry_cap;
   Child * children;
   size_t child_count, child_cap;
+  Sheet * sheets;  /* those of the pages listed, in order; none where the page is listed alone */
+  size_t sheet_count, page;
+  Ptrs slices, line_slices; /* the boxes the page itself has a further slice of (GLAY_PaintItem::again), and those it has one of a line of */
+  bool canvased;   /* the canvas is drawn */
   size_t root_box; /* the root element's BoxInfo, NONE */
   GLAY_PaintList * list;
 } Make;
@@ -210,6 +222,8 @@ typedef struct Make {
 struct GLAY_PaintList {
   const GLAY_Allocator * a;
   GLAY_Fragment * root; /* held: the items' fragments are its */
+  GLAY_Fragment ** others; /* held too: those of other pages */
+  size_t other_count;
   GLAY_PaintItem * items;
   size_t count, cap;
   GLAY_PaintNode * nodes;
@@ -1204,6 +1218,8 @@ typedef struct Pending {
   bool unscrolled; /* glay_fragment_child_unscrolled() */
   bool clamped;    /* glay__fragment_child_clamped() */
   bool again;      /* glay__fragment_child_again() */
+  size_t page;
+  bool cut;        /* something round it, on its page, clips it */
 } Pending;
 
 /* The chain of a float in a line-clamp container, whose parent is fragment `p`: CSS Overflow 4 clips it to the container's
@@ -1265,6 +1281,70 @@ static bool clamp_chain(Make * m, size_t p, size_t * out) {
 }
 
 /* Whether fragment `i`, a box's, is a unit's own, that it is painted with: one outside a line, or an atomic inline's in one. */
+static bool icb_fragment(const Make * m, const GLAY_Fragment * f) {
+  return glay_fragment_box(f) == m->env->root_box;
+}
+
+/* Whether child `k` of `f` is the last line in it. */
+static bool last_line(const GLAY_Fragment * f, size_t k) {
+  for (size_t i = k + 1; i < glay_fragment_child_count(f); i++) {
+    if (!glay_fragment_box(glay_fragment_child(f, i))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* What of the page itself was shown before (Make::slices): each page has the whole of it, so one of them is enough here. */
+static bool read_slices(Make * m, const GLAY_Fragment * area) {
+  const GLAY_Fragment ** stack = NULL, ** s;
+  size_t depth = 0, cap = 0;
+  bool ok = false;
+  PUSH(m, const GLAY_Fragment *, stack, depth, cap, s);
+  if (!s) {
+    return false;
+  }
+  *s = area;
+  while (depth) {
+    const GLAY_Fragment * f = stack[--depth];
+    if (glay_fragment_scroll(f)) {
+      continue;
+    }
+    for (size_t k = 0; k < glay_fragment_child_count(f); k++) {
+      const GLAY_Fragment * child = glay_fragment_child(f, k);
+      if (glay__fragment_child_again(f, k)) {
+        const bool line = !glay_fragment_box(child);
+        Ptrs * in = line ? &m->line_slices : &m->slices;
+        const GLAY_Box * key = glay_fragment_box(line ? f : child);
+        if (key && ptrs_get(in, key) == NONE && !ptrs_put(m, in, key, 1)) {
+          goto done;
+        }
+        continue;
+      }
+      PUSH(m, const GLAY_Fragment *, stack, depth, cap, s);
+      if (!s) {
+        goto done;
+      }
+      *s = child;
+    }
+  }
+  ok = true;
+done:
+  m->a->free_fn(m->a->ctx, stack);
+  return ok;
+}
+
+/* Whether child `k` of `at`, a fragment of another page, is not on the one listed, or is there by another copy of it. */
+static bool elsewhere(const Make * m, const Pending * at, size_t k, bool cut) {
+  const GLAY_Box * box = glay_fragment_box(glay_fragment_child(at->f, k));
+  if (cut) {
+    return false; /* (each of the copies shows what is not cut of it on its page) */
+  }
+  /* (So it is with a fixed box, which each page has: what "is outside the page area will not print", CSS Positioned Layout 3, 2.1.) */
+  return glay__fragment_child_again(at->f, k) ||
+      (box ? ptrs_get(&m->slices, box) != NONE : ptrs_get(&m->line_slices, glay_fragment_box(at->f)) != NONE && last_line(at->f, k));
+}
+
 static bool own_fragment(const Make * m, size_t i) {
   const PFrag * f = &m->frags[i];
   const BoxInfo * b = &m->boxes[f->box];
@@ -1280,7 +1360,7 @@ static bool read_fragments(Make * m) {
   if (!s) {
     return false;
   }
-  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false, false};
+  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false, false, m->page, false};
   while (depth) {
     Pending at = stack[--depth];
     size_t i = m->frag_count;
@@ -1307,6 +1387,7 @@ static bool read_fragments(Make * m) {
     f->width = glay_unit_to_px(horizontal ? size.inline_size : size.block_size);
     f->height = glay_unit_to_px(horizontal ? size.block_size : size.inline_size);
     f->line = !box && at.parent != NONE;
+    f->page = at.page;
     f->again = at.again || (at.parent != NONE && m->frags[at.parent].again);
     /* A repeated row in a repeated row group is of that group's copy. */
     f->copy = at.parent == NONE ? 0 : m->frags[at.parent].copy;
@@ -1325,7 +1406,9 @@ static bool read_fragments(Make * m) {
     f->column = NONE;
     if (at.parent != NONE) {
       const GLAY_Box * around = glay_fragment_box(m->frags[at.parent].f);
-      f->column = around && glay__multicol_around(glay__mutable(around)) != around ? at.parent : m->frags[at.parent].column;
+      f->column = around && (glay__multicol_around(glay__mutable(around)) != around || (m->sheet_count && icb_fragment(m, m->frags[at.parent].f)))
+          ? at.parent
+          : m->frags[at.parent].column;
     }
     if (f->box != NONE && own_fragment(m, i)) {
       m->boxes[f->box].own++;
@@ -1359,8 +1442,12 @@ static bool read_fragments(Make * m) {
     if (sc && sc->scroll_container && !note_sticky(m, at.f)) {
       goto done;
     }
+    const bool cut = at.cut || sc;
     for (size_t k = glay_fragment_child_count(at.f); k-- > 0;) {
       double x = 0, y = 0;
+      if ((!i && m->sheet_count && icb_fragment(m, glay_fragment_child(at.f, k))) || (at.page != m->page && elsewhere(m, &at, k, cut))) {
+        continue; /* (its page area is among the sheets) */
+      }
       if (glay_fragment_child_suppressed(at.f, k) ||
           (f->line && glay__inline_atomic_hidden(at.f, glay_fragment_box(glay_fragment_child(at.f, k))))) {
         continue;
@@ -1372,7 +1459,15 @@ static bool read_fragments(Make * m) {
       }
       *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k),
           glay_fragment_child_unscrolled(at.f, k), glay__fragment_child_clamped(at.f, k),
-          glay__fragment_child_again(at.f, k)};
+          glay__fragment_child_again(at.f, k), at.page, cut};
+    }
+    for (size_t k = i ? 0 : m->sheet_count; k-- > 0;) {
+      const Sheet * on = &m->sheets[k];
+      PUSH(m, Pending, stack, depth, cap, s);
+      if (!s) {
+        goto done;
+      }
+      *s = (Pending){on->area, 0, on->x, on->y, false, NULL, false, false, false, on->page, false};
     }
   }
   ok = true;
@@ -2015,6 +2110,7 @@ static bool item(Make * m, GLAY_PaintKind kind, GLAY_PaintPhase phase, int32_t z
   it->fragment = f;
   it->node = node;
   it->rect = rect;
+  it->page = m->page;
   it->rendering_context = m->boxes[box].rc != NONE ? m->boxes[m->boxes[box].rc].box : NULL;
   return true;
 }
@@ -2048,6 +2144,7 @@ static bool put_entry(Make * m, const Entry * e) {
   m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : 0;
   m->list->items[m->list->count - 1].copy = m->frags[e->frag].copy;
   m->list->items[m->list->count - 1].again = m->frags[e->frag].again;
+  m->list->items[m->list->count - 1].page = m->frags[e->frag].page;
   return used_margins(m, m->frags[e->frag].used);
 }
 
@@ -2078,6 +2175,7 @@ static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
   }
   m->list->items[m->list->count - 1].copy = first ? m->frags[first->frag].copy : 0;
   m->list->items[m->list->count - 1].again = first && m->frags[first->frag].again;
+  m->list->items[m->list->count - 1].page = first ? m->frags[first->frag].page : m->page;
   return used_margins(m, first ? m->frags[first->frag].used : NULL);
 }
 
@@ -2138,7 +2236,8 @@ static bool walk_context(Make * m, size_t piece) {
         if (!group(m, f->piece, f->phase, true)) {
           goto done;
         }
-        if (b->unit == m->root_box) {
+        if (b->unit == m->root_box && !m->canvased) {
+          m->canvased = true;
           if (!canvas_items(m)) {
             goto done;
           }
@@ -2208,6 +2307,7 @@ static bool walk_context(Make * m, size_t piece) {
             !group(m, f->piece, f->phase, false)) {
           goto done;
         }
+        m->list->items[m->list->count - 2].page = m->list->items[m->list->count - 1].page; /* (they are of the group's page) */
         depth--;
         break;
       }
@@ -2317,9 +2417,12 @@ static bool walk(Make * m) {
       page_item(m, GLAY_PAINT_PAGE_BACKGROUND, rect_of(m->frags[0].x, m->frags[0].y, m->frags[0].width, m->frags[0].height));
   ok = ok && walk_margins(m, true);
   for (size_t i = 0; ok && i < count; i++) {
-    const size_t piece = m->boxes[outer[i].unit].first_piece; /* (none is in a fragmentainer) */
+    size_t piece = m->boxes[outer[i].unit].first_piece;
     /* (Nothing of the root element is on a page that is left blank, and its background is.) */
-    ok = piece != NONE ? walk_context(m, piece) : outer[i].unit != m->root_box || !page_of(m, &border) || canvas_items(m);
+    ok = piece != NONE || outer[i].unit != m->root_box || !page_of(m, &border) || canvas_items(m);
+    for (; ok && piece != NONE; piece = m->pieces[piece].next) {
+      ok = walk_context(m, piece); /* (one for each page, where it is divided and has an effect) */
+    }
   }
   ok = ok && walk_margins(m, false);
 done:
@@ -2327,7 +2430,76 @@ done:
   return ok;
 }
 
-GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * result, GLAY_PaintList ** out,
+/* The page area on `page`; NULL for one that is left blank. */
+static const GLAY_Fragment * area_of(const Make * m, const GLAY_LayoutResult * page) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(page);
+  const GLAY_Fragment * area = glay_fragment_child_count(f) ? glay_fragment_child(f, 0) : NULL;
+  return area && icb_fragment(m, area) ? area : NULL;
+}
+
+/* The pages that have something on page `index` (GLAY_PageReach), and that itself, as they lie in the one picture that the pages are. */
+static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_t count, size_t index) {
+  const GLAY_Fragment * area = NULL;
+  GLAY_LogicalRect here, there;
+  size_t kept = 0;
+  double at = 0, start = 0, end = 0;
+  for (size_t i = 0; !area && i < count; i++) {
+    area = area_of(m, pages[i]);
+  }
+  if (count < 2 || !area) {
+    return true;
+  }
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(area);
+  const bool lines = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL, back = !lines && !glay__start_is_low(flow, 0);
+#define EXTENT(r) glay_unit_to_px(lines ? (r).size.block_size : (r).size.inline_size) /* (a page's logical sides are its physical ones) */
+#define CONTENT(i, r) \
+  if (!glay__fragment_content(glay_layout_result_fragment(pages[i]), &(r))) { \
+    m->result = GLAY_ERR_INTERNAL; \
+    glay__error_set(m->error, GLAY_ERR_INTERNAL, "A page has no page area", NULL); \
+    return false; \
+  }
+  for (size_t i = 0; i <= index; i++) {
+    CONTENT(i, here)
+    start = end;
+    end += EXTENT(here);
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    at = 0;
+    kept = 0;
+    for (size_t i = 0; i < count; i++) {
+      const GLAY_PageReach * reach = &glay_layout_result_outputs(pages[i])->page_reach;
+      const GLAY_Fragment * on = area_of(m, pages[i]);
+      CONTENT(i, there)
+      if (on && (i == index || (i < index ? at + reach->high > start + 1.0 / 32 : at + reach->low < end - 1.0 / 32))) {
+        if (pass) {
+          const double x = glay_unit_to_px(here.offset.inline_offset), y = glay_unit_to_px(here.offset.block_offset),
+                       wider = glay_unit_to_px(here.size.inline_size) - glay_unit_to_px(there.size.inline_size);
+          m->sheets[kept] = (Sheet){on, i, lines ? x : back ? x + wider - (at - start) : x + (at - start), lines ? y + (at - start) : y};
+          if (i != index) {
+            m->list->others[m->list->other_count++] = glay_fragment_ref((GLAY_Fragment *)glay__mutable(on));
+          }
+        }
+        kept++;
+      }
+      at += EXTENT(there);
+    }
+    if (!kept || (kept == 1 && area_of(m, pages[index]))) {
+      return true; /* it is alone */
+    }
+    if (!pass && (!(m->sheets = (Sheet *)m->a->calloc_fn(m->a->ctx, kept, sizeof *m->sheets)) ||
+                     !(m->list->others = (GLAY_Fragment **)m->a->calloc_fn(m->a->ctx, kept, sizeof *m->list->others)))) {
+      m->result = GLAY_ERR_OOM;
+      glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+      return false;
+    }
+  }
+#undef CONTENT
+#undef EXTENT
+  m->sheet_count = kept;
+  return !area_of(m, pages[index]) || read_slices(m, area_of(m, pages[index]));
+}
+
+GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * const * pages, size_t count, size_t index, GLAY_PaintList ** out,
     GLAY_Error * error) {
   Make m;
   GLAY_Error found;
@@ -2344,8 +2516,9 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
     return GLAY_ERR_OOM;
   }
   m.list->a = m.a;
-  m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(result)));
-  if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && read_document(&m) && read_fragments(&m) &&
+  m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(pages[index])));
+  m.page = count > 1 ? index : 0;
+  if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && read_document(&m) && read_sheets(&m, pages, count, index) && read_fragments(&m) &&
       anchor_chains(&m) &&
       (!env->root_box || (read_pieces(&m) && read_entries(&m) && order(&m) && walk(&m)))) {
     *out = m.list;
@@ -2360,6 +2533,9 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.a->free_fn(m.a->ctx, m.patterns.slots);
   m.a->free_fn(m.a->ctx, m.frags);
   m.a->free_fn(m.a->ctx, m.sticky.slots);
+  m.a->free_fn(m.a->ctx, m.slices.slots);
+  m.a->free_fn(m.a->ctx, m.line_slices.slots);
+  m.a->free_fn(m.a->ctx, m.sheets);
   m.a->free_fn(m.a->ctx, m.pieces);
   m.a->free_fn(m.a->ctx, m.sides);
   m.a->free_fn(m.a->ctx, m.chain);
@@ -2392,6 +2568,10 @@ void glay_paint_list_destroy(GLAY_PaintList * list) {
     return;
   }
   glay_fragment_unref(list->root);
+  for (size_t i = 0; i < list->other_count; i++) {
+    glay_fragment_unref(list->others[i]);
+  }
+  list->a->free_fn(list->a->ctx, list->others);
   list->a->free_fn(list->a->ctx, list->items);
   list->a->free_fn(list->a->ctx, list->nodes);
   list->a->free_fn(list->a->ctx, list);

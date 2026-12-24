@@ -182,6 +182,7 @@ typedef struct GLAY_Fragmentainer {
   bool unforced;          ///< It is the last of its context and takes what is left: a break its own context would be forced to have is none.
   bool discards;          ///< What is after its end is not rendered: a containing block ends with it, and a positioned box in that is whole in it.
   bool later;             ///< Others of its context come before it.
+  bool followed;          ///< A page that others follow though the document ends on it: what is moved past its end is on them.
   bool spread;            ///< A page whose end is also that of a spread: the leaf is turned after it (`hyphenate-limit-last`, CSS Text 4).
   bool blank;             ///< A page that is left blank, for a break to the other side: only what is fixed to every page is on it.
   GLAY_Unit cloned_end;   ///< How much lies under it for the edges that the boxes around repeat at their breaks: what is not divided may take that room.

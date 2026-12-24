@@ -300,6 +300,7 @@ static void viewport_lay(GLAY_ModeStep * step, ViewportLocal * l, const GLAY_Box
     return;
   }
   l->child_space.fragmentainer = space->fragmentainer;
+  l->child_space.fragmentainer.followed = false;
   l->child_space.fragmentainer.block_offset = l->root_at.block_offset;
   l->child_space.fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES; /* its margins are cut here */
   l->child_space.stop_at = at && glay_break_point_place(at) == GLAY_BREAK_INSIDE_CHILD ? glay_break_point_inner(at) : NULL;

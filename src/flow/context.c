@@ -6579,6 +6579,16 @@ GLAY_Result glay_context_layout_embedded(GLAY_Context * context, const GLAY_Cont
   return context_layout(context, block, environment, out, error);
 }
 
+static void paint_env(const GLAY_Context * context, GLAY_PaintEnv * env) {
+  memset(env, 0, sizeof *env);
+  env->props = &context->props;
+  env->inl = &context->inl;
+  env->viewport_mode = &context->viewport_mode;
+  env->root_box = context->boxes ? glay_box_tree_root(context->boxes) : NULL;
+  env->a = context->a;
+  env->limits = &context->limits;
+}
+
 GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_LayoutResult * result, GLAY_PaintList ** out,
     GLAY_Error * error) {
   GLAY_PaintEnv env;
@@ -6589,14 +6599,28 @@ GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_Lay
     return glay__gen_fail(error, GLAY_ERR_INVALID, "A paint list needs a context, its layout result and somewhere to go",
         !context ? "context" : !result ? "result" : "out");
   }
-  memset(&env, 0, sizeof env);
-  env.props = &context->props;
-  env.inl = &context->inl;
-  env.viewport_mode = &context->viewport_mode;
-  env.root_box = context->boxes ? glay_box_tree_root(context->boxes) : NULL;
-  env.a = context->a;
-  env.limits = &context->limits;
-  return glay__paint_list_make(&env, result, out, error);
+  paint_env(context, &env);
+  return glay__paint_list_make(&env, &result, 1, 0, out, error);
+}
+
+GLAY_Result glay_context_paint_list_page(const GLAY_Context * context, const GLAY_LayoutResult * const * pages, size_t count, size_t index,
+    GLAY_PaintList ** out, GLAY_Error * error) {
+  GLAY_PaintEnv env;
+  if (out) {
+    *out = NULL;
+  }
+  if (!context || !pages || index >= count || !out) {
+    return glay__gen_fail(error, GLAY_ERR_INVALID, "A page's paint list needs a context, all pages, which one it is and somewhere to go",
+        !context ? "context" : !pages ? "pages" : !out ? "out" : "index");
+  }
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_Box * box = pages[i] ? glay_fragment_box(glay_layout_result_fragment(pages[i])) : NULL;
+    if (!box || glay_box_pseudo(box) != GLAY_PSEUDO_PAGE) {
+      return glay__gen_fail(error, GLAY_ERR_INVALID, "Each of the pages is the result of one", "pages");
+    }
+  }
+  paint_env(context, &env);
+  return glay__paint_list_make(&env, pages, count, index, out, error);
 }
 
 void glay__context_view(const GLAY_Context * c, GLAY_ContextView * out) {
