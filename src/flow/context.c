@@ -853,6 +853,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->inl.atomic_data.viewport = &c->viewport_data;
   c->inl.atomic_flex_data.viewport = &c->viewport_data;
   c->inl.atomic_grid_data.viewport = &c->viewport_data;
+  c->inl.atomic_data.quirks = c->inl.atomic_flex_data.quirks = c->inl.atomic_grid_data.quirks = c->mode == GLAY_DOCUMENT_QUIRKS;
   c->anon_data.props = &c->props;
   c->anon_data.inl = &c->inl;
   c->anon_data.anonymous = true;

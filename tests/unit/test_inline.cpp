@@ -1210,6 +1210,19 @@ void quirk_cases(const QuirkCase * cases, size_t n) {
   }
 }
 
+// Quirks Mode Standard, 3.5: a percentage height's containing block is looked for through an inline-block of automatic height,
+// a block container, as through a block; an inline-flex, which is none, ends the walk.
+TEST(Quirks, APercentageHeightWalksUpThroughAnAtomicInline) {
+  for (const std::string display : {"block", "inline-block", "inline-flex", "inline-grid"}) {
+    for (GLAY_DocumentMode mode : {GLAY_DOCUMENT_QUIRKS, GLAY_DOCUMENT_LIMITED_QUIRKS, GLAY_DOCUMENT_NO_QUIRKS}) {
+      const QuirkOut o = quirk_lay("<div id=a><div id=i><div id=s></div></div></div>", mode,
+          "#a{height:100px} #i{display:" + display + "} #s{height:50%;width:10px}");
+      const bool walks = mode == GLAY_DOCUMENT_QUIRKS && (display == "block" || display == "inline-block");
+      EXPECT_EQ(o.s.h, px(walks ? 50 : 0)) << display << " mode " << mode;
+    }
+  }
+}
+
 TEST(Quirks, TheBlocksIgnoreLineHeightQuirk) {
   static const QuirkCase cases[] = {
       {"<div id=a>X</div>", 50, 50},                                              // its own text: its line-height counts
