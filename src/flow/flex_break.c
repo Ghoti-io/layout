@@ -1106,7 +1106,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     as_is = as_is && !(k->is.shares && at->row < k->is.row + k->is.rows);
   }
   as_is = as_is && !b->has_low;
-  if (!b->begun && !(b->resumed && !b->any)) {
+  if (!b->begun && (!b->resumed || b->any || (b->aligned && !l->brk.from))) {
     /* The break before a first row is the container's; one it wraps to is known only here. */
     GLAY_BreakWish w = wish_above(l, at->flow, at->row, at->row != 0, true);
     wish_add(&w, &b->below);

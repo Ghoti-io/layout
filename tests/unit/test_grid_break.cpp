@@ -512,6 +512,61 @@ TEST(GridBreak, AnAvoidedBreakAfterAGridMovesItWhole) {
   }
 }
 
+// A break forced before the first items is one before the container, also where alignment leaves space above them, and is made once. (Chromium
+// makes it before the container and before the item in a grid and in a column of flex items, and once in a flex container that wraps.)
+TEST(GridBreak, AForcedBreakBeforeTheFirstItemsIsTheContainers) {
+  const Case rows[] = {
+      {"g18 1: grid: forced",
+          "<div id=x style='height:20px;'></div><div id=f style='display:grid;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:50+30 | y 1:80+10"},
+      {"g18 2: grid: forced, no space",
+          "<div id=x style='height:20px;'></div><div id=f style='display:grid;height:80px;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:0+30 | y 1:80+10"},
+      {"g18 3: grid: forced, at the top",
+          "<div id=f style='display:grid;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "f 0:0+80 | a 0:50+30 | y 0:80+10"},
+      {"g18 4: grid: two rows",
+          "<div id=x style='height:20px;'></div><div id=f style='display:grid;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;width:50px;'></div><div id=b style='" M "height:30px;width:50px;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:20+30 | b 1:50+30 | y 1:80+10"},
+      {"g18 5: grid: the first item's child is forced",
+          "<div id=x style='height:20px;'></div><div id=f style='display:grid;height:80px;align-content:end;justify-content:end;'><div id=a><div id=c style='height:30px;break-before:column;'></div></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:50+30 | c 1:50+30 | y 1:80+10"},
+      {"g18 6: flex row that wraps: forced",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-wrap:wrap;width:50px;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:50+30 | y 1:80+10"},
+      {"g18 7: flex row that wraps: forced, no space",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-wrap:wrap;width:50px;height:80px;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:0+30 | y 1:80+10"},
+      {"g18 8: flex row that wraps: forced, at the top",
+          "<div id=f style='display:flex;flex-wrap:wrap;width:50px;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "f 0:0+80 | a 0:50+30 | y 0:80+10"},
+      {"g18 9: flex row that wraps: two rows",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-wrap:wrap;width:50px;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;width:50px;'></div><div id=b style='" M "height:30px;width:50px;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:20+30 | b 1:50+30 | y 1:80+10"},
+      {"g18 10: flex row that wraps: the first item's child is forced",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-wrap:wrap;width:50px;height:80px;align-content:end;justify-content:end;'><div id=a><div id=c style='height:30px;break-before:column;'></div></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:50+30 | c 1:50+30 | y 1:80+10"},
+      {"g18 11: flex column: forced",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-direction:column;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:50+30 | y 1:80+10"},
+      {"g18 12: flex column: forced, no space",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-direction:column;height:80px;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:0+30 | y 1:80+10"},
+      {"g18 13: flex column: forced, at the top",
+          "<div id=f style='display:flex;flex-direction:column;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;'></div></div><div id=y style='height:10px;'></div>",
+          "f 0:0+80 | a 0:50+30 | y 0:80+10"},
+      {"g18 14: flex column: two rows",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-direction:column;height:80px;align-content:end;justify-content:end;'><div id=a style='" M "height:30px;break-before:column;width:50px;'></div><div id=b style='" M "height:30px;width:50px;'></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:20+30 | b 1:50+30 | y 1:80+10"},
+      {"g18 15: flex column: the first item's child is forced",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-direction:column;height:80px;align-content:end;justify-content:end;'><div id=a><div id=c style='height:30px;break-before:column;'></div></div></div><div id=y style='height:10px;'></div>",
+          "x 0:0+20 | f 1:0+80 | a 1:50+30 | c 1:50+30 | y 1:80+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // Where an item is over a gap that a break takes, the next row is longer by what the gap had past the break. As Chromium, but for the end of
 // the item, which is that of its rows (4, 6, 16).
 TEST(GridBreak, AGapThatAnItemIsOver) {
