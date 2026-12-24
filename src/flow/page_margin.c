@@ -173,7 +173,11 @@ static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Comput
     /* "places an element (which has been removed from the normal flow via running()) in a page margin box" (CSS Generated Content for Paged
        Media 3, 1.2.3): what a counter was at the element, and what it is on the page it is shown on. */
     RunningAt ask = {c, was_at, shown, &seen};
+    c->strings_in = &strings;
+    texts = NULL;
     r = glay__gen_running(c, in, &running, 1, running_at, &ask, error);
+    c->strings_in = NULL;
+    glay__page_texts_free(c->a, texts);
     glay__page_counters_free(c->a, &seen);
     return r;
   }
@@ -191,6 +195,7 @@ GLAY_Result glay__page_margins_make(GLAY_Context * c, const GLAY_Fragment * on, 
   out->now.sum = 14695981039346656037u;
   if (r == GLAY_OK) {
     r = glay__page_names_find(c, on, error);
+    r = r != GLAY_OK ? r : glay__page_uses_find(c, &out->now.after, error);
   }
   /* (A page of a document with no element has none of the styles they would inherit, nor a box of its own that is drawn.) */
   for (int i = 0; r == GLAY_OK && c->tree->root(c->tree->user) && i < GLAY_PAGE_MARGIN_BOXES; i++) {

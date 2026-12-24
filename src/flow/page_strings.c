@@ -224,6 +224,7 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
       (r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK && d.kind != GLAY_DISPLAY_NONE) {
     GLAY_GenContent g;
     PseudoOf in;
+    GLAY_PageUse use;
     bool any;
     memset(&g, 0, sizeof g);
     g.node = n;
@@ -234,7 +235,14 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
     g.list_item = d.list_item;
     g.replaced = glay__content_replacement(&c->props, style) != NULL;
     g.refuse = nothing;
-    g.named = no_text;
+    g.named = met ? glay__page_use : no_text;
+    g.named_user = &use;
+    memset(&use, 0, sizeof use);
+    use.c = c;
+    use.node = n;
+    use.pseudo = pseudo;
+    use.place.at = glay__counters_now(c->counters) + 1;
+    use.place.around = around;
     if (met && c->paging && g.applies && glay__page_runs(pseudo) && glay__page_running(c, style)) {
       GLAY_PageName one;
       memset(&one, 0, sizeof one);
@@ -688,13 +696,24 @@ static void find_on(const GLAY_Context * c, const Shown * s, Cursor * from, uint
   }
 }
 
+typedef struct FindUse {
+  const GLAY_Context * c;
+  const Shown * s;
+  Cursor from;
+} FindUse;
+
+static void find_use(void * user, GLAY_PagePlace * place) {
+  FindUse * f = (FindUse *)user;
+  find_on(f->c, f->s, &f->from, f->c->paging->in->number, place);
+}
+
 GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GLAY_Error * error) {
   const uint32_t number = c->paging->in->number;
   GLAY_PagePlace * place = NULL;
   const size_t refs = glay__page_refs_places(c, 0, &place);
   Cursor from = {NULL, NULL};
   Shown s;
-  if (!c->page_name_count && !refs) {
+  if (!c->page_name_count && !refs && !glay__page_uses_slots(c)) {
     return GLAY_OK;
   }
   memset(&s, 0, sizeof s);
@@ -726,6 +745,10 @@ GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GL
       find_on(c, &s, &from, number, place);
     }
   }
+  for (size_t i = 0; i < glay__page_uses_slots(c) && !s.oom; i++) {
+    FindUse f = {c, &s, {NULL, NULL}};
+    glay__page_uses_places(c, i, find_use, &f);
+  }
   c->page_name_first = s.first;
   c->a->free_fn(c->a->ctx, s.slots);
   c->a->free_fn(c->a->ctx, (void *)s.order);
@@ -743,20 +766,29 @@ static bool begins_page(const GLAY_Context * c, const GLAY_PageName * one) {
   return box ? first == box || box_in(first, box) || glay__box_tree_order(first, box) > 0 : glay__box_point(first, false) >= one->place.at;
 }
 
-/* What string() and element() read: the name, and which of the page's. NULL: nothing. `running`: of the running elements. */
-static const GLAY_PageName * in_effect(const GLAY_Context * c, const GMARK_CSS_Value * function, bool running) {
-  const uint32_t number = c->paging->in->number;
-  const GLAY_PageName * entry = NULL, * first = NULL, * last = NULL;
+const GMARK_CSS_Value * glay__page_string_name(const GMARK_CSS_Value * function, GLAY_PageWhich * which) {
   const GMARK_CSS_Value * args[2] = {NULL, NULL};
   size_t count = 0;
   glay__content_arguments(function, args, &count, 2);
   if (!count || args[0]->kind != GMARK_CSS_VAL_CUSTOM_IDENT) {
     return NULL;
   }
+  *which = count < 2                                     ? GLAY_PAGE_FIRST
+           : glay__is_keyword(args[1], "last")           ? GLAY_PAGE_LAST
+           : glay__is_keyword(args[1], "start")          ? GLAY_PAGE_START
+           : glay__is_keyword(args[1], "first-except")   ? GLAY_PAGE_FIRST_EXCEPT
+                                                         : GLAY_PAGE_FIRST;
+  return args[0];
+}
+
+/* What string() and element() read. NULL: nothing. `running`: of the running elements. */
+static const GLAY_PageName * in_effect(const GLAY_Context * c, const char * name, size_t length, GLAY_PageWhich which, bool running) {
+  const uint32_t number = c->paging->in->number;
+  const GLAY_PageName * entry = NULL, * first = NULL, * last = NULL;
   for (size_t i = 0; i < c->page_name_count; i++) {
     const GLAY_PageName * one = &c->page_names[i];
-    if (one->footnote || !one->place.page || one->place.page > number || (one->value == NULL) != running || one->name->text.length != args[0]->text.length ||
-        memcmp(one->name->text.data, args[0]->text.data, one->name->text.length) != 0) {
+    if (one->footnote || !one->place.page || one->place.page > number || (one->value == NULL) != running || one->name->text.length != length ||
+        (length && memcmp(one->name->text.data, name, length) != 0)) {
       continue;
     }
     if (one->place.page == number) {
@@ -767,20 +799,22 @@ static const GLAY_PageName * in_effect(const GLAY_Context * c, const GMARK_CSS_V
       entry = one;
     }
   }
-  if (count > 1 && glay__is_keyword(args[1], "last")) {
+  if (which == GLAY_PAGE_LAST) {
     return last ? last : entry;
   }
-  if (count > 1 && glay__is_keyword(args[1], "start")) {
+  if (which == GLAY_PAGE_START) {
     return first && begins_page(c, first) ? first : entry;
   }
-  if (count > 1 && glay__is_keyword(args[1], "first-except")) {
+  if (which == GLAY_PAGE_FIRST_EXCEPT) {
     return first ? NULL : entry;
   }
   return first ? first : entry;
 }
 
 bool glay__page_running_in(const GLAY_Context * c, const GMARK_CSS_Value * function, GLAY_RunningIn * out, uint64_t * at) {
-  const GLAY_PageName * one = in_effect(c, function, true);
+  GLAY_PageWhich which = GLAY_PAGE_FIRST;
+  const GMARK_CSS_Value * name = glay__page_string_name(function, &which);
+  const GLAY_PageName * one = name ? in_effect(c, name->text.data, name->text.length, which, true) : NULL;
   if (one) {
     out->node = one->node;
     out->pseudo = one->pseudo;
@@ -971,9 +1005,14 @@ static GLAY_Result content_text(void * user, const GMARK_CSS_Value * function, c
 }
 
 GLAY_Result glay__page_string(void * user, const GMARK_CSS_Value * function, const char ** text, size_t * length, GLAY_Error * error) {
-  const GLAY_PageStrings * in = (const GLAY_PageStrings *)user;
+  GLAY_PageWhich which = GLAY_PAGE_FIRST;
+  const GMARK_CSS_Value * name = glay__page_string_name(function, &which);
+  return name ? glay__page_string_of((const GLAY_PageStrings *)user, name->text.data, name->text.length, which, text, length, error) : GLAY_OK;
+}
+
+GLAY_Result glay__page_string_of(const GLAY_PageStrings * in, const char * name, size_t name_length, GLAY_PageWhich which, const char ** text, size_t * length, GLAY_Error * error) {
   GLAY_Context * c = in->c;
-  const GLAY_PageName * one = in_effect(c, function, false);
+  const GLAY_PageName * one = in_effect(c, name, name_length, which, false);
   GLAY_PageCounters seen = {0};
   GMARK_CSS_Counter_Text out;
   GLAY_GenContent g;

@@ -1346,12 +1346,8 @@ static GLAY_Result content_item(GLAY_Counters * c, const GLAY_FlowProps * props,
       r = target_function(c, props, g, v, error);
       break;
     case GLAY_CONTENT_FN_NAMED_STRING:
-      if (!g->named) {
-        /* string() reads a named string as of a page (string-set), and content() is string-set's own. */
-        r = g->refuse(g->user, g->node, g->pseudo, "generated content: string() outside a page margin box", "7.P3b", error);
-        break;
-      }
-      r = named(c, g, v, error);
+      /* string() reads a named string as of a page (string-set), and content() is string-set's own. (Without `named` the content shows nothing.) */
+      r = g->named ? named(c, g, v, error) : GLAY_OK;
       break;
     case GLAY_CONTENT_FN_LEADER:
       r = content_leader(c, g, v, start, &made, error);

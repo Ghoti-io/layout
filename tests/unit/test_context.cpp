@@ -620,7 +620,7 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:contents", nullptr},                   // the element has used its contents
       {"content:target-counter('#a', c)", nullptr},
       {"content:target-text('#a')", nullptr},
-      {"content:string(x)", "generated content: string() outside a page margin box (7.P3b)"},
+      {"content:string(x)", nullptr},
       {"content:leader(dotted)", nullptr},
       {"content:url(a.png)", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:filter(url(a.png), invert(1))", "generated content: an image, with no image callback in the styled tree (-)"},
@@ -1095,9 +1095,8 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   layout(cx, viewport());
   EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "[]");
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
-  ASSERT_EQ(cx.refused.features.size(), 2u);
+  ASSERT_EQ(cx.refused.features.size(), 1u); // string() has no value where there is no page, which is no refusal
   EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)");
-  EXPECT_EQ(cx.refused.features[1], "generated content: string() outside a page margin box (7.P3b)");
 }
 
 // CSS Viewport 1, zoom: "the used value of a CSS property is pre-multiplied" by the effective zoom, the product of the

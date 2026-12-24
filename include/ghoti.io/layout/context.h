@@ -506,7 +506,7 @@ typedef struct GLAY_Page {
  *
  * **What is only known later.** A positioned box may turn out to be on a page before the one it is found on, which was given out
  * without it. `counter(pages)` and the target functions of generated content ask about pages not laid
- * out yet. A query container on a later page may have another size than its contents' styles were computed for. The context keeps what it finds while a document's pages are laid out, and uses it the next time page 1 is:
+ * out yet, and string() in the document about the page that its own text helps to decide. A query container on a later page may have another size than its contents' styles were computed for. The context keeps what it finds while a document's pages are laid out, and uses it the next time page 1 is:
  * after the last page, ask glay_context_pages_settled(), and lay the pages out again while it is false. A document can be
  * written that never settles, so a caller stops after a few passes and keeps the last.
  *
@@ -528,7 +528,8 @@ GLAY_API void glay_page_release(GLAY_Page * page);
 
 /**
  * @brief Whether the pages last laid out, from page 1 to the last, have the positioned boxes that turned out to be on them, and used the
- * numbers of pages and targets and the sizes of query containers that they turned out to have. True when nothing asked for one, and before any page.
+ * numbers of pages and targets and the sizes of query containers that they turned out to have, and in the document's own string() what its name is there. A text of string() that has changed eight times over
+ * passes that did not settle is left as it is, and this stays false. True when nothing asked for one, and before any page.
  */
 GLAY_API bool glay_context_pages_settled(const GLAY_Context * context);
 

@@ -1234,7 +1234,7 @@ typedef struct GLAY_GenContent {
   bool runs;
   /** Its text makes anonymous flex or grid items: with `runs`, text that is empty makes no run, and so no item. */
   bool items;
-  /** What string() is, in a page margin box, or content() in `string-set`: text that outlives glay__counters_finish(). NULL: refused by name. */
+  /** What string() is, or content() in `string-set`: text that outlives glay__counters_finish(). NULL: nothing. */
   GLAY_Result (*named)(void * named_user, const GMARK_CSS_Value * function, const char ** text, size_t * length, GLAY_Error * error);
   void * named_user;
   const GMARK_CSS_Value * list; ///< glay__counters_text(): a `<content-list>` of `string-set`, in place of the style's `content`.

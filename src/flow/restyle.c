@@ -395,6 +395,12 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
     if (why != GLAY_CHANGE_ENVIRONMENT && c->boxes) {
       glay__box_tree_set_outdated(c->boxes, true);
     }
+    if (why == GLAY_CHANGE_STYLE) {
+      glay__page_uses_restyled(c);
+    }
+    else if (why != GLAY_CHANGE_ENVIRONMENT) {
+      glay__page_uses_free(c); /* (an element may be gone) */
+    }
     if (why != GLAY_CHANGE_ENVIRONMENT && c->ref_count) {
       c->rebuild = true; /* what a link leads to, and its text, have no version to compare */
       if (why != GLAY_CHANGE_STYLE) {

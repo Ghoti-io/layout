@@ -24,6 +24,9 @@
 
 #include "fragments.h"
 
+#include <algorithm>
+#include <cstring>
+
 using namespace fragments;
 
 namespace {
@@ -2720,7 +2723,6 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
            Case{"<div style='height:720px'></div><div class=c><div class=q></div></div>",
                "@page{size:400px;margin:0}@page :left{margin-right:100px}.c{container-type:inline-size}.q{height:100px;break-inside:avoid;contain:size}@container (width>350px){.q{height:50px}}",
                "a query that moves its container to a page that answers it otherwise (a layout cycle)"},
-           Case{"<div>X</div>", "div::before{content:string(x)}", "generated content"},
            Case{"<details open>X</details>", "details::details-content{position:running(h)}", "position"},
            Case{"<div></div>", "div{copy-into:h element}", "copy-into"},
            Case{"<div></div>", "div::before{content:'x';copy-into:h element}", "copy-into"},
@@ -2738,6 +2740,88 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
   EXPECT_EQ(all.pages.size(), 1u);
 }
 
+// string() in the content of the document (CSS Generated Content for Paged Media 3, 1.1.2): what the name is on the page that the pseudo-element begins on.
+TEST(Page, AStringInTheDocument) {
+  struct Case {
+    const char * sheet, * body, * want;
+    int passes;
+  };
+  const char * const two = "<h1>A</h1><p>x</p><h1>B</h1><p style='break-before:page'>x</p><h1>C</h1>";
+  for (const Case & k : std::vector<Case>{
+           {"h1{string-set:t content()}p::before{content:string(t) string(t,last) string(t,start) string(t,first-except) '.'}", two, "AABA.xBCCB.xC", 2},
+           {"h1{string-set:t content()}p::after{content:string(none-such) '.'}", "<h1>A</h1><p>x</p>", "Ax.", 1},
+           // A block that goes on over the break is of the page it begins on, and an ::after of that it ends on.
+           {"h1{string-set:t content();break-before:page}h1:first-child{break-before:auto}div::before{content:string(t)}div::after{content:string(t)}", "<div><h1>A</h1><h1>B</h1></div>", "AABB", 2},
+           {"h1{string-set:t content()}p::before{display:contents;content:string(t)}li::marker{content:string(t)}", "<h1>A</h1><p>x</p><ul><li>y</li></ul>", "AAxAy", 2},
+           {"h1{string-set:t content()}p::before{display:block;content:string(t)}div::before{position:absolute;content:string(t)}", "<h1>A</h1><p>x</p><div>y</div>", "AAxAy", 2},
+           // One string goes into another by content(): the second is right a pass after the first.
+           {"h1{string-set:t content()}p{string-set:u content(before) '!'}p::before{content:string(t)}div::before{content:string(u)}", "<h1>A</h1><p>x</p><div>y</div>", "AAxA!y", 3},
+           {"h1{string-set:t counter(page) '/' counter(pages)}p::before{content:string(t)}", "<h1>A</h1><p>x</p><p style='break-before:page'>x</p>", "A1/2x1/2x", 3},
+       }) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(text_in(glay_fragment_box(glay_fragment_child(glay_layout_result_fragment(all.pages[0].result), 0))), k.want) << k.sheet;
+    EXPECT_TRUE(glay_context_pages_settled(cx.c)) << k.sheet;
+    EXPECT_EQ(all.passes, k.passes) << k.sheet;
+    // In a layout that is not in pages no name has a value.
+    GLAY_Environment env = viewport(400, 400);
+    GLAY_LayoutResult * r = nullptr;
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &r, nullptr), GLAY_OK);
+    std::string plain;
+    for (const char * s = k.body; *s; s++) {
+      s = *s == '<' ? strchr(s, '>') : s;
+      plain += *s == '>' ? "" : std::string(1, *s);
+    }
+    std::string got = text_in(glay_fragment_box(glay_layout_result_fragment(r)));
+    got.erase(std::remove_if(got.begin(), got.end(), [](char ch) { return ch == '.' || ch == '!'; }), got.end());
+    EXPECT_EQ(got, plain) << k.sheet;
+    glay_layout_result_unref(r);
+    EXPECT_EQ(print(cx.c).error, "") << k.sheet;
+  }
+  // In what is shown out of the flow: a running element is of the page it is shown on, a footnote of that of its call.
+  Page p("<h1>A</h1><b>x</b><p>y<i>n</i></p><h1 style='break-before:page'>B</h1><p>y<i>m</i></p>",
+      "h1{string-set:t content()}b{position:running(h)}b::after{content:string(t)}i{float:footnote}i::after{content:string(t)}@page{@top-left{content:element(h)}}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(words(all.pages[0]).substr(0, 4), "[xA]");
+  EXPECT_EQ(words(all.pages[1]).substr(0, 4), "[xB]");
+  EXPECT_EQ(notes(all), "[nA] [mB]");
+  // A change is followed.
+  Page q("<h1 id=a class=k>A</h1><p>x</p>", "h1{string-set:t 'u'}.k{string-set:t 'v'}p::before{content:string(t)}");
+  GLAY_StyledTree bare = *q.t();
+  bare.viewport = nullptr;
+  q.tree = &bare;
+  Context cy(q);
+  EXPECT_EQ(text_in(glay_fragment_box(glay_fragment_child(glay_layout_result_fragment(print(cy.c).pages[0].result), 0))), "Avx");
+  ASSERT_EQ(gmark_tree_element_set_attribute(q.el("#a"), nullptr, nullptr, "class", "l", 1), GMARK_TREE_OK);
+  q.sync();
+  GLAY_Change change = {q.el("#a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cy.c, &change, 1, nullptr), GLAY_OK);
+  EXPECT_EQ(text_in(glay_fragment_box(glay_fragment_child(glay_layout_result_fragment(print(cy.c).pages[0].result), 0))), "Aux");
+}
+
+// On page 1 the name is two lines long, for which there is no room there; on page 2 it is one, which fits on page 1. The text changes so many times and no more, and the
+// pages say that they are not settled.
+TEST(Page, AStringInTheDocumentMayNeverSettle) {
+  Page p("<h1>X</h1><div id=i></div>", "@page{size:300px;margin:50px}body{font:100px/100px Ahem;orphans:1;widows:1;margin:0}h1{margin:0;font:inherit;string-set:t 'X X'}"
+                                       "div{width:100px;break-inside:avoid;string-set:t 'X'}div::before{content:string(t)}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(all.passes, 8);
+  EXPECT_FALSE(glay_context_pages_settled(cx.c));
+  Printed more = print(cx.c, 400, 400, 40, nullptr, 0, 0, 4);
+  Printed last = print(cx.c, 400, 400, 40, &more, 0, 0, 1);
+  EXPECT_FALSE(glay_context_pages_settled(cx.c));
+  EXPECT_EQ(placed(p, last), placed(p, more));
+  for (const GLAY_Page & page : last.pages) {
+    EXPECT_TRUE(page.stands);
+  }
+}
+
 // Every allocation that fails leaves an error and nothing held, but for those of a box's kept answers, without which the pages are the same.
 TEST(Page, EveryAllocationMayFail) {
   for (int kind = 0; kind < 5; kind++) {
@@ -2746,7 +2830,7 @@ TEST(Page, EveryAllocationMayFail) {
         positioned ? "<div style='position:fixed;top:0'>X</div>" + block("i", "", "450px") + "<div style='position:absolute;top:10px'>Y<i style='position:absolute;top:500px'>Z</i></div>" :
                         block("i") + block("j", "page:a;break-before:right", "450px"), kind == 2 ? "@container (width>1px){.q{height:50px}}" :
         kind == 4 ? "a::after{content:target-counter('#x',page) target-text('#x',before)}h1::before{content:'x'}@page{@top-left{content:target-counters('#x',c,'.')}}" :
-        kind == 3 ? "h1{position:running(h);string-set:s content() counter(page)}h1::before{content:'x'}p::before{content:'y';position:running(k)}u{display:none;string-set:t 'v'}@page{@top-left{content:element(h)}@top-right{content:string(s) string(t)}@bottom-left{content:element(k)}}" : "@page a{size:20em 300px;margin:1em}");
+        kind == 3 ? "h1{position:running(h);string-set:s content() counter(page)}h1::before{content:'x'}p::before{content:'y' string(t);position:running(k)}u::after{content:'z'}h1::after{content:string(s)}u{display:none;string-set:t 'v'}@page{@top-left{content:element(h)}@top-right{content:string(s) string(t)}@bottom-left{content:element(k)}}" : "@page a{size:20em 300px;margin:1em}");
     size_t total = 0, quiet = 0;
     std::string whole;
     for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {

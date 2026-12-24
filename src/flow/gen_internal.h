@@ -134,6 +134,7 @@ typedef struct ViewAsk {
 
 typedef struct GLAY_PageName GLAY_PageName; /* page_strings.c */
 typedef struct GLAY_PageRef GLAY_PageRef;   /* page_refs.c */
+typedef struct GLAY_PageUses GLAY_PageUses; /* page_uses.c */
 
 /** How a footnote is placed in the footnote area. */
 typedef enum GLAY_NoteDisplay { GLAY_NOTE_NONE = 0, GLAY_NOTE_BLOCK, GLAY_NOTE_INLINE } GLAY_NoteDisplay;
@@ -255,6 +256,8 @@ struct GLAY_Context {
   size_t * ref_at; /* a table by element of `ref_slots`, a power of 2: 1 + the index in `refs` */
   size_t ref_slots;
   bool refs_off, refs_told;
+  GLAY_PageUses * uses; /* the string() uses in the document's content (page_uses.c), NULL: none */
+  struct GLAY_PageStrings * strings_in; /* what string() is in the running element being made for a margin box */
   bool running;     /* (or a footnote) */
   bool paged_boxes; /* the boxes were made for pages */
   GLAY_Node running_node;
@@ -1072,6 +1075,14 @@ GLAY_Result glay__gen_column_markers_judge(GLAY_Context * c, const GLAY_Fragment
 
 /** Give `visit` every fragment of the tree of `root`; false for no memory. */
 bool glay__gen_each_fragment(GLAY_Context * c, const GLAY_Fragment * root, void (*visit)(GLAY_Context *, const GLAY_Fragment *));
+
+/* ---- page_uses.c ---- */
+
+void glay__page_uses_free(GLAY_Context * c);
+/** The boxes are about to be made; page 1 is about to be laid out; a style has changed. */
+void glay__page_uses_begin(GLAY_Context * c);
+void glay__page_uses_pages(GLAY_Context * c);
+void glay__page_uses_restyled(GLAY_Context * c);
 
 /* ---- restyle.c ---- */
 

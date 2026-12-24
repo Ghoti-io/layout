@@ -171,6 +171,12 @@ typedef struct GLAY_PageStrings {
   const GLAY_PageCounters * now; /**< The counters of page contexts on this page. */
   GLAY_PageText ** texts;
 } GLAY_PageStrings;
+/** Which of the page's values string() and element() ask for. */
+typedef enum GLAY_PageWhich { GLAY_PAGE_FIRST, GLAY_PAGE_START, GLAY_PAGE_LAST, GLAY_PAGE_FIRST_EXCEPT } GLAY_PageWhich;
+/** The name in a string() or an element(), and which of its values; NULL: none. */
+const GMARK_CSS_Value * glay__page_string_name(const GMARK_CSS_Value * function, GLAY_PageWhich * which);
+/** What string() of `name` is on this page: `*text` and `*length` are left where it has no value. */
+GLAY_Result glay__page_string_of(const GLAY_PageStrings * in, const char * name, size_t name_length, GLAY_PageWhich which, const char ** text, size_t * length, GLAY_Error * error);
 GLAY_Result glay__page_string(void * user, const GMARK_CSS_Value * function, const char ** text, size_t * length, GLAY_Error * error);
 void glay__page_texts_free(const GLAY_Allocator * a, GLAY_PageText * texts);
 /** Where an element is in the document, whether or not it has a box. */
@@ -183,6 +189,19 @@ typedef struct GLAY_PagePlace {
   bool sought;             /**< `after` is known: */
   const GLAY_Box * after;  /**< of an element with no box in a block container of blocks, the box it would come after. */
 } GLAY_PagePlace;
+/** The pseudo-element that a string() of the document is in: the `user` of glay__page_use(), which is its GLAY_GenContent::named (page_uses.c). */
+typedef struct GLAY_PageUse {
+  GLAY_Context * c;
+  GLAY_Node node;
+  GLAY_Pseudo pseudo;
+  GLAY_PagePlace place;
+} GLAY_PageUse;
+GLAY_Result glay__page_use(void * user, const GMARK_CSS_Value * function, const char ** text, size_t * length, GLAY_Error * error);
+/** The places of the uses, slot by slot of their table. */
+size_t glay__page_uses_slots(const GLAY_Context * c);
+void glay__page_uses_places(GLAY_Context * c, size_t slot, void (*fn)(void * user, GLAY_PagePlace * place), void * user);
+/** The page is laid out, and what is on it is known (glay__page_names_find()): find what the uses on it show. */
+GLAY_Result glay__page_uses_find(GLAY_Context * c, const GLAY_PageCounters * now, GLAY_Error * error);
 /** One pair of a `string-set`, a running element or a footnote. */
 struct GLAY_PageName {
   GLAY_Node node;

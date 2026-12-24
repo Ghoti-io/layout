@@ -38,6 +38,7 @@
 #include "flow_internal.h"
 #include "gen_internal.h"
 #include "inline_internal.h"
+#include "page_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -331,6 +332,7 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
   const GMARK_CSS_Value * position;
   GLAY_Box * b = NULL, * parent = NULL;
   GLAY_GenContent g;
+  GLAY_PageUse use;
   bool nonempty = false, item_inline, ok = false;
   Made made;
   GLAY_Result r = glay__gen_style(c, f->node, pseudo, &style, &version, error);
@@ -429,5 +431,14 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
   g.box = b;
   g.applies = false;
   glay__gen_begin(c, &g, b, version);
+  memset(&use, 0, sizeof use);
+  use.c = c;
+  use.node = g.node;
+  use.pseudo = pseudo;
+  use.place.box = b;
+  use.place.at = glay__counters_now(c->counters) + 1;
+  use.place.around = c->frames[f->block].box;
+  g.named = glay__page_use;
+  g.named_user = &use;
   return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
 }

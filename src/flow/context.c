@@ -53,6 +53,7 @@
 #include "wrap_flow.h"
 #include "paint_internal.h"
 #include "inline_internal.h"
+#include "page_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -976,6 +977,7 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->twin_blocks);
   glay__counters_destroy(c->name_counters);
   glay__page_refs_free(c);
+  glay__page_uses_free(c);
   c->a->free_fn(c->a->ctx, c->runin);
   glay__gen_leads_drop(c);
   c->a->free_fn(c->a->ctx, c->leads);
@@ -3504,6 +3506,7 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   size_t from = 0;
   GLAY_Box * part_parent = NULL, * into = NULL; /* `into`: what holds its content */
   bool say = false;
+  GLAY_PageUse use; /* where a string() in it is */
   Made made;
   Place place = glay__gen_place_of(c, fi);
   Place in = place;
@@ -3515,6 +3518,12 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   g.originating = origin_style;
   g.refuse = glay__gen_content_refuse;
   g.user = c;
+  g.named = glay__page_use;
+  g.named_user = &use;
+  memset(&use, 0, sizeof use);
+  use.c = c;
+  use.node = origin;
+  use.pseudo = pseudo;
   pf = glay__gen_box_flow(c, c->frames[f->block].box);
   if (glay__gen_table_columns_only(c, fi)) {
     if ((r = drops_in_columns(c, origin, pseudo, &pf, &place, &dropped, &descend, error)) != GLAY_OK || dropped || descend) {
@@ -3563,6 +3572,9 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
       g.runs = items || c->fl_style != NULL;
       g.items = items;
       c->gen_frame = items ? fi : SIZE_MAX;
+      use.place.at = glay__counters_now(c->counters) + 1;
+      use.place.around = c->frames[c->frames[fi].block].box;
+      use.place.inside = true;
       r = say ? glay__page_say(c, origin, pseudo, made.style, origin_style, &g.said, error) : GLAY_OK;
       r = r != GLAY_OK ? r : glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
     }
@@ -3798,6 +3810,9 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
     from = glay__counters_target_count(c->counters);
     g.runs = true;
   }
+  use.place.box = b;
+  use.place.at = glay__counters_now(c->counters) + 1;
+  use.place.around = c->frames[c->frames[fi].block].box;
   if ((say && (r = glay__page_say(c, origin, pseudo, g.style, origin_style, &g.said, error)) != GLAY_OK) ||
       (r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
     return r;
@@ -5830,6 +5845,7 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   free_boxes(c);
   c->paged_boxes = c->paging != NULL;
   glay__page_refs_begin(c);
+  glay__page_uses_begin(c);
   c->box_builds++;
   c->cq_boxes = 0;
   if ((r = glay_box_tree_create(c->a, &c->limits, &c->boxes, error)) != GLAY_OK) {
@@ -6743,6 +6759,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   c->cq_prev_valid = false;
   if (c->paging && c->paging->in->number == 1) {
     glay__page_refs_pages(c);
+    glay__page_uses_pages(c);
   }
   if ((c->paging && c->cq && c->paging->in->number == 1 && (r = cq_pages_begin(c, error)) != GLAY_OK) || (r = page_units(c, error)) != GLAY_OK) {
     return r;

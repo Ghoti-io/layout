@@ -1472,8 +1472,8 @@ effect; CSS Generated Content 3 §3's example, which moves the contents into
 `::after` when the element's `content` is `none`, contradicts the definition
 of `none`, and the definition is followed). `leader()` is a leader (below).
 `target-counter()`, `target-counters()` and `target-text()` show what is where
-a link leads (§18, "Cross-references"). `string()` is read as of a page and
-only a page's margin box has one: elsewhere it is refused. `element()` with
+a link leads (§18, "Cross-references"). `string()` is what a name is on the page
+that the pseudo-element begins on (§18, "string() in the document"), and in a layout that is not in pages it is empty. `element()` with
 a name "can only be used in page margin boxes", so a pseudo-element has no box with it. Text that is not empty
 is inline content: in a block pseudo-element, the content of its own inline
 formatting context. The alternative text after a slash is never
@@ -8291,6 +8291,13 @@ A running element makes no box where it is, but its counters count there, as the
 each page, with the counters as they were at the element and those of the page in them: a header can show `counter(page)`. In a layout that is not in
 pages it stays in the flow, since there is nowhere else to show it. A `::before`, an `::after` or a `::footnote-call` is a running element as an element is,
 and so is the root, which leaves the page area empty. A `::marker` has no `position`. `running()` on a `::backdrop`, a part of a `details` element or a scroll control is refused.
+
+**`string()` in the document** (`page_uses.c`). In the content of a pseudo-element of the document `string()` is what the name is on the page the pseudo-element
+begins on; in a running element, on the page that shows it; in a footnote, on the page of its call. Which page that is depends on the text in it. So each use has an answer, empty
+at first, which the boxes are made with. When its page is laid out the answer is found again, and another one makes `glay_context_pages_settled()` false and is in the
+boxes of the next pass. Where no string is made of others two passes are enough. A document can be written that never settles, as with `target-counter()`: a use whose text has changed eight times
+in passes that did not settle keeps what it has, so its boxes no longer change, and `glay_context_pages_settled()` stays false to say that what it shows is not so. The count begins again with a change of a style or of the size of the pages, and
+after a pass in which no text changed.
 
 `copy-into` is refused (7.P3c). Its draft (CSS Generated Content for Paged Media 4, "Not Ready") has `content` take the bare name of a copy without saying so in
 the grammar of `content`, and without its page selectors (`:first-of-page`), which style an element by the page it is on, a name holds the copies of the whole

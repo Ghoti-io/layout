@@ -48,7 +48,6 @@ flow-from on a pseudo-element	7.Z2b
 flow-into inside inline content of the same named flow	7.Z2b
 flow-into or flow-from in a running element, or in one with no box, of a document in pages	7.Z2b
 fragmentation of a table	7.B7
-generated content: string() outside a page margin box	7.P3b
 line-grid: a box whose place in its line grid does not settle	7.Z9
 line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
 line-grid: a region with an end in a fragmentainer	7.Z9
