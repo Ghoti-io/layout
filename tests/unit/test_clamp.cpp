@@ -1473,13 +1473,14 @@ TEST(Clamp, TextOverflowEdgesAndDirection) {
   EXPECT_DOUBLE_EQ(b.low_pos, 5);
   EXPECT_DOUBLE_EQ(b.high_pos, 35);
   // In a right-to-left line the indent is at the right: the content, at -15 to 65, overflows both edges by 15px; the
-  // right is the start, where `clip` puts nothing, and the left the end, 'x', beside a3 (15 to 25 from the left).
+  // right is the start, where `clip` puts nothing, and the left the end, 'x'. It hides a1 to a3
+  // (-15 to 15), and stands beside a4: the character that is only clipped is the one at the start edge, a8.
   Ov c = overflow_of(lines_of(l.find(p.el("#c"))).f[0]);
   ASSERT_TRUE(c.low);
   EXPECT_EQ(c.low_text, "x");
   EXPECT_FALSE(c.high);
   EXPECT_DOUBLE_EQ(c.low_pos, 5);
-  EXPECT_EQ(c.hidden.size(), 2u);
+  EXPECT_EQ(c.hidden, (Bytes{{0, 1}, {1, 2}, {2, 3}}));
 }
 
 // Under unicode-bidi: plaintext each line's base direction is its bidi paragraph's (CSS Text 3, 7.3), and one value

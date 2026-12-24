@@ -58,7 +58,8 @@ const std::set<std::string> kComputeTime = {"font-size", "line-height"};
 // Length-reading properties whose grammar admits no layout-time <length-percentage> in any form: a <length> only
 // (the border widths, border-spacing, block-step-size, column-height, column-width (Multicol 2: `auto | <length>`),
 // clip's edges, contain-intrinsic-*, line-height-step,
-// line-padding, overflow-clip-margin-*, perspective, tab-size, float's snap functions), a <percentage> that is a
+// line-padding, overflow-clip-margin-*, perspective, tab-size, float's snap functions, the leader in string-set's
+// content list), a <percentage> that is a
 // number's and not a length's (font-width, opacity, scale, zoom, text-fit), or no length a layout resolves
 // (copy-into, filter, list-style-type). The ledger's flag over-includes on purpose (design.md §9); this is what that
 // leaves. A pin that gives one of them a percentage moves it out of this list, and the test says so.
@@ -70,7 +71,7 @@ const std::set<std::string> kNoLayoutPercentage = {"block-step-size", "border-bl
     "line-padding", "list-style-type", "opacity", "overflow-clip-margin-block-end", "overflow-clip-margin-block-start",
     "overflow-clip-margin-bottom", "overflow-clip-margin-inline-end", "overflow-clip-margin-inline-start",
     "overflow-clip-margin-left", "overflow-clip-margin-right", "overflow-clip-margin-top", "perspective", "scale",
-    "tab-size", "text-fit", "zoom"};
+    "string-set", "tab-size", "text-fit", "zoom"};
 
 struct Found {
   size_t math = 0;    // calculations
