@@ -814,6 +814,9 @@ std::vector<Balanced> balanced_rows() {
       {"columns:4;orphans:1;widows:2", "<p style='margin:0'>X<br>X</p><p style='margin:0'>X<br>X</p>", "0,0 300x40"},
       {"columns:4;orphans:1;widows:2", "X<br>X", "0,0 300x20"},
       {"columns:3;orphans:1;widows:2", "X<br>X<br>X", "0,0 300x40"},
+      // The lines of a box that is kept together have room and its end edge has not: the columns are higher by what that lacks, not by what the
+      // boxes after it do.
+      {"columns:2", high(60) + "<div style='break-inside:avoid;padding:5px 0'>X<br>X</div>" + whole(50) + whole(45), "0,0 300x110"},
       // The box after an avoided break is not cut where nothing in it is before the break: the columns are as high as lets a piece of it in.
       {"columns:2", high(25) + high(50) + high(25, "", "break-before:avoid") + high(50), "0,0 300x100"},
       {"columns:2", high(25) + high(50, "", "break-after:avoid") + high(25) + high(50), "0,0 300x100"},

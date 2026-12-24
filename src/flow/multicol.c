@@ -719,10 +719,11 @@ static GLAY_Result column_take(BlockLocal * l, GLAY_Multicol * m, const GLAY_Lay
   glay__block_absorb(l, glay_layout_result_deps(res));
   if ((r = glay__feed_take(&m->feed, res, l->allocator, &again, error)) != GLAY_OK || again) {
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
-    if (again && o->avoided) {
-      /* The column breaks at a better place, before what would have had room but for the break that something avoids. */
+    if (again) {
+      /* The column breaks at a better place, before what would have had room but for the break that something avoids, or for a little more
+         room: at the better place it does not say so any more. */
       const int64_t more = o->has_shortage ? glay_unit_to_raw(o->shortage) : 0;
-      m->passed_avoided = true;
+      m->passed_avoided = m->passed_avoided || o->avoided;
       m->passed_short = more && (!m->passed_short || more < m->passed_short) ? more : m->passed_short;
     }
     return r;
