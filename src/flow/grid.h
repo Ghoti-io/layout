@@ -160,7 +160,8 @@ typedef struct GLAY_GridAxis {
   char * strings;                ///< The area line names' bytes.
   GLAY_SubgridName * areas;      ///< The areas of `grid-template-areas` along the axis, their names the computed value's.
   size_t area_count;
-  bool auto_repeat;              ///< The track list holds `repeat(auto-fill, ...)` or `repeat(auto-fit, ...)`.
+  bool auto_repeat;              ///< The track list holds `repeat(auto-fill, ...)` or `repeat(auto-fit, ...)`,
+  uint32_t repeats;              ///< and this is how often that is repeated.
   bool subgrid;                  ///< The track list is `subgrid` (its line names are glay__grid_line_names()'s to read).
 } GLAY_GridAxis;
 
@@ -169,6 +170,7 @@ typedef struct GLAY_GridAxis {
 typedef struct GLAY_GridRoom {
   bool has_size, has_max, has_min;
   GLAY_Unit size, max, min, gap;
+  uint32_t repeats; ///< Not 0: the repetitions are not counted, there are so many (GLAY_GridInput::first).
 } GLAY_GridRoom;
 
 /** A named area, its tracks [start, end) per axis. */
@@ -271,6 +273,7 @@ typedef struct GLAY_GridInput {
   GLAY_Unit edge[4], margin[4];
   bool block_floor; ///< `content_block` comes through a preferred aspect ratio and the content is its minimum.
   const GLAY_Scrollport * scrollport;
+  const struct GLAY_Grid * first;       ///< In a later fragment of the container: the grid it was, whose repetitions it has; or NULL.
   bool breaks;                          ///< Keep the space each item is laid out in: glay__grid_item_space().
   const struct GLAY_WrapItems * wrapped; ///< The items' exclusions and what they wrap around; or NULL.
   void (*absorb)(void * user, const GLAY_Dependencies * deps);

@@ -1690,6 +1690,8 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   room[1].has_max = in->has_max;
   room[1].max = in->max_block;
   room[1].has_min = glay_unit_to_raw(in->min_block) > 0;
+  room[0].repeats = in->first ? in->first->axis[0].repeats : 0;
+  room[1].repeats = in->first ? in->first->axis[1].repeats : 0;
   room[1].min = in->min_block;
   if (in->inline_indefinite && (r = transfer_room(in, style, room, error)) != GLAY_OK) {
     return r;

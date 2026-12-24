@@ -135,7 +135,7 @@ static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
   GridPicture * p;
   GLAY_Result r;
   size_t count, rows;
-  (void)was;
+  in.first = was ? grid_of(was) : NULL;
   in.breaks = true;
   if ((r = glay__grid_run(&l->grid, step, &in, asked, error)) != GLAY_OK || *asked) {
     return r;

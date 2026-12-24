@@ -411,7 +411,7 @@ static GLAY_Result read_template(const GLAY_Allocator * a, GLAY_GridAxis * axis,
       }
       others += sum * (int64_t)times;
     }
-    auto_reps = repetitions(axis, repeated, n, (int64_t)total, others, room, zoom, known, &clamped);
+    auto_reps = room->repeats ? room->repeats : repetitions(axis, repeated, n, (int64_t)total, others, room, zoom, known, &clamped);
     a->free_fn(a->ctx, repeated);
     if (auto_reps > max_tracks || total + auto_reps * n > max_tracks) {
       r = tracks_fail(error, GLAY_ERR_LIMIT, "A grid has more tracks than the limit allows", "max_grid_tracks");
@@ -434,7 +434,10 @@ static GLAY_Result read_template(const GLAY_Allocator * a, GLAY_GridAxis * axis,
       const bool automatic = used == auto_at;
       const uint64_t times = automatic ? auto_reps : l->count->number > 1.0 ? (uint64_t)l->count->number : 1;
       used++;
-      axis->auto_repeat = axis->auto_repeat || automatic;
+      if (automatic) {
+        axis->auto_repeat = true;
+        axis->repeats = (uint32_t)times;
+      }
       if (automatic && glay__is_keyword(l->count, "auto-fit")) {
         axis->fit_from = at;
         axis->fit_to = at + (uint32_t)(times * l->tracks);

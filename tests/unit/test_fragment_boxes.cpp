@@ -803,6 +803,19 @@ TEST(FragmentBoxes, FlexAndGridContainers) {
   EXPECT_EQ(Seen("<fieldset id=a style='display:-webkit-box;margin:0;padding:0;border:0'>" + three + "</fieldset>", sheet).of("a"), "0,0 100x20 A|B| 0,20 100x20 C|");
 }
 
+// `auto-fill` has as many columns as it had in the first box, whatever the width: else an item would come twice, or never.
+TEST(FragmentBoxes, AutomaticColumnsStay) {
+  const std::string four = "<p>A</p><p>B</p><p>C</p><p>D</p>", sheet = "#a{height:10px} .g{display:grid;grid-template-columns:repeat(auto-fill,50px)} ";
+  const auto of = [&](const std::string & more) { return Seen("<div id=a><div class=g>" + four + "</div></div>", sheet + more).of("a"); };
+  EXPECT_EQ(of("#a{width:50px} #a::nth-fragment(2){width:200px}"), "0,0 50x10 A| 0,10 200x10 B| 0,20 50x10 C| 0,30 50x10 D|");
+  EXPECT_EQ(of("#a{width:100px} #a::nth-fragment(2){width:50px}"), "0,0 100x10 A|B| 0,10 50x10 C|D|");
+  EXPECT_EQ(of("#a{width:100px} #a::nth-fragment(1){width:50px}"), "0,0 50x10 A| 0,10 100x10 B| 0,20 100x10 C| 0,30 100x10 D|");
+  // And as many rows, where a ratio makes it higher.
+  EXPECT_EQ(Seen("<div id=a><div class=g><p>A</p><p>B</p><p>C</p><p>D</p><p>E</p><p>F</p><p>G</p><p>H</p></div></div>",
+                "#a{width:10px;height:10px} #a::nth-fragment(2){width:20px} .g{display:grid;aspect-ratio:1/4;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,10px);grid-auto-columns:5px}").of("a"),
+      "0,0 10x10 A|E| 0,10 20x10 B|F| 0,20 10x10 C|G| 0,30 10x10 D|H| 0,40 10x10 ") << "a quarter of its 80px is over with the second box, and so 10px of its 40px";
+}
+
 // "The size of the query container's principal box": of its fragment boxes, that of the first there is.
 TEST(FragmentBoxes, AQueryContainer) {
   const std::string base = "#a{width:100px;height:20px;container-type:inline-size} #a::nth-fragment(n+2){width:40px} p{margin-left:10cqw}";

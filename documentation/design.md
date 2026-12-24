@@ -7864,6 +7864,11 @@ the one witness.
 *Rows.* A grid is one flow, and its rows are its tracks in the block axis. One whose block axis
 is not the fragmentainer's is not divided.
 
+*Another width.* The algorithm runs again, but `repeat(auto-fill)` and `repeat(auto-fit)` have as
+many tracks as in the first fragment. With more or fewer columns the items would be in other rows,
+and one that is over would come again or one that is to come be left out. No text says it; "UAs
+should attempt to minimize distortion of the grid container" (CSS Grid 2, 13).
+
 *A row that moves.* The row goes to the next fragmentainer if an item that begins in it can place
 nothing here, also where only alignment puts the item lower, as in both pinned browsers. If
 nothing is before the row it stays, and that item begins later alone, as far down as it was.
