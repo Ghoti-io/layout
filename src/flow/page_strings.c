@@ -35,6 +35,7 @@
 #include "inline_internal.h"
 #include "page_internal.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 struct GLAY_PageText {
@@ -52,6 +53,64 @@ void glay__page_names_free(GLAY_Context * c) {
   c->page_names = NULL;
   c->page_name_count = c->page_name_cap = c->page_name_moved = 0;
   c->running = false;
+  for (size_t i = 0; i < c->said_count; i++) {
+    gmark_css_computed_free(c->said[i]->style);
+    gmark_css_computed_free(c->said[i]->originating);
+    c->a->free_fn(c->a->ctx, c->said[i]->text);
+    c->a->free_fn(c->a->ctx, c->said[i]);
+  }
+  c->a->free_fn(c->a->ctx, c->said);
+  c->said = NULL;
+  c->said_count = c->said_cap = 0;
+}
+
+GLAY_Result glay__page_say(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * of, GLAY_PseudoText ** out,
+    GLAY_Error * error) {
+  GLAY_PseudoText * one;
+  if (c->said_count == c->said_cap) {
+    const size_t cap = c->said_cap ? 2 * c->said_cap : 16;
+    GLAY_PseudoText ** grown = (GLAY_PseudoText **)c->a->realloc_fn(c->a->ctx, c->said, cap * sizeof *grown);
+    if (!grown) {
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping the text of a pseudo-element", NULL);
+    }
+    c->said = grown;
+    c->said_cap = cap;
+  }
+  if (!(one = (GLAY_PseudoText *)c->a->calloc_fn(c->a->ctx, 1, sizeof *one))) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping the text of a pseudo-element", NULL);
+  }
+  one->node = n;
+  one->pseudo = pseudo;
+  one->style = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(style));
+  one->originating = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(of));
+  c->said[c->said_count++] = one;
+  c->said_sorted = false;
+  *out = one;
+  return GLAY_OK;
+}
+
+static int by_element(const void * a, const void * b) {
+  const GLAY_PseudoText * x = *(GLAY_PseudoText * const *)a, * y = *(GLAY_PseudoText * const *)b;
+  const uintptr_t m = (uintptr_t)x->node, n = (uintptr_t)y->node;
+  return m != n ? (m > n) - (m < n) : ((int)x->pseudo > (int)y->pseudo) - ((int)x->pseudo < (int)y->pseudo);
+}
+
+/* What glay__page_say() has kept of a pseudo-element; NULL: nothing. */
+static const GLAY_PseudoText * said_of(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo) {
+  GLAY_PseudoText key, * const at = &key;
+  GLAY_PseudoText ** found;
+  if (!c->said_count) {
+    return NULL;
+  }
+  if (!c->said_sorted) {
+    qsort(c->said, c->said_count, sizeof *c->said, by_element);
+    c->said_sorted = true;
+  }
+  memset(&key, 0, sizeof key);
+  key.node = n;
+  key.pseudo = pseudo;
+  found = (GLAY_PseudoText **)bsearch(&at, c->said, c->said_count, sizeof *c->said, by_element);
+  return found ? *found : NULL;
 }
 
 static GLAY_Result note(GLAY_Context * c, const GLAY_PageName * one, GLAY_Error * error) {
@@ -133,16 +192,32 @@ static GLAY_Result no_text(void * user, const GMARK_CSS_Value * function, const 
   return GLAY_OK;
 }
 
-/* What a ::before or an ::after of an element that is in no box does to the counters and the quote depth. */
-static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, GLAY_Error * error) {
+typedef struct PseudoOf {
+  GLAY_Context * c;
+  const GLAY_PseudoText * said;
+} PseudoOf;
+
+/* Whether a marker's image is one: with an invalid one it has its string (CSS Lists 3, 3.2). */
+static GLAY_Result marker_image(void * user, const GMARK_CSS_Value * image, bool marker, bool * made, GLAY_Error * error) {
+  const PseudoOf * in = (const PseudoOf *)user;
+  GLAY_Replaced m;
+  (void)marker;
+  memset(&m, 0, sizeof m);
+  m.size = sizeof m;
+  return in->c->tree->image(in->c->tree->user, in->said->node, in->said->pseudo, image, made, &m, error);
+}
+
+/* What a pseudo-element of an element that is in no box does to the counters and the quote depth; `say`: its text is kept. */
+static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, bool say, GLAY_Error * error) {
   GMARK_CSS_Computed_Style * style = NULL;
   GLAY_DisplayRead d;
   uint64_t version;
   GLAY_Result r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error);
   const GMARK_CSS_Value * content = r == GLAY_OK && style ? gmark_css_computed_root(style, c->props.content) : NULL;
-  if (content && !glay__is_keyword(content, "none") && !glay__is_keyword(content, "normal") &&
+  if (content && (pseudo == GLAY_PSEUDO_MARKER ? glay__marker_generates(&c->props, style, of) : !glay__is_keyword(content, "none") && !glay__is_keyword(content, "normal")) &&
       (r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK && d.kind != GLAY_DISPLAY_NONE) {
     GLAY_GenContent g;
+    PseudoOf in;
     bool any;
     memset(&g, 0, sizeof g);
     g.node = n;
@@ -154,7 +229,13 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
     g.replaced = glay__content_replacement(&c->props, style) != NULL;
     g.refuse = nothing;
     g.named = no_text;
-    r = glay__counters_pseudo(c->counters, &c->props, &g, &any, error);
+    if (say && !g.replaced && (r = glay__page_say(c, n, pseudo, style, of, &g.said, error)) == GLAY_OK && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_IMAGE)) {
+      in.c = c;
+      in.said = g.said;
+      g.image = marker_image;
+      g.user = &in;
+    }
+    r = r != GLAY_OK ? r : glay__counters_pseudo(c->counters, &c->props, &g, &any, error);
   }
   gmark_css_computed_free(style);
   return r;
@@ -268,18 +349,21 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
       c->page_names[w->name].place.box = c->made_box;
     }
   }
-  else if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_CALL, one->style, error)) != GLAY_OK) {
+  else if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_CALL, one->style, false, error)) != GLAY_OK) {
     return r;
   }
-  if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_MARKER, one->style, error)) != GLAY_OK) {
+  if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_MARKER, one->style, false, error)) != GLAY_OK) {
     return r;
   }
-  return one->counts ? pseudo_counts(c, n, GLAY_PSEUDO_BEFORE, one->style, error) : GLAY_OK;
+  if (one->opened && d.list_item && (r = pseudo_counts(c, n, GLAY_PSEUDO_MARKER, one->style, !w->unnoted, error)) != GLAY_OK) {
+    return r;
+  }
+  return one->counts ? pseudo_counts(c, n, GLAY_PSEUDO_BEFORE, one->style, !w->unnoted, error) : GLAY_OK;
 }
 
 static GLAY_Result unseen_leave(GLAY_Context * c, UnseenWalk * w, GLAY_Error * error) {
   Unseen * one = &w->items[w->count - 1];
-  GLAY_Result r = one->counts ? pseudo_counts(c, one->node, GLAY_PSEUDO_AFTER, one->style, error) : GLAY_OK;
+  GLAY_Result r = one->counts ? pseudo_counts(c, one->node, GLAY_PSEUDO_AFTER, one->style, !w->unnoted, error) : GLAY_OK;
   if (one->opened) {
     glay__counters_close(c->counters);
   }
@@ -783,7 +867,7 @@ static GLAY_Result text_of(GLAY_Context * c, GLAY_Node top, GMARK_CSS_Counter_Te
   return r;
 }
 
-/* The text of the box of a pseudo-element of `node`, in its box. */
+/* The text of a pseudo-element of `node`, where its box is in the element's, `in`. */
 static GLAY_Result pseudo_text(const GLAY_Box * in, GLAY_Node node, GLAY_Pseudo pseudo, GMARK_CSS_Counter_Text * out, GLAY_Error * error) {
   const GLAY_Box * b = in;
   while (b && !(glay_box_node(b) == node && glay_box_pseudo(b) == pseudo)) {
@@ -792,14 +876,14 @@ static GLAY_Result pseudo_text(const GLAY_Box * in, GLAY_Node node, GLAY_Pseudo 
   GLAY_Result r = GLAY_OK;
   for (const GLAY_Box * k = b; k && r == GLAY_OK; k = glay__gen_next_in(k, b)) {
     size_t length = 0;
-    const char * text = glay_box_text(k, &length);
+    const char * text = glay__box_leader(k) ? NULL : glay_box_text(k, &length); /* (a leader is as long as its line has room: no text of its own) */
     r = text ? collapse(out, text, length, error) : GLAY_OK;
   }
   return r;
 }
 
 GLAY_Result glay__page_text(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * what, char ** out, size_t * length, GLAY_Error * error) {
-  const GLAY_Box * box = glay__gen_map_get(&c->map, n);
+  const GLAY_PseudoText * said;
   const GLAY_Pseudo pseudo = strcmp(what, "before") == 0  ? GLAY_PSEUDO_BEFORE
                              : strcmp(what, "after") == 0 ? GLAY_PSEUDO_AFTER
                              : strcmp(what, "marker") == 0 ? GLAY_PSEUDO_MARKER
@@ -811,14 +895,11 @@ GLAY_Result glay__page_text(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Compu
   if (pseudo == GLAY_PSEUDO_NONE) {
     r = text_of(c, n, &of, error);
   }
-  else if (box) {
-    r = pseudo_text(box, n, pseudo, &of, error);
+  else if ((said = said_of(c, n, pseudo)) != NULL) {
+    r = said->text ? collapse(&of, said->text, said->length, error) : GLAY_OK;
   }
   else {
-    GLAY_DisplayRead d;
-    if ((r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK && d.kind != GLAY_DISPLAY_NONE) {
-      r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "the text of the ::before, the ::after or the ::marker of an element that has no box where it is", "7.P3b", error);
-    }
+    r = pseudo_text(glay__gen_map_get(&c->map, n), n, pseudo, &of, error); /* (none in what makes no box) */
   }
   to = of.length;
   while (to && of.data[to - 1] == ' ') {

@@ -1199,6 +1199,15 @@ GLAY_Result glay__gen_style(struct GLAY_Context * context, GLAY_Node node, GLAY_
 GLAY_Result glay__gen_style_at(struct GLAY_Context * context, const GLAY_Box * box, GLAY_Node node, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
     uint64_t * version, GLAY_Error * error);
 
+/** The text of a pseudo-element, kept where no box in its element's has it (page_strings.c). */
+typedef struct GLAY_PseudoText {
+  GLAY_Node node;
+  GLAY_Pseudo pseudo;
+  GMARK_CSS_Computed_Style * style, * originating; ///< References: the walk's pieces of the text are in them.
+  char * text;                                     ///< Set by glay__counters_finish(); NULL: none.
+  size_t length;
+} GLAY_PseudoText;
+
 /** One pseudo-element's generated content. */
 typedef struct GLAY_GenContent {
   GLAY_Node node;                               ///< The originating element.
@@ -1230,6 +1239,7 @@ typedef struct GLAY_GenContent {
   void * named_user;
   const GMARK_CSS_Value * list; ///< glay__counters_text(): a `<content-list>` of `string-set`, in place of the style's `content`.
   size_t list_count;
+  GLAY_PseudoText * said; ///< Where its text is kept besides, whether or not it has a box; NULL: nowhere.
 } GLAY_GenContent;
 
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);

@@ -60,5 +60,3 @@ regions in pages	7.Z2b
 scroll buttons or a marker group of a root element that is a multi-column container	7.M5
 scroll buttons or a marker group of a root element that is a table	7.T9
 scroll buttons or a marker group of a root element with fragment boxes	7.Z1c
-target-text() of a ::before or an ::after that has its own text in it	7.P3b
-the text of the ::before, the ::after or the ::marker of an element that has no box where it is	7.P3b

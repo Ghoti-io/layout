@@ -118,7 +118,8 @@ typedef struct Piece {
 } Piece;
 
 typedef struct Target {
-  GLAY_Box * box;
+  GLAY_Box * box; /* NULL: */
+  GLAY_PseudoText * said;
   size_t piece, pieces;
   bool images; /* a text run whose pieces' styles can make an image (counter_style()) */
 } Target;
@@ -1234,6 +1235,9 @@ static GLAY_Result content_image(GLAY_Counters * c, const GLAY_GenContent * g, c
                : "generated content: an image, with no image callback in the styled tree",
         "-", error);
   }
+  if (!g->box && g->said) {
+    return g->image(g->user, v, marker, made, error); /* (only whether it is one) */
+  }
   if (!g->box) {
     return GLAY_OK; /* no box to put it in: its text cannot be set, which is refused where the box is */
   }
@@ -1447,8 +1451,15 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
        empty only when its symbols are (an empty representation is still a representation). */
     *nonempty = c->pieces[i].kind != PIECE_TEXT || c->pieces[i].length > 0;
   }
+  if (g->said) {
+    GROW(c, targets, target_count, target_cap);
+    memset(&c->targets[c->target_count], 0, sizeof c->targets[c->target_count]);
+    c->targets[c->target_count].said = g->said;
+    c->targets[c->target_count].piece = first;
+    c->targets[c->target_count++].pieces = c->piece_count - first;
+  }
   if (!g->box) {
-    c->piece_count = first; /* its snapshots stay; nothing reads them */
+    c->piece_count = g->said ? c->piece_count : first; /* its snapshots stay; nothing reads them */
     return GLAY_OK;
   }
   if (images || c->symbol_images || start != first || g->runs) {
@@ -1628,6 +1639,27 @@ static GLAY_Result keep_names(GLAY_Counters * c, GLAY_Error * error) {
   return GLAY_OK;
 }
 
+/* The text of a target is `text`. */
+static GLAY_Result target_set(GLAY_Counters * c, const Target * tg, const GMARK_CSS_Counter_Text * text, GLAY_CounterImagesFn images, void * user, GLAY_Error * error) {
+  if (!tg->box) {
+    if (!(tg->said->text = (char *)c->a->malloc_fn(c->a->ctx, text->length + 1))) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping the text of a pseudo-element", NULL);
+    }
+    if (text->length) {
+      memcpy(tg->said->text, text->data, text->length);
+    }
+    tg->said->text[text->length] = '\0';
+    tg->said->length = text->length;
+    return GLAY_OK;
+  }
+  if (text->image_count) {
+    /* Every style that can make an image made its pseudo-element's text into runs (counter_style()). */
+    return tg->images ? images(user, tg->box, text, error)
+                      : fail(error, GLAY_ERR_INTERNAL, "A counter style made an image that its check did not find", "content");
+  }
+  return glay__box_set_text(tg->box, text->data ? text->data : "", text->length, error);
+}
+
 GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images, void * user, GLAY_Error * error) {
   const GLAY_Allocator * a = c->a;
   size_t * offset = NULL, * order = NULL, * fill = NULL;
@@ -1705,14 +1737,7 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images
         r = text_failed(st, error);
       }
     }
-    if (r == GLAY_OK && text.image_count) {
-      /* Every style that can make an image made its pseudo-element's text into runs (counter_style()). */
-      r = tg->images ? images(user, tg->box, &text, error)
-                     : fail(error, GLAY_ERR_INTERNAL, "A counter style made an image that its check did not find", "content");
-    }
-    else if (r == GLAY_OK) {
-      r = glay__box_set_text(tg->box, text.data ? text.data : "", text.length, error);
-    }
+    r = r != GLAY_OK ? r : target_set(c, tg, &text, images, user, error);
   }
 out:
   a->free_fn(a->ctx, offset);
@@ -1755,13 +1780,7 @@ GLAY_Result glay__counters_settle(GLAY_Counters * c, size_t from, GLAY_CounterIm
         r = text_failed(st, error);
       }
     }
-    if (r == GLAY_OK && text.image_count) {
-      r = tg->images ? images(user, tg->box, &text, error)
-                     : fail(error, GLAY_ERR_INTERNAL, "A counter style made an image that its check did not find", "content");
-    }
-    else if (r == GLAY_OK) {
-      r = glay__box_set_text(tg->box, text.data ? text.data : "", text.length, error);
-    }
+    r = r != GLAY_OK ? r : target_set(c, tg, &text, images, user, error);
   }
   gmark_css_counter_text_release(&text);
   if (r == GLAY_OK) {

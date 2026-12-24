@@ -243,6 +243,10 @@ struct GLAY_Context {
   size_t page_name_count, page_name_cap;
   size_t page_name_moved; /* those that are not strings */
   const GLAY_Box * page_name_first;
+  /* The texts of the ::before, ::after and ::marker pseudo-elements that are not in a box of their element (page_strings.c); `said_sorted`: by element. */
+  GLAY_PseudoText ** said;
+  size_t said_count, said_cap;
+  bool said_sorted;
   GLAY_Counters * name_counters;
   /* What the cross-references lead to, by element, with what they show (page_refs.c); and once the last page is laid out, whether one showed what is
      not so (`refs_off`), and whether that was in the document's boxes. */
@@ -1005,6 +1009,9 @@ const GMARK_CSS_Value * glay__page_running(const GLAY_Context * c, const GMARK_C
     its named strings, or the running element it is, are noted. */
 GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t depth, GLAY_Node n, const Made * made, GLAY_Error * error);
 void glay__page_names_free(GLAY_Context * c);
+/** Keep the text of a pseudo-element of `n`, of the style `style`, once the walk is over: `*out`. `of`: the element's style. */
+GLAY_Result glay__page_say(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * of, GLAY_PseudoText ** out,
+    GLAY_Error * error);
 /** Footnote `n`, of which `made` says so, is met as glay__page_names_meet() has it, or in the boxes of the footnote it is in: its call is made in its place, and what
     the rest of it does to the counters is done. */
 GLAY_Result glay__page_note_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error);
@@ -1033,8 +1040,8 @@ void glay__page_refs_free(GLAY_Context * c);
 void glay__page_refs_begin(GLAY_Context * c);
 /** Element `n`, which makes no box, is met in the walk at the point `at`, in the block container `around`; `inside`: `display: contents`. */
 void glay__page_refs_meet(GLAY_Context * c, GLAY_Node n, uint64_t at, const GLAY_Box * around, bool inside);
-/** The boxes are made, for the `round + 1`th time: find what each reference shows. `*rebuild`: one in them shows something else. */
-GLAY_Result glay__page_refs_built(GLAY_Context * c, size_t round, bool * rebuild, GLAY_Error * error);
+/** The boxes are made, for the first time in this layout or again: find what each reference shows. `*rebuild`: one in them shows something else. */
+GLAY_Result glay__page_refs_built(GLAY_Context * c, bool first, bool * rebuild, GLAY_Error * error);
 /** Page 1 is about to be laid out. */
 void glay__page_refs_pages(GLAY_Context * c);
 /** The last page is laid out. */

@@ -26,6 +26,9 @@
  * not laid out yet. So the context keeps an answer for each target and what is asked of it: the walk uses the one there is, once it is over the
  * answers are found again, and if one that is in the boxes is another, the boxes are made again. What only the pages know, which the target is
  * on, is found while they are laid out, and used when they are laid out again (glay_context_pages_settled()).
+ *
+ * target-text() of a ::before or an ::after can lead round to the pseudo-element it is in. The specification has no word on that; the references on
+ * the way round show nothing, as a link that leads nowhere, and the rest of each text is what it is, from wherever it is asked for.
  */
 
 #include "../core/box_internal.h"
@@ -52,6 +55,11 @@ typedef struct Answer {
   int64_t * values; /* REF_COUNTER: from the outermost in, */
   size_t count;     /* so many; else the bytes of `text` */
   char * text;
+  struct Answer ** reads; /* REF_BEFORE and REF_AFTER: the answers that the pseudo-element shows, */
+  size_t read_count, read_cap;
+  size_t circle;    /* and which circle of them it is on, from 1; 0: none */
+  size_t order, low; /* (circles_find()'s: when it was met, and the first it leads back to) */
+  bool open;
   bool boxes;       /* the document's boxes have it; */
   bool pages;       /* a margin box had it, of the pages last laid out */
   size_t length;
@@ -119,6 +127,7 @@ void glay__page_refs_free(GLAY_Context * c) {
       next = a->next;
       c->a->free_fn(c->a->ctx, a->values);
       c->a->free_fn(c->a->ctx, a->text);
+      c->a->free_fn(c->a->ctx, a->reads);
       c->a->free_fn(c->a->ctx, a);
     }
   }
@@ -135,6 +144,7 @@ void glay__page_refs_begin(GLAY_Context * c) {
     c->refs[i].placed = false;
     for (Answer * a = c->refs[i].answers; a; a = a->next) {
       a->boxes = false;
+      a->read_count = 0;
     }
   }
 }
@@ -276,41 +286,123 @@ static GLAY_Result again(GLAY_Context * c, const GLAY_PageRef * ref, Answer * a,
     *changed = take(c, a, to.values, NULL, to.count);
     return GLAY_OK;
   }
-  if ((r = text(c, ref->node, a->kind, &s, &length, error)) == GLAY_OK) {
+  if ((r = text(c, ref->node, a->kind, &s, &length, error)) == GLAY_OK && length > c->limits.max_text_bytes) {
+    c->a->free_fn(c->a->ctx, s); /* (each may show the one before it twice) */
+    return glay__gen_fail(error, GLAY_ERR_LIMIT, "The text of a cross-reference is longer than the limit allows", "max_text_bytes");
+  }
+  if (r == GLAY_OK) {
     *changed = take(c, a, NULL, s, length);
   }
   return r;
 }
 
-GLAY_Result glay__page_refs_built(GLAY_Context * c, size_t round, bool * rebuild, GLAY_Error * error) {
-  bool texts = false;
-  size_t most = 2;
+typedef struct Step {
+  Answer * a;
+  size_t next; /* of its `reads` */
+} Step;
+
+/* Find the circles: the strongly connected parts of the graph of what shows what (Tarjan's algorithm). `*changed`: they are others. */
+static GLAY_Result circles_find(GLAY_Context * c, bool * changed, GLAY_Error * error) {
+  size_t total = 0, met = 0, depth = 0, open = 0, circles = 0;
+  Step * path;
+  Answer ** opened;
+  for (size_t i = 0; i < c->ref_count; i++) {
+    for (Answer * a = c->refs[i].answers; a; a = a->next) {
+      total += a->read_count != 0;
+      a->order = a->low = 0;
+      a->open = false;
+    }
+  }
+  if (!total) {
+    return GLAY_OK; /* (one that shows none is on no circle, and was on none: what shows what is of the styles alone) */
+  }
+  path = (Step *)c->a->malloc_fn(c->a->ctx, total * sizeof *path);
+  opened = (Answer **)c->a->malloc_fn(c->a->ctx, total * sizeof *opened);
+  if (!path || !opened) {
+    c->a->free_fn(c->a->ctx, path);
+    c->a->free_fn(c->a->ctx, opened);
+    return oom(error);
+  }
+  for (size_t i = 0; i < c->ref_count; i++) {
+    for (Answer * from = c->refs[i].answers; from; from = from->next) {
+      if (from->order || !from->read_count) {
+        continue;
+      }
+      for (Answer * enter = from; enter || depth;) {
+        Step * at;
+        if (enter) {
+          enter->order = enter->low = ++met;
+          enter->open = true;
+          opened[open++] = enter;
+          path[depth].a = enter;
+          path[depth++].next = 0;
+          enter = NULL;
+        }
+        at = &path[depth - 1];
+        if (at->next < at->a->read_count) {
+          Answer * to = at->a->reads[at->next++];
+          if (!to->read_count) {
+            continue;
+          }
+          if (!to->order) {
+            enter = to;
+          }
+          else if (to->open) {
+            at->a->low = to->order < at->a->low ? to->order : at->a->low;
+          }
+          continue;
+        }
+        depth--;
+        if (depth) {
+          path[depth - 1].a->low = at->a->low < path[depth - 1].a->low ? at->a->low : path[depth - 1].a->low;
+        }
+        if (at->a->low == at->a->order) {
+          bool round = opened[open - 1] != at->a;
+          size_t k = open;
+          for (size_t j = 0; j < at->a->read_count && !round; j++) {
+            round = at->a->reads[j] == at->a;
+          }
+          circles += round;
+          do {
+            Answer * one = opened[--k];
+            const size_t was = one->circle;
+            one->open = false;
+            one->circle = round ? circles : 0;
+            *changed = *changed || was != one->circle;
+          } while (opened[k] != at->a);
+          open = k;
+        }
+      }
+    }
+  }
+  c->a->free_fn(c->a->ctx, path);
+  c->a->free_fn(c->a->ctx, opened);
+  return GLAY_OK;
+}
+
+GLAY_Result glay__page_refs_built(GLAY_Context * c, bool first, bool * rebuild, GLAY_Error * error) {
+  GLAY_Result r;
   *rebuild = false;
+  if ((r = circles_find(c, rebuild, error)) != GLAY_OK) {
+    return r;
+  }
   for (size_t i = 0; i < c->ref_count; i++) {
     GLAY_PageRef * ref = &c->refs[i];
     bool read = false;
     for (const Answer * a = ref->answers; a; a = a->next) {
       read = read || a->boxes;
-      most += a->kind == REF_BEFORE || a->kind == REF_AFTER;
     }
-    if (!ref->placed && read && !round && !glay__gen_map_get(&c->map, ref->node)) {
+    if (!ref->placed && read && first && !glay__gen_map_get(&c->map, ref->node)) {
       *rebuild = true; /* the walk may have passed it, and did not know that it matters where it is */
     }
     place(c, ref);
     for (Answer * a = ref->answers; a; a = a->next) {
       bool changed = false;
-      GLAY_Result r = again(c, ref, a, &changed, error);
-      if (r != GLAY_OK) {
+      if ((r = again(c, ref, a, &changed, error)) != GLAY_OK) {
         return r;
       }
       *rebuild = *rebuild || (changed && a->boxes);
-      texts = texts || (changed && a->boxes && a->kind != REF_COUNTER);
     }
-  }
-  if (*rebuild && texts && round > most) {
-    /* One round finds what one reference to a pseudo-element's text has in it: more rounds than there are find a circle. */
-    *rebuild = false;
-    return glay__gen_refuse(c, c->refs[0].node, GLAY_PSEUDO_NONE, "target-text() of a ::before or an ::after that has its own text in it", "7.P3b", error);
   }
   return GLAY_OK;
 }
@@ -347,6 +439,34 @@ void glay__page_refs_pages(GLAY_Context * c) {
 }
 
 /* ---- the functions ---- */
+
+static Answer * answer_of(const GLAY_PageRef * ref, RefKind kind) {
+  Answer * a = ref ? ref->answers : NULL;
+  while (a && a->kind != kind) {
+    a = a->next;
+  }
+  return a;
+}
+
+/* The pseudo-element of `g` shows `a`, which is the text of one: note it, where that text is itself asked for. `*round`: they are on a circle. */
+static GLAY_Result shows(GLAY_Context * c, const GLAY_GenContent * g, Answer * a, bool in_page, bool * round, GLAY_Error * error) {
+  Answer * by = g->pseudo == GLAY_PSEUDO_BEFORE || g->pseudo == GLAY_PSEUDO_AFTER ? answer_of(find(c, g->node), g->pseudo == GLAY_PSEUDO_BEFORE ? REF_BEFORE : REF_AFTER) : NULL;
+  *round = by && by->circle && by->circle == a->circle;
+  if (!by || in_page) {
+    return GLAY_OK;
+  }
+  if (by->read_count == by->read_cap) {
+    const size_t cap = by->read_cap ? 2 * by->read_cap : 4;
+    Answer ** grown = (Answer **)c->a->realloc_fn(c->a->ctx, by->reads, cap * sizeof *grown);
+    if (!grown) {
+      return oom(error);
+    }
+    by->reads = grown;
+    by->read_cap = cap;
+  }
+  by->reads[by->read_count++] = a;
+  return GLAY_OK;
+}
 
 static GLAY_Result reference(GLAY_Context * c, const GLAY_GenContent * g, const GMARK_CSS_Value * function, bool in_page, GLAY_RefValue * out, GLAY_Error * error) {
   const GMARK_CSS_Value * args[2] = {NULL, NULL};
@@ -397,6 +517,12 @@ static GLAY_Result reference(GLAY_Context * c, const GLAY_GenContent * g, const 
   }
   a->boxes = a->boxes || !in_page;
   a->pages = a->pages || in_page;
+  if (kind == REF_BEFORE || kind == REF_AFTER) {
+    bool round = false;
+    if ((r = shows(c, g, a, in_page, &round, error)) != GLAY_OK || round) {
+      return r;
+    }
+  }
   if (kind == REF_CONTENT || kind == REF_LETTER || (kind != REF_COUNTER && in_page)) { /* the tree has the first two whatever the walk has met */
     bool changed;
     if ((r = again(c, ref, a, &changed, error)) != GLAY_OK) {

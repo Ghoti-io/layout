@@ -3503,6 +3503,7 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   bool nonempty = false, ok = false, letter = false, dropped = false, descend = false;
   size_t from = 0;
   GLAY_Box * part_parent = NULL, * into = NULL; /* `into`: what holds its content */
+  bool say = false;
   Made made;
   Place place = glay__gen_place_of(c, fi);
   Place in = place;
@@ -3523,6 +3524,9 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   if ((r = glay__gen_element(c, origin, pseudo, &pf, false, GLAY_FILL_NONE, &place, &made, error)) != GLAY_OK) {
     return r;
   }
+  /* Its text is kept where glay__page_text() would not find it in the box of its element. */
+  say = (c->paging || c->ref_count) && !c->running_node && (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER) &&
+        (made.contents || made.oof || moved || !glay__gen_map_get(&c->map, origin));
   if (made.contents && (c->frames[f->base].slot || c->frames[f->base].after_part)) {
     if (glay__gen_no_content(c, made.style)) {
       gmark_css_computed_free(made.style);
@@ -3556,7 +3560,8 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
       g.runs = items || c->fl_style != NULL;
       g.items = items;
       c->gen_frame = items ? fi : SIZE_MAX;
-      r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
+      r = say ? glay__page_say(c, origin, pseudo, made.style, origin_style, &g.said, error) : GLAY_OK;
+      r = r != GLAY_OK ? r : glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
     }
     if (r == GLAY_OK && nonempty) {
       /* Its refusals, now that it is known to have text. */
@@ -3790,7 +3795,8 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
     from = glay__counters_target_count(c->counters);
     g.runs = true;
   }
-  if ((r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
+  if ((say && (r = glay__page_say(c, origin, pseudo, g.style, origin_style, &g.said, error)) != GLAY_OK) ||
+      (r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error)) != GLAY_OK) {
     return r;
   }
   if (letter) {
@@ -6065,7 +6071,7 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     if ((r = build_settled(c, error)) == GLAY_OK) {
       bool more = false;
       /* A cross-reference shows what is later in the document (page_refs.c). */
-      for (size_t round = 0; (r = glay__page_refs_built(c, round, &more, error)) == GLAY_OK && more && (r = build_settled(c, error)) == GLAY_OK; round++) {
+      for (bool first = true; (r = glay__page_refs_built(c, first, &more, error)) == GLAY_OK && more && (r = build_settled(c, error)) == GLAY_OK; first = false) {
       }
     }
     if (r != GLAY_OK) {

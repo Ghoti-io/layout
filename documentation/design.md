@@ -8301,6 +8301,11 @@ showed otherwise makes `glay_context_pages_settled()` false, and the pages laid 
 number that puts a chapter on page 2 is so long that it does so), so the caller stops after a few passes and has a reference that is wrong by then. A link that leads nowhere is an
 error whose handling the specification leaves open, and shows nothing.
 
+`target-text()` of a `::before` or an `::after` can lead round to the pseudo-element it is in, on which the specification has no word. What shows what is of the
+styles and the links alone, so the circles are found from the first build that has them (the strongly connected parts of that graph), and the references on a circle show nothing, as a link that leads nowhere does. The rest
+of each text stands, whoever asks for it. References on no circle end after as many builds as they are deep. The text of a pseudo-element is read from its box. Where its element
+has none, because it is a running element, a footnote or `display: contents`, or where the box is elsewhere, the walk keeps the text. What is in `display: none` has no pseudo-elements, and their text is empty.
+
 **Footnotes** (`page_notes.c`; CSS Generated Content for Paged Media 3, "Footnotes"). No browser has them, and the text says of its own algorithm that it is missing, so
 what follows names what was chosen. An element of `float: footnote` makes no box where it is. Its `::footnote-call` does, and what is in it counts there, as in a
 running element. Its own boxes are in a tree of the page its call is on, under a block container with the style of `@footnote`, `::footnote-marker` first in it.
