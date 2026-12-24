@@ -93,7 +93,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
-  GMARK_CSS_Property_Id column_count, column_width, column_fill, column_span;
+  GMARK_CSS_Property_Id column_count, column_width, column_height, column_wrap, column_fill, column_span;
   GMARK_CSS_Property_Id text_align_all;
   GMARK_CSS_Property_Id table_layout, border_spacing, border_collapse, caption_side, alignment_baseline, baseline_shift;
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
@@ -991,8 +991,10 @@ bool glay__perspective_matrix(const GLAY_FlowProps * props, const GMARK_CSS_Comp
 GLAY_Result glay__block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__block_release(const GLAY_Mode * mode, void * local);
 
-/** Whether `style` asks for columns: a `column-count` or a `column-width` that is not `auto` (CSS Multi-column 1, 3). */
+/** Whether `style` asks for columns: a `column-count`, a `column-width` or a `column-height` that is not `auto` (CSS Multi-column 2, 2). */
 bool glay__multicol_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** Whether a multi-column container's rows wrap or have a height of their own. */
+bool glay__multicol_rows(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
 /** Whether the content of a block container of `style` is a fragmented flow whose overflow is not rendered: `continue: discard` (CSS
     Overflow 4). Where it has no columns either, its one fragmentainer is laid out as a column is. */

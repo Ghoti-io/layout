@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>margin-trim trims the margins at the edges of a multi-column container, in its columns and of what spans them</title>
+<meta name="spec" content="css-box-4 #margin-trim">
+<meta name="assert" content="margin-trim trims the margins at the edges of a multi-column container, in its columns and of what spans them">
+<meta name="fragments" content="o1 a1 o2 z2 a2 o3 z3 s3 o4 z4 s4 a4 o5 s5 a5 o6 s6 t6 o7 s7 p7 o8 p8 s8 o9 s9 e9 o10 a10 s10 b10 o11 s11 o12 s12 o13 s13 a13">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 80px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div id="o1" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="a1" style="height:20px;margin:10px 0"></div></div></div>
+<div class="t"><div id="o2" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="z2"><div id="a2" style="height:20px;margin:10px 0"></div></div></div></div>
+<div class="t"><div id="o3" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="z3"><div id="s3" style="height:20px;column-span:all;margin:10px 0"></div></div></div></div>
+<div class="t"><div id="o4" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="z4"><div id="s4" style="height:20px;column-span:all;margin:10px 0"></div><div id="a4" style="height:20px;margin:10px 0"></div></div></div></div>
+<div class="t"><div id="o5" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="s5" style="height:20px;column-span:all;margin:10px 0"></div><div id="a5" style="height:20px;margin:10px 0"></div></div></div>
+<div class="t"><div id="o6" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="s6" style="height:20px;column-span:all;margin:10px 0"></div><div id="t6" style="height:20px;column-span:all;margin:10px 0"></div></div></div>
+<div class="t"><div id="o7" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="s7" style="height:20px;column-span:all;margin:10px 0"></div><div id="p7" style="height:10px;float:left;width:5px"></div></div></div>
+<div class="t"><div id="o8" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="p8" style="height:10px;float:left;width:5px;margin:3px"></div><div id="s8" style="height:20px;column-span:all;margin:10px 0"></div></div></div>
+<div class="t"><div id="o9" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="s9" style="height:20px;column-span:all;margin:10px 0"></div><div id="e9"></div></div></div>
+<div class="t"><div id="o10" style="columns:2;gap:0;width:100px;margin-trim:block-start"><div id="a10" style="height:20px;margin:10px 0"></div><div id="s10" style="height:20px;column-span:all;margin:10px 0"></div><div id="b10" style="height:20px;margin:10px 0"></div></div></div>
+<div class="t"><div id="o11" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="s11" style="height:20px;column-span:all;margin:-5px 0"></div></div></div>
+<div class="t"><div id="o12" style="columns:2;gap:0;width:100px;margin-trim:block;height:100px"><div id="s12" style="height:20px;column-span:all;margin:10px 0"></div></div></div>
+<div class="t"><div id="o13" style="columns:2;gap:0;width:100px;margin-trim:block;"><div id="s13" style="height:20px;column-span:all;margin:10px 0"></div><div id="a13" style="height:20px;margin:10px 0"></div></div></div>

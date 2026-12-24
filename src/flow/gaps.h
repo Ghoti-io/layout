@@ -71,6 +71,10 @@ typedef struct GLAY_ColumnRow {
   GLAY_GapSpan along;     ///< Where its columns are along them.
   int64_t lead, between;  ///< What aligning the columns put before the first and between each two, in units.
   size_t columns;         ///< How many are there.
+  bool spanner;           ///< It is no row, but what spans the columns there; of `along` then only the end counts, and that only of the last.
+  bool under;             ///< A row gap is above it, `gap` along the columns, the container's `number`th. All rows then have their columns in the same places.
+  GLAY_GapSpan gap;
+  size_t number;
 } GLAY_ColumnRow;
 
 /** Where the gap after column `k` lies across the columns of a row. */
@@ -79,11 +83,12 @@ typedef GLAY_GapSpan (*GLAY_ColumnGapFn)(const void * ctx, const GLAY_ColumnRow 
 /**
  * A multi-column container's record. It has `count` columns in each of its `row_count` rows, whether something is in them or not, and those
  * that overflow a row. The gap between two columns goes through all rows, and what spans the columns between two rows lies across it.
+ * A row gap is as long as the content box, `across`; the container has `row_total` of them as far as is known.
  * Columns that overflow have gaps in their own row alone, and so have the columns of a row that is aligned otherwise than the one above.
  * ::GLAY_ERR_LIMIT where what is beside the gaps changes more than `limit` times in all. `*out` is one allocation of `a`'s.
  */
-GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_ColumnRow * rows, size_t row_count, size_t count, GLAY_ColumnGapFn where,
-    const void * ctx, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
+GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_ColumnRow * rows, size_t row_count, size_t count, GLAY_GapSpan across,
+    size_t row_total, GLAY_ColumnGapFn where, const void * ctx, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
 
 /**
  * A flex container's record. `gaps` are the gaps between the items, in item order, line after line, along the main axis;

@@ -49,7 +49,7 @@ typedef enum GLAY_GapAxis {
 typedef enum GLAY_GapContainer {
   GLAY_GAPS_FLEX = 1,
   GLAY_GAPS_GRID,
-  GLAY_GAPS_MULTICOL ///< One column gap between each two columns that are there, those that overflow too.
+  GLAY_GAPS_MULTICOL ///< One column gap between each two columns that are there, those that overflow too, and a row gap between rows that wrap.
 } GLAY_GapContainer;
 
 /** @brief ::GLAY_GapJunction::crossing where no one gap crosses. */
@@ -110,7 +110,8 @@ typedef struct GLAY_FragmentGaps {
   const GLAY_Gap * gaps[2];
   size_t count[2];
   /** How many gaps the whole container has in each axis, which ::GLAY_Gap::number counts among: what a repeater that
-      fills a list of values (`repeat(auto, ...)`) is measured by. `count`, but in a fragment of a container that breaks. */
+      fills a list of values (`repeat(auto, ...)`) is measured by. `count`, but in a fragment of a container that breaks: that of a
+      multi-column container counts the row gaps up to its own end, for its rows are not known before they are laid out. */
   size_t total[2];
 } GLAY_FragmentGaps;
 

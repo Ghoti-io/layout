@@ -303,6 +303,6 @@ property	orphans	layout	7.B2	-
 property	widows	layout	7.B2	-
 property	caption-side	layout	7.T5	-
 property	column-span	layout	7.M3	-	an integer and auto are multi-column level 2's (7.M4)
-property	column-height	layout	7.M4	-
-property	column-wrap	layout	7.M4	-
+property	column-height	layout	7.M4	-	one in a region is refused by name
+property	column-wrap	layout	7.M4	-	one in a region is refused by name
 property	column-fill	layout	7.M1,7.M2	-	auto (7.M1); balance and balance-all (7.M2)

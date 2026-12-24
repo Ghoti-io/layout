@@ -189,6 +189,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"column-width", &p->column_width},
       {"column-fill", &p->column_fill},
       {"column-span", &p->column_span},
+      {"column-height", &p->column_height},
+      {"column-wrap", &p->column_wrap},
       {"column-rule-style", &p->rule_style[0]},
       {"row-rule-style", &p->rule_style[1]},
       {"margin-trim", &p->margin_trim},
@@ -286,6 +288,9 @@ bool glay__is_keyword(const GMARK_CSS_Value * v, const char * word) {
 
 bool glay__line_clamp_container(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, props->continue_);
+  if (glay__multicol_on(props, style)) {
+    return false; /* its columns hold what it would clamp: it has no effect on them (Chromium) */
+  }
   /* CSS Overflow 4, `continue`: "If the box is a block container, then it must establish an independent formatting
      context that also becomes a line-clamp container"; `-webkit-legacy` "behaves identically to collapse, except that
      it only takes effect if the specified value of the display property is -webkit-box or -webkit-inline-box and the

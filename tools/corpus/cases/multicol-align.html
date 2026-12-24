@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>align-content moves the rows of columns and what spans them as one</title>
+<meta name="spec" content="css-align-3 #distribution-multicol">
+<meta name="assert" content="align-content moves the rows of columns and what spans them as one">
+<meta name="fragments" content="o1 a1 o2 a2 o3 a3 o4 a4 o5 a5 o6 a6 o7 a7 o8 a8 o9 a9 o10 a10 o11 a11 o12 a12 o13 a13 o14 a14 s14 b14 o15 s15 o16 a16 o17 a17 o18 a18 o19 a19 o20 a20 o21 a21 s21 o22 a22 o23 a23 o24 a24 o25 a25 o26 a26 o27 a27 b27 o28 a28 s28 o29 a29 b29 o30 a30 s30 b30 o31 a31 o32 a32 o33 a33 o34 a34 o35 a35 o36 a36 s36">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 130px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div id="o1" style="columns:2;gap:0;width:100px;height:100px;align-content:start"><div id="a1" style="height:40px;"></div></div></div>
+<div class="t"><div id="o2" style="columns:2;gap:0;width:100px;height:100px;align-content:center"><div id="a2" style="height:40px;"></div></div></div>
+<div class="t"><div id="o3" style="columns:2;gap:0;width:100px;height:100px;align-content:end"><div id="a3" style="height:40px;"></div></div></div>
+<div class="t"><div id="o4" style="columns:2;gap:0;width:100px;height:100px;align-content:space-between"><div id="a4" style="height:40px;"></div></div></div>
+<div class="t"><div id="o5" style="columns:2;gap:0;width:100px;height:100px;align-content:space-around"><div id="a5" style="height:40px;"></div></div></div>
+<div class="t"><div id="o6" style="columns:2;gap:0;width:100px;height:100px;align-content:stretch"><div id="a6" style="height:40px;"></div></div></div>
+<div class="t"><div id="o7" style="columns:2;gap:0;width:100px;height:100px;align-content:baseline"><div id="a7" style="height:40px;"></div></div></div>
+<div class="t"><div id="o8" style="columns:2;gap:0;width:100px;height:100px;align-content:unsafe end"><div id="a8" style="height:40px;"></div></div></div>
+<div class="t"><div id="o9" style="columns:2;gap:0;width:100px;height:100px;align-content:safe end"><div id="a9" style="height:40px;"></div></div></div>
+<div class="t"><div id="o10" style="columns:2;gap:0;width:100px;align-content:center;height:100px;column-fill:auto"><div id="a10" style="height:40px;"></div></div></div>
+<div class="t"><div id="o11" style="columns:2;gap:0;width:100px;align-content:center;height:100px;column-fill:auto"><div id="a11" style="height:150px;"></div></div></div>
+<div class="t"><div id="o12" style="columns:2;gap:0;width:100px;align-content:safe end;height:50px"><div id="a12" style="height:80px;contain:size"></div></div></div>
+<div class="t"><div id="o13" style="columns:2;gap:0;width:100px;align-content:unsafe end;height:50px"><div id="a13" style="height:80px;contain:size"></div></div></div>
+<div class="t"><div id="o14" style="columns:2;gap:0;width:100px;align-content:center;height:100px"><div id="a14" style="height:20px;"></div><div id="s14" style="height:10px;column-span:all;"></div><div id="b14" style="height:20px;"></div></div></div>
+<div class="t"><div id="o15" style="columns:2;gap:0;width:100px;align-content:center;height:100px"><div id="s15" style="height:10px;column-span:all;"></div></div></div>
+<div class="t"><div id="o16" style="columns:2;gap:0;width:100px;align-content:center;"><div id="a16" style="height:40px;"></div></div></div>
+<div class="t"><div id="o17" style="columns:2;gap:0;width:100px;align-content:center;min-height:100px"><div id="a17" style="height:40px;"></div></div></div>
+<div class="t"><div id="o18" style="columns:2;gap:0;width:100px;align-content:center;max-height:100px"><div id="a18" style="height:40px;"></div></div></div>
+<div class="t"><div id="o19" style="columns:2;gap:0;width:100px;align-content:center;height:100px"><div id="a19" style="height:40px;float:left;width:10px"></div></div></div>
+<div class="t"><div id="o20" style="columns:2;gap:0;width:100px;align-content:center;height:100px"><div id="a20" style="height:40px;margin:10px 0"></div></div></div>
+<div class="t"><div id="o21" style="columns:2;gap:0;width:100px;align-content:center;height:100px"><div id="a21" style="height:20px;"></div><div id="s21" style="height:10px;column-span:all;margin:5px 0 7px"></div></div></div>
+<div class="t"><div style="display:table;height:100px"><div id="o22" style="display:table-cell;vertical-align:middle;columns:2;gap:0;width:100px"><div id="a22" style="height:40px;"></div></div></div></div>
+<div class="t"><div style="display:table;height:100px"><div id="o23" style="display:table-cell;align-content:end;columns:2;gap:0;width:100px"><div id="a23" style="height:40px;"></div></div></div></div>
+<div class="t"><div id="o24" style="columns:2;gap:0;width:100px;align-content:center;height:100px;column-height:20px;row-gap:10px"><div id="a24" style="height:100px;"></div></div></div>
+<div class="t"><div style="display:grid;height:100px;width:100px"><div id="o25" style="columns:2;gap:0;align-content:end"><div id="a25" style="height:40px;"></div></div></div></div>
+<div class="t"><div id="o26" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;"><div id="a26" style="height:120px;"></div></div></div>
+<div class="t"><div id="o27" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;"><div id="a27" style="height:20px;"></div><div id="b27" style="height:60px;float:left;width:9px"></div></div></div>
+<div class="t"><div id="o28" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;"><div id="a28" style="height:20px;"></div><div id="s28" style="height:10px;column-span:all;"></div></div></div>
+<div class="t"><div id="o29" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;"><div id="a29" style="height:20px;break-after:column"></div><div id="b29" style="height:30px;"></div></div></div>
+<div class="t"><div id="o30" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;column-fill:balance"><div id="a30" style="height:20px;"></div><div id="s30" style="height:10px;column-span:all;"></div><div id="b30" style="height:20px;"></div></div></div>
+<div class="t"><div id="o31" style="columns:2;gap:0;width:100px;align-content:end;min-height:100px;column-fill:auto"><div id="a31" style="height:20px;"></div></div></div>
+<div class="t"><div id="o32" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;"><div id="a32" style="height:20px;margin-bottom:15px"></div></div></div>
+<div class="t"><div id="o33" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;padding:5px 0 9px"><div id="a33" style="height:20px;"></div></div></div>
+<div class="t"><div id="o34" style="columns:2;gap:0;width:100px;align-content:end;height:100px;column-fill:auto;"><div id="a34" style="height:300px;"></div></div></div>
+<div class="t"><div id="o35" style="columns:2;gap:0;width:100px;align-content:unsafe end;height:100px;"><div id="a35" style="height:300px;"></div></div></div>
+<div class="t"><div id="o36" style="columns:2;gap:0;width:100px;align-content:unsafe end;height:50px;"><div id="a36" style="height:20px;"></div><div id="s36" style="height:80px;column-span:all;"></div></div></div>

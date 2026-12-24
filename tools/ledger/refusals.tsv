@@ -14,7 +14,6 @@ a fragment box that is a query container or has position options	7.Z1b
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
-a line clamp of a multi-column container	7.M4
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box that is aligned in a flex or grid container that breaks	7.B4n
@@ -24,7 +23,6 @@ a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b
 a region with an end in a fragmentainer, in a wrapping context	7.Z9
 a run-in before an element with fragment boxes	7.Z1b
-align-content of a multi-column container	7.M4
 an absolutely positioned box that goes to the first region from a later one	7.Z2b
 an exclusion in a fragmentainer	7.B4
 an exclusion whose containing block is a part of a stack of elementary math	7.Z9
@@ -34,6 +32,7 @@ block-step-insert: a table whose columns have no less room	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
+column-height or column-wrap in a region	7.M4
 column-span in a region with columns	7.M4
 columns that move in a wrapping context	7.Z9
 continue: fragments on a flex or grid container	7.Z1b
@@ -54,7 +53,6 @@ line-grid: a box whose place in its line grid does not settle	7.Z9
 line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
 line-grid: a region with an end in a fragmentainer	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
-margin-trim of a multi-column container	7.M4
 offset-path on a frameset or a frame	7.T9
 position: running() on the root or on a pseudo-element	7.P3b
 regions in pages	7.Z2b

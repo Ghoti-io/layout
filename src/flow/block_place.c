@@ -2194,6 +2194,10 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   if (r != GLAY_OK || l->rhythm.again) {
     return r;
   }
+  if (l->column_flow && glay__multicol_spanner_moves(l, res)) {
+    l->rhythm.again = true;
+    return GLAY_OK;
+  }
   if (l->child_orthogonal || glay__block_child_narrower(l, f)) {
     GLAY_Unit ms, me, extent = glay_fragment_size_in(f, &l->flow).inline_size;
     glay__solve_inline_margins(l->content_inline, extent, l->child_ms, l->child_me, &ms, &me, &l->clamped);

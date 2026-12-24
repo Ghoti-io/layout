@@ -5549,8 +5549,8 @@ it, at that child's border box end. Which margin areas a scroll container's
 scrollable overflow holds is left to the UA by CSS Overflow 3, 2.2: layout
 keeps the in-flow children's margin boxes as specified, trimmed or not, as
 Chromium does. Chromium implements margin-trim and Firefox does not
-(`margin-trim-block`, ruled for Chromium). Its effect on a multi-column
-container belongs to slice 7.M4, after multi-column layout itself.
+(`margin-trim-block`, ruled for Chromium). A multi-column
+container trims in its columns ("Multi-column layout").
 
 **Compressed contributions** (step 3.9b; CSS Sizing 4, min-intrinsic-sizing).
 A non-replaced box's min-content contribution is "compressed" under
@@ -8035,6 +8035,25 @@ constraint space `spanners` says that `column-span` has effect where the box is,
 - Each row starts from the token of the last, and reads the box tree no further than to the
   next box that spans, so the work is linear in the content.
 
+**Rows of a set height** (CSS Multi-column 2). Where columns wrap (`column-wrap`, which `column-height` turns on), those past
+the used count go on in another row, a `row-gap` under the one that is full. A row that is full is filled in order,
+and only the last one is balanced: its flow is asked for again from the token it began with. Rows with a
+`column-height`, or with the definite height of a container that wraps, are on a grid from the content's start: the last is
+as high as the others with little in it, and with nothing. One that a `max-height` alone limits, or nothing, is as high as
+what is in it; without a limit only forced breaks fill it.
+- A box that spans the columns takes its height of the row it is in, and what follows it has the rest. One that
+  does not fit under what is above it in the row begins the next row, but for one at a row's start, which overflows across the gap. What
+  comes after it in a gap begins at the next row (Chromium; it places the columns of a container that does not wrap in the gap, a
+  pixel high, which no text has). The container ends at the end of the row that its last box is in.
+- With `nowrap` the columns past the count overflow to the side, each as high as the row.
+- In a fragmentainer of a context around, the first row, and one that is under a spanning box, are divided where they do not
+  fit. A row right under another goes to the next fragmentainer whole, the gap between them ends with this one, and the grid
+  begins again at the top of the next. How much of a divided row has been is in the break token, with how high it is.
+
+`align-content` moves the rows and what spans them together (CSS Box Alignment 3, 5.1.2) by what the content leaves of the content
+box, also where `column-fill` is `auto` (Chromium). `margin-trim` takes the margins at the two edges off what is in the first
+and the last column, or spans them there. `line-clamp` has no effect on such a container (Chromium).
+
 **A container in a fragmentainer** of a context around it (a column, a page). "The
 multi-column line" ends where the fragmentainer does, and the flow goes on in the
 next in another row. A row is laid out first at the height that is left; if it ends the content it is then
@@ -8061,8 +8080,8 @@ A positioned box in the columns whose place only a later column knows has the co
 laid out again from where it begins (§16): those of its row, or the container where its
 containing block began in an earlier row, or what the context around does.
 
-*Refused by name:* `column-span` of an integer or `auto`; `column-span: all` in a region with columns;
-`align-content`, `margin-trim` and a line clamp of a multi-column container; and in the columns what §16 refuses.
+*Refused by name:* `column-span` of an integer or `auto`; `column-span: all`, `column-height` and `column-wrap` in a region
+with columns; and in the columns what §16 refuses.
 
 **Discarded content** (`continue: discard`; CSS Overflow 4). A block container with
 it is a fragmentation container of one fragmentainer, and what comes after the

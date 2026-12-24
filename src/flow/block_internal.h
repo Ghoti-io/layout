@@ -260,6 +260,9 @@ typedef struct MulticolBreakData {
   uint32_t spanned; /* it goes on after a box that spans the columns (a box that is still to be laid out is another child) */
   uint32_t follows; /* a box that spans them is anywhere before it */
   uint32_t lines;   /* how many are left of `max-lines`, after which the rest is discarded; UINT32_MAX: it forces no break */
+  int64_t used;     /* how much of a row of a set height was in the fragmentainers before, in raw units; 0: none, or the next begins */
+  int64_t high;     /* how high such a row is: that may be the container's height, of which less is left */
+  uint64_t row_gaps; /* how many row gaps there were, one that the break fell in among them */
 } MulticolBreakData;
 
 enum { GLAY_BREAK_CLAMPING = 1, GLAY_BREAK_CLAMPED = 2 };
@@ -715,6 +718,11 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
 
 /** What break is asked for between the row of columns that is placed and the box under it that spans them. */
 GLAY_BreakWish glay__multicol_wish(const BlockLocal * l);
+
+/** The box that spans the columns, l->child, is laid out as `res`: where the rows have a set height and it has no room in what is left of
+    one, it goes into the next. Whether it does: BlockLocal::pos is there, and it is asked for again; with no BlockLocal::child that is in the next
+    outer fragmentainer. */
+bool glay__multicol_spanner_moves(BlockLocal * l, const GLAY_LayoutResult * res);
 
 /** Make the content's min-content and max-content sizes, which the measure found, the columns'. */
 GLAY_Result glay__multicol_sizes(BlockLocal * l, GLAY_Error * error);

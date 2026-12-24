@@ -322,3 +322,5 @@ column-count	not-a-length	not-a-length
 column-fill	not-a-length	not-a-length
 column-span	not-a-length	not-a-length
 column-width	saturate	zero
+column-height	saturate	zero
+column-wrap	not-a-length	not-a-length

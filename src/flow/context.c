@@ -1899,31 +1899,6 @@ static GLAY_Result table_replaced(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
   return r;
 }
 
-/* Whether a block container whose style asks for columns is laid out in them (`*columns`): what is not built of them is refused by name. */
-static GLAY_Result columns_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    bool * columns, GLAY_Error * error) {
-  GLAY_AlignPosition position;
-  GLAY_AlignSafety safety;
-  bool start, end;
-  if (!glay__multicol_on(&c->props, style)) {
-    *columns = true; /* (`continue: discard` alone) */
-    return GLAY_OK;
-  }
-  glay__align_content(&c->props, style, &position, &safety);
-  glay__margin_trim(&c->props, style, &start, &end);
-  if (position != GLAY_ALIGN_NORMAL) {
-    return glay__gen_refuse(c, n, pseudo, "align-content of a multi-column container", "7.M4", error);
-  }
-  if (start || end) {
-    return glay__gen_refuse(c, n, pseudo, "margin-trim of a multi-column container", "7.M4", error);
-  }
-  if (glay__line_clamp_container(&c->props, style)) {
-    return glay__gen_refuse(c, n, pseudo, "a line clamp of a multi-column container", "7.M4", error);
-  }
-  *columns = true;
-  return GLAY_OK;
-}
-
 /* Refuse `continue: fragments` of a box that is not divided. Before the flows are known nothing is, and the boxes are made again. */
 static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const Made * made, bool flex, GLAY_Error * error) {
   const GLAY_RegionElement * e = pseudo == GLAY_PSEUDO_NONE ? flowed(c, n) : NULL;
@@ -2441,7 +2416,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
   }
   /* CSS Overflow 4, `continue` (it applies to block containers, and an inline box or a replaced element has returned
-     above): `discard` makes the box a fragmentation container (columns_check(), below); `collapse`, and `-webkit-legacy` on a vertical
+     above): `discard` makes the box a fragmentation container (below); `collapse`, and `-webkit-legacy` on a vertical
      legacy box, a line-clamp container, which "must establish an independent formatting context". */
   /* CSS Overflow 5 has two more, for flex and grid containers too. What `paginate` does is not written: its section is "Issue: Write this
      section". */
@@ -2483,12 +2458,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   const bool fragment_box = c->fragment_node == n && n && pseudo == GLAY_PSEUDO_NONE;
   if ((glay__multicol_on(&c->props, style) || (glay__continue_discard(&c->props, style) && !fragment_box)) && !display.flex && !out->math && !out->skips &&
       (!out->part || out->part == GLAY_TABLE_BOX_CELL || out->part == GLAY_TABLE_BOX_CAPTION)) {
-    /* CSS Multi-column 1, 3: a block container but for a table's wrapper, which none of its own boxes are. What is refused is laid out
-       with no columns. */
-    if ((r = columns_check(c, n, pseudo, style, &out->columns, error)) != GLAY_OK) {
-      goto done;
-    }
-    independent = independent || out->columns;
+    /* CSS Multi-column 1, 3: a block container but for a table's wrapper, which none of its own boxes are. */
+    out->columns = independent = true;
   }
   out->makes_box = true;
   out->list_item = display.list_item;

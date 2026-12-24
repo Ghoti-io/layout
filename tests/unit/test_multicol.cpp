@@ -609,28 +609,35 @@ TEST(Multicol, ThePartsAddUp) {
 
 // At `max_columns` the last column takes the rest and overflows: the content is all there, in boxes that are bounded.
 TEST(Multicol, TheLastColumnAllowedTakesTheRest) {
-  const Page p(cols("columns:3;height:20px", high(200, "a") + high(10, "b")), kBase);
-  GLAY_Limits asked{}, limits{};
-  asked.max_columns = 4;
-  ASSERT_EQ(glay_limits_resolve(&asked, &limits, nullptr), GLAY_OK);
-  GLAY_ContextOptions o = glay_context_options_default();
-  o.fonts = glay_test_fonts(true);
-  o.tree = p.t();
-  o.registry = registry();
-  o.strict = true;
-  o.limits = &limits;
-  GLAY_Context * c = nullptr;
-  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-  GLAY_Environment env = viewport();
-  GLAY_LayoutResult * r = nullptr;
-  GLAY_Error e{};
-  EXPECT_EQ(glay_context_layout(c, &env, &r, &e), GLAY_OK) << (e.message ? e.message : "");
-  if (r) {
-    EXPECT_EQ(of(p, r, "a"), "0,0 100x20 100,0 100x20 200,0 100x20 300,0 100x140");
-    EXPECT_EQ(of(p, r, "b"), "300,140 100x10");
+  // They are counted from the container's first row on.
+  const struct {
+    const char *style, *a, *b;
+  } rows[] = {{"columns:3;height:20px", "0,0 100x20 100,0 100x20 200,0 100x20 300,0 100x140", "300,140 100x10"},
+      {"columns:3;column-height:20px;column-wrap:wrap", "0,0 100x20 100,0 100x20 200,0 100x20 0,40 100x140", "0,180 100x10"}};
+  for (const auto & k : rows) {
+    const Page p(cols(k.style, high(200, "a") + high(10, "b")), kBase);
+    GLAY_Limits asked{}, limits{};
+    asked.max_columns = 4;
+    ASSERT_EQ(glay_limits_resolve(&asked, &limits, nullptr), GLAY_OK);
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = p.t();
+    o.registry = registry();
+    o.strict = true;
+    o.limits = &limits;
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * r = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(c, &env, &r, &e), GLAY_OK) << (e.message ? e.message : "");
+    if (r) {
+      EXPECT_EQ(of(p, r, "a"), k.a) << k.style;
+      EXPECT_EQ(of(p, r, "b"), k.b) << k.style;
+    }
+    glay_layout_result_unref(r);
+    glay_context_destroy(c);
   }
-  glay_layout_result_unref(r);
-  glay_context_destroy(c);
   // Columns of no height are as high as the least there is, and stop at the limit too.
   const std::string none = places(cols("columns:3;height:0", high(250, "a")), "a");
   EXPECT_EQ(fragments_of(none), 250u);
@@ -2425,8 +2432,8 @@ TEST(Multicol, TheGapsAreRecorded) {
 }
 
 // The gaps of the first container that has any: number, where it is across the columns, and what is beside it along them, `|` where a box
-// that spans the columns lies across.
-std::string gaps(const std::string & body) {
+// that spans the columns lies across. `all`: those of all containers.
+std::string gaps(const std::string & body, bool all = false) {
   const Page p(body, kBase);
   const RecycledContext cx(p);
   const Laid l(cx, viewport());
@@ -2436,7 +2443,7 @@ std::string gaps(const std::string & body) {
   if (l.r) {
     todo.push_back(glay_layout_result_fragment(l.r));
   }
-  while (!todo.empty() && out.empty()) {
+  while (!todo.empty() && (all || out.empty())) {
     const GLAY_Fragment * f = todo.back();
     todo.pop_back();
     const GLAY_FragmentGaps * g = glay_fragment_gaps(f);
@@ -2444,18 +2451,42 @@ std::string gaps(const std::string & body) {
       const GLAY_Gap & k = g->gaps[GLAY_GAP_COLUMN][i];
       const auto px = [](GLAY_Unit u) { return glay_unit_to_raw(u) / 64; };
       int at = px(k.rect.offset.block_offset);
-      out += (i ? " " : "") + std::to_string(k.number) + "/" + std::to_string(g->total[GLAY_GAP_COLUMN]) + "@" + std::to_string(px(k.rect.offset.inline_offset)) + ":";
+      out += (out.empty() ? "" : i ? " " : " ; ") + std::to_string(k.number) + "/" + std::to_string(g->total[GLAY_GAP_COLUMN]) + "@" + std::to_string(px(k.rect.offset.inline_offset)) + ":";
       for (size_t t = 0, run = 0; t <= k.junction_count; t++) {
         run += k.runs[run].end <= t;
         const unsigned flags = k.runs[run].flags;
         const int end = t < k.junction_count ? px(k.junctions[t].start) : px(k.rect.offset.block_offset) + px(k.rect.size.block_size);
         out += std::to_string(at) + (flags & GLAY_GAP_CROSSED ? "|" : flags & GLAY_GAP_AFTER ? "=" : flags & GLAY_GAP_BEFORE ? "<" : "-");
-        out += t == k.junction_count ? std::to_string(end) : "";
+        out += t == k.junction_count ? std::to_string(end) : k.junctions[t].crossing != GLAY_GAP_NONE ? std::to_string(end) + "+" : "";
+        if (t < k.junction_count && k.junctions[t].crossing != GLAY_GAP_NONE) {
+          const GLAY_Gap & row = g->gaps[GLAY_GAP_ROW][k.junctions[t].crossing];
+          EXPECT_EQ(px(row.rect.offset.block_offset), end);
+          EXPECT_EQ(px(row.rect.offset.block_offset) + px(row.rect.size.block_size), px(k.junctions[t].end));
+        }
         at = t < k.junction_count ? px(k.junctions[t].end) : end;
         if (flags & GLAY_GAP_CROSSED) {
           EXPECT_EQ(flags, (unsigned)GLAY_GAP_CROSSED | GLAY_GAP_BEFORE | GLAY_GAP_AFTER);
         }
       }
+    }
+    // A row gap: its place, how long it is, and what is above and below each column.
+    for (size_t i = 0; g && i < g->count[GLAY_GAP_ROW]; i++) {
+      const GLAY_Gap & k = g->gaps[GLAY_GAP_ROW][i];
+      out += " " + std::to_string(k.number) + "/" + std::to_string(g->total[GLAY_GAP_ROW]) + "@" + std::to_string(glay_unit_to_raw(k.rect.offset.block_offset) / 64) + "x" +
+             std::to_string(glay_unit_to_raw(k.rect.size.inline_size) / 64) + ":";
+      for (size_t t = 0, run = 0; t <= k.junction_count; t++) {
+        run += k.runs[run].end <= t;
+        const unsigned flags = k.runs[run].flags;
+        out += flags == (unsigned)(GLAY_GAP_BEFORE | GLAY_GAP_AFTER) ? "=" : flags & GLAY_GAP_BEFORE ? "<" : flags & GLAY_GAP_AFTER ? ">" : "-";
+        if (t < k.junction_count) {
+          const GLAY_LogicalRect & c = g->gaps[GLAY_GAP_COLUMN][k.junctions[t].crossing].rect;
+          EXPECT_EQ(glay_unit_to_raw(c.offset.inline_offset), glay_unit_to_raw(k.junctions[t].start));
+          EXPECT_EQ(glay_unit_to_raw(c.offset.inline_offset) + glay_unit_to_raw(c.size.inline_size), glay_unit_to_raw(k.junctions[t].end));
+        }
+      }
+    }
+    if (g && !g->count[GLAY_GAP_ROW] && g->total[GLAY_GAP_ROW]) {
+      out += " none of " + std::to_string(g->total[GLAY_GAP_ROW]);
     }
     for (size_t i = glay_fragment_child_count(f); i--;) {
       todo.push_back(glay_fragment_child(f, i));
@@ -2485,9 +2516,117 @@ TEST(Multicol, AGapGoesThroughAllRows) {
   for (const auto & k : rows) {
     EXPECT_EQ(gaps(cols(rule + k.style, k.inner)), k.want) << k.style << " " << k.inner;
   }
+  // Between rows that wrap is a row gap, and none under the last.
+  const std::string set = rule + "row-gap:10px;column-fill:auto;column-height:20px;", span = high(5, "", "column-span:all");
+  const struct {
+    std::string style, inner, want;
+  } wrapped[] = {
+      {"columns:3", high(100), "0/2@100:0=20+30=50 1/2@200:0=20+30<50 0/1@20x300:==<"},
+      {"columns:3", high(130), "0/2@100:0=20+30=50+60<80 1/2@200:0=20+30=50+60-80 0/2@20x300:=== 1/2@50x300:=<<"},
+      {"columns:1", high(30), " 0/1@20x300:="},
+      // What spans the columns is above and below all of them.
+      {"columns:3", high(60) + span + high(10), "0/2@100:0=20+30|35<50 1/2@200:0=20+30|35-50 0/1@20x300:==="},
+      {"columns:3", high(45) + span + high(10), "0/2@100:0=15|20+30<50 1/2@200:0=15|20+30-50 0/1@20x300:=<<"},
+      {"columns:3;column-wrap:nowrap", high(70), "0/3@100:0=20 1/3@200:0=20 2/3@300:0=20"},
+  };
+  for (const auto & k : wrapped) {
+    EXPECT_EQ(gaps(cols(k.style + ";" + set, k.inner)), k.want) << k.style << " " << k.inner;
+  }
+  // What is noted of them where there is little to be between.
+  const struct {
+    std::string style, inner, want;
+  } few[] = {
+      {"columns:2;column-height:0;column-fill:balance", high(15, "", "column-span:all"), ""},
+      {"columns:2;column-height:20px;column-wrap:nowrap;column-fill:balance", high(30) + span, "0/1@150:0=15"},
+      {"columns:2;column-height:40px;height:30px", high(20) + high(5, "", "column-span:all;margin-bottom:5px") + high(0, "", "column-span:all;margin:5px 0") + high(60), "0/1@150:0=10|25=40+50<90 0/1@40x300:=<"},
+      {"columns:2;column-height:50px;height:55px", high(20), "0/1@150:0<50"},
+      {"columns:2;column-height:0", high(3), "0/1@150:0=0+10<10 0/1@0x300:=<"},
+      {"columns:2;column-height:10px", high(30) + high(25, "", "column-span:all"), "0/1@150:0=10+20=30+40|65<70 0/2@10x300:== 1/2@30x300:=="},
+      {"columns:2;column-wrap:wrap;column-height:auto;column-fill:balance", high(60) + high(15, "", "column-span:all;margin-bottom:10px"), "0/1@150:0=30|55<55"},
+      {"columns:2;column-height:auto", span + high(30), "0/1@150:5<35"},
+      // Lines overflow a row less high than they are, and what spans the columns is under the last.
+      {"columns:1;column-height:1px;column-fill:balance;row-gap:20px", "<div style='line-height:10px'>X<br>X<br>X</div>" + span, " 0/3@1x300:= 1/3@22x300:= 2/3@43x300:="},
+      {"columns:2;column-height:1px;row-gap:20px", "<div style='line-height:10px'>X<br>X<br>X</div>" + high(45, "", "column-span:all;margin-bottom:25px"), "0/1@150:0=1+21<22+42|87 0/2@1x300:=< 1/2@22x300:=>"},
+      {"columns:3;column-wrap:wrap;column-height:50px;column-fill:balance;row-gap:20px", "<div style='line-height:10px'>X<br>X<br>X</div>" + high(0, "", "column-span:all;margin-bottom:25px"), "0/2@100:0=10|35<50 1/2@200:0=10|35-50"},
+      // The columns are where the first row of them has them.
+      {"columns:2;column-width:100px;column-height:20px;justify-content:end", high(20, "", "column-span:all") + high(30), "0/1@200:0|20+30=50 0/1@20x300:=="},
+  };
+  for (const auto & k : few) {
+    EXPECT_EQ(gaps(cols(set + k.style, k.inner)), k.want) << k.style << " " << k.inner;
+  }
+  // In the next outer column they are counted on.
+  EXPECT_EQ(gaps(cols("columns:3;height:75px", "<div style='columns:2;column-gap:0;" + set + "'>" + high(250) + "</div>"), true), "0/1@50:0=20+30=50 0/2@20x100:== ; 0/1@50:0=20+30=50 2/4@20x100:== ; 0/1@50:0=20+30=50 4/6@20x100:== ; 0/1@50:0<20 none of 6");
+  const std::string rest = high(50) + "<div style='position:relative'><div style='position:absolute;width:20px;height:200px'></div></div>";
+  EXPECT_EQ(gaps(cols("columns:2;height:100px", "<div style='columns:2;column-gap:0;" + set + "'>" + rest + "</div>"), true), "0/1@75:0=20+30=50 0/1@20x150:== ; 0/1@75:0=20 none of 1 ; 0/1@75:0=20 none of 1 ; 0/1@75:0=20 none of 1 ; 0/1@75:0=20 none of 1 ; 0/1@75:0<20 none of 1");
+  // A break falls in one, which is in neither fragment.
+  EXPECT_EQ(gaps(cols("columns:3;height:100px", high(70) + "<div style='columns:2;" + set + "'>" + high(100) + "</div>")), "0/1@40:0=20 none of 1");
   EXPECT_EQ(gaps(cols("columns:3;height:100px", "<div style='columns:2;column-gap:0;height:250px;column-rule:4px solid'>X</div>")), "0/1@50:0<100");
   EXPECT_EQ(gaps(cols("columns:3;height:100px", high(90) + "<div style='columns:2;column-gap:0;height:50px;column-rule:4px solid'>" + high(20) + "</div>")),
       "0/1@50:0=10");
+}
+
+// Rows where little decides: an end that content reaches in a row, rows of no height, forced breaks in a balanced row, margins at a row's start.
+TEST(Multicol, TheEdgesOfRows) {
+  const std::string all = "column-span:all;";
+  const struct {
+    std::string style, inner, want;
+  } rows[] = {
+      {"columns:2;column-height:30px;row-gap:20px;height:55px", high(60, "", "break-inside:avoid") + high(120) + high(0, "s", all + "margin-bottom:25px"), "0,130 300x0 / 0,0 300x55"},
+      {"columns:2;column-height:0;column-wrap:wrap", high(15, "", all + "margin-bottom:10px") + high(30, "s", all + "margin:5px 0"), "0,45 300x30 / 0,0 300x60"},
+      {"columns:2;column-height:0;column-wrap:wrap", high(15, "", all) + high(30, "", all) + high(2, "s", "break-before:column"), "0,60 150x1 150,60 150x1 / 0,0 300x60"},
+      {"columns:2;column-height:50px;column-fill:balance;row-gap:10px;max-height:10px",
+          high(60) + high(10, "", "break-before:column") + high(0, "s", all + "margin-top:12px") + high(60), "0,77 300x0 / 0,0 300x10"},
+      {"columns:100px;column-height:1px;column-wrap:wrap;row-gap:5px", high(70, "", all + "margin-bottom:30px") + high(70, "s", all + "margin-top:10px"), "0,112 300x70 / 0,0 300x181"},
+      {"columns:1;column-fill:balance;margin-trim:block-end", high(0, "", "margin-bottom:10px") + high(30, "", all + "margin-bottom:25px") + high(5, "", all + "margin:5px 0") + high(60, "s", "margin-top:10px;break-inside:avoid"), "0,85 300x60 / 0,0 300x145"},
+      {"columns:2;column-height:50px;column-wrap:wrap;row-gap:10px;margin-trim:block-end",
+          high(20, "", "break-inside:avoid") + high(0, "", "margin-top:10px") + high(10, "", "margin-top:10px;break-before:column") + high(15, "s", all + "margin-bottom:10px") + high(60, "", "margin-top:10px;break-before:column") + high(60, "", "break-after:column"), "0,30 300x15 / 0,0 300x170"},
+      // No clamp point is between two boxes that span the columns.
+      {"columns:2;continue:collapse;max-height:30px", high(20, "", all) + high(20, "s", all), "0,20 300x20 / 0,0 300x30"},
+      // Forced breaks fill a row, and more is left.
+      {"columns:2;column-wrap:wrap;column-fill:balance", high(90) + high(10, "", "break-before:column") + high(30, "s", "break-before:column"), "0,110 150x15 150,110 150x15 / 0,0 300x125"},
+      {"columns:3;column-wrap:wrap;column-fill:balance", high(10) + high(90, "", "break-before:column") + high(10, "", "break-before:column") + high(30, "s", "break-before:column"), "0,110 100x10 100,110 100x10 200,110 100x10 / 0,0 300x120"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(cols(k.style, k.inner), "s") + " / " + places(cols(k.style, k.inner), "m"), k.want) << k.style << " " << k.inner;
+  }
+  // A row whose columns all end at forced breaks is balanced (Chromium).
+  std::string ones;
+  for (int i = 0; i < 5; i++) {
+    ones += high(1, "", "break-before:column");
+  }
+  EXPECT_EQ(places(cols("columns:2;column-height:20px;column-fill:balance;row-gap:5px", "<div id=a>" + ones + "</div>"), "a"), "0,0 150x1 150,0 150x1 0,25 150x1 150,25 150x1 0,50 150x1");
+  // One that ends at a forced break is filled where a column of it ends at no such break (Chromium).
+  const std::string ends = cols("columns:100px;column-height:40px;column-fill:balance;row-gap:10px;height:90px;margin-trim:block-start",
+      high(100, "a", "margin-top:10px;break-after:column") + high(250, "b") + high(0, "s", all + "margin-bottom:25px"));
+  EXPECT_EQ(places(ends, "a"), "0,0 100x40 100,0 100x40 200,0 100x20");
+  EXPECT_EQ(places(ends, "s"), "0,153.34375 300x0");
+  const std::string short_ends = cols("columns:2;column-height:40px;column-fill:balance;min-height:140px",
+      high(35, "a") + high(20, "b", "break-after:column") + high(35) + high(5, "s", all + "margin:5px 0") + high(5, "", "margin-bottom:30px"));
+  EXPECT_EQ(places(short_ends, "a"), "0,0 150x35");
+  EXPECT_EQ(places(short_ends, "b"), "0,35 150x5 150,0 150x15");
+  EXPECT_EQ(places(short_ends, "s"), "0,82.5 300x5");
+  // What is left of a positioned box takes one row of each fragmentainer around, as high as it has room to be, and no other (Chromium).
+  const struct {
+    int outer;
+    std::string style;
+    int high;
+    std::string want;
+  } left[] = {
+      {20, "", 60, "0,0 20x20 75,0 20x20 150,0 20x20"},
+      {30, "", 150, "0,0 20x30 75,0 20x30 150,0 20x30 225,0 20x30 300,0 20x30"},
+      {60, "", 300, "0,0 20x40 75,0 20x40 150,0 20x40 225,0 20x40 300,0 20x40 375,0 20x40 450,0 20x40 525,0 20x20"},
+      {100, "", 180, "0,0 20x40 75,0 20x40 150,0 20x40 225,0 20x40 300,0 20x20"},
+      {30, ";column-height:auto;height:40px", 150, "0,0 20x30 75,0 20x30 150,0 20x30 225,0 20x30 300,0 20x30"},
+  };
+  for (const auto & k : left) {
+    const std::string page = cols("columns:2;height:" + std::to_string(k.outer) + "px", "<div style='columns:2;column-gap:0;column-height:40px;column-wrap:wrap;row-gap:10px" + k.style +
+        "'><div style='position:relative'><div id=s style='position:absolute;width:20px;height:" + std::to_string(k.high) + "px'></div></div></div>");
+    EXPECT_EQ(places(page, "s"), k.want) << k.outer << k.style;
+  }
+  // The columns after what is left of a box that spans them, which had ended, are not what a trimmed margin moves.
+  EXPECT_EQ(places(cols("columns:3;height:50px", "<div style='columns:2;column-gap:0;margin-trim:block-end'><div style='column-span:all;height:20px'>" + high(70) + "</div>" + high(100, "s") + "</div>"), "s"), "0,20 50x30 50,20 50x30 100,0 50x20 150,0 50x20");
+  // In an outer column a row of no height has no other place to be.
+  EXPECT_EQ(places(cols("columns:2;height:30px", high(5) + "<div style='columns:2;column-height:0'>" + high(2, "s", "break-inside:avoid") + "</div>"), "s"), "0,5 65x1 85,5 65x1");
 }
 
 // What a box that spans the columns asks for of columns, it asks for of those around: it is in none of its container's (CSS Fragmentation 4,
@@ -3099,14 +3238,99 @@ TEST(Multicol, ManySpannersCostNoMoreThanTheirNumber) {
   }
 }
 
+// CSS Multi-column 2, `column-height` and `column-wrap`: rows of columns under each other, on a grid from the content's start.
+TEST(Multicol, ColumnsWrapIntoRowsOfASetHeight) {
+  const auto s = [](int h, const std::string & style = "") { return high(h, "s", "column-span:all;" + style); };
+  const struct {
+    std::string style, inner, m, a, s;
+  } rows[] = {
+      // Every full row is filled, and the last one balanced.
+      {"column-height:20px", high(50, "a"), "0,0 300x50", "0,0 150x20 150,0 150x20 0,30 150x5 150,30 150x5", ""},
+      {"column-height:20px;column-fill:auto", high(50, "a"), "0,0 300x50", "0,0 150x20 150,0 150x20 0,30 150x10", ""},
+      {"column-height:20px", "", "0,0 300x20", "", ""},
+      {"column-height:20px;column-wrap:nowrap;column-fill:auto", high(50, "a"), "0,0 300x20", "0,0 150x20 150,0 150x20 300,0 150x10", ""},
+      {"column-height:0", high(3, "a"), "0,0 300x10", "0,0 150x1 150,0 150x1 0,10 150x1", ""},
+      // The container's own height is no limit of them, and with `wrap` alone it is theirs.
+      {"column-height:20px;height:30px;column-fill:auto", high(50, "a"), "0,0 300x30", "0,0 150x20 150,0 150x20 0,30 150x10", ""},
+      {"column-wrap:wrap;height:20px;column-fill:auto", high(50, "a"), "0,0 300x20", "0,0 150x20 150,0 150x20 0,30 150x10", ""},
+      {"column-wrap:wrap;max-height:20px;column-fill:auto", high(50, "a"), "0,0 300x20", "0,0 150x20 150,0 150x20 0,30 150x10", ""},
+      // Without a height a forced break past the count begins a row.
+      {"column-wrap:wrap", high(5) + high(7, "", "break-before:column") + high(6, "a", "break-before:column"), "0,0 300x20", "0,17 150x3 150,17 150x3", ""},
+      // What spans the columns takes part of a row,
+      {"column-height:40px;column-fill:auto", high(20) + s(10) + high(70, "a"), "0,0 300x90", "0,20 150x20 150,20 150x20 0,50 150x30", "0,10 300x10"},
+      // and what does not fit under what is above it begins the next, but for one that is at a row's start.
+      {"column-height:40px;column-fill:auto", high(40) + s(25) + high(20, "a"), "0,0 300x90", "0,75 150x15 150,75 150x5", "0,50 300x25"},
+      {"column-height:20px;column-fill:auto", s(25) + high(20, "a"), "0,0 300x50", "0,30 150x20", "0,0 300x25"},
+      {"column-height:20px;column-fill:auto", high(20) + s(5) + s(5, "margin-top:6px"), "0,0 300x50", "", "0,10 300x5"},
+      {"column-height:20px", s(25), "0,0 300x20", "", "0,0 300x25"}, // (its end is in the gap)
+      {"column-height:20px", s(30), "0,0 300x30", "", "0,0 300x30"},
+  };
+  for (const auto & k : rows) {
+    const std::string page = cols("columns:2;row-gap:10px;column-fill:balance;" + k.style, k.inner);
+    EXPECT_EQ(places(page, "m"), k.m) << k.style << " " << k.inner;
+    EXPECT_EQ(places(page, "a"), k.a) << k.style << " " << k.inner;
+    EXPECT_EQ(places(page, "s"), k.s) << k.style << " " << k.inner;
+  }
+}
+
+// In a column of a context around: the first row is divided there, and one under another goes on in the next with a grid that begins at its top.
+TEST(Multicol, RowsOfASetHeightInAColumn) {
+  const struct {
+    std::string inner;
+    int before, high;
+    const char * m2, * d;
+  } rows[] = {
+      {"column-height:30px", 0, 300, "0,0 100x100 100,0 100x100 200,0 100x30", "0,0 50x30 50,0 50x30 0,40 50x30 50,40 50x30 100,0 50x30 150,0 50x30 100,40 50x30 150,40 50x30 200,0 50x30 250,0 50x30"},
+      {"column-height:150px", 0, 220, "0,0 100x100 100,0 100x50", "0,0 50x100 50,0 50x100 100,0 50x20"},
+      {"column-height:30px", 80, 100, "0,80 100x20 100,0 100x50", "0,80 50x20 50,80 50x20 100,0 50x10 150,0 50x10 100,20 50x30 150,20 50x10"},
+      // The gap ends with the column it begins in.
+      {"column-height:30px", 65, 100, "0,65 100x35 100,0 100x30", "0,65 50x30 50,65 50x30 100,0 50x30 150,0 50x10"},
+      // The container's height is a row's, also what is left of it.
+      {"column-wrap:wrap;height:120px", 0, 240, "0,0 100x100 100,0 100x20", "0,0 50x100 50,0 50x100 100,0 50x20 150,0 50x20"},
+      {"column-height:30px;height:120px", 0, 300, "0,0 100x100 100,0 100x20 200,0 100x0", "0,0 50x30 50,0 50x30 0,40 50x30 50,40 50x30 100,0 50x30 150,0 50x30 100,40 50x30 150,40 50x30 200,0 50x30 250,0 50x30"},
+  };
+  for (const auto & k : rows) {
+    const std::string page = cols("columns:3;height:100px", (k.before ? high(k.before) : std::string()) + "<div class=m id=m2 style='width:auto;columns:2;row-gap:10px;" + k.inner +
+                                                                "'>" + high(k.high, "d") + "</div>");
+    EXPECT_EQ(places(page, "m2"), k.m2) << k.inner << " " << k.before;
+    EXPECT_EQ(places(page, "d"), k.d) << k.inner << " " << k.before;
+  }
+}
+
+// CSS Box Alignment 3, 5.1.2, and CSS Box 4: the rows and what spans them are aligned as one, and their margins at the edges trimmed.
+TEST(Multicol, WhatIsInTheColumnsIsAlignedAndTrimmed) {
+  const std::string margins = "margin:10px 0;", s = high(20, "s", "column-span:all;" + margins);
+  const struct {
+    std::string style, inner, m, a, s;
+  } rows[] = {
+      {"height:100px;align-content:center", high(40, "a"), "0,0 300x100", "0,40 150x20 150,40 150x20", ""},
+      {"height:100px;align-content:end", high(20, "a") + high(10, "s", "column-span:all"), "0,0 300x100", "0,80 150x10 150,80 150x10", "0,90 300x10"},
+      {"height:100px;align-content:end;column-fill:auto", high(40, "a"), "0,0 300x100", "0,60 150x40", ""},
+      {"height:100px;align-content:end", high(300, "a"), "0,0 300x100", "0,0 150x100 150,0 150x100 300,0 150x100", ""},
+      {"align-content:center", high(40, "a"), "0,0 300x20", "0,0 150x20 150,0 150x20", ""},
+      {"margin-trim:block", high(20, "a", margins), "0,0 300x10", "0,0 150x10 150,0 150x10", ""},
+      {"margin-trim:block", s, "0,0 300x20", "", "0,0 300x20"},
+      {"margin-trim:block-start", s, "0,0 300x30", "", "0,0 300x20"},
+      {"margin-trim:block-end", s, "0,0 300x30", "", "0,10 300x20"},
+      {"margin-trim:block", high(40, "a") + s, "0,0 300x50", "0,0 150x20 150,0 150x20", "0,30 300x20"},
+      {"margin-trim:block", s + high(40, "a"), "0,0 300x50", "0,30 150x20 150,30 150x20", "0,0 300x20"},
+      {"margin-trim:block", "<div>" + s + "</div>", "0,0 300x40", "", "0,10 300x20"},
+      // "'max-lines' has no effect when applied to multi-column containers", and nor has what is made of it.
+      {"line-clamp:1", high(40, "a"), "0,0 300x20", "0,0 150x20 150,0 150x20", ""},
+  };
+  for (const auto & k : rows) {
+    const std::string page = cols("columns:2;column-fill:balance;" + k.style, k.inner);
+    EXPECT_EQ(places(page, "m"), k.m) << k.style << " " << k.inner;
+    EXPECT_EQ(places(page, "a"), k.a) << k.style << " " << k.inner;
+    EXPECT_EQ(places(page, "s"), k.s) << k.style << " " << k.inner;
+  }
+}
+
 TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
   struct Case {
     const char * style, * inner, * want;
   };
   const Case rows[] = {
-      {"columns:2;align-content:center", "X", "align-content of a multi-column container (7.M4)"},
-      {"columns:2;margin-trim:block", "X", "margin-trim of a multi-column container (7.M4)"},
-      {"columns:2;line-clamp:2", "X", "a line clamp of a multi-column container (7.M4)"},
       {"columns:2", "<div style='column-span:2'>X</div>", "a column-span of some of the columns (7.M4)"},
       {"columns:2;height:20px", "<ruby>X<rt><b style='display:inline-block'>X<i style='position:absolute'>X</i></b></rt></ruby><br>X<br>X<br>X",
           "a positioned box in a ruby annotation that breaks (7.B4b)"},

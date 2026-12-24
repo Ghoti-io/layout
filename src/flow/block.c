@@ -700,8 +700,9 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, glay__block_style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
-  if (data->flex || data->wrapper || l->column_flow || (data->columns && glay__multicol_on(data->props, style))) {
-    /* (A box whose content is discarded has it in a flow of its own, which trims it as the box would.) `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
+  if (data->flex || data->wrapper || (l->column_flow && !glay__multicol_on(data->props, style))) {
+    /* (A box whose content is discarded has it in a flow of its own, which trims it as the box would. The columns trim what is in them, and their
+       container what spans them.) `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
        both pinned browsers, nor does a table. */
     l->trim_start = l->trim_end = false;
   }
@@ -1739,6 +1740,9 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   bool end_adjoins, empty_zero, rest_zero;
   GLAY_Result r;
   memset(&outputs, 0, sizeof outputs);
+  if (data->columns && l->brk.on && l->brk.stopped) {
+    l->trim_end = false; /* more of the flow is in another column, or after what spans them */
+  }
   if (glay__block_tail_trims(l)) {
     return GLAY_OK;
   }

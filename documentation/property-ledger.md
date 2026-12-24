@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 137 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 318 |
+| implemented | 320 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -275,7 +275,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `column-count` | css-multicol | layout | 7.M1 | - | implemented (not-a-length, not-a-length) |  |  |
 | `column-fill` | css-multicol | layout | 7.M1,7.M2 | - | implemented (not-a-length, not-a-length) |  | auto (7.M1); balance and balance-all (7.M2) |
 | `column-gap` | css-gaps | layout | 6,7.M1 | - | implemented (saturate, zero) | yes | gaps of flex, grid (6) and multi-column (7.M1) |
-| `column-height` | css-multicol | layout | 7.M4 | - | refused | yes |  |
+| `column-height` | css-multicol | layout | 7.M4 | - | implemented (saturate, zero) | yes | one in a region is refused by name |
 | `column-rule` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `column-rule-break` | css-gaps | paint | - | 6,7.PT3 |  |  | gap decorations; the gaps themselves are classified below |
 | `column-rule-color` | css-gaps | paint | - | 6,7.PT3 |  | yes | gap decorations; the gaps themselves are classified below |
@@ -293,7 +293,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `column-rule-width` | css-gaps | paint | - | 6,7.PT3 |  | yes | gap decorations; the gaps themselves are classified below |
 | `column-span` | css-multicol | layout | 7.M3 | - | implemented (not-a-length, not-a-length) |  | an integer and auto are multi-column level 2's (7.M4) |
 | `column-width` | css-sizing | layout | 7.M1 | - | implemented (saturate, zero) | yes |  |
-| `column-wrap` | css-multicol | layout | 7.M4 | - | refused |  |  |
+| `column-wrap` | css-multicol | layout | 7.M4 | - | implemented (not-a-length, not-a-length) |  | one in a region is refused by name |
 | `columns` | css-multicol | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `contain` | css-contain | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `contain-intrinsic-block-size` | css-sizing-4 | layout | 3 | - | implemented (saturate, zero) | yes |  |

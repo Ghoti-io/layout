@@ -74,6 +74,17 @@ multicol-balance-grown	y15	rects	css-multicol-1 §filling-columns: "The shortest
 multicol-balance-grown	y15	y	css-multicol-1 §filling-columns: "The shortest column height possible", which is 73px; Firefox 162, which is ruled at a ratio of 1, stops its search within a device px of it, and Chromium 159 at the first height at which the content has room
 multicol-balance-grown	z5	rects	css-multicol-1 §filling-columns: "The shortest column height possible", which is 73px; Firefox 162, which is ruled at a ratio of 1, stops its search within a device px of it, and Chromium 159 at the first height at which the content has room
 multicol-balance-grown	z5	y	css-multicol-1 §filling-columns: "The shortest column height possible", which is 73px; Firefox 162, which is ruled at a ratio of 1, stops its search within a device px of it, and Chromium 159 at the first height at which the content has room
+multicol-rows	a22	height	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	a22	rects	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	a24	height	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	a24	rects	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	a25	height	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	a25	rects	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	a25	width	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	o22	height	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	o22	rects	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	o24	height	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
+multicol-rows	o24	rects	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here; Chromium 159 takes one device px
 static-position-inline	l12	y	Chromium 159 takes the width of a run of text up by 1/64 device px or more, which adds up along a line, and where a run fitted exactly has it on the next one; css-text-3 §white-space-phase-2 has a line break where the text overflows
 static-position-inline	l13	y	Chromium 159 takes the width of a run of text up by 1/64 device px or more, which adds up along a line, and where a run fitted exactly has it on the next one; css-text-3 §white-space-phase-2 has a line break where the text overflows
 text-exact-advances	words	width	Chromium 159 sets text of 35.625 device px at 35.609375, as it does 35.625px at a ratio of 1, where Ahem's em is that long too; layout has the size asked for, as css-values-4 §5 wants the closest supported value, and Firefox's length agrees within its 1/60 px
