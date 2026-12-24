@@ -104,7 +104,7 @@ struct Painted {
     auto f = b ? names.find(glay_box_node(b)) : names.end();
     return f == names.end() ? "" : f->second;
   }
-  // The list as words, of the named elements alone: `bg a`, `text a`, `[a` and `a]` a context's group, `(a` and `a)`
+  // The list as words, of the named elements alone: `bg a`, `text a`, `[a` and `a]` a context's group, `{a` and `a}` that of its ::first-line, `(a` and `a)`
   // a container's.
   std::string words() const {
     std::string out;
@@ -115,8 +115,8 @@ struct Painted {
         continue;
       }
       switch (it->kind) {
-        case GLAY_PAINT_CONTEXT_BEGIN: w = "[" + n; break;
-        case GLAY_PAINT_CONTEXT_END: w = n + "]"; break;
+        case GLAY_PAINT_CONTEXT_BEGIN: w = (it->first_line ? "{" : "[") + n; break;
+        case GLAY_PAINT_CONTEXT_END: w = n + (it->first_line ? "}" : "]"); break;
         case GLAY_PAINT_CONTAINER_BEGIN: w = "(" + n; break;
         case GLAY_PAINT_CONTAINER_END: w = n + ")"; break;
         case GLAY_PAINT_DECORATIONS: w = "bg-" + n; break;
@@ -804,9 +804,10 @@ TEST(Paint, EveryAllocationFailureIsReported) {
          "<div style='overflow:scroll;height:20px'><div style='position:sticky;top:0;height:5px'></div>"
          "<div style='transform:scale(2);height:40px'><span style='display:inline-block'>X</span></div></div>"
          "<div style='columns:2;column-fill:auto;height:9px'><div style='opacity:.5'><div style='position:relative;height:15px'></div></div></div>"
+         "<div class=l>X <i style='position:relative'>X XXXXX<b style='position:absolute'></b></i></div>"
          "<div class=x>X <i style='opacity:.5'>X</i></div><div class=r style='width:10px;height:10px'></div><div class=r></div>"
          "<div style='continue:fragments;height:10px;line-height:10px'>X<br>X</div>",
-      std::string(kBase) + "#a{position:relative;z-index:1} .x{flow-into:x} .r{flow-from:x}");
+      std::string(kBase) + "#a{position:relative;z-index:1} .x{flow-into:x} .r{flow-from:x} .l{width:30px} .l::first-line{opacity:.5}");
   Budget budget;
   GLAY_Allocator a{&budget, Budget::m, Budget::z, Budget::r, Budget::f};
   GLAY_ContextOptions o = glay_context_options_default();
@@ -1089,6 +1090,79 @@ TEST(Paint, AFirstLineIsUnderWhatIsOnIt) {
       "[t bg-t [n bg-n n] line-t bg-b text-b text-t t]");
   // One for a line that a block inside begins, in the group of that block.
   EXPECT_EQ(paint("<div id=t><div id=p>X</div>Z</div>", "#p{position:relative}#t::first-line{color:red}", {"t", "p"}), "bg-t text-t (p bg-p line-p text-p p)");
+}
+
+// A ::first-line with an opacity is an inline box that is a stacking context: all that is on its line is in one group, wherever it is painted
+// otherwise, and nothing of the other lines is.
+TEST(Paint, AFirstLineWithAnOpacityIsOneGroup) {
+  const std::string sheet = "#t{width:40px}#t::first-line{opacity:.5}#s,#n,#f{background:red}";
+  auto one = [&](const std::string & body, const std::string & more) { return paint(body, sheet + more, {"t", "s", "n", "f", "o"}); };
+  const std::string plain = "<div id=t>X <b id=s>X X</b> X</div>";
+  EXPECT_EQ(one(plain, "#t{width:30px}"), "bg-t bg-s text-s text-t {t line-t text-t bg-s text-s text-s t}");
+  for (const char * all : {"1", "100%", "2"}) {
+    EXPECT_EQ(one(plain, std::string("#t{width:30px}#t::first-line{color:red;opacity:") + all + "}"), "bg-t line-t text-t bg-s text-s text-s bg-s text-s text-t") << all;
+  }
+  EXPECT_EQ(one(plain, "#t{width:30px}#t::first-line{opacity:50%}"), "bg-t bg-s text-s text-t {t line-t text-t bg-s text-s text-s t}");
+  // The part on it of a positioned box, of a stacking context under the lines, and of one with an effect of its own.
+  EXPECT_EQ(one(plain, "#t{width:30px}#s{position:relative}"), "bg-t text-t {t line-t text-t (s bg-s text-s text-s s) t} (s bg-s text-s s)");
+  EXPECT_EQ(one(plain, "#t{width:30px;isolation:isolate}#s{position:relative;z-index:-1}"),
+      "[t bg-t [s bg-s text-s s] text-t {t line-t [s bg-s text-s text-s s] text-t t} t]");
+  EXPECT_EQ(one(plain, "#t{width:30px}#s{opacity:.5}"), "bg-t text-t {t line-t text-t [s bg-s text-s text-s s] t} [s bg-s text-s s]");
+  // A float and an absolutely positioned box go with the line they stand in: before, in and after its text, and in a box on it.
+  EXPECT_EQ(one("<div id=t><i id=f></i>XX XX</div>", "#f{float:left;width:10px;height:10px}"), "bg-t text-t {t line-t (f bg-f f) text-t text-t t}");
+  EXPECT_EQ(one("<div id=t>XX XX<i id=f></i> XX</div>", "#f{float:left;width:10px;height:10px}"), "bg-t (f bg-f f) text-t text-t text-t {t line-t text-t text-t t}");
+  EXPECT_EQ(one("<div id=t>X<i id=n></i>X XX</div>", "#n{position:absolute}"), "bg-t text-t {t line-t text-t text-t text-t (n bg-n n) t}");
+  EXPECT_EQ(one("<div id=t>XXX XX<i id=n></i></div>", "#n{position:absolute}"), "bg-t text-t {t line-t text-t text-t t} (n bg-n n)");
+  EXPECT_EQ(one("<div id=t>XX<br><i id=n></i>XX</div>", "#n{position:absolute}"), "bg-t text-t {t line-t text-t text-t t} (n bg-n n)");
+  EXPECT_EQ(one("<div id=t>XX<br><i id=n></i></div>", "#n{position:absolute}"), "bg-t {t line-t text-t text-t t} (n bg-n n)");
+  EXPECT_EQ(one("<div id=t>XX<i id=n></i></div>", "#n{position:absolute}"), "bg-t {t line-t text-t (n bg-n n) t}");
+  EXPECT_EQ(one("<div id=t><b id=s>X XXX<i id=n></i></b></div>", "#s{position:relative}#n{position:absolute}"),
+      "bg-t {t line-t (s bg-s text-s text-s s) t} (s bg-s text-s s) (n bg-n n)");
+  EXPECT_EQ(one("<div id=t><b id=o><i id=n></i>X</b> XXX</div>", "#o{display:inline-block}#n{position:absolute}"),
+      "bg-t text-t {t line-t (o bg-o text-o o) text-t (n bg-n n) t}");
+  // It is the line's block's place among the positioned boxes, and in the group of a block in the element.
+  EXPECT_EQ(one("<div id=t><div id=s style='position:relative'>X</div>X</div>", ""), "bg-t text-t (s bg-s s) {s line-s text-s s}");
+  // In a divided context, and with one on its line.
+  EXPECT_EQ(paint("<div style='columns:2;column-fill:auto;height:10px;width:40px;column-gap:0'><div id=t>X <b id=s>X</b></div></div>",
+                "#t{opacity:.5}#t::first-line{opacity:.5}#s{position:relative}", {"t", "s"}),
+      "[t bg-t {t line-t text-t text-t t} t] [t bg-t (s bg-s text-s s) t]");
+}
+
+// The pair names the line, as the item of its background does, and each place a header is shown over again has one.
+TEST(Paint, AFirstLinesGroupIsOfItsLine) {
+  Page p("<div style='columns:3;column-fill:auto;height:100px;width:300px;column-gap:0'><table style='border-spacing:0'><thead><tr><td id=h>H<i id=n></i></td></tr></thead>"
+         "<tbody><tr><td><div style='height:150px'></div></td></tr></tbody></table></div>",
+      (std::string(kBase) + "thead{break-inside:avoid}td{padding:0}#h::first-line{opacity:.5}#n{position:absolute}").c_str());
+  Context cx(p);
+  Painted out;
+  ASSERT_NO_FATAL_FAILURE(out.paint(cx, p, {"h", "n"}));
+  size_t groups = 0, inside = 0;
+  const GLAY_PaintItem * in = nullptr;
+  for (size_t i = 0; i < glay_paint_list_count(out.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(out.list, i);
+    if (it->kind == GLAY_PAINT_CONTEXT_BEGIN && it->first_line) {
+      in = it;
+      groups++;
+      EXPECT_EQ(glay_fragment_box(it->fragment), nullptr);
+      EXPECT_EQ(glay_unit_to_px(it->rect.x), groups == 1 ? 0 : 100);
+      EXPECT_EQ(glay_unit_to_px(it->rect.width), 10);
+    }
+    else if (it->kind == GLAY_PAINT_CONTEXT_END && it->first_line) {
+      ASSERT_NE(in, nullptr);
+      EXPECT_EQ(it->fragment, in->fragment);
+      EXPECT_EQ(it->copy, in->copy);
+      in = nullptr;
+    }
+    else if (in) {
+      inside++;
+      EXPECT_TRUE(it->kind == GLAY_PAINT_OUTLINES || it->copy == in->copy);
+    }
+    else {
+      EXPECT_NE(out.name(it), "n");
+    }
+  }
+  EXPECT_EQ(groups, 2u);
+  EXPECT_GE(inside, 8u);
 }
 
 TEST(Paint, AFirstLineIsAsItsContentAndItsFont) {

@@ -730,6 +730,16 @@ bool glay__inline_line_marked(const GLAY_Fragment * fragment);
  */
 bool glay__inline_first_line_box(const GLAY_Fragment * fragment, double * x, double * y, double * width, double * height);
 
+/** Whether `fragment` is a line that a `::first-line` styles, and not a phantom or suppressed one, whatever is on it. */
+bool glay__inline_first_line(const GLAY_Fragment * fragment);
+
+/**
+ * One of the floats and absolutely positioned boxes in the text of such a line: number `*at` or a later one of its paragraph's, which
+ * `*at` is then past. NULL: no more. One between the line's last text and the next line's first is on the next, as its static
+ * position is.
+ */
+const GLAY_Box * glay__inline_line_out_of_flow(const GLAY_Fragment * fragment, size_t * at);
+
 /** Whether `text-overflow` hides the atomic inline `box` on a line's fragment ("hide characters and atomic inline-level elements"). */
 bool glay__inline_atomic_hidden(const GLAY_Fragment * fragment, const GLAY_Box * box);
 

@@ -391,6 +391,26 @@ bool glay__inline_first_line_box(const GLAY_Fragment * fragment, double * x, dou
   return true;
 }
 
+bool glay__inline_first_line(const GLAY_Fragment * fragment) {
+  const LineRef * ref = glay_fragment_box(fragment) ? NULL : text_ref(fragment);
+  return ref && (ref->h->base ? ref->h->base : ref->h)->first_line && !ref->phantom && !ref->suppressed;
+}
+
+const GLAY_Box * glay__inline_line_out_of_flow(const GLAY_Fragment * fragment, size_t * at) {
+  const LineRef * ref = text_ref(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  const GLAYINLINE_Line * l = ref ? &ref->h->layout.lines[ref->line] : NULL;
+  /* The text's last line has what stands at its end, but for after a line break: that begins a line. */
+  const bool last = l && l->end == h->text_length && !glay__inline_ends_at_break(h->text, l);
+  while (l && *at < h->oof_count) {
+    const LineOof * o = &h->oofs[(*at)++];
+    if (o->at >= l->start && (o->at < l->end || (last && o->at == l->end))) {
+      return o->box;
+    }
+  }
+  return NULL;
+}
+
 bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineAnnotationView * out) {
   const LineRef * ref = text_ref(fragment);
   const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;

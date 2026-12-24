@@ -80,6 +80,9 @@ typedef struct Shift {
   const GMARK_CSS_Value * amount; /* for a length or percentage shift */
 } Shift;
 
+/** Whether line `l` of `text` has the forced break that ends it: a preserved newline, or a `<br>`. */
+bool glay__inline_ends_at_break(const char * text, const GLAYINLINE_Line * l);
+
 /** What a span of a paragraph is (glay__inline_run_view()). */
 typedef struct SpanMeta {
   size_t start, end;
@@ -88,6 +91,12 @@ typedef struct SpanMeta {
   const GMARK_CSS_Computed_Style * style; /* the style its text is set in, a box's (so it lasts as they do); NULL: none, or a
                                              `display: contents` element's, whose style lasts only as long as the build */
 } SpanMeta;
+
+/** A box out of the flow of a paragraph, and the byte of its text it stands before. */
+typedef struct LineOof {
+  const GLAY_Box * box;
+  size_t at;
+} LineOof;
 
 typedef struct Holder {
   GCU_Atomic_Size refs;
@@ -117,6 +126,9 @@ typedef struct Holder {
   struct SpanMeta * meta;
   size_t meta_count;
   bool first_line; /* the paragraph is the block's first line's, set in its ::first-line (Build::first) */
+  /* With it: the floats and the absolutely positioned boxes in the text, in its order (glay__inline_line_out_of_flow()). */
+  struct LineOof * oofs;
+  size_t oof_count;
   /* With it: the ascent and descent of the ::first-line's font, px, 0 where it has no face (glay__inline_first_line_box()). */
   double first_ascent, first_descent;
   /* For each of the paragraph's annotations, the box of the ruby annotation and of its annotation container (NULL where

@@ -53,6 +53,11 @@ typedef enum GLAY_PaintKind {
    * effect is applied per fragment (CSS Fragmentation 3, 5.5). `fragment` and `rect` are that fragment's, also where the box had ended
    * before it and it only holds what overflows, and `copy` tells the places of a repeated header. A context without an effect has one pair,
    * which names its first fragment.
+   *
+   * A `::first-line` with an `opacity` below 1 has a pair too, which GLAY_PaintItem::first_line tells: the pseudo-element is an inline box
+   * round what is on its line (CSS Pseudo-Elements 4, 2.1), and so a stacking context. In it is all that is on the line, of an inline box
+   * that goes on in the next only the part on this one, and the floats and positioned boxes that stand in the line's text. `box`
+   * is the block container the line is formatted in, whose glay_box_first_line_style() has the opacity, and `fragment` the line's.
    */
   GLAY_PAINT_CONTEXT_BEGIN = 1,
   GLAY_PAINT_CONTEXT_END, ///< It ends.
@@ -239,6 +244,8 @@ typedef struct GLAY_PaintItem {
    * so that its next slice is on the page: a monolithic box and all in it, or one line. So the item is no further fragment of its box.
    */
   bool again;
+  /** A ::GLAY_PAINT_CONTEXT_BEGIN or its end: it is no box's, but that of the `::first-line` of @p box, on the line @p fragment. */
+  bool first_line;
   /**
    * Which page it is of: an index into the pages glay_context_paint_list_page() was given, 0 in any other list. What a page shows of another is
    * drawn where the other would have it if it followed (or came before) without a gap.

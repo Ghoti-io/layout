@@ -606,7 +606,8 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Gap decorations (`column-rule`, `row-rule`) | 6, 7.PT3 | drawn between flex and grid items (6); between columns with multi-column (7.PT3) |
 | Table backgrounds by layer, collapsed table borders, `empty-cells` | 7.PT2 |
 | Floats' painting phase, floats in `background-clip: text` | 7.PT1 | built: the phase is the paint list's (§12, "Paint order") |
-| Fragments of one box: `box-decoration-break`, clips and effects, `opacity` on a `::first-line` | 7.PT3 |
+| Fragments of one box: `box-decoration-break`, clips and effects | 7.PT3 |
+| `opacity` on a `::first-line` | 7.J20 | the group is the paint list's (§12, "Paint order") |
 | Pages: margin boxes, `marks` and `bleed`, page backgrounds | 7.PT4 | built: layout resolves the conflicts, and the page's items are in the paint list (§18, "Painting") |
 | A paint worklet (CSS Painting API) | 9 | once a script engine runs worklets |
 | Fill and stroke of HTML text (CSS Fill and Stroke 3) | 5b | built from the spec text: neither pinned browser implements it |
@@ -3246,6 +3247,14 @@ inline box round the line's content, as long as that without the spaces that
 hang at its end (Chromium's; Firefox counts them, and the text does not say)
 and as thick as the content area of the `::first-line`'s font.
 
+An `opacity` below 1 on it makes that fictional inline box a stacking context,
+which the paint list has round what is on the line (`GLAY_PaintItem::first_line`):
+the background, the text, the part on this line of an inline box that goes on in
+the next, the atomic inlines, and the floats and positioned boxes that stand in
+the line's text ("Paint order"). Firefox groups the line so; Chromium does not
+apply the property, although the text lists it. Only the line's own
+`::first-line` counts, as below.
+
 Where the first formatted line of a block is an ancestor's too and both have
 a `::first-line`, §2.3 nests them "in the same order as their originating
 elements". Both pinned browsers have the innermost of them alone: it is made as
@@ -5858,6 +5867,12 @@ containment) is one group for all of its fragments, painted step by step in one 
 the same stacking context" (CSS Multi-column Layout 1, 3.5). The two pinned browsers disagree, each in
 all cases alike: Chromium paints one order over all fragments, with an effect too, and Firefox paints
 fragment by fragment, without one too, positioned boxes with `z-index: auto` included. So the text decides both.
+
+*A first line with an opacity.* Its group is made as a box's in several fragmentainers is, since it has
+a part of each inline box that goes on after the line: what is of the line is painted in the group's own order,
+the line's background first and then what has a negative `z-index`, and the rest where it would be without the group. The group stands among
+the lines, at its line's place. A box out of the flow is in it if its place in the text is on the line, whatever its containing
+block is.
 
 Each item has its rectangle before anything moves it, and a *chain* of nodes
 from the viewport: the scrollports it scrolls in, the `overflow` clips it is

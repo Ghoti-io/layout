@@ -1463,6 +1463,7 @@ void glay__inline_holder_release(void * p) {
   h->a->free_fn(h->a->ctx, h->deco_start);
   h->a->free_fn(h->a->ctx, (void *)h->span_boxes);
   h->a->free_fn(h->a->ctx, h->meta);
+  h->a->free_fn(h->a->ctx, h->oofs);
   h->a->free_fn(h->a->ctx, (void *)h->ann_box);
   h->a->free_fn(h->a->ctx, (void *)h->ann_container);
   h->a->free_fn(h->a->ctx, h);
@@ -3842,7 +3843,12 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   h->meta = (SpanMeta *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->meta);
   h->meta_count = p->b.count;
   h->first_line = p->b.first != NULL;
-  if (!h->spans || !h->objects || !h->span_boxes || !h->meta) {
+  if (h->first_line && p->b.oof_count && (h->oofs = (LineOof *)a->calloc_fn(a->ctx, p->b.oof_count, sizeof *h->oofs)) != NULL) {
+    for (h->oof_count = 0; h->oof_count < p->b.oof_count; h->oof_count++) {
+      h->oofs[h->oof_count] = (LineOof){p->b.oofs[h->oof_count].box, p->b.oofs[h->oof_count].at};
+    }
+  }
+  if (!h->spans || !h->objects || !h->span_boxes || !h->meta || (h->first_line && h->oof_count != p->b.oof_count)) {
     r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
     goto done;
   }
@@ -5112,8 +5118,7 @@ static double line_need(const GLAYINLINE_Line * l, bool first, bool after_break,
   return need > 0 ? need : 0;
 }
 
-/* Whether line `l` of `text` has the forced break that ends it: a preserved newline, or a `<br>`. */
-static bool ends_at_break(const char * text, const GLAYINLINE_Line * l) {
+bool glay__inline_ends_at_break(const char * text, const GLAYINLINE_Line * l) {
   const size_t n = l->end - l->start;
   return (n && text[l->end - 1] == '\n') ||
          (n >= FORCED_BREAK_BYTES && memcmp(text + l->end - FORCED_BREAK_BYTES, FORCED_BREAK, FORCED_BREAK_BYTES) == 0);
@@ -5286,7 +5291,7 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
           double need = line_need(l, first, prev && prev->last, &p.po);
           /* (At max-content each line ends at a forced break, and the last where the text does. What follows a break that ends
              the text is on no line.) */
-          const bool open = l->end == p.h->text_length && !ends_at_break(p.h->text, l);
+          const bool open = l->end == p.h->text_length && !glay__inline_ends_at_break(p.h->text, l);
           need += line_floats(&sums, &p, open ? SIZE_MAX : l->end);
           px[k] = need > px[k] ? need : px[k];
           if (!first) {
