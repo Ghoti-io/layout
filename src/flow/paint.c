@@ -168,6 +168,7 @@ typedef struct Entry {
   size_t seq;     /* and then the order it was made in */
   size_t frag;    /* PFrag */
   size_t box;     /* BoxInfo */
+  const GLAY_Box * text; /* ENTRY_TEXT, ENTRY_ANNOTATION: the box as the line has it; NULL */
   size_t child;   /* ENTRY_UNIT: the unit's Piece */
   size_t node;
   size_t annotation; /* ENTRY_ANNOTATION: which of the line's; ENTRY_MODE: which of the fragment's items */
@@ -1988,7 +1989,7 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   if (!e) {
     return false;
   }
-  *e = (Entry){piece, (uint8_t)phase, (uint8_t)kind, carrier, false, order, false, seq, frag, box, NONE, node, 0, x, y, width, height};
+  *e = (Entry){piece, (uint8_t)phase, (uint8_t)kind, carrier, false, order, false, seq, frag, box, NULL, NONE, node, 0, x, y, width, height};
   return true;
 }
 
@@ -2155,6 +2156,9 @@ static void text_entry(void * ctx, const GLAY_Box * box, double x, double y, dou
   node = text_node(m, t->line, self);
   t->ok = entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_TEXT, t->line, self, t->line, self, node,
       line->x + x, line->y + y, width, height);
+  if (t->ok) {
+    m->entries[m->entry_count - 1].text = box;
+  }
 }
 
 /* The ruby annotations of line `i`, each text of its box's: in tree order after the text of its base and before what
@@ -2198,6 +2202,7 @@ static bool annotation_entries(Make * m, size_t i) {
             line->x + v.x + v.dx, line->y + v.y + v.dy, v.width, v.height)) {
       return false;
     }
+    m->entries[m->entry_count - 1].text = box;
     m->entries[m->entry_count - 1].annotation = k;
   }
   return true;
@@ -2467,6 +2472,14 @@ static bool used_margins(Make * m, const GLAY_UsedEdges * used) {
   return true;
 }
 
+/* `shown` for the box of the last item, which is of `self` in `scope`: on the line of a ::first-line it is the copy of that box in
+   the styles it has there (glay__box_line_twin()), whose text the line's runs name. */
+static void as_on_line(Make * m, size_t scope, size_t self, const GLAY_Box * shown) {
+  if (shown && ptrs_get(&m->scopes[m->scopes[scope].pattern].map, shown) != NONE && info_of(m, scope, shown) == self) {
+    m->list->items[m->list->count - 1].box = shown;
+  }
+}
+
 static bool put_entry(Make * m, const Entry * e) {
   GLAY_PaintKind kind = e->kind == ENTRY_DECORATIONS ? GLAY_PAINT_DECORATIONS
                         : e->kind == ENTRY_TABLE_PART ? GLAY_PAINT_TABLE_PART
@@ -2482,6 +2495,7 @@ static bool put_entry(Make * m, const Entry * e) {
           rect_of(e->x, e->y, e->width, e->height))) {
     return false;
   }
+  as_on_line(m, m->frags[e->frag].scope, e->box, e->text ? e->text : glay_fragment_box(m->frags[e->frag].f));
   m->list->items[m->list->count - 1].annotation = e->kind == ENTRY_ANNOTATION ? e->annotation : 0;
   m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : 0;
   m->list->items[m->list->count - 1].copy = m->frags[e->frag].copy;
@@ -2536,6 +2550,9 @@ static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
                                                 : (begin ? GLAY_PAINT_CONTAINER_BEGIN : GLAY_PAINT_CONTAINER_END);
   if (!item(m, kind, phase, b->unit == UNIT_CONTEXT ? b->z : 0, u, f ? f->f : NULL, first ? first->node : f ? f->node : 0, where)) {
     return false;
+  }
+  if (f) {
+    as_on_line(m, f->scope, u, glay_fragment_box(f->f));
   }
   m->list->items[m->list->count - 1].copy = f ? f->copy : 0;
   m->list->items[m->list->count - 1].again = f && f->again;

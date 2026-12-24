@@ -1359,6 +1359,37 @@ TEST(PaintText, AnAnswerAfterAnEditIsAFreshContextsAnswer) {
   EXPECT_EQ(words(lb), words(lb));
 }
 
+// An atomic inline on a ::first-line's line is there in a copy that inherits from it. The items name the box of the copy, whose text
+// the runs of its lines are of, and whose style has the color of the ::first-line for a border.
+TEST(PaintText, AnAtomicInlineOnAFirstLineIsItsCopy) {
+  Page p("<p id=p>a<b id=b><u id=u>bb</u></b></p>", "#p::first-line{color:red} #b{display:inline-block;border:1px solid;opacity:.5}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(l.lay(cx));
+  size_t texts = 0, shown = 0;
+  for (const GLAY_PaintItem * it : l.texts()) {
+    GLAY_LineText lt;
+    ASSERT_TRUE(glay_fragment_line_text(it->fragment, &lt));
+    bool found = false;
+    for (size_t j = 0; j < lt.run_count; j++) {
+      GLAY_TextRun run;
+      ASSERT_TRUE(glay_text_run(it->fragment, j, &run));
+      found = found || (run.box == it->box && run.run->glyph_count);
+    }
+    EXPECT_TRUE(found);
+    texts++;
+  }
+  EXPECT_EQ(texts, 2u);
+  for (size_t i = 0; i < glay_paint_list_count(l.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(l.list, i);
+    if (it->fragment && it->box && glay_box_node(it->box) == p.el("#b")) {
+      EXPECT_EQ(it->box, glay_fragment_box(it->fragment));
+      shown++;
+    }
+  }
+  EXPECT_EQ(shown, 3u); // its group's begin and end, and its border
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

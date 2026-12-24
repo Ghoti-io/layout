@@ -228,7 +228,7 @@ typedef struct GLAY_PaintItem {
   GLAY_PaintKind kind;            ///< What it is.
   GLAY_PaintPhase phase;          ///< The step it is drawn in.
   int32_t z_index;                ///< A ::GLAY_PAINT_CONTEXT_BEGIN or its end: the context's stack level.
-  const GLAY_Box * box;           ///< The box drawn or grouped.
+  const GLAY_Box * box;           ///< The box drawn or grouped; in an atomic inline on a `::first-line`'s line, that line's copy of it, with the styles it has there.
   const GLAY_Fragment * fragment; ///< Its fragment (a text or annotation item's line); NULL for a group whose box has none.
   size_t annotation;              ///< A ::GLAY_PAINT_ANNOTATION: its index among the line's annotations; 0 for any other.
   size_t index;                   ///< A ::GLAY_PAINT_MODE: its index among the items of its fragment; 0 for any other.
