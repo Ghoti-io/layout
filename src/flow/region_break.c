@@ -441,90 +441,141 @@ static const GLAY_Box * in_flow(const GLAY_Fragment * f, size_t i) {
   return k && glay_box_parent(k) == glay_fragment_box(f) && !glay__box_out_of_flow(k) && !glay__box_floats(k) ? k : NULL;
 }
 
-/* The last place in `f`, a fragment of the flow that begins at `from` and ends where its region does, where a break could be instead, for
-   what comes after the region: one that nothing avoids, or else the last; NULL: there is none. */
-static GLAY_Result last_point(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GLAY_Fragment * f, const GLAY_BreakToken * from,
-    GLAY_BreakPoint ** out, GLAY_Error * error) {
+/* One more than the last child of `f` before child `end` that is in flow; 0: there is none. */
+static size_t in_flow_before(const GLAY_Fragment * f, size_t end) {
+  while (end && !in_flow(f, end - 1)) {
+    end--;
+  }
+  return end;
+}
+
+/* A box on the way to a place: `child` of its children are still to be looked at, from the last back, and `avoid` is what it says of breaks in it. */
+typedef struct Look {
+  const GLAY_Fragment * f;
+  const GLAY_BreakToken * from;
+  size_t child;
+  bool avoid, inside;
+} Look;
+
+/* The place after some of the `lines` lines of `box`, of which it leaves `widows` for the next fragment: how many stay, 0 where there is none. */
+static size_t lines_stay(const GLAY_FlowProps * props, const GLAY_Box * box, size_t lines, bool begun, GLAY_BreakAppeal * here) {
+  uint32_t orphans, widows;
+  counts_of(props, box, &orphans, &widows);
+  orphans = begun ? 1 : orphans;
+  /* (As a paragraph says it of itself, inline_break.c: where not both can be met, `orphans` counts for more.) */
+  size_t stay = lines > widows ? lines - widows : 0;
+  if (lines < 2) {
+    return 0;
+  }
+  if (stay < orphans) {
+    const size_t least = orphans < lines ? orphans : lines - 1;
+    const GLAY_BreakAppeal few = least < orphans ? GLAY_BREAK_APPEAL_ORPHANS : GLAY_BREAK_APPEAL_WIDOWS;
+    stay = least;
+    *here = few < *here ? few : *here;
+  }
+  return stay;
+}
+
+/* The last place in `f`, a fragment of the flow that begins at `from` and ends where its region does, where a break of `kind` could be instead,
+   for what comes after the region: one that nothing avoids, or else the best; NULL: there is none. */
+static GLAY_Result last_point(const GLAY_FlowProps * props, const GLAY_Allocator * a, GLAY_FragmentationKind kind, const GLAY_Fragment * f,
+    const GLAY_BreakToken * from, GLAY_BreakPoint ** out, GLAY_Error * error) {
   const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
-  Level * levels = NULL, last = {NULL, GLAY_BREAK_BEFORE_CHILD, 0};
-  size_t count = 0, cap = 0, best = 0;
-  GLAY_BreakAppeal appeal = GLAY_BREAK_APPEAL_LAST_RESORT;
-  bool avoid = false;
+  const uint8_t bit = GLAY_FRAGMENTATION_BIT(kind);
+  Level * levels = NULL;
+  Look * looks = NULL;
+  size_t count = 0, cap = 0;
+  Look next = {f, from, glay_fragment_child_count(f), false, false};
+  bool enter = true;
   GLAY_Result r = GLAY_OK;
   *out = NULL;
-  while (f) {
-    const GLAY_Box * box = glay_fragment_box(f), * k = NULL, * before = NULL;
-    const GLAY_Fragment * next = NULL;
-    const bool goes = from && glay_break_token_box(from) == box && !glay_break_token_before(from);
-    GLAY_LinesData was;
-    GLAY_BreakAppeal here;
-    size_t in = 0, lines = 0;
-    if (!is_block(box) || (count && glay__break_never(props, flow, false, box))) {
-      break;
-    }
-    avoid = avoid || (count && !glay_box_anonymous(box) && glay__break_inside(props, glay__block_style_of(box)));
-    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
-      const GLAY_Box * at = in_flow(f, i);
-      lines += !glay_fragment_box(glay_fragment_child(f, i));
-      if (at) {
-        before = k;
-        k = at;
-        next = glay_fragment_child(f, i);
-        in += before && !glay__inline_without_lines(((const GLAY_BlockModeData *)glay_box_mode(box)->ctx)->inl, before);
+  while (r == GLAY_OK && (enter || count) && !(*out && glay_break_point_appeal(*out) == GLAY_BREAK_APPEAL_PERFECT)) {
+    Level found = {NULL, GLAY_BREAK_BEFORE_CHILD, 0};
+    GLAY_BreakAppeal here = GLAY_BREAK_APPEAL_PERFECT;
+    size_t depth = count;
+    if (enter) {
+      const GLAY_Box * box = glay_fragment_box(next.f);
+      enter = false;
+      if (!is_block(box) || (count && glay__break_never(props, flow, false, box))) {
+        continue;
+      }
+      next.avoid = next.avoid || (count && !glay_box_anonymous(box) && (glay__break_inside(props, glay__block_style_of(box)) & bit));
+      if (count == cap) {
+        const size_t more = cap ? cap * 2 : 16;
+        Level * grown = (Level *)a->realloc_fn(a->ctx, levels, more * sizeof *levels);
+        Look * wider = grown ? (Look *)a->realloc_fn(a->ctx, looks, more * sizeof *looks) : NULL;
+        levels = grown ? grown : levels;
+        looks = wider ? wider : looks;
+        if (!grown || !wider) {
+          r = glay__block_fail(error, GLAY_ERR_OOM, "Out of memory finding a break in a region", NULL);
+          break;
+        }
+        cap = more;
+      }
+      looks[count] = next;
+      levels[count++] = (Level){box, GLAY_BREAK_INSIDE_CHILD, 0};
+      depth = count;
+      if (!in_flow_before(next.f, next.child)) {
+        const bool goes = next.from && glay_break_token_box(next.from) == box && !glay_break_token_before(next.from);
+        GLAY_LinesData was;
+        const bool begun = goes && lines_of(next.from, &was);
+        size_t lines = 0;
+        for (size_t i = 0; i < next.child; i++) {
+          lines += !glay_fragment_box(glay_fragment_child(next.f, i));
+        }
+        lines = lines_stay(props, box, lines, begun, &here);
+        found = (Level){lines ? box : NULL, GLAY_BREAK_AFTER_LINES, lines + (begun ? was.lines : 0)};
+        looks[count - 1].child = 0;
       }
     }
-    if (count == cap) {
-      const size_t more = cap ? cap * 2 : 16;
-      Level * grown = (Level *)a->realloc_fn(a->ctx, levels, more * sizeof *levels);
-      if (!grown) {
-        a->free_fn(a->ctx, levels);
-        return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory finding a break in a region", NULL);
+    else {
+      Look * at = &looks[count - 1];
+      const GLAY_Box * box = levels[count - 1].box;
+      if (at->inside) {
+        /* What is in the child has been looked at: before it. */
+        const GLAY_Box * k = in_flow(at->f, at->child);
+        const size_t before = in_flow_before(at->f, at->child);
+        const GLAY_Box * was = before ? in_flow(at->f, before - 1) : NULL;
+        at->inside = false;
+        if (levels[count - 1].index) {
+          found = (Level){box, GLAY_BREAK_BEFORE_CHILD, levels[count - 1].index};
+          here = (glay__break_wish_at(props, flow, false, was, true).avoid | glay__break_wish_at(props, flow, false, k, false).avoid) & bit
+              ? GLAY_BREAK_APPEAL_AVOIDED : here;
+        }
       }
-      levels = grown;
-      cap = more;
-    }
-    here = avoid ? GLAY_BREAK_APPEAL_AVOIDED : GLAY_BREAK_APPEAL_PERFECT;
-    if (k) {
-      levels[count++] = (Level){box, GLAY_BREAK_INSIDE_CHILD, in};
-      if (in && (glay__break_wish_at(props, flow, false, before, true).avoid || glay__break_wish_at(props, flow, false, k, false).avoid)) {
-        here = GLAY_BREAK_APPEAL_AVOIDED;
+      else if ((at->child = in_flow_before(at->f, at->child)) != 0) {
+        const bool goes = at->from && glay_break_token_box(at->from) == box && !glay_break_token_before(at->from);
+        const GLAY_InlineEnv * inl = ((const GLAY_BlockModeData *)glay_box_mode(box)->ctx)->inl;
+        at->child--;
+        at->inside = true;
+        levels[count - 1].index = 0;
+        for (size_t i = at->child; (i = in_flow_before(at->f, i)) != 0;) {
+          levels[count - 1].index += !glay__inline_without_lines(inl, in_flow(at->f, --i));
+        }
+        next = (Look){glay_fragment_child(at->f, at->child), goes ? goes_on(at->from) : NULL, 0, at->avoid, false};
+        next.child = glay_fragment_child_count(next.f);
+        enter = true;
+        continue;
       }
-      if (in && !glay__break_better(appeal, here)) {
-        appeal = here;
-        best = count;
-        last = (Level){box, GLAY_BREAK_BEFORE_CHILD, in};
-      }
-      from = goes ? goes_on(from) : NULL;
-      f = next;
-      continue;
-    }
-    if (lines) {
-      uint32_t orphans, widows;
-      const bool begun = goes && lines_of(from, &was);
-      counts_of(props, box, &orphans, &widows);
-      orphans = begun ? 1 : orphans;
-      /* (As a paragraph says it of itself, inline_break.c: where not both can be met, `orphans` counts for more.) */
-      size_t stay = lines > widows ? lines - widows : 0;
-      if (stay < orphans && lines > 1) {
-        const size_t least = orphans < lines ? orphans : lines - 1;
-        const GLAY_BreakAppeal few = least < orphans ? GLAY_BREAK_APPEAL_ORPHANS : GLAY_BREAK_APPEAL_WIDOWS;
-        stay = least;
-        here = few < here ? few : here;
-      }
-      if (stay && lines > 1 && !glay__break_better(appeal, here)) {
-        appeal = here;
-        best = ++count;
-        last = (Level){box, GLAY_BREAK_AFTER_LINES, stay + (begun ? was.lines : 0)};
-        levels[count - 1] = last;
+      else {
+        count--;
+        continue;
       }
     }
-    break;
-  }
-  if (best) {
-    levels[best - 1] = last;
-    r = levels_point(a, levels, best, appeal, out, error);
+    if (found.box) {
+      here = looks[depth - 1].avoid && here > GLAY_BREAK_APPEAL_AVOIDED ? GLAY_BREAK_APPEAL_AVOIDED : here;
+      if (!*out || glay__break_better(here, glay_break_point_appeal(*out))) {
+        const Level kept = levels[depth - 1];
+        glay_break_point_unref(*out);
+        *out = NULL;
+        levels[depth - 1] = found;
+        r = levels_point(a, levels, depth, here, out, error);
+        levels[depth - 1] = kept;
+      }
+    }
   }
   a->free_fn(a->ctx, levels);
+  a->free_fn(a->ctx, looks);
   return r;
 }
 
@@ -658,7 +709,7 @@ void glay__region_part_begin(GLAY_RegionPart * p, const GLAY_ConstraintSpace * s
 
 GLAY_Result glay__region_part_last(const GLAY_RegionPart * p, const GLAY_FlowProps * props, const GLAY_Allocator * a, const GLAY_LayoutResult * res,
     GLAY_BreakPoint ** out, GLAY_Error * error) {
-  return last_point(props, a, glay_layout_result_fragment(res), p->from, out, error);
+  return last_point(props, a, p->space.fragmentainer.kind, glay_layout_result_fragment(res), p->from, out, error);
 }
 
 void glay__region_part_free(GLAY_RegionPart * p) {

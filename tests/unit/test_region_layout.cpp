@@ -474,6 +474,14 @@ TEST(RegionLayout, ADividedRegionBreaksAsADiv) {
       {"nor between its last two", "height:80px;break-after:avoid", p2 + "<p>aa</p><p style='break-before:avoid'>aa</p>", p2},
       {"all of it avoids a break", "height:80px;break-after:avoid", "<p style='break-inside:avoid'>aa aa aa aa</p>", p2},
       {"and it has no other place", "height:40px;break-after:avoid", "<p>aa</p><p style='break-before:avoid'>aa</p>", p2},
+      {"in the last box that avoids one", "break-after:avoid", "<p>aa</p><p>aa</p><div style='break-inside:avoid'><p>aa</p><p>aa</p></div>", p2, "<p>aa</p><p>aa</p><div style='break-inside:avoid'><p>aa</p><p>aa</p></div><p style='break-before:region'>aa aa</p>"},
+      {"in one that avoids a break of pages", "break-after:avoid", "<p>aa</p><p>aa</p><div style='break-inside:avoid-page'><p>aa</p><p>aa</p></div>", p2, "<p>aa</p><p>aa</p><div style='break-inside:avoid-page'><p>aa</p><p>aa</p></div><p style='break-before:region'>aa aa</p>"},
+      {"before one that avoids it", "break-after:avoid", "<p>aa</p><p>aa</p><p>aa</p><p style='break-before:avoid'>aa</p>", p2, "<p>aa</p><p>aa</p><p>aa</p><p style='break-before:avoid'>aa</p><p style='break-before:region'>aa aa</p>"},
+      {"after one that avoids it", "break-after:avoid", "<p>aa</p><p>aa</p><p style='break-after:avoid'>aa</p><p>aa</p>", p2, "<p>aa</p><p>aa</p><p style='break-after:avoid'>aa</p><p>aa</p><p style='break-before:region'>aa aa</p>"},
+      {"before one that avoids it on pages", "break-after:avoid", "<p>aa</p><p>aa</p><p>aa</p><p style='break-before:avoid-page'>aa</p>", p2, "<p>aa</p><p>aa</p><p>aa</p><p style='break-before:avoid-page'>aa</p><p style='break-before:region'>aa aa</p>"},
+      {"in the box before the last", "break-after:avoid", "<p>aa</p><div><p>aa</p><p>aa</p></div><p style='break-before:avoid'>aa</p>", p2, "<p>aa</p><div><p>aa</p><p>aa</p></div><p style='break-before:avoid'>aa</p><p style='break-before:region'>aa aa</p>"},
+      {"in the lines before the last box", "break-after:avoid", "<p>aa aa aa</p><p style='break-before:avoid'>aa</p>", p2, "<p>aa aa aa</p><p style='break-before:avoid'>aa</p><p style='break-before:region'>aa aa</p>"},
+      {"in the last lines", "break-after:avoid", "<p>aa</p><p>aa aa aa</p>", p2, "<p>aa</p><p>aa aa aa</p><p style='break-before:region'>aa aa</p>"},
       {"it has only a box that is not divided", "height:50px", "<div style='overflow:hidden;height:45px'>aa</div>", ""},
       {"the next begins with a margin", "height:40px", p2, p2, p2 + "<p style='margin-top:10px'>aa aa</p>"},
       {"items that each go on", "height:60px", "<div style='display:flex'><p>aa aa aa</p><p>aa aa aa</p></div>", "<div style='display:flex'><p>aa aa</p><p>aa aa</p></div>",
@@ -496,6 +504,8 @@ TEST(RegionLayout, ADividedRegionBreaksAsADiv) {
       {"groups of rows", "height:80px", "<table style='border-spacing:0'><tbody><tr><td>aa<tbody><tr><td>aa<tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><tbody><tr><td>aa<tbody><tr><td>aa</table>", "<table style='border-spacing:0'><tbody><tr><td>aa<tbody><tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa<tbody><tr><td>aa</table>"},
       {"an empty row of a grid", "height:60px", "<div style='display:grid;grid-template-rows:20px 40px'><p>aa</p></div>",
           "<div style='display:grid;grid-template-rows:60px 20px'><p style='grid-row:2'>aa</p></div>", "<div style='display:grid;grid-template-rows:20px 100px 20px'><p>aa</p><p style='grid-row:3'>aa</p></div>"},
+      {"a part of an empty row", "max-height:60px", "<div style='display:grid;grid-template-rows:60px'></div>",
+          "<div style='display:grid;grid-template-rows:60px 20px'><p style='grid-row:2'>aa</p></div>", "<div style='display:grid;grid-template-rows:120px 20px'><p style='grid-row:2'>aa</p></div>"},
       {"rows after a header", "height:80px", "<table style='border-spacing:0'><thead><tr><td>hh</thead><tr><td>aa<tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><tr><td>aa<tr><td>aa</table>", "<table style='border-spacing:0'><thead><tr><td>hh</thead><tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa<tr><td>aa</table>"},
       {"it overflows its region, the last", "height:30px", "aa aa aa aa", ""},
       {"a positioned box", "height:60px", "<div style='position:relative'>aa aa aa" + at + "top:25px;height:10px'></i></div>", ""},
@@ -547,6 +557,36 @@ TEST(RegionLayout, AFormulaOverDividedRegions) {
   EXPECT_GT(parted, 3);
 }
 
+// A header that is repeated in each region is in each column too, where rows have room beside it: as a table's that begins in the region.
+TEST(RegionLayout, ARepeatedHeaderOverDividedRegions) {
+  const std::string head = "<table style='border-spacing:0'><thead style='break-inside:avoid'><tr><td>hh</thead>", sheet = "p{margin:0} td{padding:0}";
+  const auto rows = [](int n) {
+    std::string out;
+    for (int i = 0; i < n; i++) {
+      out += "<tr><td>aa";
+    }
+    return out + "</table>";
+  };
+  int refused = 0;
+  for (int height = 80; height <= 130; height += 10) {
+    for (int before = 0; before < height; before += 10) {
+      const std::string lead = before ? "<div style='height:" + std::to_string(before) + "px'></div>" : "";
+      const std::string got = lines("<div class=x>" + head + rows(7) + "</div>" + columns(height, lead + region("r", "width:40px;height:120px") + region("s", "width:40px")), {"r"}, sheet);
+      // (Beside the second region's first row is no room for the header where one row fills the column: the row is there alone.)
+      const int top = height - before < 40 ? 0 : before; // (where the first region has no room for the header with a row it is in the next column)
+      const std::string second = height - (top + 120) % height == 20 ? "<table style='border-spacing:0'>" + rows(1) + "<div style='break-before:column'>" + head + rows(1) + "</div>" : head + rows(2);
+      const std::string want = lines(columns(height, lead + "<div id=r style='display:flow-root;width:40px;height:120px'>" + head + rows(5) + "</div><div style='width:40px;display:flow-root'>" + second + "</div>"), {"r"}, sheet);
+      if (got.find("a divided region that does not end where it did undivided") == std::string::npos) {
+        EXPECT_EQ(got, want) << "columns of " << height << " after " << before;
+      }
+      else {
+        refused++;
+      }
+    }
+  }
+  EXPECT_EQ(refused, 0);
+}
+
 // A region that has no room for what comes next shows nothing, however it is divided itself.
 TEST(RegionLayout, ADividedRegionWithNothingInIt) {
   const std::string flow = "<div class=x>aa<div style='overflow:hidden;height:35px'>aa</div></div>";
@@ -572,6 +612,8 @@ TEST(RegionLayout, PositionedBoxesOverDividedRegions) {
       const std::string got = lines("<div class=x><div style='position:relative'>" + words(6) + pos + own + "'></div></div></div>" +
               columns(height, region("r", "width:40px;height:80px") + region("s", "width:40px")), {"z"});
       if (got.find("a divided region that does not end where it did undivided") != std::string::npos) {
+        // (What is all in the first region is placed by an end that the chain has found.)
+        EXPECT_TRUE(own.find("bottom:45px") && own.find("bottom:85px")) << own << ", columns of " << height << ": " << got;
         continue;
       }
       parted++;

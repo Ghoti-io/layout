@@ -3283,7 +3283,9 @@ static void find_repeated(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gr
   GridBreak * b = &l->brk;
   const uint32_t rows = l->columns.grid.rows;
   const GLAY_Unit all = glay_step_space(step)->fragmentainer.block_size;
-  const GLAY_Unit within = glay_unit_sub(all, glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped);
+  /* (A table that goes on is at the top of a fragmentainer, but for one in a region that begins farther down.) */
+  const GLAY_Unit down = b->from ? glay_unit_max_of(glay_step_space(step)->fragmentainer.block_offset, glay_unit_zero()) : glay_unit_zero();
+  const GLAY_Unit within = glay_unit_sub(glay_unit_sub(all, down, &l->clamped), glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped);
   b->head = b->small = 0;
   b->foot = rows;
   b->above = b->below = glay_unit_zero();
