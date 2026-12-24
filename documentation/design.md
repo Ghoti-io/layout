@@ -7642,7 +7642,14 @@ respect to unfragmented flow" (CSS Flexbox 1, 10); Firefox does not.
 *A container that moves.* One of lines goes to the next fragmentainer whole if nothing of its
 first line has room, also where `align-content` puts that lower. A column stays if only
 `justify-content` does that. A column of several lines goes if the first item of any one of
-them has no room, whatever the others could place. Both are as in both pinned browsers.
+them has no room, whatever the others could place. Both are as in both pinned browsers. The start
+margin of a column's first item keeps the container in the fragmentainer that margin begins in, and the item
+goes on alone, as both browsers have it.
+
+*End margins at a break.* The end margin of the last row overflows the fragmentainer, and what
+follows the container begins the next one, in both browsers (a grid's row goes on in Chromium).
+Before a forced break "adjoining margins before the break are truncated" (§5.2), so the next row
+begins at the top. At any other break the margin goes on, as csswg-drafts 6812 resolved.
 
 *Break values at its start.* "The `break-before` values on the first line" are "propagated to the
 flex container" (CSS Flexbox 1), as those on the first row are to a grid container (CSS Grid 2), an

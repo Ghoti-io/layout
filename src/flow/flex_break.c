@@ -1283,8 +1283,10 @@ static bool no_room(GLAY_ModeStep * step, BlockLocal * l, RowItem * k) {
     lead = glay_unit_min_of(lead, glay_unit_zero());
   }
   b->blocked = b->blocked || !b->any;
-  b->first_blocked = b->first_blocked || (b->single && !b->any && !at->row && !b->aligned);
-  b->leads = b->leads || b->aligned;
+  /* The start margin of its first item keeps a column here, as alignment does (both browsers). */
+  const bool led = b->aligned || (b->single && !b->any && !at->row && glay_unit_cmp(k->is.above, glay_unit_zero()) > 0);
+  b->first_blocked = b->first_blocked || (b->single && !b->any && !at->row && !led);
+  b->leads = b->leads || led;
   here_clear(b);
   b->at = b->room;
   stop(step, l, (FlowAt){at->flow, at->row, 0, glay_unit_to_raw(lead), 0, gap_left(l)},
@@ -1312,6 +1314,42 @@ static bool goes_for(GLAY_ModeStep * step, BlockLocal * l, const GLAY_BreakWish 
   b->wish = *wish;
   stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0, gap_left(l)}, GLAY_BREAK_APPEAL_PERFECT, true, NULL);
   return true;
+}
+
+/* Whether only the end margins of items are past the end of the fragmentainer, in a row that ends there: the last one, or one before a forced
+   break, where "adjoining margins before the break are truncated" (CSS Fragmentation 3, 5.2). They overflow it, and what is after the row
+   begins the next one (after the last both browsers have it so; in a grid Chromium has the row go on). */
+static bool ends_in_margin(const GLAY_ConstraintSpace * space, BlockLocal * l) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  const FlowAt * at = &b->flows[b->flow];
+  bool found = false;
+  if (b->record->kind->moves) {
+    return false;
+  }
+  if (at->row + 1 != rows_of(b, at->flow)) {
+    GLAY_BreakWish w = wish_above(l, at->flow, at->row + 1, true, true);
+    for (size_t i = 0; i < b->here_count; i++) {
+      if (b->here[i].result) {
+        wish_add(&w, &glay_layout_result_outputs(b->here[i].result)->break_after);
+      }
+    }
+    if (!glay__break_wish_here(&space->fragmentainer, &w)) {
+      return false;
+    }
+  }
+  for (size_t i = 0; i < b->here_count; i++) {
+    const RowItem * k = &b->here[i];
+    GLAY_Unit bottom;
+    if (!k->result) {
+      continue;
+    }
+    bottom = glay_unit_add(k->top, high_of(l, k->result), &l->clamped);
+    if (glay_unit_cmp(bottom, b->room) > 0) {
+      return false;
+    }
+    found = found || glay_unit_cmp(glay_unit_add(bottom, k->is.below, &l->clamped), b->bottom) >= 0;
+  }
+  return found;
 }
 
 /* Ask the row's items one after another: `*asked` when one was. */
@@ -1526,7 +1564,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       b->bottom = b->room; /* only its margin is past the end, and what is after it is after the break */
     }
     if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && !b->has_low) {
-      b->goes_on = true; /* what is left of it is blank */
+      b->goes_on = !ends_in_margin(glay_step_space(step), l); /* what is left of it is blank */
     }
     for (size_t i = 0; i < b->here_count && overflows && !b->goes_on; i++) {
       /* One stretched to a row of a given height, which ends here, does too. */
