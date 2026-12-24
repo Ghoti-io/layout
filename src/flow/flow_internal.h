@@ -1188,6 +1188,10 @@ typedef GLAY_Result (*GLAY_GenRefuseFn)(void * user, GLAY_Node node, GLAY_Pseudo
 
 struct GLAY_LangTable; /* text_internal.h */
 
+/** The style of `node` (`pseudo`) and its version, as the styled tree's callback `style` gives them (gen_style.c). */
+GLAY_Result glay__gen_style(struct GLAY_Context * context, GLAY_Node node, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version,
+    GLAY_Error * error);
+
 /** One pseudo-element's generated content. */
 typedef struct GLAY_GenContent {
   GLAY_Node node;                               ///< The originating element.

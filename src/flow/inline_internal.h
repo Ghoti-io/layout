@@ -181,6 +181,7 @@ typedef struct GLAY_InlineEnv {
   GLAY_TextProps t;
   GLAY_Hyphenation hyph;
   const GLAY_StyledTree * tree;
+  struct GLAY_Context * context; /* whose boxes these are: what glay__gen_style() is asked with */
   /* Whether a span's features were resolved through the styled tree's `feature_values` since the boxes were generated,
      and the version of the rules it was given then (context.c compares it at the next layout). */
   bool url_shape_read;  ///< A layout asked the tree's `url_shape` (motion.c): its boxes are made again at the next.

@@ -772,7 +772,7 @@ GLAY_Result glay__gen_frameset_boxes(GLAY_Context * c, size_t count, GLAY_Node n
     if (!n) {
       break;
     }
-    if ((r = t->style(t->user, n, GLAY_PSEUDO_NONE, &next.style, &next.version, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &next.style, &next.version, error)) != GLAY_OK) {
       break;
     }
     if (!next.style) {

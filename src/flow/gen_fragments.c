@@ -235,8 +235,8 @@ static GLAY_Result inherits_same(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_
         continue;
       }
     }
-    if ((r = t->style(t->user, of, pseudo, &now, &v, error)) == GLAY_OK && now &&
-        (r = t->style_with_parents(t->user, of, pseudo, box, NULL, &in, &v, error)) == GLAY_OK) {
+    if ((r = glay__gen_style(c, of, pseudo, &now, &v, error)) == GLAY_OK && now &&
+        (r = c->tree->style_with_parents(c->tree->user, of, pseudo, box, NULL, &in, &v, error)) == GLAY_OK) {
       if (in) {
         r = same_value(now, in, same, error);
       }
@@ -266,7 +266,7 @@ GLAY_Result glay__gen_fragment_check(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_
       return GLAY_OK;
     }
   }
-  if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &own, &v, error)) != GLAY_OK || (r = same_value(own, box, &same, error)) != GLAY_OK) {
+  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &own, &v, error)) != GLAY_OK || (r = same_value(own, box, &same, error)) != GLAY_OK) {
     gmark_css_computed_free(own);
     return r;
   }

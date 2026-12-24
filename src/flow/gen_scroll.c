@@ -245,7 +245,7 @@ static GLAY_Result column_shown(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo owner
   GMARK_CSS_Computed_Style * style = NULL;
   uint64_t version = 0;
   GLAY_DisplayRead d;
-  GLAY_Result r = c->tree->style(c->tree->user, n, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN), &style, &version, error);
+  GLAY_Result r = glay__gen_style(c, n, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN), &style, &version, error);
   *shown = true;
   if (r == GLAY_OK && style && (r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK) {
     *shown = d.kind != GLAY_DISPLAY_NONE;

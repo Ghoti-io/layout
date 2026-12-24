@@ -789,6 +789,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     c->inl.sa_given_user = options->sa_break_user;
   }
   c->inl.tree = c->tree;
+  c->inl.context = c;
   c->langs.a = a;
   glay__lang_table_next(&c->langs);
   c->inl.langs = &c->langs;
@@ -1844,7 +1845,7 @@ static GLAY_Result legend_candidate(GLAY_Context * c, GLAY_Node n, bool * conten
   GLAY_DisplayRead display;
   GLAY_Result r;
   *contents = *legend = false;
-  if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK || !style) {
+  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK || !style) {
     return r;
   }
   if ((r = glay__read_display(&c->props, style, &display, error)) == GLAY_OK) {
@@ -1975,7 +1976,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
     c->fragment_last = style && !glay__gen_fragments_on(&c->props, style);
   }
-  else if ((r = c->tree->style(c->tree->user, n, pseudo, &style, &version, error)) != GLAY_OK) {
+  else if ((r = glay__gen_style(c, n, pseudo, &style, &version, error)) != GLAY_OK) {
     return r;
   }
   if (!style) {
@@ -3055,21 +3056,6 @@ static GLAY_Result loose_text_check(GLAY_Context * c, GLAY_Node node, GLAY_Pseud
 
 /* ---- ::first-line and ::first-letter ---- */
 
-GLAY_Result glay__gen_parented_style(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent,
-    const GMARK_CSS_Computed_Style * first_line_parent, GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
-  uint64_t v = 0;
-  GLAY_Result r;
-  *out = NULL;
-  if ((r = c->tree->style_with_parents(c->tree->user, node, pseudo, parent, first_line_parent, out, &v, error)) != GLAY_OK) {
-    return r;
-  }
-  if (!*out) {
-    return glay__gen_fail(error, GLAY_ERR_INTERNAL, "The styled tree gave no style made from parents to a box it styles", "style_with_parents");
-  }
-  c->parented = true;
-  return GLAY_OK;
-}
-
 bool glay__gen_sets_anything(const GMARK_CSS_Computed_Style * s) {
   const GMARK_CSS_Cascaded * k;
   if (!s) {
@@ -3097,7 +3083,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
   GMARK_CSS_Computed_Style * s = NULL;
   uint64_t v = 0;
   GLAY_Result r;
-  if ((r = c->tree->style(c->tree->user, f->node, lp, &s, &v, error)) != GLAY_OK) {
+  if ((r = glay__gen_style(c, f->node, lp, &s, &v, error)) != GLAY_OK) {
     return r;
   }
   if (glay__gen_sets_anything(s)) {
@@ -3113,7 +3099,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
   }
   gmark_css_computed_free(s);
   s = NULL;
-  if ((r = c->tree->style(c->tree->user, f->node, tp, &s, &v, error)) != GLAY_OK) {
+  if ((r = glay__gen_style(c, f->node, tp, &s, &v, error)) != GLAY_OK) {
     return r;
   }
   if (glay__gen_sets_anything(s)) {
@@ -4162,7 +4148,6 @@ static GLAY_Result runin_follows(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_
    starts with another such block box, that one's first inline formatting context is the first, and the sequence waits
    for it. Each run-in is walked where it now is, as an inline-level box of this box's inline formatting context. */
 static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error) {
-  const GLAY_StyledTree * t = c->tree;
   const GMARK_CSS_Computed_Style ** styles;
   GLAY_Pseudo * before;
   GLAY_Node * list;
@@ -4221,7 +4206,7 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
          which only a marker reads: GLAY_GenContent). */
       GMARK_CSS_Computed_Style * os = NULL;
       uint64_t ov = 0;
-      if ((r = t->style(t->user, list[i], GLAY_PSEUDO_NONE, &os, &ov, error)) == GLAY_OK) {
+      if ((r = glay__gen_style(c, list[i], GLAY_PSEUDO_NONE, &os, &ov, error)) == GLAY_OK) {
         r = os ? glay__gen_generated_for(c, count, list[i], os, before[i], true, error)
                : glay__gen_fail(error, GLAY_ERR_INVALID, "The styled tree gave no style for an element it gave one before", "style");
       }
@@ -4432,7 +4417,7 @@ static GLAY_Result flow_push(GLAY_Context * c, size_t * count, size_t flow, GLAY
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory walking a named flow", NULL);
     }
     /* An anonymous box, so it has what it inherits, and no text says from what: its first region (which also gives its writing mode). */
-    if ((r = c->tree->style(c->tree->user, w->first_region, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, w->first_region, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK) {
       return r;
     }
     if (!style) {
@@ -4504,7 +4489,7 @@ static GLAY_Result flow_enter(GLAY_Context * c, size_t * count, const GLAY_Regio
   fr.aside_last = shown || last;
   if (shown) {
     uint64_t version = 0;
-    if ((r = c->tree->style(c->tree->user, node, GLAY_PSEUDO_NONE, &fr.contents, &version, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, node, GLAY_PSEUDO_NONE, &fr.contents, &version, error)) != GLAY_OK) {
       return r;
     }
     fr.style = fr.contents;
@@ -5408,7 +5393,7 @@ static GLAY_Result principal_body(GLAY_Context * c, GLAY_Node root, const GMARK_
     if (t->kind(t->user, k) != GLAY_NODE_ELEMENT || !(kn = t->html_name(t->user, k)) || strcmp(kn, "body") != 0) {
       continue;
     }
-    if ((r = t->style(t->user, k, GLAY_PSEUDO_NONE, &ks, &kv, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, k, GLAY_PSEUDO_NONE, &ks, &kv, error)) != GLAY_OK) {
       return r;
     }
     if (!ks) {
@@ -5461,7 +5446,6 @@ static bool overflow_visible(const GLAY_Context * c, const GMARK_CSS_Computed_St
    principal_body() finds, whatever the document mode). `*source` and `*style` (a reference the caller releases). */
 static GLAY_Result viewport_source(GLAY_Context * c, GLAY_Node root, GLAY_Node * source, GMARK_CSS_Computed_Style ** style,
     GLAY_Error * error) {
-  const GLAY_StyledTree * t = c->tree;
   GMARK_CSS_Computed_Style * rs = NULL;
   GMARK_CSS_Flow f;
   GLAY_Node body = NULL;
@@ -5469,7 +5453,7 @@ static GLAY_Result viewport_source(GLAY_Context * c, GLAY_Node root, GLAY_Node *
   GLAY_Result r;
   *source = NULL;
   *style = NULL;
-  if ((r = t->style(t->user, root, GLAY_PSEUDO_NONE, &rs, &v, error)) != GLAY_OK) {
+  if ((r = glay__gen_style(c, root, GLAY_PSEUDO_NONE, &rs, &v, error)) != GLAY_OK) {
     return r;
   }
   if (!rs) {
@@ -5482,7 +5466,7 @@ static GLAY_Result viewport_source(GLAY_Context * c, GLAY_Node root, GLAY_Node *
   if (body && overflow_visible(c, rs)) {
     GMARK_CSS_Computed_Style * bs = NULL;
     gmark_css_computed_free(rs);
-    if ((r = t->style(t->user, body, GLAY_PSEUDO_NONE, &bs, &v, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, body, GLAY_PSEUDO_NONE, &bs, &v, error)) != GLAY_OK) {
       return r;
     }
     if (!bs) {
@@ -5652,7 +5636,7 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     /* The root generates no box: the initial containing block is empty, in its writing mode all the same. */
     GMARK_CSS_Computed_Style * s = NULL;
     uint64_t v = 0;
-    if ((r = t->style(t->user, root, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, root, GLAY_PSEUDO_NONE, &s, &v, error)) != GLAY_OK) {
       return r;
     }
     r = principal_take(c, root, s, error);

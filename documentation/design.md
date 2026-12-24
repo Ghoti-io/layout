@@ -134,6 +134,10 @@ zoom or a style's device pixel ratio, on a length read out of the environment
 anywhere but in `src/core/space.c`, which gives it in device px, and on any 64
 written as a scale, so that each can change in one place.
 
+Which style a node has where its boxes are is asked of one function too,
+`glay__gen_style()` (`src/flow/gen_style.c`), and `tools/check-styles.sh` fails on
+a call of the styled tree's callback anywhere else in `src/flow`.
+
 ## 3. The constraint space: what crosses a subtree's boundary
 
 A mode reads only two things: its box's style and subtree, and the **constraint

@@ -333,7 +333,7 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
   GLAY_GenContent g;
   bool nonempty = false, item_inline, ok = false;
   Made made;
-  GLAY_Result r = c->tree->style(c->tree->user, f->node, pseudo, &style, &version, error);
+  GLAY_Result r = glay__gen_style(c, f->node, pseudo, &style, &version, error);
   if (r == GLAY_OK && !style && pseudo != GLAY_PSEUDO_MARKER) {
     /* A list item ::before, ::after or ::details-content always originates a marker (CSS Lists 3, 3.1): a tree that
        says it has none is wrong about its own pseudo-elements, as one that gives an element no style is. */

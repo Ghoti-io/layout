@@ -351,7 +351,7 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
   *into_it = false;
   *own = *up;
   own->node = n;
-  if ((r = t->style(t->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK) {
+  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &style, &version, error)) != GLAY_OK) {
     return r;
   }
   if (!style) {

@@ -94,7 +94,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
     GMARK_CSS_Computed_Style * ps = NULL;
     uint64_t pv = 0;
     bool any;
-    if ((r = c->tree->style(c->tree->user, n, typo[i], &ps, &pv, error)) != GLAY_OK) {
+    if ((r = glay__gen_style(c, n, typo[i], &ps, &pv, error)) != GLAY_OK) {
       return r;
     }
     any = glay__gen_sets_anything(ps);
@@ -244,7 +244,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
     if (!had && made.list_item) {
       GMARK_CSS_Computed_Style * ms = NULL;
       uint64_t mv = 0;
-      if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_MARKER, &ms, &mv, error)) != GLAY_OK) {
+      if ((r = glay__gen_style(c, n, GLAY_PSEUDO_MARKER, &ms, &mv, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         return r;
       }

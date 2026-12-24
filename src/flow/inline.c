@@ -1758,7 +1758,7 @@ static GLAY_Result contents_open(Build * b, GLAY_Node node, GLAY_Pseudo pseudo, 
   c->first = b->count;
   c->end = SIZE_MAX;
   c->efirst = b->ecount;
-  if ((r = env->tree->style(env->tree->user, node, pseudo, &style, &version, error)) != GLAY_OK) {
+  if ((r = glay__gen_style(env->context, node, pseudo, &style, &version, error)) != GLAY_OK) {
     return r;
   }
   if (style) {
