@@ -8978,11 +8978,16 @@ container (§12, "Line clamping") whose content is what is left of the flow. The
 the flow clamps in its place: the box tells it how many lines, and the height its
 automatic clamp point is found for. A flex or grid container clamps none.
 
+**Query containers and position options.** An element has one answer to a query, that of
+the first box there is of it, as a box in several fragments has that of its first. Each
+positioned box tries its position options for itself, and what is recorded for the element
+is the first's, so a later one begins with its base styles in every layout.
+
 *Refused by name:* where the contents have other styles in one fragment box than in
 another, a flex, grid or table container or a positioned box that goes on from one to
 the other, content that has other boxes or other text before the break, a named
 flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root, on
 scroll markers, their groups and scroll buttons; a positioned child of a grid container
-whose fragment boxes contain it, which its lines would place; and a fragment box that is
-a query container or has position options. `continue: paginate` has no text: its section says only
+whose fragment boxes contain it, which its lines would place; and a position option of a
+fragment box that sets what its contents say they inherit. `continue: paginate` has no text: its section says only
 that it is to be written.

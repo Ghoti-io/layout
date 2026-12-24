@@ -9,11 +9,11 @@ a flex, grid or table container, or a positioned box, that goes on in a fragment
 a footnote area as wide as its content	7.Z5b
 a footnote area of vertical text	7.Z5b
 a footnote area that is floated or positioned elsewhere	7.Z5b
-a fragment box that is a query container or has position options	7.Z1b
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1b
+a position option of a fragment box that its contents inherit from	7.Z1b
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box that is aligned in a flex or grid container that breaks	7.B4n

@@ -32,6 +32,7 @@
 #include "flow_internal.h"
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
+#include "region.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +43,52 @@ static void release(void * style) {
 
 static const GLAY_Box * containing_box(const GLAY_OofSolve * s, const GLAY_Oof * e) {
   return e->inline_cb ? e->cb_box : s->holder_box;
+}
+
+/* The style of box `b`, under `top`, inheriting from the styles above it as they now are, or from `under` where that is `top`. */
+static GLAY_Result style_under(const GLAY_StyledTree * t, const GLAY_Box * b, const GLAY_Box * top, const void * under, GMARK_CSS_Computed_Style ** out, GLAY_Error * error) {
+  const GLAY_Node node = (GLAY_Node)glay_box_node(b);
+  const GLAY_Box * up = glay_box_parent(b);
+  uint64_t version = 0;
+  while (up != top && (glay_box_anonymous(up) || glay__box_flow_root(up))) {
+    up = glay_box_parent(up);
+  }
+  return t->style_with_parents(t->user, node, glay_box_pseudo(b), (const GMARK_CSS_Computed_Style *)(up == top && under ? under : glay_box_style(up)), NULL, out, &version, error);
+}
+
+/* What fragment box `top` shows is not in it: that its option changes nothing for that is asked of the outermost boxes of it, and refused where
+   it does. */
+static GLAY_Result shown_same(GLAY_OofSolve * s, const GLAY_Box * top, GLAY_Error * error) {
+  const GLAY_StyledTree * t = s->tree;
+  const GLAY_Box * shown = glay__region_shown(top);
+  for (const GLAY_Box * b = shown ? glay_box_first_child(shown) : NULL; b;) {
+    const GLAY_Box * next = glay_box_anonymous(b) ? glay_box_first_child(b) : NULL;
+    const GLAY_Node node = (GLAY_Node)glay_box_node(b);
+    if (!glay_box_anonymous(b) && node && t->kind(t->user, node) == GLAY_NODE_ELEMENT) {
+      unsigned char x[GMARK_CSS_COMPUTED_HASH_LENGTH], y[GMARK_CSS_COMPUTED_HASH_LENGTH];
+      GMARK_CSS_Computed_Style * style = NULL, * was = NULL;
+      GLAY_Result r = style_under(t, b, top, NULL, &style, error);
+      if (r == GLAY_OK) {
+        r = style_under(t, b, top, glay__box_base_style(top), &was, error);
+      }
+      if (r != GLAY_OK) {
+        gmark_css_computed_free(style);
+        return r;
+      }
+      const bool same = !style || !was || (gmark_css_computed_hash(style, x) == GMARK_CSS_OK && gmark_css_computed_hash(was, y) == GMARK_CSS_OK && !memcmp(x, y, sizeof x));
+      gmark_css_computed_free(style);
+      gmark_css_computed_free(was);
+      if (!same) {
+        return s->refuse(s->user, top, "a position option of a fragment box that its contents inherit from", "7.Z1b", error);
+      }
+    }
+    while (!next && b != shown) {
+      next = glay_box_next_sibling(b);
+      b = glay_box_parent(b);
+    }
+    b = next;
+  }
+  return GLAY_OK;
 }
 
 /* An accepted property is not inherited, so a descendant sees an option only where it says `inherit`: with the option's
@@ -57,13 +104,7 @@ static GLAY_Result restyle_under(GLAY_OofSolve * s, const GLAY_Box * top, bool o
     if (!glay_box_anonymous(b) && node && t->kind(t->user, node) == GLAY_NODE_ELEMENT) {
       GMARK_CSS_Computed_Style * style = NULL;
       if (option) {
-        const GLAY_Box * up = glay_box_parent(b);
-        uint64_t version = 0;
-        while (up != top && glay_box_anonymous(up)) {
-          up = glay_box_parent(up);
-        }
-        GLAY_Result r = t->style_with_parents(t->user, node, glay_box_pseudo(b),
-            (const GMARK_CSS_Computed_Style *)glay_box_style(up), NULL, &style, &version, error);
+        GLAY_Result r = style_under(t, b, top, NULL, &style, error);
         if (r != GLAY_OK) {
           return r;
         }
@@ -77,7 +118,7 @@ static GLAY_Result restyle_under(GLAY_OofSolve * s, const GLAY_Box * top, bool o
     }
     b = next;
   }
-  return GLAY_OK;
+  return option ? shown_same(s, top, error) : GLAY_OK;
 }
 
 /* Give the box of `e` the styles with entry `option`; `*is` false, and no change, where it is no option. */
@@ -277,7 +318,7 @@ GLAY_Result glay__fallback_begin(GLAY_OofSolve * s, const GLAY_Oof * e, const GL
       return r;
     }
   }
-  if (recorded != GLAY_POSITION_OPTION_NONE && recorded >= count) {
+  if (recorded != GLAY_POSITION_OPTION_NONE && (recorded >= count || glay__region_later(box))) {
     recorded = GLAY_POSITION_OPTION_NONE;
   }
   /* A containing block that is another box's is a fallback-sensitive change, which only layout sees. */

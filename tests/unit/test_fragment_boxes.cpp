@@ -784,6 +784,50 @@ TEST(FragmentBoxes, FlexAndGridContainers) {
   EXPECT_EQ(Seen("<fieldset id=a style='display:-webkit-box;margin:0;padding:0;border:0'>" + three + "</fieldset>", sheet).of("a"), "0,0 100x20 A|B| 0,20 100x20 C|");
 }
 
+// "The size of the query container's principal box": of its fragment boxes, that of the first there is.
+TEST(FragmentBoxes, AQueryContainer) {
+  const std::string base = "#a{width:100px;height:20px;container-type:inline-size} #a::nth-fragment(n+2){width:40px} p{margin-left:10cqw}";
+  const std::string body = "<div id=a><p id=q>A<br>B<br>C</p></div>", wide = "@container (min-width:60px){#q{line-height:20px}}";
+  const auto q = [&](const std::string & css) { return Seen(body, base + css).of("q"); };
+  EXPECT_EQ(q(""), "10,0 90x20 A|B| 10,20 30x10 C|");
+  EXPECT_EQ(q(wide), "10,0 90x20 A| 10,20 30x20 B| 10,40 30x20 C|");
+  EXPECT_EQ(q("#a::nth-fragment(1){display:none}" + wide), "4,0 36x20 A|B| 4,20 36x10 C|");
+  EXPECT_EQ(q("#a{container-type:size}" + wide), "10,0 90x20 A| 10,20 30x20 B| 10,40 30x20 C|");
+  // One in a box whose contents have other styles is one container still.
+  EXPECT_EQ(Seen("<div id=a><section><p id=q>A</p><p>B</p><p>C</p></section></div>",
+                "#a{width:100px;height:20px} #a::nth-fragment(2){color:red;width:50px} section{container-type:inline-size} p{margin-left:10cqw}").of("a"),
+      "0,0 100x20 A|B| 0,20 50x20 C|");
+}
+
+// Each positioned box tries the options, and the element's record is the first's.
+TEST(FragmentBoxes, PositionOptions) {
+  const std::string sheet = "#w{position:relative;width:200px;height:100px} #a{position:absolute;left:0;top:90px;width:50px;height:20px;position-try-fallbacks:--x,--y}"
+                            "@position-try --x{top:95px} @position-try --y{top:5px} #a::nth-fragment(2){top:40px}";
+  const std::string body = "<div id=w><div id=a>A<br>B<br>C</div></div>";
+  Seen r(body, sheet);
+  const std::string want = "0,5 50x20 A|B| 0,40 50x20 C|";
+  EXPECT_EQ(r.of("a"), want);
+  for (int i = 0; i < 2; i++) {
+    size_t n = 0;
+    const GLAY_PositionChoice * c = glay_context_position_choices(r.cx.c, &n);
+    ASSERT_EQ(n, 1u);
+    EXPECT_EQ(c[0].option, 1u);
+    ASSERT_EQ(gmark_cssom_document_set_position_option(r.p.doc, c[0].element, nullptr, 0, c[0].option, &c[0].containing_flow), GMARK_CSS_OK);
+    r.p.sync();
+    r.layout();
+    EXPECT_EQ(r.of("a"), want) << i;
+  }
+  // The later one too.
+  EXPECT_EQ(Seen(body, sheet + "#a::nth-fragment(1){top:40px} #a::nth-fragment(2){top:90px}").of("a"), "0,40 50x20 A|B| 0,5 50x20 C|");
+  // What is in it may say that it inherits what an option sets: then the option is not for it alone.
+  const auto refused = [&](const std::string & css) {
+    const Seen of("<div id=w><div id=a><p>A</p></div></div>", sheet + css, false);
+    return of.cx.refused.features.empty() ? std::string() : of.cx.refused.features[0];
+  };
+  EXPECT_EQ(refused("p{margin-left:inherit}"), "");
+  EXPECT_EQ(refused("p{position:relative;top:inherit}"), "a position option of a fragment box that its contents inherit from (7.Z1b)");
+}
+
 TEST(FragmentBoxes, WhatIsRefused) {
   const auto refused = [&](const std::string & css, const std::string & body = "<div id=a>a<i>b</i></div>") {
     const Seen r(body, css, false);

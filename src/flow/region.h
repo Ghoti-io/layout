@@ -59,11 +59,13 @@ typedef struct GLAY_RegionRecord {
   GLAY_BlockModeData data; ///< The mode's `ctx`, so first.
   GLAY_Mode mode;
   struct GLAY_RegionRecord * next;
+  const struct GLAY_RegionRecord * prev; ///< Before it in its chain.
   GLAY_Node node;
   GLAY_Box * box;     ///< The region flow content box: the anonymous box in the region that its part of the flow is in.
   GLAY_NamedFlow * flow; ///< Which it shows.
   bool first;         ///< Of its chain.
   uint64_t number;    ///< A fragment box's, from 1.
+  bool later;         ///< And there is one of the same element before it.
   size_t tree;        ///< Which of the flow's boxes it shows (GLAY_NamedFlow::trees); SIZE_MAX: there is one root.
   /* What the layout of its box found. */
   bool seen;          ///< It has a fragment.
@@ -117,6 +119,10 @@ bool glay__region_content(const GLAY_Box * box);
 const GLAY_Box * glay__region_flex(const GLAY_Box * box);
 /** Whether what is in `box` is clamped, if `box` is a line-clamp container, in the root of the flow it is a fragment box for. */
 bool glay__region_clamped(const GLAY_Box * box);
+/** Whether `box` is a fragment box after the first there is of its element: what is known by element is of that one. */
+bool glay__region_later(const GLAY_Box * box);
+/** The root of the flow that fragment box `box` shows a part of; NULL: it is no fragment box. */
+const GLAY_Box * glay__region_shown(const GLAY_Box * box);
 /** Whether `child` is a child of the grid container that `box` is a fragment box of. */
 bool glay__region_grid_child(const GLAY_Box * box, const GLAY_Box * child);
 /** What styles are asked for in for what is in `root`, the root of a flow whose glay__box_set_around() was called: NULL for nothing. */

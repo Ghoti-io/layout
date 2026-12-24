@@ -597,6 +597,7 @@ GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, uint64_t
   k->flow = f;
   k->first = !f->regions;
   k->number = number;
+  k->prev = f->last_region;
   k->held = k->tree = SIZE_MAX;
   if (f->last_region) {
     f->last_region->next = k;
@@ -704,6 +705,16 @@ const GLAY_Box * glay__region_flex(const GLAY_Box * box) {
 bool glay__region_clamped(const GLAY_Box * box) {
   const GLAY_RegionRecord * k = record_of(box);
   return k && k->number;
+}
+
+bool glay__region_later(const GLAY_Box * box) {
+  const GLAY_RegionRecord * k = glay__box_region(box) ? record_of(box) : NULL;
+  return k && k->number && k->prev && k->prev->number && k->prev->node == k->node;
+}
+
+const GLAY_Box * glay__region_shown(const GLAY_Box * box) {
+  const GLAY_RegionRecord * k = glay__box_region(box) ? record_of(box) : NULL;
+  return k && k->number ? root_of(k) : NULL;
 }
 
 bool glay__region_grid_child(const GLAY_Box * box, const GLAY_Box * child) {

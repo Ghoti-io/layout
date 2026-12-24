@@ -302,7 +302,6 @@ done:
 GLAY_Result glay__gen_fragment_tree(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Node n, const GMARK_CSS_Computed_Style * box, uint64_t number, bool inside,
     GLAY_Error * error) {
   const size_t kept = sizeof f->checked / sizeof f->checked[0];
-  GMARK_CSS_Container_Info info;
   GLAY_FlowChecked now;
   bool same = false;
   GLAY_Result r = GLAY_OK;
@@ -320,9 +319,6 @@ GLAY_Result glay__gen_fragment_tree(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_N
   }
   if (f->own && (r = tree_find(c, f, n, box, number, inside, now.value, error)) != GLAY_OK) { /* (what is in a named flow has another parent) */
     return r;
-  }
-  if ((gmark_css_container_info(box, &info) == GMARK_CSS_OK && info.types) || gmark_css_computed_position_option_count(box)) {
-    r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a fragment box that is a query container or has position options", "7.Z1b", error);
   }
   if (r == GLAY_OK) {
     now.tree = f->tree_next;

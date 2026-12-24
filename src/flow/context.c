@@ -563,7 +563,7 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
   if (glay_fragment_part(f) != GLAY_FRAGMENT_FIRST) {
     return GLAY_OK; /* a box in several fragmentainers has one answer, and its styles one size to be computed with: its first fragment's */
   }
-  if (b && !glay_box_anonymous(b) && cq_box(b) && glay_box_node(b) && glay_box_style(b)) {
+  if (b && !glay_box_anonymous(b) && cq_box(b) && glay_box_node(b) && glay_box_style(b) && !glay__region_later(b)) {
     const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
     GMARK_CSS_Container_Info info;
     uint32_t types;
@@ -6584,7 +6584,7 @@ static GLAY_Result list_choices(GLAY_Context * c, GLAY_Error * error) {
     for (const GLAY_Box * b = first; b;) {
       const GLAY_PositionState * st = glay__box_position_state(b);
       const GLAY_Box * next = glay_box_first_child(b);
-      if (st->has_options && st->placed) {
+      if (st->has_options && st->placed && !glay__region_later(b)) {
         if (c->choice_count == c->choice_capacity) {
           size_t capacity = c->choice_capacity ? c->choice_capacity * 2 : 8;
           GLAY_PositionChoice * grown =
