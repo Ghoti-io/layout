@@ -8949,8 +8949,13 @@ region after them has any of it unless a box is the last for its style. What it 
 inherits from its own parent and not from the boxes. One that is in the flow it names is
 no region (CSS Regions 1), and its boxes divide what is in it.
 
+**Pseudo-elements.** A `::before`, an `::after`, a `::backdrop` and what is in a `details`
+below its summary (`::details-content`) are divided too. Every box has the style of the
+pseudo-element, which `::nth-fragment()` does not follow, and its text, its images and
+its marker are in a flow as an element's content is.
+
 *Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
-the subject of a selector; `continue: fragments` on flex and grid containers, on the root
-and on pseudo-elements; and a fragment box that clamps its lines, or that is a query
+the subject of a selector; `continue: fragments` on flex and grid containers, on the root,
+on scroll markers, their groups and scroll buttons; and a fragment box that clamps its lines, or that is a query
 container or has position options. `continue: paginate` has no text: its section says only
 that it is to be written.

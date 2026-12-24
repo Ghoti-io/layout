@@ -57,21 +57,33 @@ struct Seen {
   ~Seen() {
     glay_layout_result_unref(r);
   }
-  // What is seen of `#id`, `x,y wxh` for each of its fragments but a flow's, and the text of the lines in it, `|` after each.
-  std::string of(const std::string & id) const {
+  // What is seen of `#id`, or of its pseudo-element, `x,y wxh` for each of its fragments but a flow's, and the text of the lines in it, `|` after each.
+  std::string of(const std::string & id, GLAY_Pseudo pseudo = GLAY_PSEUDO_NONE) const {
     std::string out;
     if (!r) {
       return "none";
     }
-    walk(glay_layout_result_fragment(r), 0, 0, p.el(("#" + id).c_str()), false, out);
+    walk(glay_layout_result_fragment(r), 0, 0, p.el(("#" + id).c_str()), pseudo, false, out);
     return out;
+  }
+  // The box of the first fragment of `#id`.
+  const GLAY_Box * box(const std::string & id) const {
+    return r ? find(glay_layout_result_fragment(r), p.el(("#" + id).c_str())) : nullptr;
   }
 
 private:
+  static const GLAY_Box * find(const GLAY_Fragment * f, const void * node) {
+    const GLAY_Box * b = glay_fragment_box(f);
+    const GLAY_Box * found = b && !glay_box_anonymous(b) && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE ? b : nullptr;
+    for (size_t i = 0; !found && i < glay_fragment_child_count(f); i++) {
+      found = find(glay_fragment_child(f, i), node);
+    }
+    return found;
+  }
   static std::string px(GLAY_Unit u) {
     return num(glay_unit_to_px(u));
   }
-  static void walk(const GLAY_Fragment * f, double x, double y, const void * node, bool in, std::string & out) {
+  static void walk(const GLAY_Fragment * f, double x, double y, const void * node, GLAY_Pseudo pseudo, bool in, std::string & out) {
     for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
       const GLAY_Fragment * k = glay_fragment_child(f, i);
       const GLAY_Box * b = glay_fragment_box(k);
@@ -80,7 +92,7 @@ private:
       if (glay_fragment_child_suppressed(f, i)) {
         continue;
       }
-      const bool self = b && !glay_box_anonymous(b) && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE;
+      const bool self = b && !glay_box_anonymous(b) && glay_box_node(b) == node && glay_box_pseudo(b) == pseudo;
       if (self) {
         const GLAY_LogicalSize s = glay_fragment_size(k);
         out += (out.empty() ? "" : " ") + num(kx) + "," + num(ky) + " " + px(s.inline_size) + "x" + px(s.block_size) + " ";
@@ -102,7 +114,7 @@ private:
           out += plain + "|";
         }
       }
-      walk(k, kx, ky, node, in || self, out);
+      walk(k, kx, ky, node, pseudo, in || self, out);
     }
   }
   static std::string num(double v) {
@@ -435,6 +447,7 @@ TEST(FragmentBoxes, ARunInStaysBeforeThem) {
   EXPECT_EQ(r.of("z"), "0,30 1280x0 ");
   // One in it goes into a block that is in it, as elsewhere.
   rows({{"width:50px;height:10px", "<div id=r>R</div><p>A</p><p>B</p>", "0,0 50x10 RA| 0,10 50x10 B|"}}, "#r{display:run-in}");
+  rows({{"width:50px;height:10px", "<p>A</p><p>B</p>", "0,0 50x10 xA| 0,10 50x10 B|"}}, "#a::before{content:'x';display:run-in}");
 }
 
 // The boxes of a cell are siblings, so cells of its row, each in a column of the table's own; those of a caption are captions.
@@ -471,6 +484,9 @@ TEST(FragmentBoxes, FieldsetsAndLegends) {
   const Seen set("<fieldset id=a style='height:20px'><legend id=l>L</legend>A<br>B<br>C<br>D</fieldset>", sheet);
   EXPECT_EQ(set.of("l"), "2,0 10x10 L|");
   EXPECT_EQ(set.of("a"), "0,0 104x24 L|A| 0,24 104x24 B|C| 0,48 104x24 D|");
+  const GLAY_Box * l = set.box("l");
+  ASSERT_NE(l, nullptr);
+  EXPECT_EQ(glay_box_first_child(glay_box_parent(l)), l) << "before the content, as in the document";
 }
 
 // An atomic run-in is a block container: each of its boxes goes where it goes.
@@ -490,6 +506,9 @@ TEST(FragmentBoxes, InANamedFlow) {
   const Seen content("<div id=a style='flow-into:x content'>A<br>B</div><div id=r></div>", sheet + "#a::nth-fragment(1){margin-left:7px}");
   EXPECT_EQ(content.of("a"), "7,0 1273x10 ");
   EXPECT_EQ(content.of("r"), "0,10 50x20 A|B|");
+  // A region that is in its content is in the flow it goes into, which is laid out after the one that region shows.
+  const Seen holds("<div id=a style='flow-into:x content'>A<div id=k></div></div><div id=r></div><div id=c>C</div>", sheet + "#c{flow-into:y} #k{flow-from:y}");
+  EXPECT_EQ(holds.of("r"), "0,10 50x20 A|C|");
 }
 
 // A region with it has as many boxes as what is left of the flow needs, each a region of the chain. None after them has any of it, but where
@@ -504,12 +523,67 @@ TEST(FragmentBoxes, ARegion) {
   const Seen closed(body, sheet + "#a::nth-fragment(2){continue:normal}");
   EXPECT_EQ(closed.of("a"), "0,10 50x10 B| 0,20 50x10 C|");
   EXPECT_EQ(closed.of("s"), "0,30 50x10 D|");
+  // With no box for the rest there is none for the regions after it either.
+  const Seen none(body, sheet + "#a::nth-fragment(n+2){display:none}");
+  EXPECT_EQ(none.of("a"), "0,10 50x10 B|");
+  EXPECT_EQ(none.of("s"), "0,20 50x10 ");
   // What is in the flow inherits from its own parent, not from a box that shows it.
   const Seen style(body, sheet + "#a::nth-fragment(1){color:red;font-size:20px}");
   EXPECT_EQ(style.of("a"), "0,10 50x10 B| 0,20 50x10 C| 0,30 50x10 D|");
   // In what it names it is no region, and its boxes are of what is in it.
   const Seen cyclic("<div id=c>X<div id=a>A<br>B</div></div><div id=r></div>", "#c{flow-into:x} #a,#r{flow-from:x;width:50px} #a{height:10px}");
   EXPECT_EQ(cyclic.of("a"), "0,10 50x10 A| 0,20 50x10 B|");
+}
+
+// A ::before and an ::after with a box of their own are divided as an element is, and so is what is in a `details` below its summary.
+TEST(FragmentBoxes, PseudoElements) {
+  const std::string three = "{content:'A\\a B\\a C';white-space:pre;continue:fragments;width:50px;height:10px;display:";
+  const auto before = [&](const std::string & more, const std::string & sheet = "") { return new Seen("<div id=p>D</div><p id=z></p>", "#p::before" + three + more + "}" + sheet); };
+  std::unique_ptr<Seen> r(before("block"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,0 50x10 A| 0,10 50x10 B| 0,20 50x10 C|");
+  EXPECT_EQ(r->of("p"), "0,0 1280x40 A|B|C|D|");
+  r.reset(before("inline-block"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,0 50x10 A| 50,0 50x10 B| 100,0 50x10 C|");
+  r.reset(before("block;float:left"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,0 50x10 A| 50,0 50x10 B| 100,0 50x10 C|");
+  r.reset(before("block;position:absolute;top:5px"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,5 50x10 A| 0,5 50x10 B| 0,5 50x10 C|");
+  r.reset(before("block;max-lines:2;height:auto"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,0 50x20 A|B| 0,20 50x10 C|");
+  r.reset(before("block;height:30px;columns:2;column-gap:0;column-fill:auto"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,0 50x30 A|B|C|");
+  // It is counted once, and has one marker.
+  r.reset(before("list-item;list-style:decimal inside", "body{counter-reset:k} #p::before{counter-increment:k list-item} #z::before{content:counter(k)}"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,0 50x10 1. A| 0,10 50x10 B| 0,20 50x10 C|");
+  EXPECT_EQ(r->of("z"), "0,40 1280x10 1|");
+  // (The marker is first where the text is in the columns of the box, too.)
+  const Seen columns("<div id=p></div>", "#p::before{content:'A\\a B';white-space:pre;display:list-item;list-style:decimal inside;columns:2;column-gap:0;width:100px}");
+  EXPECT_EQ(columns.of("p", GLAY_PSEUDO_BEFORE), "0,0 100x10 1. A|B|");
+  // Its first letter is not that of the element around it, as it is no part of that formatting context, and nothing after it is.
+  r.reset(before("block;height:20px", "#p::first-letter{font-size:20px;line-height:20px}"));
+  EXPECT_EQ(r->of("p", GLAY_PSEUDO_BEFORE), "0,0 50x20 A|B| 0,20 50x20 C|");
+  EXPECT_EQ(r->of("p"), "0,0 1280x50 A|B|C|D|");
+  // In an element that has boxes too, which are found with it.
+  const Seen in("<div id=a style='width:100px;height:20px'>D</div>", "#a::after" + three + "block}");
+  EXPECT_EQ(in.of("a"), "0,0 100x20 D|A| 0,20 100x20 B|C|");
+  EXPECT_EQ(in.of("a", GLAY_PSEUDO_AFTER), "0,10 50x10 A| 0,20 50x10 B| 0,30 50x10 C|");
+  // What is in a `details`, with the pseudo-elements that are in that, but not its summary.
+  const std::string sheet = "summary{display:block} #d::details-content{continue:fragments;height:20px;width:100px}";
+  const Seen d("<details id=d open><summary id=s>S</summary>A<br>B<p id=q>C</p></details>", sheet + "#d::details-content::before{content:'x';display:block}");
+  EXPECT_EQ(d.of("s"), "0,0 1280x10 S|");
+  EXPECT_EQ(d.of("d", GLAY_PSEUDO_DETAILS_CONTENT), "0,10 100x20 x|A| 0,30 100x20 B|C|");
+  EXPECT_EQ(d.of("q"), "0,40 100x10 C|");
+  const Seen closed("<details id=d><summary id=s>S</summary>A<br>B<br>C</details><p id=z></p>", sheet);
+  EXPECT_EQ(closed.of("z"), "0,30 1280x0 ") << "what is skipped makes no box more";
+  // What is in it may be divided itself.
+  const Seen deep("<details id=d open><summary>S</summary><p id=q>A<br>B<br>C</p></details>", sheet + "#q{continue:fragments;height:10px;width:50px}");
+  EXPECT_EQ(deep.of("d", GLAY_PSEUDO_DETAILS_CONTENT), "0,10 100x20 A|B| 0,30 100x20 C|");
+  EXPECT_EQ(deep.of("q"), "0,10 50x10 A| 0,20 50x10 B| 0,30 50x10 C|");
+  // The summary is not in that, so what has boxes in it has them where nothing below it is shown.
+  const Seen inner("<details id=d><summary><p id=q>A<br>B<br>C</p></summary>D</details>", sheet + "#q{continue:fragments;height:20px;width:100px}");
+  EXPECT_EQ(inner.of("q"), "0,0 100x20 A|B| 0,20 100x20 C|");
+  const Seen both("<details id=d open><summary>S</summary>A</details>", sheet + "#d::details-content::after" + three + "block}");
+  EXPECT_EQ(both.of("d", GLAY_PSEUDO_DETAILS_CONTENT), "0,10 100x20 A|A| 0,30 100x20 B|C|");
 }
 
 TEST(FragmentBoxes, WhatIsRefused) {
@@ -539,9 +613,9 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(refused("#a::nth-fragment(1){continue:collapse;max-lines:1}"), "a fragment box that clamps its lines (7.Z1b);");
   EXPECT_EQ(refused("#a{display:flex}"), "continue: fragments on a flex or grid container (7.Z1b);");
   EXPECT_EQ(refused("#a{display:inline-grid}"), "continue: fragments on a flex or grid container (7.Z1b);");
-  const std::string rest = "continue: fragments on the root or a pseudo-element (7.Z1b);";
-  EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), rest);
-  EXPECT_EQ(refused("#a{continue:normal} #a::before{content:'x';display:block;continue:fragments}"), rest);
+  const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1b);";
+  EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), "continue: fragments on the root (7.Z1b);");
+  EXPECT_EQ(refused("#a{continue:normal;overflow:scroll;height:9px} #a::scroll-button(down){content:'x';display:block;continue:fragments}"), scrolls);
   // An inline box and a table's rows have nothing to divide.
   EXPECT_EQ(refused("#a{display:inline}"), "");
   EXPECT_EQ(refused("#a{display:table-row}"), "");

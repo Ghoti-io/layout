@@ -342,6 +342,28 @@ uint64_t glay__box_epoch(const GLAY_Box * box) {
   return box->tree->mutations + 1;
 }
 
+GLAY_Box * glay__box_last_child(const GLAY_Box * box) {
+  return box->last_child;
+}
+
+void glay__box_move_to_start(GLAY_Box * box) {
+  GLAY_Box * parent = box->parent;
+  GLAY_Box * before = parent->first_child;
+  box->tree->mutations++;
+  if (before == box) {
+    return;
+  }
+  while (before->next_sibling != box) {
+    before = before->next_sibling;
+  }
+  before->next_sibling = box->next_sibling;
+  if (parent->last_child == box) {
+    parent->last_child = before;
+  }
+  box->next_sibling = parent->first_child;
+  parent->first_child = box;
+}
+
 void glay__box_move_to_end(GLAY_Box * box) {
   GLAY_Box * parent = box->parent;
   box->tree->mutations++;

@@ -41,6 +41,7 @@ extern "C" {
 /** How many boxes an element has in the box tree that is next made. */
 typedef struct GLAY_FragmentCount {
   GLAY_Node node;
+  GLAY_Pseudo pseudo;
   uint64_t boxes;
   uint64_t few;  ///< With so many something was left over; 0 for none tried.
   uint64_t many; ///< With so many nothing was; 0 for none tried.
@@ -49,15 +50,15 @@ typedef struct GLAY_FragmentCount {
 /** The search for them all. It outlives the box trees it has made. */
 typedef struct GLAY_FragmentSearch {
   bool on; ///< The box tree is one of a search; else the last was the answer, and what changes begins another.
-  GLAY_FragmentCount * counts; ///< An open addressing table, by node; a free place has a NULL one.
+  GLAY_FragmentCount * counts; ///< An open addressing table, by node and pseudo-element; a free place has a NULL one.
   size_t count, cap;
 } GLAY_FragmentSearch;
 
-/** The entry of `n`, or a place without a node; NULL for an empty table. */
-GLAY_FragmentCount * glay__gen_count_at(const GLAY_FragmentSearch * search, GLAY_Node n);
+/** The entry of `n`, or of its pseudo-element, or a place without a node; NULL for an empty table. */
+GLAY_FragmentCount * glay__gen_count_at(const GLAY_FragmentSearch * search, GLAY_Node n, GLAY_Pseudo pseudo);
 
-/** The entry of `n`, made with one box if there is none; NULL when there is no memory for it. */
-GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * allocator, GLAY_FragmentSearch * search, GLAY_Node n);
+/** That entry, made with one box if there is none; NULL when there is no memory for it. */
+GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * allocator, GLAY_FragmentSearch * search, GLAY_Node n, GLAY_Pseudo pseudo);
 
 /** Whether `style` is one of an element with fragment boxes. */
 bool glay__gen_fragments_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
@@ -65,8 +66,11 @@ bool glay__gen_fragments_on(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 /** Refuse what the style `box` of a fragment box of `n` asks that is not built. */
 GLAY_Result glay__gen_fragment_check(GLAY_Context * c, GLAY_NamedFlow * flow, GLAY_Node n, const GMARK_CSS_Computed_Style * box, GLAY_Error * error);
 
-/** Whether box `number` of element `n`, just made or found to be `display: none`, has one after it in this box tree. */
-bool glay__gen_fragment_more(GLAY_Context * c, GLAY_Node n, uint64_t number);
+/** Whether pseudo-element `pseudo` may have fragment boxes. */
+bool glay__gen_fragments_pseudo(GLAY_Pseudo pseudo);
+
+/** Whether box `number` of element `n`, or of its pseudo-element, just made or found to be `display: none`, has one after it in this box tree. */
+bool glay__gen_fragment_more(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, uint64_t number);
 
 /** A layout begins that keeps nothing of the last. `*again`: the box tree has the boxes of another search, so it is to be made again. */
 void glay__gen_fragments_begin(GLAY_Context * c, bool * again);

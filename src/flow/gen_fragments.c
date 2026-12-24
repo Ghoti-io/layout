@@ -39,28 +39,40 @@ bool glay__gen_fragments_on(const GLAY_FlowProps * props, const GMARK_CSS_Comput
   return glay__is_keyword(gmark_css_computed_root(style, props->continue_), "fragments");
 }
 
+bool glay__gen_fragments_pseudo(GLAY_Pseudo pseudo) {
+  switch (pseudo) {
+  case GLAY_PSEUDO_BEFORE:
+  case GLAY_PSEUDO_AFTER:
+  case GLAY_PSEUDO_BACKDROP:
+  case GLAY_PSEUDO_DETAILS_CONTENT:
+  case GLAY_PSEUDO_DETAILS_CONTENT_BEFORE:
+  case GLAY_PSEUDO_DETAILS_CONTENT_AFTER: return true;
+  default: return false;
+  }
+}
+
 /* ---- the counts ---- */
 
-static size_t count_hash(GLAY_Node n, size_t cap) {
-  uint64_t x = (uint64_t)(uintptr_t)n;
+static size_t count_hash(GLAY_Node n, GLAY_Pseudo pseudo, size_t cap) {
+  uint64_t x = (uint64_t)(uintptr_t)n + (uint64_t)pseudo;
   x ^= x >> 33;
   x *= UINT64_C(0xff51afd7ed558ccd);
   x ^= x >> 33;
   return (size_t)x & (cap - 1);
 }
 
-GLAY_FragmentCount * glay__gen_count_at(const GLAY_FragmentSearch * s, GLAY_Node n) {
+GLAY_FragmentCount * glay__gen_count_at(const GLAY_FragmentSearch * s, GLAY_Node n, GLAY_Pseudo pseudo) {
   size_t j;
   if (!s->cap) {
     return NULL;
   }
-  for (j = count_hash(n, s->cap); s->counts[j].node && s->counts[j].node != n; j = (j + 1) & (s->cap - 1)) {
+  for (j = count_hash(n, pseudo, s->cap); s->counts[j].node && (s->counts[j].node != n || s->counts[j].pseudo != pseudo); j = (j + 1) & (s->cap - 1)) {
   }
   return &s->counts[j];
 }
 
-GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * a, GLAY_FragmentSearch * s, GLAY_Node n) {
-  GLAY_FragmentCount * at = glay__gen_count_at(s, n);
+GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * a, GLAY_FragmentSearch * s, GLAY_Node n, GLAY_Pseudo pseudo) {
+  GLAY_FragmentCount * at = glay__gen_count_at(s, n, pseudo);
   if (at && at->node) {
     return at;
   }
@@ -72,14 +84,14 @@ GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * a, GLAY_FragmentS
     }
     for (size_t i = 0; i < s->cap; i++) {
       if (s->counts[i].node) {
-        *glay__gen_count_at(&next, s->counts[i].node) = s->counts[i];
+        *glay__gen_count_at(&next, s->counts[i].node, s->counts[i].pseudo) = s->counts[i];
       }
     }
     a->free_fn(a->ctx, s->counts);
     *s = next;
-    at = glay__gen_count_at(s, n);
+    at = glay__gen_count_at(s, n, pseudo);
   }
-  *at = (GLAY_FragmentCount){.node = n, .boxes = 1};
+  *at = (GLAY_FragmentCount){.node = n, .pseudo = pseudo, .boxes = 1};
   s->count++;
   return at;
 }
@@ -89,11 +101,12 @@ void glay__gen_fragments_free(const GLAY_Allocator * a, GLAY_FragmentSearch * s)
   memset(s, 0, sizeof *s);
 }
 
-bool glay__gen_fragment_more(GLAY_Context * c, GLAY_Node n, uint64_t number) {
-  const GLAY_FragmentCount * at = glay__gen_count_at(&c->fragments, n);
+bool glay__gen_fragment_more(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, uint64_t number) {
+  const GLAY_FragmentCount * at = glay__gen_count_at(&c->fragments, n, pseudo);
   /* "If a fragment box has a computed value of continue other than fragments then that fragment box is the last fragment." */
-  glay__gen_region_at(&c->regions, n)->closed = c->fragment_last;
-  return !c->fragment_last && at && at->node && number < at->boxes;
+  const bool last = pseudo == GLAY_PSEUDO_NONE && c->fragment_last; /* (every box of a pseudo-element has its style) */
+  glay__gen_region_at(&c->regions, n, pseudo)->closed = last;
+  return !last && at && at->node && number < at->boxes;
 }
 
 void glay__gen_fragments_begin(GLAY_Context * c, bool * again) {
@@ -133,12 +146,15 @@ static GLAY_Result count_grow(const GLAY_Context * c, GLAY_FragmentCount * k, ui
   return GLAY_OK;
 }
 
-/* `n` has fewer boxes than were laid out: with how many something is left over in what it is in was found with more in them. */
-static void around_forget(const GLAY_Context * c, GLAY_FragmentSearch * s, GLAY_Node n) {
-  while ((n = c->tree->parent(c->tree->user, n))) {
-    GLAY_FragmentCount * k = glay__gen_count_at(s, n);
-    if (k && k->node) {
-      k->few = 0;
+/* What `of` counts has fewer boxes than were laid out: with how many something is left over in what it is in was found with more in them. */
+static void around_forget(const GLAY_Context * c, GLAY_FragmentSearch * s, const GLAY_FragmentCount * of) {
+  static const GLAY_Pseudo kHolds[] = {GLAY_PSEUDO_NONE, GLAY_PSEUDO_DETAILS_CONTENT};
+  for (GLAY_Node n = of->pseudo == GLAY_PSEUDO_NONE ? c->tree->parent(c->tree->user, of->node) : of->node; n; n = c->tree->parent(c->tree->user, n)) {
+    for (size_t i = 0; i < sizeof kHolds / sizeof kHolds[0]; i++) {
+      GLAY_FragmentCount * k = glay__gen_count_at(s, n, kHolds[i]);
+      if (k && k->node && k != of) {
+        k->few = 0;
+      }
     }
   }
 }
@@ -157,7 +173,7 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
       continue;
     }
     f = &c->regions.flows[e->from];
-    if (!(k = glay__gen_count_of(c->a, s, e->node))) {
+    if (!(k = glay__gen_count_of(c->a, s, e->node, e->pseudo))) {
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting fragment boxes", NULL);
     }
     left = f->own && f->left;
@@ -184,7 +200,7 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
       /* Boxes with nothing in them "would otherwise" not be there, and what is around the others may be another without them. */
       k->many = boxes;
       k->boxes = used;
-      around_forget(c, s, k->node);
+      around_forget(c, s, k);
     }
     *again = *again || k->boxes != boxes;
   }

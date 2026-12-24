@@ -299,7 +299,7 @@ static GLAY_Result unseen(GLAY_Context * c, GLAY_Node n, bool counts, bool conta
   GLAY_Result r = unseen_enter(c, &w, n, counts, around, error);
   while (r == GLAY_OK && w.count) {
     if (next && t->kind(t->user, next) == GLAY_NODE_ELEMENT) {
-      if (c->paging && !w.unnoted && c->regions.on && glay__gen_region_find(&c->regions, next) &&
+      if (c->paging && !w.unnoted && c->regions.on && glay__gen_region_find(&c->regions, next, GLAY_PSEUDO_NONE) &&
           (r = glay__gen_refuse(c, next, GLAY_PSEUDO_NONE, "flow-into or flow-from in a running element, or in one with no box, of a document in pages", "7.Z2b", error)) != GLAY_OK) {
         break;
       }

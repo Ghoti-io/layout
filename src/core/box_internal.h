@@ -407,6 +407,12 @@ void glay__box_set_skip(GLAY_Box * box, const GLAY_BoxSkip * skip);
 /* Never NULL for a box: zero when it does not skip. */
 const GLAY_BoxSkip * glay__box_skip(const GLAY_Box * box);
 
+/** The last of its children, or NULL. */
+GLAY_Box * glay__box_last_child(const GLAY_Box * box);
+
+/** Make `box` the first of its parent's children. */
+void glay__box_move_to_start(GLAY_Box * box);
+
 /** Make `box` the last of its parent's children. */
 void glay__box_move_to_end(GLAY_Box * box);
 

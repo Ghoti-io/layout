@@ -44,6 +44,7 @@ struct GLAY_RegionRecord;
 /** An element that is in a named flow by its own `flow-into`, or could be a region. */
 typedef struct GLAY_RegionElement {
   GLAY_Node node;
+  GLAY_Pseudo pseudo; ///< NONE, or the pseudo-element of `node` it is, which is here for its fragment boxes alone.
   size_t into;        ///< The flow it goes into, or its content does; GLAY_NO_FLOW for none.
   bool content;       ///< Its content does.
   bool region;        ///< It is a region, of the flow `from`.
@@ -66,6 +67,7 @@ typedef struct GLAY_NamedFlow {
   bool shown;             ///< It has a region that has a box: its content makes boxes.
   size_t place;           ///< Its place in the order of layout: before every flow with a region in it.
   GLAY_Node first_region; ///< NULL for none.
+  GLAY_Pseudo first_pseudo; ///< And which pseudo-element of it that is.
   size_t first_member, last_member;
   struct GLAY_RegionRecord * regions, * last_region; ///< Its region chain, in document order (region.h): owned.
   bool holds_regions;   ///< There is a region of another flow in it.
@@ -111,10 +113,10 @@ GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error 
 void glay__gen_regions_free(const GLAY_Allocator * allocator, GLAY_Regions * regions);
 
 /** What is known of element `node`; NULL for one with neither property. */
-const GLAY_RegionElement * glay__gen_region_find(const GLAY_Regions * regions, GLAY_Node node);
+const GLAY_RegionElement * glay__gen_region_find(const GLAY_Regions * regions, GLAY_Node node, GLAY_Pseudo pseudo);
 
 /** The same, of one that is there, to say how far the walk has come with it. */
-GLAY_RegionElement * glay__gen_region_at(GLAY_Regions * regions, GLAY_Node node);
+GLAY_RegionElement * glay__gen_region_at(GLAY_Regions * regions, GLAY_Node node, GLAY_Pseudo pseudo);
 
 /** The first element inside `top` after `after` and all that is in it (NULL: from the start) that goes into a flow, or whose content
     does, in document order; NULL for none. */
