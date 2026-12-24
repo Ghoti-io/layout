@@ -392,11 +392,22 @@ TEST(Multicol, ABoxBesideASpanningBoxCountsNoBlankAboveIt) {
       {10, "bottom:0;height:80px", 60, "150,0 20x20 0,30 20x30 150,30 20x30"},
       {20, "top:45px;height:30px", 20, "0,55 20x5 150,30 20x25"},
       {10, "top:5px;height:3px", 20, "150,5 20x3"}, // (by the text alone: 5px from where its containing block starts)
+      // And what no break divides is placed so.
+      {10, "top:5px;height:3px;contain:size", 20, "150,5 20x3"},
+      {0, "top:0;height:30px;contain:size", 20, "0,30 20x30"},
+      {10, "top:15px;height:10px;contain:size", 20, "0,35 20x10"},
+      {10, "bottom:0;height:10px;contain:size", 20, "0,40 20x10"},
+      {10, "bottom:0;height:40px;contain:size", 20, "150,0 20x40"},
   };
   for (const auto & k : rows) {
     EXPECT_EQ(places(doc(k.head, k.p, k.rest), "p"), k.at) << k.head << " " << k.p << " " << k.rest;
     EXPECT_EQ(places(doc(k.head, k.p, k.rest), "s"), "0,20 300x10") << k.head << " " << k.p << " " << k.rest;
   }
+  // Nor does what no break divides in one that is itself divided.
+  const std::string in = cols("columns:2;column-gap:0;width:300px;height:60px", high(20, "", "contain:size") + "<div style='position:relative'>" + high(10, "", "contain:size") +
+          "<div id=s style='column-span:all;height:10px'></div>" + high(20) + "<div id=p style='position:absolute;width:20px;bottom:0'>" + high(40, "", "contain:size") + "</div></div>");
+  EXPECT_EQ(places(in, "p"), "150,0 20x40");
+  EXPECT_EQ(places(in, "s"), "0,20 300x10");
   // One that comes before the spanning box is in the column above it, whose blank end is the containing block's too (both browsers).
   for (const int head : {10, 20}) {
     const std::string body = cols("columns:2;column-gap:0;width:300px;height:60px", high(20, "", "contain:size") + "<div style='position:relative'>" + high(head, "", "contain:size") +
@@ -404,6 +415,14 @@ TEST(Multicol, ABoxBesideASpanningBoxCountsNoBlankAboveIt) {
     EXPECT_EQ(places(body, "p"), "150,15 20x0") << head;
     EXPECT_EQ(places(body, "s"), "0,20 300x10") << head;
   }
+}
+
+// Between two that span the columns the row holds nothing but a positioned box, whose place is in a column above: it is given it once.
+TEST(Multicol, ABoxBetweenTwoSpanningBoxesIsPlacedAboveThem) {
+  const std::string s = "<div style='column-span:all'></div>", p = "<div id=p style='position:absolute;width:20px;height:5px;top:";
+  EXPECT_EQ(places(cols("columns:3", "<div style='position:relative'>X" + s + p + "10px'></div>" + s + "</div>"), "p"), "0,10 20x5");
+  EXPECT_EQ(places(cols("columns:2;continue:discard", "<span style='position:relative'>X<div class=m style='columns:2'><div style='column-span:all;break-after:column'></div></div>" +
+                p + "0'></div></span>" + s), "p"), "0,0 20x5");
 }
 
 // A container with nothing in it is at the very end of a column, as any such box is; and so with a box in it that spans its columns (both browsers).

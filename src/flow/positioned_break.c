@@ -773,10 +773,18 @@ void glay__positioned_free(const GLAY_Allocator * a, BlockLocal * l) {
   b->later_count = b->later_cap = b->later_from = 0;
 }
 
+/* Whether `e` comes after the box that spans the columns and ends this row: it is placed in the row, and makes it no higher (both browsers). */
+static bool after_spanner(const BlockLocal * l, const GLAY_Oof * e) {
+  return glay__block_break_spanned(l) && l->brk.within.spanner && glay__box_tree_order(l->brk.within.spanner, e->box) < 0;
+}
+
 /* What a positioned box that is divided says of the room it lacks, which balanced columns ask for. (Of a break that something avoids in it, and of
    its `widows`, neither browser makes a column higher.) */
-static void parted_breaks(BlockLocal * l, const GLAY_LayoutResult * res) {
+static void parted_breaks(BlockLocal * l, const GLAY_Oof * e, const GLAY_LayoutResult * res) {
   BlockBreak * b = &l->brk;
+  if (after_spanner(l, e)) {
+    return;
+  }
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
   b->cut_anywhere = b->cut_anywhere || o->cut_anywhere;
@@ -917,9 +925,8 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
   /* (A break that is forced in it is one where the column has no end too.) */
   const bool unending = b->within.endless && !glay__break_forces(l->data->props, &l->flow, b->pages, e->box);
   if ((unending || b->within.discards) && !e->from && !earlier) {
-    b->exact = b->exact || (reads && height_so_far(l)); /* (its place in a row of a known height is another) */
     if (parted) {
-      parted_breaks(l, res);
+      parted_breaks(l, e, res);
     }
     else if (glay__break_never(l->data->props, &l->flow, b->pages, e->box)) {
       b->tallest = glay_unit_max_of(b->tallest, rect->size.block_size); /* no column is less high (both browsers) */
@@ -954,7 +961,7 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
       if (t && glay_break_token_before(t)) {
         return glay__block_fail(error, GLAY_ERR_INTERNAL, "A positioned box began in a later fragmentainer than its place", NULL);
       }
-      parted_breaks(l, res);
+      parted_breaks(l, e, res);
       if (t && clips_here(l)) {
         return GLAY_OK; /* what is left of it is past the end, and not shown (Chromium) */
       }
@@ -966,14 +973,16 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     const bool known = !open && (!((reads && !e->inline_cb) || earlier) || whole_height(l, l->solve.cb.size.block_size, &whole));
     if (!known || earlier) {
       *fate = GLAY_OOF_LATER;
+      if (known && gives(b->given, e->box)) {
+        return GLAY_OK; /* it was: while the height of a row is looked for, what is found in it is asked about once more */
+      }
       return keep(l, e, position, rect->offset.block_offset, NULL, known ? BACK : ASKS, error);
     }
     /* Of a box that comes after one which spans the columns, the part above that one ends where it does, and what is blank under it is none of the
        height: what begins past that end is below, and what is placed from the end of the whole begins as much lower (Chromium). For one that
        comes before it the part goes on to the column's end (both browsers). */
     const GLAY_Unit stop = glay_unit_add(glay_unit_add(own, padding_start(l), &l->clamped), b->part_high, &l->clamped);
-    const bool blank = !e->from && glay__block_break_spanned(l) && !ends_here(l) && glay_unit_cmp(stop, end) < 0 && b->within.spanner &&
-        glay__box_tree_order(b->within.spanner, e->box) < 0;
+    const bool blank = !e->from && !ends_here(l) && glay_unit_cmp(stop, end) < 0 && after_spanner(l, e);
     const int past = glay_unit_cmp(top, blank ? stop : end);
     if (blank && reads && past < 0) {
       const GLAY_Unit by = glay_unit_sub(end, stop, &l->clamped);
@@ -1015,7 +1024,9 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
         return glay__block_refusal_add(l->allocator, l, e->box, feature, at_step, error);
       }
       /* Where it crosses the end of a column, one that is to hold it is as high as that (both browsers). */
-      b->tallest = glay_unit_max_of(b->tallest, !b->pages && crosses ? low : rect->size.block_size);
+      if (!after_spanner(l, e)) {
+        b->tallest = glay_unit_max_of(b->tallest, !b->pages && crosses ? low : rect->size.block_size);
+      }
       /* On a page the rest of it is on the next. */
       return b->pages && crosses ? keep(l, e, position, rect->offset.block_offset, NULL, GOES_ON, error) : GLAY_OK;
     }
