@@ -419,6 +419,10 @@ GLAY_Pseudo glay_box_pseudo(const GLAY_Box * box) {
   return box->pseudo;
 }
 
+bool glay__box_alone(const GLAY_Box * box) {
+  return box->pseudo == GLAY_PSEUDO_COLUMN_SCROLL_MARKER || box->pseudo == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER;
+}
+
 bool glay_box_anonymous(const GLAY_Box * box) {
   return box->anonymous;
 }

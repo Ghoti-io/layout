@@ -548,7 +548,7 @@ by hand, in the same way.
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` is fragmentation (§17, "Discarded content"); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
-| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page and `position: running()` are in §18, and `::column` markers (7.M4) are later slices' |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page and `position: running()` are in §18 |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
@@ -5859,7 +5859,15 @@ inline-start, inline-end, block-end. For the root they are its own children: the
 group first or last, the buttons before its content. An element whose
 `::scroll-marker` has a `content` has that box in the group of its nearest scroll
 container along its containing blocks, in tree order, and none where that
-container has no group. A group of an inline-level display is block-level, and
+container has no group. The `::column::scroll-marker` of a multi-column container
+is a box for each of its columns, of every row, in the group of the nearest scroll
+container from the container itself outwards, after the markers of what is in the
+columns; an empty container has one column, and a `::column` of `display: none` none.
+The columns are counted in the layout, so where their number is not the one the
+boxes were made for, the boxes are made and laid out again; past four such layouts
+no container loses a marker, and `GLAY_Limits::max_restarts` bounds them. The style
+is one for all the columns: which marker is `:target-current` is not known here.
+A group of an inline-level display is block-level, and
 one of `display: contents` has no box and so no markers. What a marker or a button
 does when activated, and which marker is current, are the host's.
 

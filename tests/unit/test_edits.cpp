@@ -62,7 +62,7 @@ const char * const kSheet =
     ".be::before{content:'XX '} .af::after{content:'';display:block;height:3px}"
     ".l{float:left} .r{float:right} .ab{position:absolute} .fd{position:fixed;top:3px} .re{position:relative;top:1px}"
     ".mc{columns:2;column-gap:4px} .pr{white-space:pre} .lc{line-clamp:2} .sk{content-visibility:hidden} .vr{writing-mode:vertical-rl;height:50px}"
-    ".sc{overflow:auto;height:40px} .gr{overflow:auto;height:40px;scroll-marker-group:after} .sm::scroll-marker{content:'X'}"
+    ".sc{overflow:auto;height:40px} .gr{overflow:auto;height:40px;scroll-marker-group:after} .sm::scroll-marker{content:'X'} .mc::column::scroll-marker{content:'X'} .mc.sm{overflow:hidden;scroll-marker-group:before;height:20px}"
     ".h{height:7px} .w{width:60px} .p{padding:2px} .m{margin:5px 0} .f{font-size:20px}";
 
 const char * const kClasses[] = {"bl", "in", "co", "co", "no", "ib", "ro", "li", "is", "ri", "tb", "it", "tg", "th", "tr", "td", "td", "tc", "cl",

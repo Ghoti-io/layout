@@ -53,6 +53,12 @@ typedef struct GLAY_FragmentSearch {
   size_t count, cap;
 } GLAY_FragmentSearch;
 
+/** The entry of `n`, or a place without a node; NULL for an empty table. */
+GLAY_FragmentCount * glay__gen_count_at(const GLAY_FragmentSearch * search, GLAY_Node n);
+
+/** The entry of `n`, made with one box if there is none; NULL when there is no memory for it. */
+GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * allocator, GLAY_FragmentSearch * search, GLAY_Node n);
+
 /** Whether `style` is one of an element with fragment boxes. */
 bool glay__gen_fragments_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 

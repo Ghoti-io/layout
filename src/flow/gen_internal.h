@@ -181,6 +181,10 @@ struct GLAY_Context {
   GLAY_Mode anon_mode;
   GLAY_Regions regions; /* the named flows of the box tree (gen_region.h) */
   GLAY_FragmentSearch fragments; /* how many boxes the elements with `continue: fragments` have */
+  /* How many ::column::scroll-markers the multi-column containers have, those of the elements and those of the ::details-contents:
+     `boxes` were made, or are to be; `many` is whether this box tree has them; `few` counts the columns there are. */
+  GLAY_FragmentSearch marks[2];
+  bool marked; /* `many` is set somewhere */
   /* The fragment box being made: `fragment_node` its element, NULL for none, and its number, from 1. */
   GLAY_Node fragment_node;
   uint64_t fragment_number;
@@ -1030,6 +1034,22 @@ GLAY_Result glay__page_refs_paged(GLAY_Context * c, GLAY_Error * error);
 /** The GLAY_CounterRefFn of the document's boxes, and that of a page's margin boxes; `user` is the context. */
 GLAY_Result glay__page_ref(void * user, const GLAY_GenContent * g, const GMARK_CSS_Value * function, GLAY_RefValue * out, GLAY_Error * error);
 GLAY_Result glay__page_ref_in_page(void * user, const GLAY_GenContent * g, const GMARK_CSS_Value * function, GLAY_RefValue * out, GLAY_Error * error);
+
+/* ---- gen_scroll.c, the markers of columns ---- */
+
+/** The ::column::scroll-markers of the multi-column container whose frame `count - 1` is, left: one for each column it had when it
+    was last laid out, and one before it has been. They come after the markers of what is in the columns. */
+GLAY_Result glay__gen_column_markers(GLAY_Context * c, size_t count, GLAY_Error * error);
+
+/** A box tree is begun: it has none of them yet. */
+void glay__gen_column_markers_begin(GLAY_Context * c);
+
+/** Whether `*again`: a container has another number of columns in the layout `root` than of markers. The boxes are then made again.
+    With `grow` none loses markers, so that a container whose columns depend on how many markers there are comes to an end. */
+GLAY_Result glay__gen_column_markers_judge(GLAY_Context * c, const GLAY_Fragment * root, bool grow, bool * again, GLAY_Error * error);
+
+/** Give `visit` every fragment of the tree of `root`; false for no memory. */
+bool glay__gen_each_fragment(GLAY_Context * c, const GLAY_Fragment * root, void (*visit)(GLAY_Context *, const GLAY_Fragment *));
 
 /* ---- restyle.c ---- */
 

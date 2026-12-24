@@ -283,7 +283,7 @@
 {"column-rule-style", "css-gaps", GLAY_PROPERTY_PAINT, "-", "6,7.PT3", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "gap decorations; the gaps themselves are classified below"},
 {"column-rule-visibility-items", "css-gaps", GLAY_PROPERTY_PAINT, "-", "6,7.PT3", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "gap decorations; the gaps themselves are classified below"},
 {"column-rule-width", "css-gaps", GLAY_PROPERTY_PAINT, "-", "6,7.PT3", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "gap decorations; the gaps themselves are classified below"},
-{"column-span", "css-multicol", GLAY_PROPERTY_LAYOUT, "7.M3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "an integer and auto are multi-column level 2's (7.M4)"},
+{"column-span", "css-multicol", GLAY_PROPERTY_LAYOUT, "7.M3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "an integer and auto are multi-column level 2's (7.M5)"},
 {"column-width", "css-sizing", GLAY_PROPERTY_LAYOUT, "7.M1", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"column-wrap", "css-multicol", GLAY_PROPERTY_LAYOUT, "7.M4", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "one in a region is refused by name"},
 {"columns", "css-multicol", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},

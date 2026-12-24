@@ -3331,7 +3331,7 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
     const char * style, * inner, * want;
   };
   const Case rows[] = {
-      {"columns:2", "<div style='column-span:2'>X</div>", "a column-span of some of the columns (7.M4)"},
+      {"columns:2", "<div style='column-span:2'>X</div>", "a column-span of some of the columns (7.M5)"},
       {"columns:2;height:20px", "<ruby>X<rt><b style='display:inline-block'>X<i style='position:absolute'>X</i></b></rt></ruby><br>X<br>X<br>X",
           "a positioned box in a ruby annotation that breaks (7.B4b)"},
       {"columns:2;height:100px", "<div style='position:relative'><div style='display:grid;align-items:end;grid-template-rows:80px 80px'><div style='position:absolute;height:50px;width:5px'></div></div></div>",

@@ -485,6 +485,17 @@ static bool walk_children(const GLAY_Allocator * a, FragmentWalk * w, const GLAY
   return true;
 }
 
+bool glay__gen_each_fragment(GLAY_Context * c, const GLAY_Fragment * root, void (*visit)(GLAY_Context *, const GLAY_Fragment *)) {
+  FragmentWalk w = {NULL, 0, 0};
+  bool ok = true;
+  for (const GLAY_Fragment * f = root; f && ok; f = w.n ? w.items[--w.n] : NULL) {
+    visit(c, f);
+    ok = walk_children(c->a, &w, f);
+  }
+  c->a->free_fn(c->a->ctx, w.items);
+  return ok;
+}
+
 /* How far sticky positioning shifts fragments, at the scroll source's offsets. */
 typedef struct CQShifts {
   GLAY_StickyShift * items;
@@ -934,6 +945,8 @@ void glay_context_destroy(GLAY_Context * c) {
   }
   free_boxes(c);
   glay__gen_fragments_free(c->a, &c->fragments);
+  glay__gen_fragments_free(c->a, &c->marks[0]);
+  glay__gen_fragments_free(c->a, &c->marks[1]);
   seen_clear(c->a, &c->typo);
   glay__lang_table_free(&c->langs);
   glay__inline_env_free(&c->inl);
@@ -2451,7 +2464,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   if (!out->inline_level && !glay__column_span_all(&c->props, style) &&
       !glay__is_keyword(glay__value_single(gmark_css_computed_root(style, c->props.column_span)), "none") &&
-      (r = glay__gen_refuse(c, n, pseudo, "a column-span of some of the columns", "7.M4", error)) != GLAY_OK) {
+      (r = glay__gen_refuse(c, n, pseudo, "a column-span of some of the columns", "7.M5", error)) != GLAY_OK) {
     goto done;
   }
   /* A fragment box is the fragmentation container itself, one with `continue: discard` too. */
@@ -2556,6 +2569,8 @@ GLAY_Pseudo glay__gen_pseudo_of(GLAY_Pseudo owner, GLAY_Pseudo which) {
     case GLAY_PSEUDO_AFTER: return GLAY_PSEUDO_DETAILS_CONTENT_AFTER;
     case GLAY_PSEUDO_SCROLL_MARKER_GROUP: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER_GROUP;
     case GLAY_PSEUDO_SCROLL_MARKER: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_MARKER;
+    case GLAY_PSEUDO_COLUMN: return GLAY_PSEUDO_DETAILS_CONTENT_COLUMN;
+    case GLAY_PSEUDO_COLUMN_SCROLL_MARKER: return GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER;
     case GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_BLOCK_START;
     case GLAY_PSEUDO_SCROLL_BUTTON_INLINE_START: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_START;
     case GLAY_PSEUDO_SCROLL_BUTTON_INLINE_END: return GLAY_PSEUDO_DETAILS_CONTENT_SCROLL_BUTTON_INLINE_END;
@@ -4619,7 +4634,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           (r = generated(c, count, glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_AFTER), error)) != GLAY_OK) {
         goto fail;
       }
-      if ((r = glay__gen_table_end(c, fi, error)) != GLAY_OK) {
+      if ((r = glay__gen_table_end(c, fi, error)) != GLAY_OK || (r = glay__gen_column_markers(c, count, error)) != GLAY_OK) {
         goto fail;
       }
       if (c->frames[fi].slot) {
@@ -5250,7 +5265,7 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
     }
     if (root_made->columns && glay_box_first_child(fr.box) &&
         (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a multi-column container",
-             "7.M4", error)) != GLAY_OK) {
+             "7.M5", error)) != GLAY_OK) {
       return r; /* nor in a column */
     }
   }
@@ -5672,7 +5687,9 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
 
 static GLAY_Result build(GLAY_Context * c, GLAY_Error * error) {
   const bool regions = c->regions.on;
-  GLAY_Result r = build_boxes(c, regions, error);
+  GLAY_Result r;
+  glay__gen_column_markers_begin(c);
+  r = build_boxes(c, regions, error);
   if (!regions && c->regions.wanted && r != GLAY_ERR_OOM) {
     /* The first sign of a named flow: once more, with the flows known. (A document without one is walked once.) What was refused in what
        the flows change is nothing to the caller. */
@@ -6466,6 +6483,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
      once (CSS Anchor Positioning 1, "anchor recalculation point"). */
   bool placed_again = false;
   uint64_t sought = 0; /* layouts to find how many fragment boxes there are */
+  uint64_t marking = 0; /* ... and how many columns with a marker */
   c->fragments.on = false;
   if (c->boxes && (glay__box_tree_anchor_users(c->boxes) || glay__box_tree_option_users(c->boxes)) &&
       (r = glay__anchor_restart(env->view, glay_box_tree_root(c->boxes), error)) != GLAY_OK) {
@@ -6498,6 +6516,21 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       if (++sought > c->limits.max_restarts) {
         return glay__gen_fail(error, GLAY_ERR_LIMIT, "The number of fragment boxes was not found within the restart limit", "max_restarts");
       }
+      c->rebuild = true;
+      continue;
+    }
+    if ((r = glay__gen_column_markers_judge(c, glay_layout_result_fragment(res), marking >= 4, &more, error)) != GLAY_OK) {
+      glay_layout_result_unref(res);
+      return r;
+    }
+    if (more) {
+      glay_layout_result_unref(res);
+      res = NULL;
+      if (++marking > c->limits.max_restarts) {
+        return glay__gen_fail(error, GLAY_ERR_LIMIT, "The number of columns with a scroll marker was not found within the restart limit",
+            "max_restarts");
+      }
+      c->fragments.on = c->regions.own; /* the boxes are as many as they were */
       c->rebuild = true;
       continue;
     }
@@ -6540,6 +6573,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
     }
     c->cq_passes++;
     c->rebuild = true;
+    marking = 0;
     placed_again = false;
     pass++;
   }

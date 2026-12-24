@@ -49,8 +49,7 @@ static size_t count_hash(GLAY_Node n, size_t cap) {
   return (size_t)x & (cap - 1);
 }
 
-/* The entry of `n`, or the free place it would have; NULL for an empty table. */
-static GLAY_FragmentCount * count_at(const GLAY_FragmentSearch * s, GLAY_Node n) {
+GLAY_FragmentCount * glay__gen_count_at(const GLAY_FragmentSearch * s, GLAY_Node n) {
   size_t j;
   if (!s->cap) {
     return NULL;
@@ -60,9 +59,8 @@ static GLAY_FragmentCount * count_at(const GLAY_FragmentSearch * s, GLAY_Node n)
   return &s->counts[j];
 }
 
-/* The entry of `n`, made if there is none; NULL when there is no memory for it. */
-static GLAY_FragmentCount * count_of(const GLAY_Allocator * a, GLAY_FragmentSearch * s, GLAY_Node n) {
-  GLAY_FragmentCount * at = count_at(s, n);
+GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * a, GLAY_FragmentSearch * s, GLAY_Node n) {
+  GLAY_FragmentCount * at = glay__gen_count_at(s, n);
   if (at && at->node) {
     return at;
   }
@@ -74,12 +72,12 @@ static GLAY_FragmentCount * count_of(const GLAY_Allocator * a, GLAY_FragmentSear
     }
     for (size_t i = 0; i < s->cap; i++) {
       if (s->counts[i].node) {
-        *count_at(&next, s->counts[i].node) = s->counts[i];
+        *glay__gen_count_at(&next, s->counts[i].node) = s->counts[i];
       }
     }
     a->free_fn(a->ctx, s->counts);
     *s = next;
-    at = count_at(s, n);
+    at = glay__gen_count_at(s, n);
   }
   *at = (GLAY_FragmentCount){.node = n, .boxes = 1};
   s->count++;
@@ -92,7 +90,7 @@ void glay__gen_fragments_free(const GLAY_Allocator * a, GLAY_FragmentSearch * s)
 }
 
 bool glay__gen_fragment_more(const GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Node n, uint64_t number) {
-  const GLAY_FragmentCount * at = count_at(&c->fragments, n);
+  const GLAY_FragmentCount * at = glay__gen_count_at(&c->fragments, n);
   /* "If a fragment box has a computed value of continue other than fragments then that fragment box is the last fragment." */
   f->closed = c->fragment_last;
   return !f->closed && at && at->node && number < at->boxes;
@@ -138,7 +136,7 @@ static GLAY_Result count_grow(const GLAY_Context * c, GLAY_FragmentCount * k, ui
 /* `n` has fewer boxes than were laid out: with how many something is left over in what it is in was found with more in them. */
 static void around_forget(const GLAY_Context * c, GLAY_FragmentSearch * s, GLAY_Node n) {
   while ((n = c->tree->parent(c->tree->user, n))) {
-    GLAY_FragmentCount * k = count_at(s, n);
+    GLAY_FragmentCount * k = glay__gen_count_at(s, n);
     if (k && k->node) {
       k->few = 0;
     }
@@ -157,7 +155,7 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
     if (!f->own || !f->shown || !f->walked) {
       continue;
     }
-    if (!(k = count_of(c->a, s, f->first_region))) {
+    if (!(k = glay__gen_count_of(c->a, s, f->first_region))) {
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting fragment boxes", NULL);
     }
     for (const GLAY_RegionRecord * b = f->regions; b; b = b->next) {

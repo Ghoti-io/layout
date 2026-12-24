@@ -661,7 +661,7 @@ static GLAY_Result begin(const GLAY_OofSolve * s, GLAY_AnchorIndex * ix, GLAY_Er
 /* Whether two boxes are one element's (an inline box a block broke has a box for each part). */
 static bool same_box(const GLAY_Box * a, const GLAY_Box * b) {
   return a == b || (glay_box_node(a) == glay_box_node(b) && glay_box_pseudo(a) == glay_box_pseudo(b) &&
-                       glay_box_mode(a) == glay_box_mode(b) && glay_box_node(a));
+                       glay_box_mode(a) == glay_box_mode(b) && glay_box_node(a) && !glay__box_alone(a));
 }
 
 static bool absolutely_positioned(const GLAY_OofSolve * s, const GLAY_Box * box) {

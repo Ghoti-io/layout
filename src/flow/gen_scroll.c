@@ -173,9 +173,9 @@ static size_t marker_scroller(GLAY_Context * c, size_t below, GLAY_Position at, 
   return found;
 }
 
-GLAY_Result glay__gen_scroll_marker(GLAY_Context * c, size_t count, size_t below, GLAY_Node origin, GLAY_Pseudo owner,
+/* The scroll marker `pseudo` of glay__gen_scroll_marker(). */
+static GLAY_Result marker_of(GLAY_Context * c, size_t count, size_t below, GLAY_Node origin, GLAY_Pseudo owner, GLAY_Pseudo pseudo,
     const GMARK_CSS_Computed_Style * style, GLAY_Position position, bool top, GLAY_Error * error) {
-  GLAY_Pseudo pseudo = glay__gen_pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER);
   struct FlState * saved = NULL;
   Frame fr;
   size_t at;
@@ -231,4 +231,113 @@ GLAY_Result glay__gen_scroll_marker(GLAY_Context * c, size_t count, size_t below
   }
   glay__gen_fl_resume(c, saved);
   return r;
+}
+
+GLAY_Result glay__gen_scroll_marker(GLAY_Context * c, size_t count, size_t below, GLAY_Node origin, GLAY_Pseudo owner,
+    const GMARK_CSS_Computed_Style * style, GLAY_Position position, bool top, GLAY_Error * error) {
+  return marker_of(c, count, below, origin, owner, glay__gen_pseudo_of(owner, GLAY_PSEUDO_SCROLL_MARKER), style, position, top, error);
+}
+
+/* ---- the scroll markers of columns (CSS Multi-column 2, "The ::column pseudo-element") ---- */
+
+/* Whether the ::column of container `n` makes columns that may have a marker: none of a `display: none` one does. */
+static GLAY_Result column_shown(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo owner, bool * shown, GLAY_Error * error) {
+  GMARK_CSS_Computed_Style * style = NULL;
+  uint64_t version = 0;
+  GLAY_DisplayRead d;
+  GLAY_Result r = c->tree->style(c->tree->user, n, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN), &style, &version, error);
+  *shown = true;
+  if (r == GLAY_OK && style && (r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK) {
+    *shown = d.kind != GLAY_DISPLAY_NONE;
+  }
+  gmark_css_computed_free(style);
+  return r;
+}
+
+GLAY_Result glay__gen_column_markers(GLAY_Context * c, size_t count, GLAY_Error * error) {
+  const Frame * f = &c->frames[count - 1];
+  const GLAY_Node n = f->node;
+  const GLAY_Pseudo owner = f->pseudo;
+  const GMARK_CSS_Computed_Style * style = f->style;
+  const GLAY_Box * around = f->box ? glay_box_parent(f->box) : NULL;
+  GLAY_FragmentCount * k;
+  uint64_t boxes;
+  const bool pieces = c->paging || f->fragment;
+  bool shown = false;
+  GLAY_Result r;
+  if (!around || glay__multicol_flow(around) != f->box) {
+    return GLAY_OK;
+  }
+  if ((r = column_shown(c, n, owner, &shown, error)) != GLAY_OK || !shown) {
+    return r;
+  }
+  k = glay__gen_count_at(&c->marks[owner != GLAY_PSEUDO_NONE], n);
+  boxes = k && k->node ? k->boxes : 1;
+  for (uint64_t i = 0; i < boxes; i++) {
+    c->made_box = NULL;
+    if ((r = marker_of(c, count, count, n, owner, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN_SCROLL_MARKER), style, GLAY_POSITION_STATIC,
+             false, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!c->made_box) {
+      return GLAY_OK; /* it has no `content`, or there is no group for it */
+    }
+  }
+  if (pieces) {
+    /* A page is laid out before the next, in which the container may go on; and of an element with fragment boxes each has its columns. */
+    return glay__gen_refuse(c, n, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN_SCROLL_MARKER), "a ::column::scroll-marker of a container in pages or with fragment boxes", "7.M5", error);
+  }
+  if (!(k = glay__gen_count_of(c->a, &c->marks[owner != GLAY_PSEUDO_NONE], n))) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting columns", NULL);
+  }
+  k->many = 1;
+  c->marked = true;
+  return GLAY_OK;
+}
+
+void glay__gen_column_markers_begin(GLAY_Context * c) {
+  for (int s = 0; c->marked && s < 2; s++) {
+    for (size_t i = 0; i < c->marks[s].cap; i++) {
+      c->marks[s].counts[i].many = 0;
+    }
+  }
+  c->marked = false;
+}
+
+/* Count the fragment `f`, if it is a column of a container with markers. */
+static void column_count(GLAY_Context * c, const GLAY_Fragment * f) {
+  const GLAY_Box * b = glay_fragment_box(f), * around = b ? glay_box_parent(b) : NULL;
+  GLAY_FragmentCount * k;
+  if (!around || glay__multicol_flow(around) != b) {
+    return;
+  }
+  k = glay__gen_count_at(&c->marks[glay_box_pseudo(around) == GLAY_PSEUDO_DETAILS_CONTENT], glay_box_node(around));
+  if (k && k->node) {
+    k->few++;
+  }
+}
+
+GLAY_Result glay__gen_column_markers_judge(GLAY_Context * c, const GLAY_Fragment * root, bool grow, bool * again, GLAY_Error * error) {
+  *again = false;
+  if (!c->marked) {
+    return GLAY_OK;
+  }
+  for (int s = 0; s < 2; s++) {
+    for (size_t i = 0; i < c->marks[s].cap; i++) {
+      c->marks[s].counts[i].few = 0;
+    }
+  }
+  if (!glay__gen_each_fragment(c, root, column_count)) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting columns", NULL);
+  }
+  for (int s = 0; s < 2; s++) {
+    for (size_t i = 0; i < c->marks[s].cap; i++) {
+      GLAY_FragmentCount * k = &c->marks[s].counts[i];
+      if (k->many && (grow ? k->few > k->boxes : k->few != k->boxes)) {
+        k->boxes = k->few;
+        *again = true;
+      }
+    }
+  }
+  return GLAY_OK;
 }

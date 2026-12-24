@@ -2949,7 +2949,7 @@ typedef struct Boxed {
 
 static Boxed boxed_of(const GLAY_Box * box, size_t entry) {
   Boxed b = {NULL, NULL, 0, entry};
-  b.node = glay_box_node(box);
+  b.node = glay__box_alone(box) ? NULL : glay_box_node(box);
   if (!b.node) {
     b.node = box; /* a box with no element is itself alone */
   }

@@ -123,6 +123,9 @@ void glay__box_renew_up(GLAY_Box * box);
     it may lay out other text already with the serial it had. */
 void glay__box_tree_set_outdated(GLAY_BoxTree * tree, bool outdated);
 bool glay__box_outdated(const GLAY_Box * box);
+/** Whether `box` is a box by itself though others have its element and pseudo-element: a column's scroll marker, of which each column
+    has one (CSS Multi-column 2). Other boxes with one element and pseudo-element are the parts of an inline box that a block broke. */
+bool glay__box_alone(const GLAY_Box * box);
 /* Drop the cached layout and measure results of `box` and of every ancestor. */
 void glay__box_cache_drop_up(GLAY_Box * box);
 /* Replace a box's style in place (a style change that generates the same boxes). */

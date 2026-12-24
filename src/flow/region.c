@@ -132,10 +132,10 @@ static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord *
     r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, o->refusals[i].box, o->refusals[i].feature, o->refusals[i].step, error);
   }
   if (r == GLAY_OK && k->spans) {
-    r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "column-span in a region with columns", "7.M4", error);
+    r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "column-span in a region with columns", "7.M5", error);
   }
   if (r == GLAY_OK && k->columns && glay__multicol_rows(k->data.props, glay__block_style_of(k->box))) {
-    r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "column-height or column-wrap in a region", "7.M4", error);
+    r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "column-height or column-wrap in a region", "7.M5", error);
   }
   if (r == GLAY_OK && elsewhere) {
     r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "a divided region that does not end where it did undivided", "7.Z2b", error);

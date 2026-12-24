@@ -888,15 +888,15 @@ TEST(RegionLayout, ABoxThatSpansTheColumnsAroundADividedRegion) {
 // formatting context of its own, it spans nothing.
 TEST(RegionLayout, ABoxThatSpansTheColumnsOfARegionIsRefused) {
   const std::string flow = "<div class=x><p id=a>aa</p><p id=s style='column-span:all'>aa</p><p id=b>aa</p></div>";
-  const std::string two = "columns:2;column-gap:0;column-fill:auto;width:80px;height:40px", no = " ! column-span in a region with columns (7.M4)";
+  const std::string two = "columns:2;column-gap:0;column-fill:auto;width:80px;height:40px", no = " ! column-span in a region with columns (7.M5)";
   EXPECT_EQ(places(flow + region("r", two), {"a", "s", "b"}, "p{margin:0}"), "a: 0,0 40x20; s: 0,20 40x20; b: 40,0 40x20" + no);
   EXPECT_EQ(places(flow + region("r", "columns:2;column-gap:0;width:80px"), {"a", "s", "b"}, "p{margin:0}"), "a: 0,0 40x20; s: 0,20 40x20; b: 40,0 40x20" + no);
   EXPECT_EQ(places(flow + region("r", "width:80px"), {"a", "s", "b"}, "p{margin:0}"), "a: 0,0 80x20; s: 0,20 80x20; b: 0,40 80x20");
   // So are rows of columns, which its columns are laid out without; `column-height` alone makes a region one with columns.
   const std::string plain = "<div class=x><p id=a>aa</p></div>";
-  EXPECT_EQ(places(plain + region("r", two + ";column-height:20px"), {"a"}, "p{margin:0}"), "a: 0,0 40x20 ! column-height or column-wrap in a region (7.M4)");
-  EXPECT_EQ(places(plain + region("r", two + ";column-wrap:wrap"), {"a"}, "p{margin:0}"), "a: 0,0 40x20 ! column-height or column-wrap in a region (7.M4)");
-  EXPECT_EQ(places(plain + region("r", "width:80px;column-height:20px"), {"a"}, "p{margin:0}"), "a: 0,0 80x20 ! column-height or column-wrap in a region (7.M4)");
+  EXPECT_EQ(places(plain + region("r", two + ";column-height:20px"), {"a"}, "p{margin:0}"), "a: 0,0 40x20 ! column-height or column-wrap in a region (7.M5)");
+  EXPECT_EQ(places(plain + region("r", two + ";column-wrap:wrap"), {"a"}, "p{margin:0}"), "a: 0,0 40x20 ! column-height or column-wrap in a region (7.M5)");
+  EXPECT_EQ(places(plain + region("r", "width:80px;column-height:20px"), {"a"}, "p{margin:0}"), "a: 0,0 80x20 ! column-height or column-wrap in a region (7.M5)");
   // Only the region it is in refuses it, not one whose columns it comes after; and it does not reach the columns around a region.
   const std::string three = "<div class=x><p id=a>aa</p><p id=c>aa</p><p id=s style='column-span:all'>aa</p><p id=b>aa</p></div>";
   const std::string full = region("r", "columns:2;column-gap:0;column-fill:auto;width:80px;height:20px");

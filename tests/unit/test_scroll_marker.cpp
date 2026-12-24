@@ -23,6 +23,8 @@
 
 #include "test_helpers.h"
 
+#include <algorithm>
+#include <cstring>
 #include <string>
 
 namespace {
@@ -37,6 +39,9 @@ std::string pseudo_name(int pseudo) {
   }
   if (pseudo == GLAY_PSEUDO_DETAILS_CONTENT) {
     return "slot";
+  }
+  if (pseudo == GLAY_PSEUDO_COLUMN_SCROLL_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER) {
+    return pseudo == GLAY_PSEUDO_COLUMN_SCROLL_MARKER ? "col" : "slot-col";
   }
   return pseudo == GLAY_PSEUDO_NONE ? "" : std::to_string(pseudo);
 }
@@ -227,6 +232,287 @@ TEST(ScrollMarker, AChangeRebuildsTheBoxes) {
   p.sync();
   ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
   EXPECT_EQ(boxes(cx, p, kIds), "s(a) s::group");
+}
+
+// Each column of a multi-column container has the ::column::scroll-marker, however many columns there are, in the group of the nearest
+// scroll container from the container itself outwards, after the markers of what is in the columns (pinned Chromium).
+TEST(ScrollMarker, EachColumnHasOne) {
+  const std::string sheet = "body{font:10px/10px Ahem;margin:0} .s{overflow:hidden;scroll-marker-group:after;width:100px}"
+                            ".c{columns:2;gap:0;column-fill:auto;height:20px} .c::column::scroll-marker{content:''} .i::scroll-marker{content:''}"
+                            ".s::scroll-marker-group{display:flex}";
+  const struct {
+    const char * name;
+    const char * body;
+    const char * more;
+    const char * expected;
+  } cases[] = {
+      {"three", "<div class='s c' id=s><div id=a style='height:50px'></div></div>", "", "s(a) s::group(s::col s::col s::col)"},
+      {"one", "<div class='s c' id=s><div id=a style='height:10px'></div></div>", "", "s(a) s::group(s::col)"},
+      {"empty", "<div class='s c' id=s></div>", "", "s s::group(s::col)"},
+      {"out of flow alone", "<div class='s c' id=s><div id=a style='position:absolute'></div></div>", "", "s(a) s::group(s::col)"},
+      {"rows", "<div class='s c' id=s style='column-height:20px;height:auto'><div id=a style='height:90px'></div></div>", "",
+          "s(a) s::group(s::col s::col s::col s::col s::col)"},
+      {"spanner", "<div class='s c' id=s style='height:auto'><div id=a style='height:20px'></div><div id=b style='column-span:all;height:5px'></div><div id=c style='height:10px'></div></div>",
+          "", "s(a b c) s::group(s::col s::col s::col)"},
+      {"counters", "<div class=s id=s style='counter-reset:k;columns:1;height:100px'><p>1</p><p>2</p><p>3</p></div>",
+          "p{height:100px;margin:0} .s::column::scroll-marker{content:counter(k);counter-increment:k;height:100px;width:100px}", "s s::group(s::col s::col s::col)"},
+      {"markers in it", "<div class='s c' id=s><div class=i id=a style='height:50px'></div></div>", "", "s(a) s::group(a::marker s::col s::col s::col)"},
+      {"in a scroller", "<div class=s id=s><div class='c i' id=c><div id=a style='height:30px'></div></div><div class=i id=b></div></div>", "",
+          "s(c(a) b) s::group(c::marker c::col c::col b::marker)"},
+      {"no group", "<div class='s c' id=s><div id=a style='height:50px'></div></div>", ".s{scroll-marker-group:none}", "s(a)"},
+      {"no content", "<div class='s c' id=s><div id=a style='height:50px'></div></div>", ".c::column::scroll-marker{content:none}", "s(a) s::group"},
+      {"no columns shown", "<div class='s c' id=s><div id=a style='height:50px'></div></div>", ".c::column{display:none}", "s(a) s::group"},
+      {"fieldset", "<fieldset class='s c' id=s style='border:0;padding:0;margin:0'><div id=a style='height:50px'></div></fieldset>", "", "s(a) s::group(s::col s::col s::col)"},
+      {"element and slot", "<div id=w class=s><details class=c open id=d style='height:auto'><summary style='display:block;height:1px'></summary><div id=a style='height:50px'></div></details></div>",
+          "#w{height:100px} #d::details-content{columns:2;column-fill:auto;height:20px} #d::details-content::column::scroll-marker{content:''}",
+          "w(d(d::slot(a))) w::group(d::slot-col d::slot-col d::slot-col d::col)"},
+      {"no columns shown in the slot", "<details open id=d><summary></summary><div id=a style='height:50px'></div></details>",
+          "#d::details-content{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;column-fill:auto;height:20px}"
+          "#d::details-content::column::scroll-marker{content:''} #d::details-content::column{display:none}", "d(d::slot(a) d::slot-group)"},
+      {"slot", "<details open id=d><summary></summary><div id=a style='height:50px'></div></details>",
+          "#d::details-content{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;column-fill:auto;height:20px}"
+          "#d::details-content::column::scroll-marker{content:''}",
+          "d(d::slot(a) d::slot-group(d::slot-col d::slot-col d::slot-col))"},
+  };
+  for (const auto & k : cases) {
+    Page p(k.body, sheet + k.more);
+    Context cx(p);
+    EXPECT_EQ(boxes(cx, p, kIds), k.expected) << k.name;
+    EXPECT_EQ(boxes(cx, p, kIds), k.expected) << k.name << " again";
+  }
+}
+
+// How many markers there are follows the columns of each layout, also where the markers take room from the columns.
+TEST(ScrollMarker, ColumnsThatChange) {
+  Page p("<div class=c id=s><div id=a></div></div>",
+      "body{font:10px/10px Ahem;margin:0} .c{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;gap:0;column-fill:auto;height:20px}"
+      ".c::column::scroll-marker{content:''} #a{height:50px} .t #a{height:70px} .l #a{height:15px} .n::column::scroll-marker{content:none}");
+  Context cx(p);
+  GMARK_Tree_Node * s = p.el("#s");
+  const struct {
+    const char * cls;
+    const char * expected;
+  } steps[] = {{"c", "s(a) s::group(s::col s::col s::col)"}, {"c t", "s(a) s::group(s::col s::col s::col s::col)"},
+      {"c l", "s(a) s::group(s::col)"}, {"c n", "s(a) s::group"}, {"c", "s(a) s::group(s::col s::col s::col)"}};
+  for (const auto & k : steps) {
+    GLAY_Change ch{s, GLAY_CHANGE_STYLE};
+    ASSERT_EQ(gmark_tree_element_set_attribute(s, nullptr, nullptr, "class", k.cls, strlen(k.cls)), GMARK_TREE_OK);
+    p.sync();
+    GLAY_Change below{p.el("#a"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+    ASSERT_EQ(glay_context_changed(cx.c, &below, 1, nullptr), GLAY_OK);
+    EXPECT_EQ(boxes(cx, p, kIds), k.expected) << k.cls;
+  }
+  // The group may be of a scroll container around it.
+  Page o("<div id=w><div class=n id=s><div id=a></div></div></div>",
+      "body{font:10px/10px Ahem;margin:0} #w{overflow:hidden;scroll-marker-group:after} #s{width:100px;columns:2;gap:0;column-fill:auto;height:20px}"
+      ".c::column::scroll-marker{content:''} #a{height:50px}");
+  Context co(o);
+  for (const char * cls : {"n", "c", "n", "c"}) {
+    GLAY_Change ch{o.el("#s"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(gmark_tree_element_set_attribute(o.el("#s"), nullptr, nullptr, "class", cls, 1), GMARK_TREE_OK);
+    o.sync();
+    ASSERT_EQ(glay_context_changed(co.c, &ch, 1, nullptr), GLAY_OK);
+    EXPECT_EQ(boxes(co, o, kIds), *cls == 'c' ? "w(s(a)) w::group(s::col s::col s::col)" : "w(s(a)) w::group") << cls;
+  }
+  // Each marker is 10px high above the columns, which are the higher the fewer markers there are: 60px less 10px for each. With three
+  // there are 30px for 90px of content, which needs three columns.
+  Page q("<div id=w><div class=c id=s><div id=a></div></div></div>",
+      "body{margin:0} #w{display:flex;flex-direction:column;height:60px;width:100px} .c{overflow:hidden;scroll-marker-group:before;columns:2;gap:0;"
+      "column-fill:auto;flex:1 1 0;min-height:0} .c::column::scroll-marker{content:'';display:block;height:10px} #a{height:90px}");
+  Context cy(q);
+  EXPECT_EQ(boxes(cy, q, kIds), "w(s::group(s::col s::col s::col) s(a))");
+}
+
+// The number of columns goes to and fro with that of the markers: the container is as high as its group, at one marker 10px, which makes six
+// columns, and at six 60px, which makes one. The boxes are made again no more often than a bound, and then none loses its marker.
+TEST(ScrollMarker, ColumnsThatNeverSettle) {
+  Page p("<div id=w><div id=s><div id=a></div></div></div>",
+      "body{margin:0} #w{display:flex;width:200px} #s{overflow:hidden;contain:size;width:100px;columns:1;gap:0;column-fill:auto;scroll-marker-group:after}"
+      "#a{height:60px} #s::column::scroll-marker{content:'';display:block;height:10px}");
+  {
+    Context cx(p);
+    EXPECT_EQ(boxes(cx, p, kIds), "w(s(a) s::group(s::col s::col s::col s::col s::col s::col))");
+    EXPECT_EQ(boxes(cx, p, kIds), "w(s(a) s::group(s::col s::col s::col s::col s::col s::col))") << "again";
+  }
+  for (uint32_t most : {3u, 5u}) {
+    GLAY_Limits l{};
+    l.max_restarts = most;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = p.t();
+    o.registry = registry();
+    o.fonts = glay_test_fonts(true);
+    o.limits = &l;
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_Environment env = viewport(800, 600);
+    GLAY_Error e{};
+    Made m;
+    EXPECT_EQ(glay_context_layout(c, &env, &m.result, &e), most == 3 ? GLAY_ERR_LIMIT : GLAY_OK);
+    EXPECT_STREQ(e.field ? e.field : "", most == 3 ? "max_restarts" : "");
+    glay_layout_result_unref(m.result);
+    m.result = nullptr;
+    glay_context_destroy(c);
+  }
+}
+
+// The search for their number begins anew where an answer about a container changes the content: it may then have fewer columns again. Ten markers of
+// 10px leave 100px of 200 for 1000px of content, which takes four layouts to find, and with 100px of content one is enough.
+TEST(ScrollMarker, ColumnsAfterAContainersAnswer) {
+  Page p("<div id=o><div id=w><div id=s><div id=a></div></div></div></div>",
+      "body{margin:0} #o{container-type:inline-size;width:100px} #w{display:flex;flex-direction:column;height:200px} #s{overflow:hidden;scroll-marker-group:before;"
+      "columns:1;column-fill:auto;flex:1 1 0;min-height:0} #s::column::scroll-marker{content:'';display:block;height:10px} #a{height:1000px}"
+      "@container (width > 50px) { #a{height:100px} }");
+  Context cx(p);
+  EXPECT_EQ(boxes(cx, p, {"w", "s", "a"}), "w(s::group(s::col) s(a))");
+}
+
+// A container that no longer has markers costs no layouts for them when its columns change.
+TEST(ScrollMarker, ColumnsWithoutMarkersAreNotCounted) {
+  const std::string sheet = "body{font:10px/10px Ahem;margin:0} div.x{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;gap:0;column-fill:auto;height:20px}"
+                            ".c::column::scroll-marker{content:''} #a{height:50px} #a.l{height:10px}";
+  GLAY_Environment env = viewport(800, 600);
+  uint64_t layouts[2];
+  for (int had = 0; had < 2; had++) {
+    Page p(std::string("<div class='x ") + (had ? "c" : "n") + "' id=s><div id=a></div></div><div class='x c'>X</div>", sheet);
+    Context cx(p);
+    const auto change = [&](const char * id, const char * cls) {
+      GLAY_Change ch{p.el(id), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(gmark_tree_element_set_attribute(p.el(id), nullptr, nullptr, "class", cls, strlen(cls)), GMARK_TREE_OK);
+      p.sync();
+      ASSERT_EQ(glay_context_changed(cx.c, &ch, 1, nullptr), GLAY_OK);
+    };
+    glay_test_work(cx, env);
+    change("#s", "x n");
+    glay_test_work(cx, env);
+    change("#a", "l");
+    layouts[had] = glay_test_work(cx, env).layouts;
+  }
+  EXPECT_EQ(layouts[1], layouts[0]);
+}
+
+// The boxes made again for the markers have as many fragment boxes as were found: they are not looked for again.
+TEST(ScrollMarker, TheFragmentBoxesAreKept) {
+  uint32_t least[2];
+  for (int with = 0; with < 2; with++) {
+    Page p("<div id=f><p>1</p><p>2</p><p>3</p><p>4</p><p>5</p><p>6</p></div><div id=s><div id=a></div></div>",
+        std::string("body{font:10px/10px Ahem;margin:0} p{margin:0;height:10px} #f{continue:fragments;height:10px;width:100px}"
+                    "#s{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;gap:0;column-fill:auto;height:20px} #a{height:50px}") +
+            (with ? "#s::column::scroll-marker{content:''}" : ""));
+    least[with] = 0;
+    for (GLAY_Result r = GLAY_ERR_LIMIT; r == GLAY_ERR_LIMIT && least[with] < 50;) {
+      GLAY_Limits l{};
+      l.max_restarts = ++least[with];
+      GLAY_ContextOptions o = glay_context_options_default();
+      o.tree = p.t();
+      o.registry = registry();
+      o.fonts = glay_test_fonts(true);
+      o.limits = &l;
+      GLAY_Context * c = nullptr;
+      ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+      GLAY_Environment env = viewport(800, 600);
+      GLAY_Error e{};
+      Made m;
+      r = glay_context_layout(c, &env, &m.result, &e);
+      ASSERT_TRUE(r == GLAY_OK || r == GLAY_ERR_LIMIT) << e.message;
+      glay_layout_result_unref(m.result);
+      m.result = nullptr;
+      glay_context_destroy(c);
+    }
+  }
+  EXPECT_GT(least[0], 1u);
+  EXPECT_EQ(least[1], least[0]);
+}
+
+// Of a container that is divided between pages, or that is in an element with fragment boxes, the columns are not counted yet.
+TEST(ScrollMarker, ColumnsInPiecesAreRefused) {
+  const std::string refusal = "a ::column::scroll-marker of a container in pages or with fragment boxes (7.M5)";
+  const std::string sheet = "body{font:10px/10px Ahem;margin:0} #s{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;height:20px}"
+                            "#s::column::scroll-marker{content:'x'}";
+  for (const char * more : {"", "#s::column::scroll-marker{content:none}"}) {
+    const auto times = [&](const Context & cx) { return std::count(cx.refused.features.begin(), cx.refused.features.end(), refusal); };
+    {
+      Page p("<div id=s><div id=a></div></div>", sheet + more);
+      Context cx(p, false);
+      GLAY_Environment env = viewport(400, 400);
+      GLAY_PageInput in{};
+      GLAY_Page page{};
+      GLAY_Error e{};
+      in.size = sizeof in;
+      page.size = sizeof page;
+      in.number = 1;
+      in.width = in.height = U(400);
+      ASSERT_EQ(glay_context_layout_page(cx.c, &in, &env, &page, &e), GLAY_OK) << e.message;
+      EXPECT_EQ(times(cx), *more ? 0 : 1) << "pages " << more;
+      glay_page_release(&page);
+    }
+    {
+      Page p("<div id=s><div id=a></div></div>", sheet + "#s{continue:fragments}" + more);
+      Context cx(p, false);
+      Made m;
+      GLAY_Environment env = viewport(400, 400);
+      GLAY_Error e{};
+      ASSERT_EQ(glay_context_layout(cx.c, &env, &m.result, &e), GLAY_OK) << e.message;
+      EXPECT_EQ(times(cx), *more ? 0 : 1) << "fragments " << more;
+    }
+  }
+}
+
+// The markers of a container's columns are boxes of their own, though they have one element and one pseudo-element: each sticks by itself, and
+// an anchor is one of them, the last.
+TEST(ScrollMarker, AColumnsMarkerIsABoxByItself) {
+  Page p("<div id=w><div id=s><div id=a></div></div><div id=o></div></div>",
+      "body{font:10px/10px Ahem;margin:0} #w{position:relative;overflow:hidden;width:40px} #s{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;gap:0;column-fill:auto;"
+      "height:20px} #a{height:50px} #s::scroll-marker-group{width:60px;height:10px} #s::column::scroll-marker{content:'x';position:sticky;"
+      "left:0;anchor-name:--m} #o{position:absolute;position-anchor:--m;left:anchor(left);width:anchor-size(width);height:5px}");
+  Context cx(p);
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_Error e{};
+  Made m;
+  ASSERT_EQ(glay_context_layout(cx.c, &env, &m.result, &e), GLAY_OK) << e.message;
+  const GLAY_Fragment * scroller = nullptr;
+  std::vector<const GLAY_Fragment *> marks;
+  double left = -1, width = -1;
+  std::vector<std::pair<const GLAY_Fragment *, double>> todo;
+  todo.emplace_back(glay_layout_result_fragment(m.result), 0);
+  while (!todo.empty()) {
+    const auto [f, x] = todo.back();
+    todo.pop_back();
+    const GLAY_Box * b = glay_fragment_box(f);
+    if (b && !glay_box_anonymous(b)) {
+      if (glay_box_node(b) == p.el("#w")) {
+        scroller = f;
+      }
+      if (glay_box_pseudo(b) == GLAY_PSEUDO_COLUMN_SCROLL_MARKER) {
+        marks.push_back(f);
+      }
+      if (glay_box_node(b) == p.el("#o")) {
+        left = x;
+        width = glay_unit_to_px(glay_fragment_size(f).inline_size);
+      }
+    }
+    for (size_t i = glay_fragment_child_count(f); i-- > 0;) {
+      todo.emplace_back(glay_fragment_child(f, i), x + glay_unit_to_px(glay_fragment_child_offset(f, i).inline_offset));
+    }
+  }
+  EXPECT_EQ(left, 20);
+  EXPECT_EQ(width, 10);
+  ASSERT_NE(scroller, nullptr);
+  ASSERT_EQ(marks.size(), 3u);
+  GLAY_ScrollState at{};
+  at.size = sizeof at;
+  at.inline_offset = U(15);
+  size_t count = 0;
+  ASSERT_EQ(glay_fragment_sticky_shifts(scroller, &at, nullptr, 0, &count, &e), GLAY_OK);
+  std::vector<GLAY_StickyShift> shifts(count);
+  ASSERT_EQ(glay_fragment_sticky_shifts(scroller, &at, shifts.data(), count, &count, &e), GLAY_OK);
+  std::vector<double> by(3, 0);
+  for (const GLAY_StickyShift & k : shifts) {
+    for (size_t i = 0; i < 3; i++) {
+      by[i] += k.fragment == marks[i] ? glay_unit_to_px(k.x) : 0;
+    }
+  }
+  EXPECT_EQ(by, (std::vector<double>{15, 5, 0}));
 }
 
 int main(int argc, char ** argv) {
