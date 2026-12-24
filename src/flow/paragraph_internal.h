@@ -1624,8 +1624,8 @@ void glay__inline_spans_text(const Build * b, size_t sf, size_t se, size_t * sta
 /** The paragraph's ruby annotations (CSS Ruby 1, 3) as layout-inline's, after its emphasis marks (emphasis_make()), all
     in order of their base ranges (the levels on one base in their order, which a stable sort keeps): each over the bytes
     of its bases' spans, in its own style but for the line height, which does not apply to an annotation (CSS Ruby 1,
-    3.3), so its track is its content area. A base is broken across lines only by a forced line break in it (`group_break`,
-    ruby_desc()): CSS Ruby 1, 3.4.2 allows breaking inside one at a soft wrap opportunity and does not require it. */
+    3.3), so its track is its content area. A base is broken across lines where its annotations can be broken too, or a forced
+    line break in it breaks it (ruby_desc()). */
 GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error);
 
 /* ---- inline_letter.c ---- */

@@ -1677,18 +1677,56 @@ TEST(Ruby, AForcedBreakInABaseDividesItsAnnotation) {
   Laid l;
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
-  // "pp " over the first X, its piece of the base widened to it, and "pp" over the second.
-  EXPECT_EQ(l.rects[p.el("#r")], (std::vector<Rect>{R(20, 10, 30, 20), R(0, 40, 20, 20)}));
-  EXPECT_EQ(l.rects[p.el("#t")], (std::vector<Rect>{R(20, 0, 30, 10), R(0, 30, 20, 10)}));
+  // "pp " over the first X, as wide without the space, which hangs at the line's end, and "pp" over the second.
+  EXPECT_EQ(l.rects[p.el("#r")], (std::vector<Rect>{R(20, 10, 20, 20), R(0, 40, 20, 20)}));
+  EXPECT_EQ(l.rects[p.el("#t")], (std::vector<Rect>{R(20, 0, 20, 10), R(0, 30, 20, 10)}));
   // "pp " and "ppp", a third and two thirds, over X and XX.
-  EXPECT_EQ(l.rects[p.el("#b2")], (std::vector<Rect>{R(20, 70, 30, 20), R(0, 100, 40, 20)}));
-  EXPECT_EQ(l.rects[p.el("#t2")], (std::vector<Rect>{R(20, 60, 30, 10), R(0, 90, 40, 10)}));
+  EXPECT_EQ(l.rects[p.el("#b2")], (std::vector<Rect>{R(20, 70, 20, 20), R(0, 100, 40, 20)}));
+  EXPECT_EQ(l.rects[p.el("#t2")], (std::vector<Rect>{R(20, 60, 20, 10), R(0, 90, 40, 10)}));
   // No opportunity: whole, on the first piece, which is as wide as it.
   EXPECT_EQ(l.rects[p.el("#b3")], (std::vector<Rect>{R(20, 130, 80, 20), R(0, 160, 20, 20)}));
   EXPECT_EQ(l.rects[p.el("#t3")], (std::vector<Rect>{R(20, 120, 80, 10)}));
   // A segment break the base's white space keeps is a forced break as a `br` is.
-  EXPECT_EQ(l.rects[p.el("#b4")], (std::vector<Rect>{R(20, 190, 30, 20), R(0, 220, 20, 20)}));
-  EXPECT_EQ(l.rects[p.el("#t4")], (std::vector<Rect>{R(20, 180, 30, 10), R(0, 210, 20, 10)}));
+  EXPECT_EQ(l.rects[p.el("#b4")], (std::vector<Rect>{R(20, 190, 20, 20), R(0, 220, 20, 20)}));
+  EXPECT_EQ(l.rects[p.el("#t4")], (std::vector<Rect>{R(20, 180, 20, 10), R(0, 210, 20, 10)}));
+}
+
+// A soft wrap divides a base as well where it and every annotation over it have an opportunity ("Breaking Within Bases"):
+// each piece is a ruby of its own, as wide as the wider of the two, and the space it ends with hangs. White space that
+// does not wrap, as the sheet has it on rb and on rt, in the base or in its annotation, an annotation of one word, one
+// level of two that does not wrap, and an inter-character annotation each keep the base whole.
+TEST(Ruby, ASoftWrapInABaseDividesItsAnnotation) {
+  struct Case {
+    const char * body;
+    std::vector<Rect> base, text;
+  };
+  const Case cases[] = {
+      // Five of nine characters of the base are on the first line, and "pp pp " of the annotation.
+      {"<ruby><rb id=b>XXXX XXXX</rb><rt id=t>pp pp pp pp</rt></ruby>", {R(0, 10, 80, 20), R(0, 40, 80, 20)},
+          {R(0, 0, 80, 10), R(0, 30, 80, 10)}},
+      // The annotation is the wider: 70px and 80px over 20px each.
+      {"<ruby><rb id=b>X X</rb><rt id=t>ppppppp pppppppp</rt></ruby>", {R(0, 10, 70, 20), R(0, 40, 80, 20)},
+          {R(0, 0, 70, 10), R(0, 30, 80, 10)}},
+      {"<ruby><rb id=b>XXXX XXXX</rb><rt id=t style='white-space:nowrap'>pp pp pp pp</rt></ruby>", {R(0, 10, 180, 20)},
+          {R(0, 0, 180, 10)}},
+      {"<ruby><rb id=b style='white-space:nowrap'>XXXX XXXX</rb><rt id=t>pp pp pp pp</rt></ruby>", {R(0, 10, 180, 20)},
+          {R(0, 0, 180, 10)}},
+      {"<ruby><rb id=b>XXXX XXXX</rb><rt id=t>pppppppp</rt></ruby>", {R(0, 10, 180, 20)}, {R(0, 0, 180, 10)}},
+      {"<ruby><rb id=b>XXXX XXXX</rb><rtc><rt id=t>pp pp pp pp</rt></rtc><rtc><rt>pppp</rt></rtc></ruby>",
+          {R(0, 10, 180, 20)}, {R(0, 0, 180, 10)}},   // `alternate`: the second level is under it
+      {"<ruby style='ruby-position:inter-character'><rb id=b>XXXX XXXX</rb><rt id=t>p p</rt></ruby>", {R(0, 5, 180, 20)},
+          {R(180, 0, 10, 30)}},
+  };
+  for (const Case & c : cases) {
+    Page p("<div id=a>" + std::string(c.body) + "</div>",
+        std::string(kBase) + "rb,rt{white-space:normal}#a{width:100px}", false, true);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+    EXPECT_EQ(l.rects[p.el("#b")], c.base) << c.body;
+    EXPECT_EQ(l.rects[p.el("#t")], c.text) << c.body;
+  }
 }
 
 // A ruby container or base container set off the baseline is an inline box like any other (CSS Ruby 1, "Styling Ruby

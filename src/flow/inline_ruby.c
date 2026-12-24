@@ -1085,7 +1085,7 @@ static Verdict spanned_align(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, b
 /* The merging levels among annotations `anns` (`n` of them, as layout-inline's in `out`, their bases' ranges of
    `text` set, the siblings of a level next to one another): a level of more than one is made alike in what layout-inline
    takes from each and compares (its annotation_mergeable()): the first's text style, the strut of the merged
-   annotation's track, and its white space; broken as none of them may be; and in its track the most edges of any. Each
+   annotation's track, and its white space; and in its track the most edges of any. Each
    keeps its own styles in its spans and boxes. A merged run is aligned and justified by the annotation container's
    `ruby-align` and `text-justify`, and one that stays apart by each annotation's own (CSS Ruby 1, "Inline-axis
    Interlinear Layout"); under `merge` they are ordered by the container's `direction` (3.5). A level of one under
@@ -1098,7 +1098,7 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
   for (size_t i = 0; i < n; i++) {
     const RubyAnn * a = &anns[i];
     size_t count = 0;
-    bool first = true, group = true;
+    bool first = true;
     double over = 0, under = 0;
     if (!a->merge && !a->merge_auto) {
       continue;
@@ -1108,7 +1108,6 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
       if (anns[k].segment == a->segment && anns[k].level == a->level) {
         first = first && k >= i;
         count++;
-        group = group && out[k].group_break;
         over = out[k].edge_over > over ? out[k].edge_over : over;
         under = out[k].edge_under > under ? out[k].edge_under : under;
       }
@@ -1137,7 +1136,6 @@ static void merge_levels(const GLAY_InlineEnv * env, const RubyAnn * anns, size_
       if (anns[k].segment != a->segment || anns[k].level != a->level) {
         continue;
       }
-      out[k].group_break = group;
       out[k].edge_over = over;
       out[k].edge_under = under;
       out[k].has_merged_align = true;
@@ -3118,17 +3116,12 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
   x->hidden = a->hidden;
   x->own_text = a->own_text;
   x->white_space = a->white_space;
-  /* Not broken across lines (glay__inline_ruby_make()), but where a forced line break in its bases breaks it: then layout-inline
-     divides it at the soft wrap opportunity in it nearest each piece's share of the bases, or keeps it whole on the first
-     piece where it has none, and widens each piece of the bases to its piece of it (CSS Ruby 1, "Breaking Within
-     Bases"). */
-  x->group_break = true;
-  for (size_t k = a->span_first; k < a->span_end && k < b->count; k++) {
-    /* (A `br` breaks it as a segment break the base's white space keeps does.) */
-    x->group_break = x->group_break && !b->info[k].brk &&
-                     !(b->info[k].end > b->info[k].start && b->info[k].end <= h->text_length &&
-                       memchr(h->text + b->info[k].start, '\n', b->info[k].end - b->info[k].start));
-  }
+  /* Broken across lines with its base (CSS Ruby 1, "Breaking Within Bases"): at a soft wrap opportunity in the base where
+     every annotation over it has one in it, which under the UA sheet's `rt { white-space: nowrap }` none has, and at a forced
+     line break in it always. layout-inline sees to that: it divides the annotation at the opportunity in it nearest each
+     piece's share of the base, or keeps it whole on the first piece where it has none, and widens each piece of the base
+     to its piece of it. */
+  x->group_break = false;
   if (a->child_count || a->emphasis) {
     size_t marks = 0, n;
     GLAYINLINE_Annotation * kids, one;

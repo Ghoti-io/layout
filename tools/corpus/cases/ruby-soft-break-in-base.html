@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ruby-soft-break-in-base</title>
+<meta name="spec" content="css-ruby-1 3.4.2; css-ruby-1 4.3; css-multicol-1 5.1">
+<meta name="assert" content="A line breaks within a ruby base at a soft wrap opportunity where its annotation, whose white space is normal, has one too, and each piece of the base with its piece of the annotation is as wide as the wider of the two, also where the two lines are in two columns; an annotation that does not wrap, or is one word, keeps the base whole.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; }
+rb { white-space: normal; }
+rt { font-size: 10px; line-height: 1; white-space: normal; }
+div { position: absolute; left: 0; line-height: 40px; width: 100px; }
+#b { top: 100px; }
+#c { top: 200px; }
+#d { top: 300px; }
+#e { top: 400px; }
+#f { top: 500px; }
+</style>
+<div id="a"><ruby id="r1"><rb id="b1">XXXX XXXX</rb><rt id="t1">pppp pppp</rt></ruby></div>
+<div id="b"><ruby id="r2"><rb id="b2">X X</rb><rt id="t2">pppppp pppppppp</rt></ruby></div>
+<div id="c">X <ruby id="r3"><rb id="b3">XX XX</rb><rt id="t3">pp pp</rt></ruby> <span id="s3">X</span></div>
+<div id="d" style="width: 180px; columns: 2; column-gap: 20px; column-fill: auto; height: 40px"><ruby id="r4"><rb id="b4">XX XX</rb><rt id="t4">pppppp ppp</rt></ruby></div>
+<div id="e"><ruby id="r5"><rb id="b5">XXX XXX</rb><rt id="t5" style="white-space: nowrap">pppp pppp</rt></ruby></div>
+<div id="f"><ruby id="r6"><rb id="b6">XXX XXX</rb><rt id="t6">pppppppp</rt></ruby></div>

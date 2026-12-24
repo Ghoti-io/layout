@@ -2795,16 +2795,17 @@ annotations stand against (`base_box` in the parent's `boxes`), an anonymous
 base, base container or ruby container having an anonymous box as in the
 paragraph.
 
-A base is broken across lines only by a forced line break in it (a `br`, or a
-segment break its white space keeps). "Breaking Within Bases" allows a break
-inside a base only where "the 'white-space' property of the ruby base and all
-its parallel annotations allow it, and there exists a soft wrap opportunity
-within ... the content of each base/annotation box", and recommends pieces
-about in proportion; it does not say what a forced break is where that does
-not hold. layout-inline divides each annotation over such a base at the soft
-wrap opportunity in it nearest each piece's share of the base, or keeps it
-whole on the first piece where it has none (an annotation whose own
-`text-wrap-mode` is `nowrap`, the sheet's on `rt` and `rtc`, has none), and
+A base is broken across lines by a forced line break in it (a `br`, or a
+segment break its white space keeps), and at a soft wrap opportunity in it
+where "Breaking Within Bases" allows that: "the 'white-space' property of the
+ruby base and all its parallel annotations allow it, and there exists a soft
+wrap opportunity within ... the content of each base/annotation box". The
+sheet's `white-space: nowrap` on `rt` and `rtc` leaves an annotation none, so
+only a page that lets its annotations wrap has such a break. The text
+recommends pieces about in proportion; it does not say what a forced break is
+where the annotation has no opportunity. layout-inline divides each annotation
+over a broken base at the soft wrap opportunity in it nearest each piece's
+share of the base, or keeps it whole on the first piece where it has none, and
 widens each piece of the base to its piece of the annotation, so nothing hangs
 before a line's start. In a merged annotation each sibling's text is divided by
 its own base's, and the others go whole with their bases.
