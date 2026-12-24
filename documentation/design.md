@@ -3359,9 +3359,8 @@ away at the line's start stays before it (`first-letter-punctuation-classes`,
 the first-letter text, and punctuation that only a U+3000 parts from the letter
 leaves none; the browsers differ on both. A Dutch content language (§3.1:
 the unit is tailored to it) makes an initial "ij" one letter, with its stressed
-form "íj́". `layout` matches the pattern itself:
-`glayinline_first_letter_length()` keeps opening punctuation and dashes after
-the letter and takes U+3000 before it. The letter is an inline box
+form "íj́". The pattern is matched by `layout-inline`'s
+`glayinline_first_letter()`. The letter is an inline box
 of the `::first-letter`'s style, node its element and pseudo
 `GLAY_PSEUDO_FIRST_LETTER`, holding that text; it is the first child of the box
 the text was in, and the rest of the text node is a text run after it. It is

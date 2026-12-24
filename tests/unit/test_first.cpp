@@ -1042,6 +1042,14 @@ TEST(FirstLetter, AfterPreservedWhiteSpace) {
     EXPECT_EQ(letter_texts(l), std::vector<std::string>{"  X"});
     EXPECT_EQ(l.at(p.el("#s")).x, px(120));
   }
+  // Where spaces alone are kept, a line feed and a tab are spaces: they end no line, and are of the letter's.
+  for (const char * before : {" \n ", "(\t", "(\n"}) {
+    Page p((std::string("<div id=a>") + before + "XY</div>").c_str(), std::string(kBase) + "#a{white-space-collapse:preserve-spaces} #a::first-letter{color:red}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(letter_texts(l), std::vector<std::string>{std::string(before) + "X"});
+  }
   const char * none[] = {"#a{white-space:pre}", "#a{white-space:pre-line}"};
   for (const char * sheet : none) {
     Page p("<div id=a> \n XX</div>", std::string(kBase) + sheet + " #a::first-letter{font-size:40px}");

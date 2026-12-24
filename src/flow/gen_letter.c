@@ -30,16 +30,14 @@
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/run.h>
 
-#include <ghoti.io/unicode/break.h>
-#include <ghoti.io/unicode/char.h>
-#include <ghoti.io/unicode/enums.h>
-#include <ghoti.io/unicode/utf.h>
+#include <ghoti.io/layout-inline/layout.h>
 
 #include "../core/box_internal.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
 #include "gen_internal.h"
 #include "inline_internal.h"
+#include "paragraph_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -98,123 +96,18 @@ void glay__gen_fl_resume(GLAY_Context * c, FlState * s) {
   c->a->free_fn(c->a->ctx, s);
 }
 
-/* The typographic character unit (CSS Text 3, 1.4: a grapheme cluster) at byte `at` of `s`: where it ends, with its
-   first code point, which classes it, in `*cp`; 0 for ill-formed UTF-8. */
-static size_t letter_unit(const char * s, size_t len, size_t at, uint32_t * cp) {
-  bool valid = true;
-  size_t end = at + guni_utf8_decode(s + at, len - at, cp, &valid);
-  while (valid && end < len && !guni_break_at(NULL, s, len, end)) {
-    uint32_t more;
-    end += guni_utf8_decode(s + end, len - end, &more, &valid);
-  }
-  return valid ? end : 0;
-}
-
-/* A typographic space of the first-letter pattern: Zs, but not U+3000 IDEOGRAPHIC SPACE (CSS Pseudo 4, 3.1). */
-static bool typographic_space(uint32_t cp) {
-  return cp != 0x3000 && (guni_general_category_mask(cp) & GUNI_GC_MASK(GUNI_GC_SPACE_SEPARATOR)) != 0;
-}
-
-/* The punctuation that goes on after a first letter, from byte `at` of `s`: punctuation other than opening punctuation
-   and dashes, with the typographic spaces between, but no word separator (CSS Pseudo 4, 3.1; of CSS Text 3's word
-   separators the spaces are U+0020 and U+00A0, the others being punctuation). Where the first-letter text then ends,
-   `at` for none. */
-static size_t letter_following(const char * s, size_t len, size_t at) {
-  size_t end = at;
-  while (at < len) {
-    uint32_t cp;
-    size_t next = letter_unit(s, len, at, &cp);
-    uint32_t mask = next ? guni_general_category_mask(cp) : 0;
-    if ((mask & GUNI_GC_MASK_P) &&
-        !(mask & (GUNI_GC_MASK(GUNI_GC_OPEN_PUNCTUATION) | GUNI_GC_MASK(GUNI_GC_DASH_PUNCTUATION)))) {
-      end = next;
-    }
-    else if (!next || !typographic_space(cp) || cp == 0x20 || cp == 0xA0) {
-      break;
-    }
-    at = next;
-  }
-  return end;
-}
-
-/* What `s` begins with, for a ::first-letter (CSS Pseudo 4, 3.1). */
-typedef enum FirstText {
-  FIRST_BLANK,  /* white space alone, which the letter may come after */
-  FIRST_PUNCT,  /* punctuation to its end, which a letter in the text after may follow */
-  FIRST_LETTER, /* the first-letter text, from `*start` to `*end` */
-  FIRST_NONE    /* something else: no first-letter text */
-} FirstText;
-
-/* The first-letter text of `s` in `style`: (Zs|P)* (L|N|S) ((Zs|P−(Ps|Pd))* (P−(Ps|Pd)))?, over typographic
-   character units, Zs without U+3000 and, after the letter, without the word separators. The pattern's own spaces before
-   the letter follow punctuation; those before any are taken in as both pinned browsers take them (csswg-drafts 9413),
-   preserved tabs too, but for the white space that collapses away at the line's start. `punct`: punctuation before `s` waits for its
-   letter; else what is before the first-letter text, which begins at `*start`, is passed over. White space that
-   collapses is a space there; a preserved tab after punctuation or a preserved segment break is not, and a break before the
-   letter ends the first line without one.
-   `dutch`: the content language is Dutch, whose initial "ij" is one letter (CSS Pseudo 4, 3.1). */
-static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const char * s, size_t len,
-    bool punct, bool dutch, size_t * start, size_t * end) {
-  size_t at = 0, next = 0;
-  uint32_t cp = 0;
-  *start = *end = 0;
-  while (!punct && at < len) {
-    bool control, collapses;
-    next = letter_unit(s, len, at, &cp);
-    cp = cp == '\r' ? ' ' : cp; /* (glay__inline_text_copy()) */
-    control = cp == '\t' || cp == '\n' || cp == '\f';
-    if (!next || !(control || (guni_general_category_mask(cp) & GUNI_GC_MASK(GUNI_GC_SPACE_SEPARATOR)))) {
-      break;
-    }
-    collapses = (control || cp == ' ') && glay__inline_collapsible(&c->inl, style, s + at, 1);
-    if (cp == '\n' && !collapses) {
-      return FIRST_NONE;
-    }
-    /* The text begins again after what is no space of it, and after collapsible space that nothing of it is before. */
-    if (cp == 0x3000 || (control && cp != '\t' && !collapses) || (collapses && *start == at)) {
-      *start = next;
-    }
-    at = next;
-  }
-  for (;;) {
-    uint32_t mask;
-    if (at >= len) {
-      return punct ? FIRST_PUNCT : FIRST_BLANK;
-    }
-    if (!(next = letter_unit(s, len, at, &cp))) {
-      return FIRST_NONE;
-    }
-    cp = cp == '\r' ? ' ' : cp;
-    mask = guni_general_category_mask(cp);
-    if (mask & GUNI_GC_MASK_P) {
-      punct = true;
-    }
-    else if (mask & (GUNI_GC_MASK_L | GUNI_GC_MASK_N | GUNI_GC_MASK_S)) {
-      break;
-    }
-    else if (!punct || !(typographic_space(cp) || ((cp == '\t' || cp == '\n' || cp == '\f') &&
-                                                      glay__inline_collapsible(&c->inl, style, s + at, 1)))) {
-      return FIRST_NONE;
-    }
-    at = next;
-  }
-  at = next;
-  /* "IJ" and "ij", and with the acute accent that stresses it, "Íj́" and "íj́". */
-  if (dutch && at < len && (cp == 'i' || cp == 'I' || cp == 0xED || cp == 0xCD)) {
-    uint32_t j = 0;
-    next = letter_unit(s, len, at, &j);
-    if (next && j == (cp == 'i' || cp == 0xED ? (uint32_t)'j' : (uint32_t)'J')) {
-      at = next;
-    }
-  }
-  *end = letter_following(s, len, at);
-  return FIRST_LETTER;
-}
-
 static bool in_dutch(const GLAY_Context * c, GLAY_Node n) {
   GLAY_Lang l = glay__gen_node_lang(c, n);
   return l.tag && l.length >= 2 && (l.tag[0] == 'n' || l.tag[0] == 'N') && (l.tag[1] == 'l' || l.tag[1] == 'L') &&
          (l.length == 2 || l.tag[2] == '-');
+}
+
+/* What `s` in `style` begins with, for a ::first-letter (glayinline_first_letter()). */
+static GLAYINLINE_FirstLetter letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const char * s, size_t len,
+    bool punct, bool dutch, size_t * start, size_t * end) {
+  WhiteSpace ws;
+  (void)glay__inline_read_white_space(&c->inl, style, &ws); /* (what it cannot read is refused where the text is laid out) */
+  return glayinline_first_letter(s, len, ws.collapse, punct, dutch, start, end);
 }
 
 /* Whether the content language of the block container whose ::first-letter waits is Dutch. */
@@ -223,7 +116,7 @@ static bool letter_dutch(const GLAY_Context * c) {
 }
 
 bool glay__gen_first_letter_in(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s, size_t length, size_t * start, size_t * end) {
-  return letter_match(c, style, s, length, false, in_dutch(c, n), start, end) == FIRST_LETTER;
+  return letter_match(c, style, s, length, false, in_dutch(c, n), start, end) == GLAYINLINE_FIRST_LETTER_TEXT;
 }
 
 /* The pending ::first-letter's box where it floats (CSS 2 §5.12.2: "similar to an inline-level element if its 'float'
@@ -415,52 +308,38 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
   Place place;
   size_t skip = 0, k = 0, from = 0, end = 0;
   bool ok = false;
-  FirstText kind;
+  GLAYINLINE_FirstLetter kind;
   Made made;
   GLAY_Result r;
-  while (skip < len && (s[skip] == ' ' || s[skip] == '\t' || s[skip] == '\n' || s[skip] == '\r' || s[skip] == '\f')) {
-    skip++;
-  }
   /* White space before the letter stays text before it, on its line (where white space that collapses is collapsed
      away at the line's start): the first-letter text is the first text of the pattern "if it is not preceded by any
      other in-flow content (such as images or inline tables)" (CSS Pseudo 4, 3.2), and white space is not other content
      but the start of the same text, as both pinned browsers have it. A preserved segment break in it ends the first
      formatted line before the letter, and a first line with no letter has no first-letter text (3.2's note on an
      empty first line). */
-  for (size_t i = 0; i < skip; i++) {
-    if (s[i] == '\n' && !glay__inline_collapsible(&c->inl, style, "\n", 1)) {
-      glay__gen_fl_cancel(c);
-      return letter_none(c, fi, n, style, s, len, version, run, error);
-    }
-  }
-  if (skip == len) {
-    /* White space alone (some of it preserved, or the caller would not have asked): the letter may be in the text
-       after it, which is still looked in. */
-    return letter_none(c, fi, n, style, s, len, version, run, error);
-  }
   kind = letter_match(c, style, s, len, c->fl_punct != NULL, letter_dutch(c), &from, &end);
   if (c->fl_punct) {
     /* Punctuation waits in another text run before this text: a letter here (after more punctuation or none) makes the
        ::first-letter around that punctuation, and this text stays out of it; more punctuation keeps it waiting; anything
        else means there is no first letter. */
-    if (kind == FIRST_LETTER) {
+    if (kind == GLAYINLINE_FIRST_LETTER_TEXT) {
       return letter_from_punctuation(c, fi, n, style, s, len, version, run, error);
     }
-    if (kind == FIRST_NONE) {
+    if (kind == GLAYINLINE_FIRST_LETTER_NONE) {
       glay__gen_fl_cancel(c);
     }
     return letter_none(c, fi, n, style, s, len, version, run, error);
   }
-  if (kind == FIRST_BLANK) {
+  if (kind == GLAYINLINE_FIRST_LETTER_BLANK) {
     return letter_none(c, fi, n, style, s, len, version, run, error);
   }
-  if (kind == FIRST_NONE) {
+  if (kind == GLAYINLINE_FIRST_LETTER_NONE) {
     glay__gen_fl_cancel(c);
     return letter_none(c, fi, n, style, s, len, version, run, error);
   }
   skip = from;
   k = end - from;
-  if (kind == FIRST_PUNCT) {
+  if (kind == GLAYINLINE_FIRST_LETTER_PUNCTUATION) {
     /* Punctuation alone may begin a first letter whose letter is in another box: it waits for the text after it. */
     if (run) {
       box = run;
