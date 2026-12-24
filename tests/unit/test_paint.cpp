@@ -646,6 +646,24 @@ TEST(Paint, ItemsAreDrawnThroughTheirAncestorsChains) {
   EXPECT_EQ(d.chain(d.first("m", GLAY_PAINT_DECORATIONS)), "scroll transform transform");
 }
 
+// A table's `overflow` cuts a cell's content at the grid's padding box, and at the edges of the wrapper, captions among them, what that contains.
+TEST(Paint, ATablesOverflowIsItsWrappersToo) {
+  Page p("<div id=t><div id=c></div><i id=f></i><div id=d><b id=k></b></div></div><div id=u><i id=g></i></div><div id=s><i id=h></i></div>",
+      std::string(kBase) + "#t,#u,#s{display:table;width:80px;height:50px;border:5px solid;box-sizing:border-box}#t,#s{position:relative}#t,#u{overflow:hidden}#s{overflow:auto}"
+                           "#c{display:table-caption;height:20px}#d{display:table-cell}#k{display:block;height:10px;width:10px;background:red}"
+                           "i{position:absolute;top:0;left:0;width:120px;height:90px;background:red}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"f", "k", "g", "h"}));
+  EXPECT_EQ(d.chain(d.first("f", GLAY_PAINT_DECORATIONS)), "scroll clip");
+  EXPECT_EQ(d.chain(d.first("k", GLAY_PAINT_DECORATIONS)), "scroll clip clip");
+  EXPECT_EQ(d.chain(d.first("g", GLAY_PAINT_DECORATIONS)), "scroll"); // the table is not its containing block
+  EXPECT_EQ(d.chain(d.first("h", GLAY_PAINT_DECORATIONS)), "scroll"); // `auto` is `visible` on a table
+  const GLAY_PaintNode * n = glay_paint_list_node(d.list, d.first("f", GLAY_PAINT_DECORATIONS)->node);
+  EXPECT_DOUBLE_EQ(glay_unit_to_px(n->rect.width), 80);
+  EXPECT_DOUBLE_EQ(glay_unit_to_px(n->rect.height), 70);
+}
+
 // A float in a line-clamp container is clipped at the container's block-end content edge and at no other (CSS Overflow 4): a
 // node of the container's, outside a transform between the two; the container's own text is not clipped.
 TEST(Paint, AFloatInALineClampIsClippedAtTheContainersContentEdge) {

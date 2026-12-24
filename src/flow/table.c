@@ -2444,8 +2444,8 @@ static void cut(GLAY_Unit * start, GLAY_Unit * size, GLAY_Unit from, GLAY_Unit l
   *size = glay_unit_max_of(glay_unit_sub(end, *start, clamped), glay_unit_zero());
 }
 
-/* What the table does with its overflow: `clip` and `hidden` cut it at the grid's padding box, and what would scroll it is
-   `visible` (CSS Tables 3, "Overrides applying in all modes"). */
+/* What the grid does with the table's overflow: it is cut at the grid's padding box. (What the wrapper contains besides is cut at the wrapper's
+   edges: read_overflow() in block.c.) */
 static GLAY_Result set_overflow(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_LogicalSize size,
     GLAY_FragmentBuilder * builder, GLAY_Error * error) {
   const GLAY_Box * box = glay_step_box(step);
@@ -2458,16 +2458,8 @@ static GLAY_Result set_overflow(const GLAY_FlowProps * props, GLAY_ModeStep * st
   if (glay_box_anonymous(box)) {
     return GLAY_OK;
   }
-  if ((r = glay__overflow_read(props, glay__block_style_of(box), NULL, &ov, &l->clamped, error)) != GLAY_OK) {
-    return r;
-  }
-  GLAY_Overflow * const axes[2] = {&ov.x, &ov.y};
-  for (int i = 0; i < 2; i++) {
-    *axes[i] = *axes[i] == GLAY_OVERFLOW_HIDDEN || *axes[i] == GLAY_OVERFLOW_CLIP ? GLAY_OVERFLOW_CLIP : GLAY_OVERFLOW_VISIBLE;
-  }
-  ov.scroll = false;
   glay__containment_read(props, glay__block_style_of(box), &contain);
-  if (contain.paint && (r = glay__overflow_paint_contain(props, glay__block_style_of(box), &ov, &l->clamped, error)) != GLAY_OK) {
+  if ((r = glay__overflow_read_table(props, glay__block_style_of(box), contain.paint ? glay__block_style_of(box) : NULL, &ov, &l->clamped, error)) != GLAY_OK) {
     return r;
   }
   memset(&sc, 0, sizeof sc);

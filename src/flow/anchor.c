@@ -781,6 +781,24 @@ static bool declares(const GLAY_Box * box, GMARK_CSS_Property_Id property) {
   return v && !glay__is_keyword(v, "none");
 }
 
+bool glay__anchor_names_in(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GLAY_Box * b = box;
+  while (b) {
+    if (declares(b, props->anchor_name)) {
+      return true;
+    }
+    if (glay_box_first_child(b)) {
+      b = glay_box_first_child(b);
+      continue;
+    }
+    while (b != box && !glay_box_next_sibling(b)) {
+      b = glay_box_parent(b);
+    }
+    b = b == box ? NULL : glay_box_next_sibling(b);
+  }
+  return false;
+}
+
 /* The nearest of `box` and the boxes round it that declares anchor-scope (`scope`) or anchor-name; NULL for none. Each
    box the walk passes keeps the answer, so that asking from every box of a deep chain walks it once. */
 static const GLAY_Box * declaring(const GLAY_OofSolve * s, const GLAY_Box * box, bool scope) {

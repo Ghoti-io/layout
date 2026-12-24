@@ -2112,6 +2112,103 @@ TEST(Multicol, APositionedBoxInAContainingBlockThatIsWhole) {
   }
 }
 
+// An anchor that is positioned itself goes on after its containing block has ended, and a box placed by it waits for all of it.
+TEST(Multicol, AnAnchorThatGoesOnPastItsContainingBlock) {
+  const std::string on = "<div id=a style='position:absolute;position-anchor:--a;top:anchor(top);bottom:anchor(bottom);left:anchor(left);right:anchor(right)'></div>";
+  const struct {
+    std::string inner;
+    const char * want;
+  } rows[] = {
+      {"<div style='position:relative'><div style='position:relative'><div style='anchor-name:--a;position:absolute;left:10px;width:10px;top:70px;height:100px'></div>" +
+              high(50) + "</div>" + on + "</div>",
+          "10,70 10x30 110,0 10x70"},
+      {"<div style='position:relative'><div style='position:relative'><div style='anchor-name:--a;position:absolute;left:10px;width:10px;top:70px;height:250px'></div>" +
+              high(50) + "</div>" + on + "</div>",
+          "10,70 10x30 110,0 10x100 210,0 10x100 310,0 10x20"},
+      {"<div style='position:relative'><div style='height:50px'>" + high(40) + "<div style='anchor-name:--a;margin-left:10px;width:10px;height:100px'></div></div>" + on + "</div>",
+          "10,40 10x60 110,0 10x40"},
+      // The last of two of a name, which is found after its column and goes back to it.
+      {"<div style='position:relative'>" + high(20, "", "anchor-name:--a;margin-left:10px;width:10px") + high(200) +
+              "<div style='anchor-name:--a;position:absolute;left:30px;width:20px;top:130px;height:30px'></div>" + on + "</div>",
+          "130,30 20x30"},
+      // The same where that is in another containing block, which ends with the outer one or before it.
+      {"<div style='position:relative'><div style='position:relative'>" + high(20, "", "anchor-name:--a;margin-left:10px;width:10px") + high(200) +
+              "<div style='anchor-name:--a;position:absolute;left:30px;width:20px;top:130px;height:30px'></div></div>" + on + "</div>",
+          "130,30 20x30"},
+      {"<div style='position:relative'><div style='position:relative'>" + high(20, "", "anchor-name:--a;margin-left:10px;width:10px") + high(200) +
+              "<div style='anchor-name:--a;position:absolute;left:30px;width:20px;top:130px;height:30px'></div></div>" + high(150) + on + "</div>",
+          "130,30 20x30"},
+      // The same of one inside a box that goes back.
+      {"<div style='position:relative'>" + high(20, "", "anchor-name:--a;margin-left:10px;width:10px") + high(200) +
+              "<div style='position:absolute;left:30px;top:130px'><div style='anchor-name:--a;width:20px;height:30px'></div></div>" + on + "</div>",
+          "130,30 20x30"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(cols("columns:3;height:100px", k.inner), "a"), k.want) << k.inner;
+  }
+}
+
+// An inline box in which only a positioned box goes on still contains what is fixed to it there.
+TEST(Multicol, AnInlineBoxContainsWhatIsInABoxThatGoesOnWithoutIt) {
+  EXPECT_EQ(places(cols("columns:3;height:100px", high(200) + "<span style='filter:blur(0)'>" + high(200) + "<div style='position:absolute'>" + high(200) +
+                                                      "<div id=a style='position:fixed;top:0;left:0;width:20px;height:150px'></div></div></span>"), "a"),
+      "200,0 20x100 300,0 20x50");
+  // The text ends in the first column.
+  EXPECT_EQ(places(cols("columns:3;height:100px", high(50) + "<span style='filter:blur(0)'>" + high(20) + "<div style='position:absolute'>" + high(200) +
+                                                      "<div id=a style='position:fixed;top:0;left:0;width:20px;height:150px'></div></div></span>"), "a"),
+      "0,50 20x50 100,0 20x100");
+}
+
+// A box in a rendered legend is contained by the whole padding box of the fieldset, one in its content by what is below the legend.
+TEST(Multicol, APositionedBoxInALegend) {
+  const struct {
+    int legend, content;
+    const char * fieldset, * box, * whole, * broken;
+    bool below;
+  } rows[] = {
+      {60, 50, "", "top:0;height:30px", "2,0 20x30", "2,0 20x30", false},
+      {60, 50, "", "top:0;height:100%", "2,0 20x110", "2,0 20x100 102,0 20x10", false},
+      {60, 50, "", "bottom:0;height:30px", "2,80 20x30", "2,80 20x20 102,0 20x10", false},
+      {60, 50, "", "top:0;height:30px", "0,60 20x30", "0,60 20x30", true},
+      {60, 50, "border:10px solid", "top:0;height:30px", "12,10 20x30", "12,10 20x30", false},
+      {60, 0, "min-height:80px", "bottom:0;height:30px", "2,50 20x30", "2,50 20x30", false},
+      {60, 50, "display:grid", "grid-row:1/2;top:0;height:100%", "2,0 20x110", "2,0 20x100 102,0 20x10", false},
+      {250, 0, "", "top:50px;height:100px", "2,50 20x100", "2,50 20x50 102,0 20x50", false},
+      {250, 0, "", "top:0;height:100%", "2,0 20x250", "2,0 20x100 102,0 20x100 202,0 20x50", false},
+      {250, 0, "", "bottom:0;height:30px", "2,220 20x30", "202,20 20x30", false},
+  };
+  for (const auto & k : rows) {
+    const std::string box = std::string("<div id=a style='position:absolute;width:20px;") + k.box + "'></div>";
+    const std::string set = std::string("<fieldset style='position:relative;margin:0;padding:0;border:0;") + k.fieldset + "'><legend>" + high(k.legend) + (k.below ? "" : box) +
+        "</legend>" + (k.content ? high(k.content) : "") + (k.below ? box : "") + "</fieldset>";
+    EXPECT_EQ(places("<div style='width:100px'>" + set + "</div>", "a"), k.whole) << set;
+    EXPECT_EQ(places(cols("columns:3;height:100px", set), "a"), k.broken) << set;
+  }
+  // One in a positioned box there too.
+  EXPECT_EQ(places("<fieldset style='transform:translateX(0);width:100px;margin:0;padding:0;border:0'><legend>" + high(60) +
+                       "<div style='position:absolute;top:5px'><div id=a style='position:fixed;top:0;height:100%;width:9px;left:0'></div></div></legend>" + high(50) + "</fieldset>", "a"),
+      "0,0 9x110");
+}
+
+// `overflow` is the table wrapper's too, which cuts the positioned boxes it contains, so none goes on after it.
+TEST(Multicol, ATableThatClipsEndsWhatItContains) {
+  const std::string box = "<div id=a style='position:absolute;width:20px;height:300px'></div>";
+  const struct {
+    const char * style, * inner, * want;
+  } rows[] = {
+      {"", "", "0,0 20x100 100,0 20x100 200,0 20x100"},
+      {"overflow:clip", "", "0,0 20x100 100,0 20x100"},
+      {"contain:paint", "", "0,0 20x100 100,0 20x100"},
+      {"overflow-x:clip", "", "0,0 20x100 100,0 20x100 200,0 20x100"},
+      {"overflow:clip", "<div style='display:table-caption;height:20px'></div>", "0,20 20x80 100,0 20x100 200,0 20x100"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(cols("columns:3;height:100px", std::string("<div style='display:table;position:relative;width:100%;height:200px;") + k.style + "'>" + k.inner + box + "</div>"), "a"),
+        k.want)
+        << k.style << k.inner;
+  }
+}
+
 // An outside marker stands beside the first line of its item, in whichever column that is.
 TEST(Multicol, AMarkerGoesWithTheFirstLine) {
   for (const int before : {80, 60}) {

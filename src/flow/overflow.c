@@ -178,6 +178,17 @@ GLAY_Result glay__overflow_paint_contain(const GLAY_FlowProps * props, const GMA
   return GLAY_OK;
 }
 
+GLAY_Result glay__overflow_read_table(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * contained,
+    GLAY_OverflowUsed * out, bool * clamped, GLAY_Error * error) {
+  GLAY_Overflow * const axes[2] = {&out->x, &out->y};
+  GLAY_Result r = glay__overflow_read(props, style, NULL, out, clamped, error);
+  for (int i = 0; i < 2; i++) {
+    *axes[i] = *axes[i] == GLAY_OVERFLOW_HIDDEN || *axes[i] == GLAY_OVERFLOW_CLIP ? GLAY_OVERFLOW_CLIP : GLAY_OVERFLOW_VISIBLE;
+  }
+  out->scroll = false;
+  return r == GLAY_OK && contained ? glay__overflow_paint_contain(props, contained, out, clamped, error) : r;
+}
+
 void glay__overflow_read_viewport(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * source,
     const GMARK_CSS_Computed_Style * root, const GLAY_Environment * env, GLAY_OverflowUsed * out) {
   GLAY_Overflow * axis[2] = {&out->x, &out->y};

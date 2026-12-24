@@ -844,6 +844,11 @@ typedef struct GLAY_OverflowUsed {
 GLAY_Result glay__overflow_read(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GLAY_Environment * env,
     GLAY_OverflowUsed * out, bool * clamped, GLAY_Error * error);
 
+/** The used overflow of a table's grid or its wrapper, neither of which scrolls: `hidden` clips as `clip` does, and what would scroll is
+    `visible` (CSS Tables 3, "Overrides applying in all modes"). With `contained`, paint containment clips too. */
+GLAY_Result glay__overflow_read_table(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * contained,
+    GLAY_OverflowUsed * out, bool * clamped, GLAY_Error * error);
+
 /** Whether `style` makes its box a scroll container (CSS Overflow 3, 3): `hidden`, `scroll` or `auto` in either axis. */
 bool glay__overflow_scrolls(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
@@ -1300,6 +1305,8 @@ typedef struct GLAY_Oof {
   GLAY_Unit static_part[2]; ///< With GLAY_STATIC_PARTED: from where to where of the rectangle the fragment it was found in has.
   GLAY_Unit static_consumed; ///< And the block size that fragment's box has before it.
   GLAY_Unit static_after;    ///< With GLAY_STATIC_OPEN: that box's block-end padding and border.
+  bool of_legend;            ///< It is in the holder's rendered legend, which is in no part of the fieldset's content box: its containing block
+  GLAY_Unit legend_room;     ///< begins at the fieldset's own border, so much above that of the content's (GLAY_OofSolve::cb).
   struct GLAY_Ahead * ahead; ///< It begins before its containing block does, and is on its way to the fragmented flow, or there. A reference.
 } GLAY_Oof;
 
@@ -1402,6 +1409,7 @@ typedef struct GLAY_OofSolve {
   GMARK_CSS_Flow flow;     ///< The containing block's writing mode, which is the holder fragment's.
   GLAY_LogicalSize holder; ///< The holder fragment's size.
   GLAY_LogicalRect cb;     ///< The containing block's rectangle, in the holder.
+  GLAY_Edges round;        ///< Of a fieldset, what its padding box has round `cb` besides the room of its legend (GLAY_Oof::legend_room).
   const GLAY_Scrollport * scrollport;
   const GLAY_Environment * environment;
   bool absolute, fixed;    ///< Which boxes it is the containing block of.
@@ -1632,6 +1640,8 @@ GLAY_Result glay__anchor_end(GLAY_AnchorQuery * q, GLAY_Error * error);
 /** Whether where the out-of-flow `box` is may be measured from an anchor, and whether that is so of any in its tree. */
 bool glay__anchored(const GLAY_FlowProps * props, const GLAY_Box * box);
 bool glay__anchors_used(const GLAY_FlowProps * props, const GLAY_Box * box);
+/** Whether `box` or one inside it has an anchor name. */
+bool glay__anchor_names_in(const GLAY_FlowProps * props, const GLAY_Box * box);
 /** Where the boxes are that the fragments of a containing block so far hold, in the whole of it: a list that its tokens share. */
 typedef struct GLAY_AnchorsBefore GLAY_AnchorsBefore;
 GLAY_AnchorsBefore * glay__anchors_ref(GLAY_AnchorsBefore * before);

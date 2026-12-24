@@ -6160,7 +6160,10 @@ is the fieldset's alone (the content box stays of automatic height), a
 `max-height` holds the content box too, `overflow` scrolls the content below the
 legend and not the legend (the fragment marks the legend unscrolled,
 `glay_fragment_child_unscrolled()`), and the baselines are the content's. A
-positioned fieldset's containing block is its padding box from below the legend.
+positioned fieldset's containing block is its padding box from below the legend, and
+for a box in the legend the whole padding box, since nothing of the content box is round
+that (Chromium; Firefox has it below the legend too). Such a box does not scroll with the
+content.
 `glay_fragment_fieldset()` says how far the drawn border is below the border box
 and where the legend is, for a painter. Line clamping is not passed to the
 content box.
@@ -7034,7 +7037,10 @@ tables made at random (`rows.txt`, `rows_vertical.txt`). Both browsers:
   asked whether a cell is empty (`empty-cells`, and the rows a table's own height is
   shared among first).
 - **A scroll container with no line box** gives a line of cells no first baseline.
-- **`overflow` of a table** is `hidden` or `clip` at the padding box, or `visible`.
+- **`overflow` of a table** is `hidden` or `clip`, or else `visible`. It cuts the cells at the
+  grid's padding box, and at the wrapper's edges the captions and the positioned boxes the
+  wrapper contains, since the property is "used on the table-wrapper box" (CSS Tables 3).
+  Chromium cuts those too, at the grid's borders; Firefox does not.
 - **Replaced elements** in a cell with a length for its `height` take percentages of
   that length in every pass, however tall the row is. The space of an anonymous block
   in the cell carries the length to them (`GLAY_ConstraintSpace::cell_length`).
@@ -7596,13 +7602,15 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
 Positioning 1); one whose containing block is outside the columns takes the bounding rectangle of the fragments, as of any anchor. So
 where a tree has a box that an anchor places, a containing block's token keeps where the boxes of its fragments are in the whole of it
 (`glay__anchors_note()`), and `anchor.c` reads those beside the ones of its own fragment. A box that an anchor places waits until the
-containing block's content has ended and the positioned boxes before it are laid out, since any of them may be its anchor. It is placed
+containing block's content has ended, what overflows it too, and the positioned boxes before it are laid out, since any of them may be its anchor. It is placed
 then, or in the second layout, which is told of the anchors with the boxes. One whose anchor is itself placed there is found again
-in that layout and takes one more, so a chain takes as many as it has links.
+in that layout and takes one more, so a chain takes as many as it has links. So is one that would take another anchor meanwhile,
+where a box that goes back to an earlier fragment is, or has in it, one with a name.
 
 *An inline box as the containing block* goes from the start of its first piece to the end of its last, in the whole
 block container, and is known when the lines have ended or the box has: until then its positioned boxes wait, and the
-token keeps the pieces so far. The first fragment finds out whether any inline box needs that.
+token keeps the pieces so far, also where only positioned boxes go on, which may hold others that the inline box contains. The first
+fragment finds out whether any inline box needs that.
 
 *In a table* the cell, a box in it, the table's wrapper or a box around it contains what it does anywhere. A row or a row
 group that contains a box is *refused by name* where a break divides that box or the row.

@@ -1636,6 +1636,8 @@ GLAY_Result glay__block_oof_start(const GLAY_BlockModeData * data, GLAY_ModeStep
                         l->border.block_end, &l->clamped),
           l->gutter_block, &l->clamped),
       zero);
+  s->round = l->gutter;
+  s->round.block_end = glay_unit_add(s->round.block_end, l->fs_growth, &l->clamped);
   s->scrollport = &l->scrollport;
   s->environment = glay_step_space(step)->environment;
   s->scrolls = l->ov.scroll;

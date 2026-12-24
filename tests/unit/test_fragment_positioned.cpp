@@ -717,13 +717,13 @@ const Probe kPositioned[] = {
          R"(idth:30px"><div class=m id=g style="height:20px;"></div><div class=m id=h style="height:20px;break-before:colu)"
          R"(mn"></div></div></b><br>aa<br>aa<br>aa<br>aa<br>aa<br>aa</div>)",
      "z 0:0+60 | p 0:60+40 1:0+100 | q 0:40,60+20 | f 0:40,60+40 1:40,0+20 | g 0:40,60+20 | h 1:40,0+20"},
-    // What a legend adds to its fieldset is no part of the containing block, as where nothing is broken (and in Firefox).
+    // A box in a legend is contained by the whole of its fieldset, the legend's room among it.
     {"from a legend",
      R"(<div class=m id=z style="height:60px;"></div><fieldset id=p style="position:relative;margin:0;border:0;padding)"
          R"(:0;line-height:20px;orphans:1;widows:1"><legend id=e style="padding:0"><div id=f style="position:absolute;widt)"
          R"(h:30px;height:20px;height:70%"></div>aa</legend><div class=m id=a style="height:60px;"></div><div class=m id=b)"
          R"( style="height:60px;"></div></fieldset>)",
-     "z 0:0+60 | p 1:0+100 2:0+60 | e 1:0+20 | f 1:0+98 | a 1:20+60 | b 2:0+60"},
+     "z 0:0+60 | p 1:0+100 2:0+60 | e 1:0+20 | f 1:0+100 2:0+12 | a 1:20+60 | b 2:0+60"},
     {"static, on the third line",
      R"(<div class=m id=z style="height:60px;"></div><div id=p style="line-height:20px;orphans:1;widows:1;position:rel)"
          R"(ative;">aa<br>aa<br>a<div class=m id=f style="position:absolute;width:30px;height:20px;"></div>a<br>aa<br>aa<b)"

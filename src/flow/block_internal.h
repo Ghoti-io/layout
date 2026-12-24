@@ -370,6 +370,7 @@ typedef struct BlockBreak {
   const struct Placed * given;  /* what the space says of them (GLAY_ConstraintSpace::placed), */
   bool asked_placed;            /* which was looked up */
   bool anchored;                /* some box of the tree is placed by an anchor */
+  bool back_named;              /* one that goes back to an earlier fragment is, or has in it, a box with an anchor name */
   bool inline_oofs;             /* BlockBreakData::inline_oofs */
   void * later;
   size_t later_count, later_cap, later_from;

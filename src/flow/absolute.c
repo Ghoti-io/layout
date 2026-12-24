@@ -588,6 +588,20 @@ static void zero_auto(GLAY_Margin * margin) {
   }
 }
 
+/* The containing block of `e`, in the holder. That of a box in a rendered legend is the whole padding box of its fieldset (CSS Positioned Layout 3,
+   2.1): only what is in the content box is below the legend. */
+static GLAY_LogicalRect containing(const GLAY_OofSolve * s, const GLAY_Oof * e) {
+  GLAY_LogicalRect cb = e->inline_cb ? e->cb : s->cb;
+  if (e->of_legend && !e->inline_cb) {
+    const GLAY_Unit up = glay_unit_add(e->legend_room, s->round.block_start, s->clamped);
+    cb.offset.inline_offset = glay_unit_sub(cb.offset.inline_offset, s->round.inline_start, s->clamped);
+    cb.offset.block_offset = glay_unit_sub(cb.offset.block_offset, up, s->clamped);
+    cb.size.inline_size = glay_unit_add(cb.size.inline_size, glay_unit_add(s->round.inline_start, s->round.inline_end, s->clamped), s->clamped);
+    cb.size.block_size = glay_unit_add(cb.size.block_size, glay_unit_add(up, s->round.block_end, s->clamped), s->clamped);
+  }
+  return cb;
+}
+
 static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_FragmentBuilder * builder, Geometry * g,
     GLAY_Error * error) {
   static const GMARK_CSS_Flow physical_flow = {
@@ -614,8 +628,8 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   g->cb_flow = e->inline_cb ? e->cb_flow : s->flow;
   width = horizontal ? s->holder.inline_size : s->holder.block_size;
   height = horizontal ? s->holder.block_size : s->holder.inline_size;
-  GLAY_LogicalRect own = e->inline_cb ? e->cb : s->cb;
-  const bool in_grid = s->grid && !e->inline_cb;
+  GLAY_LogicalRect own = containing(s, e);
+  const bool in_grid = s->grid && !e->inline_cb && !e->of_legend;
   if (in_grid && !glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, s->grid_rows, &own, s->clamped)) {
     glay__error_set(error, GLAY_ERR_INTERNAL, "markup computed a grid line layout does not know", "grid-row-start");
     return GLAY_ERR_INTERNAL;
@@ -642,14 +656,14 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   GLAY_PositionArea area;
   /* In a scroll container a box with a default anchor has the scrollable containing block, whether or not anything
      refers to it (CSS Anchor Positioning 1, 'position-anchor'). */
-  bool scrolled = s->scrolls && !e->inline_cb && !(s->viewport && g->position == GLAY_POSITION_FIXED);
+  bool scrolled = s->scrolls && !e->inline_cb && !e->of_legend && !(s->viewport && g->position == GLAY_POSITION_FIXED);
   /* A box fixed to the viewport with a default anchor box may reach into what the document scrolls (below). */
   bool fixed_view = s->viewport && !e->inline_cb && g->position == GLAY_POSITION_FIXED;
   bool begun = anchored || placed || ((scrolled || fixed_view) && glay__anchor_defaulted(props, g->style));
   if (begun && (r = glay__anchor_begin(s, builder, e->box, &cb, &q, error)) != GLAY_OK) {
     return r;
   }
-  GLAY_LogicalRect whole = e->inline_cb ? e->cb : s->cb;
+  GLAY_LogicalRect whole = containing(s, e);
   if (begun && scrolled && q.standard) {
     GLAY_LogicalRect extent = s->extent;
     if (s->viewport && (r = document_extent(s, builder, &extent, error)) != GLAY_OK) {
@@ -1589,6 +1603,9 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   if (r == GLAY_OK && !wrapped) {
     record_used(s, g, size, at, margins, builder, index);
   }
+  if (r == GLAY_OK && list->items[s->next].of_legend && s->scrolls) {
+    glay__fragment_builder_set_child_unscrolled(builder, index); /* only the content box scrolls */
+  }
   if (r == GLAY_OK && list->items[s->next].inline_cb && list->items[s->next].sticky) {
     r = glay__fragment_builder_follow_inline(builder, index, list->items[s->next].sticky, error);
   }
@@ -1603,9 +1620,15 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   }
   {
     const size_t had = list->count;
+    const bool of_legend = list->items[s->next].of_legend;
+    const GLAY_Unit legend_room = list->items[s->next].legend_room;
     if ((r = glay__oof_take(glay_step_allocator(step), list, res, &s->flow, index, s->clamped, error)) != GLAY_OK ||
         (wrapped && (r = take_ahead(s, glay_step_allocator(step), list, had, in, error)) != GLAY_OK)) {
       return r;
+    }
+    for (size_t i = had; i < list->count; i++) { /* (what escapes a box in the legend is in it too) */
+      list->items[i].of_legend = of_legend;
+      list->items[i].legend_room = legend_room;
     }
     return list->count > had && s->escaped ? s->escaped(s->user, error) : GLAY_OK;
   }
@@ -1798,8 +1821,9 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       if (fate == GLAY_OOF_AHEAD) {
         GLAY_Oof * e = &list->items[s->next];
         GLAY_LogicalRect from;
+        const GLAY_LogicalRect cb = containing(s, e);
         if ((r = glay__oof_static_rect(e, builder, &from, s->clamped, error)) != GLAY_OK ||
-            (r = glay__ahead_begin(glay_step_allocator(step), e, s->holder_box, &s->cb, &s->flow, &e->ahead, error)) != GLAY_OK) {
+            (r = glay__ahead_begin(glay_step_allocator(step), e, s->holder_box, &cb, &s->flow, &e->ahead, error)) != GLAY_OK) {
           return r;
         }
         e->rect = from;

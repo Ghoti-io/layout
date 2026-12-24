@@ -428,9 +428,19 @@ static GLAY_Result read_overflow(const GLAY_BlockModeData * data, GLAY_ModeStep 
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   BlockBreakData was;
   GLAY_Result r;
-  if (data->anonymous || (data->viewport && data->viewport->source && glay_box_pseudo(box) == GLAY_PSEUDO_NONE &&
+  if ((data->anonymous && !data->wrapper) || (data->viewport && data->viewport->source && glay_box_pseudo(box) == GLAY_PSEUDO_NONE &&
                              glay_box_node(box) == data->viewport->source)) {
     style = NULL;
+  }
+  if (data->wrapper) {
+    /* `overflow` is "used on the table-wrapper box" (CSS Tables 3, "Overrides applying in all modes"), which cuts its captions and the
+       positioned boxes it contains. */
+    const GMARK_CSS_Computed_Style * own = glay_box_anonymous(box) ? NULL : glay__block_style_of(box);
+    GLAY_Containment contain;
+    glay__containment_read(data->props, glay__block_style_of(box), &contain);
+    r = glay__overflow_read_table(data->props, style ? own : NULL, contain.paint ? own : NULL, &l->ov, &l->clamped, error);
+    glay__overflow_gutters(&l->ov, &l->flow, false, false, &l->gutter);
+    return r;
   }
   if ((r = glay__overflow_read(data->props, style, space->environment, &l->ov, &l->clamped, error)) != GLAY_OK) {
     return r;
@@ -2339,6 +2349,7 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
   GLAY_FragmentFieldset fs;
   size_t index;
   GLAY_Result r;
+  const size_t found = l->oof.count;
   glay__block_absorb(l, glay_layout_result_deps(res));
   if ((r = glay__block_refusals_take(l->allocator, l, res, error)) != GLAY_OK) {
     return r;
@@ -2415,6 +2426,10 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
            index, NULL, &l->clamped, error)) != GLAY_OK ||
       (r = glay__block_oof_from_child(l, res, error)) != GLAY_OK || (r = glay__block_excl_note(l, l->child, NULL, res, error)) != GLAY_OK) {
     return r;
+  }
+  for (size_t i = found; i < l->oof.count; i++) {
+    l->oof.items[i].of_legend = true;
+    l->oof.items[i].legend_room = spill;
   }
   glay__fragment_builder_set_child_unscrolled(l->builder, index);
   glay__fragment_builder_set_fieldset(l->builder, &fs);

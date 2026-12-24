@@ -342,6 +342,53 @@ TEST(Overflow, ClipCutsOneAxis) {
   EXPECT_EQ(glay_unit_to_px(o.size.block_size), 400);
 }
 
+// A positioned box in a rendered legend is in no part of the content box: what contains it is the fieldset's padding box, the scrollbars' gutters
+// and the room of the legend in it, and it does not scroll with the content.
+TEST(Overflow, ABoxInALegendIsOutsideTheScroller) {
+  Page p("<fieldset id=a><legend><div class=k></div><i id=b></i></legend><div id=c></div><i id=d></i></fieldset>",
+      kBase + "fieldset{position:relative;margin:0;padding:0;border:10px solid;width:100px;overflow:scroll}legend{padding:0}.k{height:60px}#c{height:50px}"
+              "i{position:absolute;top:0;left:0;right:0;bottom:0}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * a = l.find(p.el("#a")), * b = l.find(p.el("#b")), * d = l.find(p.el("#d"));
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_size(b).inline_size), 100);
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_size(b).block_size), 115);
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_size(d).inline_size), 85);
+  EXPECT_EQ(glay_unit_to_px(glay_fragment_size(d).block_size), 50);
+  size_t seen = 0;
+  for (size_t i = 0; i < glay_fragment_child_count(a); i++) {
+    const GLAY_Fragment * f = glay_fragment_child(a, i);
+    const GLAY_LogicalOffset at = glay_fragment_child_offset(a, i);
+    if (f == b || f == d) {
+      EXPECT_EQ(glay_unit_to_px(at.inline_offset), 10);
+      EXPECT_EQ(glay_unit_to_px(at.block_offset), f == b ? 10 : 60);
+      EXPECT_EQ(glay_fragment_child_unscrolled(a, i), f == b);
+      seen++;
+    }
+  }
+  EXPECT_EQ(seen, 2u);
+}
+
+// The same where the scrollbar is at the left or both sides have a gutter, and with a default anchor box, for which the content's containing block is all that scrolls.
+TEST(Overflow, ABoxInALegendKeepsThePaddingBox) {
+  const std::string css = kBase + "fieldset{position:relative;margin:0;padding:0;border:0;width:100px;height:100px;overflow:scroll}legend{padding:0}"
+                                  "#k{height:60px;anchor-name:--k}#c{height:200px}i{position:absolute;top:0;left:0;right:0;bottom:0;position-anchor:--k}";
+  for (const char * dir : {"direction:ltr", "direction:rtl", "scrollbar-gutter:stable both-edges"}) {
+    Page p(std::string("<fieldset id=a style='") + dir + "'><legend><div id=k></div><i id=b></i></legend><div id=c></div><i id=d></i></fieldset>", css);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    int32_t x = 0, y = 0;
+    const GLAY_Fragment * b = l.find(p.el("#b"), &x, &y);
+    EXPECT_EQ(glay_unit_to_px(glay_unit_from_raw(x, nullptr)), 0) << dir;
+    EXPECT_EQ(glay_unit_to_px(glay_unit_from_raw(y, nullptr)), 0) << dir;
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(b).inline_size), 100) << dir;
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(b).block_size), 100) << dir;
+    EXPECT_EQ(glay_unit_to_px(glay_fragment_size(l.find(p.el("#d"))).block_size), 200) << dir;
+  }
+}
+
 // ---- the viewport ----
 
 // The viewport takes the root's overflow, or the body's when the root's is visible (CSS Overflow 3, 3.3); visible is
