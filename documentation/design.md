@@ -6847,6 +6847,13 @@ of them, and are recorded for the painter (`table.h`, `glay_fragment_table()`):
   side it won with. The painter takes the color and the style there. A border for
   each cell instead would draw a shared edge twice and could not join corners.
 
+The outline of a table goes round its captions as well. CSS Tables 3 ("Drawing
+backgrounds and borders") has outlines round the grid, as backgrounds and
+borders are; the browsers have it round the wrapper, and csswg-drafts 3184,
+which asks for the text to say so, is open. So a table with captions has a
+`GLAY_PAINT_TABLE_OUTLINE` for each fragment of its wrapper, and the
+`GLAY_PAINT_DECORATIONS` of its grid says `captioned`: that box draws no outline.
+
 The paint list has an item for the collapsed borders
 (`GLAY_PAINT_TABLE_BORDERS`), over the backgrounds of every part and over the
 blocks in the table's cells, floats and text being above both. The text does not

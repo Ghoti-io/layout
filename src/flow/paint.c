@@ -155,7 +155,7 @@ typedef struct Side {
   size_t piece;
 } Side;
 
-typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_FIRST_LINE, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_TABLE, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
+typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_FIRST_LINE, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_TABLE, ENTRY_TABLE_OUTLINE, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
 
 typedef struct Entry {
   size_t piece;   /* whose it is */
@@ -2049,6 +2049,11 @@ static bool own_entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind ki
   return entry(m, unit, phase, kind, carrier, order, i, f->box, f->node, f->x, f->y, f->width, f->height);
 }
 
+/* Whether `box` is a table's grid whose wrapper holds captions as well. */
+static bool captioned_grid(const GLAY_Box * box) {
+  return glay__box_table(box)->part == GLAY_TABLE_BOX_GRID && glay_box_next_sibling(box);
+}
+
 /* What is under the content of fragment `i`, a box's: its decorations, the rules in its gaps, and the borders of a frameset's
    frames, where it has a space to draw one in. */
 static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t carrier, size_t order, size_t i) {
@@ -2057,7 +2062,9 @@ static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t c
   const GLAY_TableBoxPart part = glay__box_table(b->box)->part;
   const bool layer = part >= GLAY_TABLE_BOX_ROW_GROUP && part <= GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_CELL;
   /* (A table's background and borders are its grid's, which is in the wrapper.) */
-  if ((b->styled && part != GLAY_TABLE_BOX_WRAPPER &&
+  if ((b->styled && part == GLAY_TABLE_BOX_WRAPPER && glay_box_first_child(b->box) && captioned_grid(glay_box_first_child(b->box)) &&
+          !own_entry(m, unit, phase, ENTRY_TABLE_OUTLINE, carrier, order, i)) ||
+      (b->styled && part != GLAY_TABLE_BOX_WRAPPER &&
           !own_entry(m, unit, phase, layer ? ENTRY_TABLE_PART : ENTRY_DECORATIONS, carrier, order, i)) ||
       !gap_entry(m, unit, phase, carrier, order, i)) {
     return false;
@@ -2488,6 +2495,7 @@ static bool put_entry(Make * m, const Entry * e) {
                         : e->kind == ENTRY_FIRST_LINE ? GLAY_PAINT_FIRST_LINE
                         : e->kind == ENTRY_FRAMES    ? GLAY_PAINT_FRAME_BORDERS
                         : e->kind == ENTRY_TABLE     ? GLAY_PAINT_TABLE_BORDERS
+                        : e->kind == ENTRY_TABLE_OUTLINE ? GLAY_PAINT_TABLE_OUTLINE
                         : e->kind == ENTRY_TEXT      ? GLAY_PAINT_TEXT
                         : e->kind == ENTRY_ANNOTATION ? GLAY_PAINT_ANNOTATION
                         : e->kind == ENTRY_MODE       ? GLAY_PAINT_MODE
@@ -2501,6 +2509,7 @@ static bool put_entry(Make * m, const Entry * e) {
   m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : e->kind == ENTRY_ANNOTATION ? e->run : 0;
   m->list->items[m->list->count - 1].copy = m->frags[e->frag].copy;
   m->list->items[m->list->count - 1].again = m->frags[e->frag].again;
+  m->list->items[m->list->count - 1].captioned = kind == GLAY_PAINT_DECORATIONS && captioned_grid(glay_fragment_box(m->frags[e->frag].f));
   m->list->items[m->list->count - 1].page = m->frags[e->frag].page;
   return used_margins(m, m->frags[e->frag].used);
 }

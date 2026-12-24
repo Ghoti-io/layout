@@ -147,11 +147,18 @@ typedef enum GLAY_PaintKind {
    * and `rect` its border box. It follows ::GLAY_PAINT_CANVAS, and like that, which "is drawn as the page box's background", it
    * comes before the root element's group on a page and is no part of it.
    */
-  GLAY_PAINT_PAGE_BORDERS
+  GLAY_PAINT_PAGE_BORDERS,
+  /**
+   * What the outline of a table that has captions goes round: `box` and `fragment` are those of its wrapper, whose style is the table's, and
+   * `rect` holds the grid and the captions with their margins. (CSS Tables 3 has the outline round the grid; browsers have the captions in
+   * it.) Nothing is drawn at the item, which has its place in the order of the outlines. Every fragment of the wrapper has one, also one that
+   * no piece of the grid is in. A table without captions has none: its outline goes round the rect of its ::GLAY_PAINT_DECORATIONS.
+   */
+  GLAY_PAINT_TABLE_OUTLINE
 } GLAY_PaintKind;
 
 /** @brief The last value of ::GLAY_PaintKind. */
-#define GLAY_PAINT_LAST GLAY_PAINT_PAGE_BORDERS
+#define GLAY_PAINT_LAST GLAY_PAINT_TABLE_OUTLINE
 
 /** @brief The step of the painting algorithm an item is drawn in, within the nearest stacking context around it. */
 typedef enum GLAY_PaintPhase {
@@ -244,6 +251,8 @@ typedef struct GLAY_PaintItem {
    * so that its next slice is on the page: a monolithic box and all in it, or one line. So the item is no further fragment of its box.
    */
   bool again;
+  /** A ::GLAY_PAINT_DECORATIONS of a table's grid: the table has captions, and its outline is that of the ::GLAY_PAINT_TABLE_OUTLINE. */
+  bool captioned;
   /** A ::GLAY_PAINT_CONTEXT_BEGIN or its end: it is no box's, but that of the `::first-line` of @p box, on the line @p fragment. */
   bool first_line;
   /**

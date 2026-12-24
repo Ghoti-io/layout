@@ -34,6 +34,7 @@ extern "C" {
 #include <map>
 #include <set>
 #include <string>
+#include <array>
 #include <vector>
 
 namespace {
@@ -125,6 +126,7 @@ struct Painted {
         case GLAY_PAINT_DECORATIONS: w = "bg-" + n; break;
         case GLAY_PAINT_FIRST_LINE: w = "line-" + n; break;
         case GLAY_PAINT_TABLE_PART: w = "part-" + n; break;
+        case GLAY_PAINT_TABLE_OUTLINE: w = "outline-" + n; break;
         case GLAY_PAINT_TABLE_BORDERS: w = "borders-" + n; break;
         case GLAY_PAINT_CONTENT: w = "content-" + n; break;
         case GLAY_PAINT_TEXT: w = "text-" + n; break;
@@ -308,6 +310,43 @@ TEST(Paint, ATablesGroupIsWhereItsWrapperIs) {
   EXPECT_EQ(glay_unit_to_px(t->rect.width), 40);
   EXPECT_EQ(glay_unit_to_px(t->rect.height), 31);
   EXPECT_EQ(d.chain(t), "scroll transform");
+}
+
+// The outline of a table goes round its captions too, in Chromium and in Firefox: its wrapper has an item for it, where a caption and the
+// grid lie in two fragments each of them, and the grid's says that it has none. A table without captions has the grid's alone.
+TEST(Paint, ATableWithCaptionsHasItsOutlineRoundItsWrapper) {
+  const std::string css = std::string(kBase) + "#t{display:table;border-spacing:0}caption{display:table-caption;height:11px;margin:2px 0 3px}"
+                                               "tr{display:table-row}td{display:table-cell;width:40px;height:20px;padding:0}#m{columns:2;column-gap:0;height:20px;width:200px}";
+  const struct {
+    const char * html;
+    std::vector<std::array<double, 4>> outlines;
+    size_t captioned;
+  } cases[] = {
+      {"<table id=t><caption id=k></caption><tr><td></table>", {{0, 0, 40, 36}}, 1},
+      {"<table id=t><tr><td></table>", {}, 0},
+      {"<table id=t><caption></caption><caption style='caption-side:bottom'></caption><tr><td></table>", {{0, 0, 40, 52}}, 1},
+      {"<div id=m><table id=t><caption></caption><tr><td></table></div>", {{0, 0, 40, 18}, {100, 0, 40, 18}}, 2},
+  };
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.html);
+    Page p(k.html, css);
+    Context cx(p);
+    Painted d;
+    ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"t"}));
+    std::vector<std::array<double, 4>> outlines;
+    size_t captioned = 0;
+    for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+      captioned += it->captioned;
+      EXPECT_TRUE(!it->captioned || it->kind == GLAY_PAINT_DECORATIONS);
+      if (it->kind == GLAY_PAINT_TABLE_OUTLINE) {
+        EXPECT_EQ(glay_box_node(it->box), p.el("#t"));
+        outlines.push_back({glay_unit_to_px(it->rect.x), glay_unit_to_px(it->rect.y), glay_unit_to_px(it->rect.width), glay_unit_to_px(it->rect.height)});
+      }
+    }
+    EXPECT_EQ(outlines, k.outlines);
+    EXPECT_EQ(captioned, k.captioned);
+  }
 }
 
 // A ::first-letter's box holds its text itself, and is drawn under it: its background would hide the letter.
