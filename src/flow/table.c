@@ -3259,6 +3259,17 @@ static bool may_repeat(const GLAY_FlowProps * props, GLAY_ModeStep * step, const
       glay__box_table(b->groups[g])->part == (head ? GLAY_TABLE_BOX_HEADER_GROUP : GLAY_TABLE_BOX_FOOTER_GROUP);
 }
 
+/* Whether a caption is above the grid `box`: the table's fragment then holds something before the rows, and both pinned browsers
+   leave a header alone under it where they would else begin the table on the next page. */
+static bool captioned_above(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  for (const GLAY_Box * c = glay_box_next_sibling(box); c; c = glay_box_next_sibling(c)) {
+    if (!glay__table_caption_below(props, c)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* In the collapsed model the table's halves of its first and last borders are repeated with the header and the footer (Chromium). */
 static GLAY_Unit edge_again(const GridLocal * l, bool head) {
   const GLAY_Edges * e = &l->record->whole.border;
@@ -3509,7 +3520,7 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
       &l->border, &l->padding, &l->clamped);
   b->left = glay_unit_sub(b->left, b->cloned.end, &l->clamped);
   find_repeated(props, step, l);
-  b->least = from ? b->first : b->head;
+  b->least = from ? b->first : captioned_above(props, glay_step_box(step)) ? 0 : b->head;
   b->body = l->start;
   if (from) {
     /* Neither the edges before the rows nor the spacing before the first of these are here again. */

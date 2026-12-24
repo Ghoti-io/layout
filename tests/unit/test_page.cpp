@@ -2215,6 +2215,27 @@ TEST(Page, AnOrthogonalBoxKeepsItsSizeOnTheNextPage) {
   EXPECT_EQ(placed(p, all), "a 1:0,0+60x200 2:0,-200+60x200");
 }
 
+// A repeated header with no room for the first row of the body goes with it to the next page, unless a caption is above the table on
+// this one: then both pinned browsers leave the header under the caption.
+TEST(Page, AHeaderUnderACaptionStaysWithoutItsRows) {
+  struct Case {
+    const char * caption, * want;
+  };
+  for (const Case & k : {Case{"", "b 2:0,20+200x40 | h 2:0,0+200x20"}, Case{"<caption style='height:20px'></caption>", "b 2:0,20+200x40 | h 1:0,170+200x20 2:0,0+200x20"},
+           Case{"<caption></caption>", "b 2:0,20+200x40 | h 1:0,170+200x20 2:0,0+200x20"},
+           Case{"<caption style='caption-side:bottom;height:20px'></caption>", "b 2:0,20+200x40 | h 2:0,0+200x20"}}) {
+    const bool top = std::string(k.caption).find("bottom") == std::string::npos && *k.caption;
+    const std::string before = top && std::string(k.caption).find("height") != std::string::npos ? "150px" : "170px";
+    Page p("<div style='height:" + before + "'></div><table>" + k.caption + "<thead><tr><td id=h style='height:20px'></td></tr></thead>"
+            "<tbody><tr><td id=b><div style='height:40px;contain:size'></div></td></tr></tbody></table>",
+        "@page{size:400px 200px;margin:0}html,body{margin:0}thead{break-inside:avoid}table{border-spacing:0;width:200px}td,caption{padding:0}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 2u) << all.error << k.caption;
+    EXPECT_EQ(placed(p, all), k.want) << k.caption;
+  }
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 // CSS Generated Content for Paged Media 3, 1.1 and 1.2, whose own examples some of these are; no browser has any of it.
 TEST(Page, NamedStringsAndRunningElements) {
