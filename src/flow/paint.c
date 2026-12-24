@@ -86,12 +86,14 @@ typedef struct BoxInfo {
   bool floats;      /* it is a float */
   size_t first_frag; /* 1 + its first PFrag, 0: none */
   bool whole;       /* a context whose style is applied to all of it at once: it has an effect, or `clips` */
+  bool cut;         /* an inline box with an effect that is of the shape of each of its fragments (cut_whole()) */
+  size_t parts;     /* such a box's: how many */
   bool clips;       /* absolutely positioned, with a `clip` other than auto */
   size_t clip_above; /* the nearest box above it that `clips`; NONE */
   size_t clip_node; /* its first GLAY_PAINT_NODE_CLIP_RECT, 0: none */
   size_t shown;     /* a region's box: 1 + the Scope of what it shows of its flow, in however many fragments; 0: none yet */
   size_t fixed_node, fixed_base, fixed_link; /* fixed_chain() */
-  size_t line_group; /* 1 + the LineGroup of the first line it is out of the flow of, 0: none */
+  size_t flow_line; /* 1 + the PFrag of the line it is out of the flow of, 0: none that says; read_flow_lines() */
   bool line;         /* it is no box, but the group of a `::first-line`: `box` is the block container its line is in */
 } BoxInfo;
 
@@ -111,6 +113,9 @@ typedef struct PFrag {
   size_t page;         /* GLAY_PaintItem::page */
   size_t last;         /* the last fragment below it, itself where there is none; set where Make::drawn is */
   size_t group;        /* the innermost LineGroup it is in; NONE */
+  bool sides;          /* it is the Side::at of a cut box's */
+  size_t around;       /* the nearest above it that is, by its place in the flow; NONE */
+  size_t lead;         /* what of that it is in: a fragment on the line that `around` is, itself or one above it; NONE where it is no line's */
 } PFrag;
 
 /* A line whose `::first-line` has an effect: that is an inline box round the line's content (CSS Pseudo-Elements 4, 2.1), and so a
@@ -143,7 +148,10 @@ typedef struct Piece {
 
 /* Where a divided context has a piece. */
 typedef struct Side {
-  size_t unit, column, piece;
+  size_t unit;
+  size_t at;    /* a PFrag: the fragmentainer; of an inline box that is cut, the line, or the block in it that broke it */
+  size_t frag;  /* the context's own fragment there, or that block's */
+  size_t piece;
 } Side;
 
 typedef enum EntryKind { ENTRY_DECORATIONS, ENTRY_FIRST_LINE, ENTRY_TABLE_PART, ENTRY_GAPS, ENTRY_FRAMES, ENTRY_TABLE, ENTRY_CONTENT, ENTRY_TEXT, ENTRY_ANNOTATION, ENTRY_MODE, ENTRY_UNIT } EntryKind;
@@ -421,11 +429,16 @@ static bool see_through(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style
                   (v->kind == GMARK_CSS_VAL_PERCENTAGE && v->number < 100));
 }
 
+/* Whether `style` has a clip path, a mask or a backdrop filter, which are made for the shape of a box. */
+static bool cut_whole(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * style) {
+  return glay__set_to_other_than(style, p->clip_path, "none") || glay__set_to_other_than(style, p->backdrop_filter, "none") ||
+         any_image(style, p->mask_image) || any_image(style, p->mask_border_source);
+}
+
 /* Whether `style` changes how a box of it is drawn as a whole, by itself; `boxed` as for effects(). */
 static bool drawn_whole(const GLAY_FlowProps * p, const GMARK_CSS_Computed_Style * style, bool boxed) {
-  return see_through(p, style) || glay__set_to_other_than(style, p->filter, "none") || glay__set_to_other_than(style, p->backdrop_filter, "none") ||
-         glay__set_to_other_than(style, p->mix_blend_mode, "normal") || glay__set_to_other_than(style, p->clip_path, "none") ||
-         any_image(style, p->mask_image) || any_image(style, p->mask_border_source) ||
+  return see_through(p, style) || cut_whole(p, style) || glay__set_to_other_than(style, p->filter, "none") ||
+         glay__set_to_other_than(style, p->mix_blend_mode, "normal") ||
          (boxed && (glay__transform_any(p, style) || glay__set_to_other_than(style, p->perspective, "none") ||
                        glay__set_to_other_than(style, p->transform_style, "flat")));
 }
@@ -556,6 +569,7 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
         whole || effects(p, style, !inline_box, in_3d, positioned)) {
       b->unit = UNIT_CONTEXT;
       b->whole = whole || b->clips;
+      b->cut = inline_box && cut_whole(p, style);
     }
     else if (positioned) {
       b->unit = UNIT_CONTAINER;
@@ -1398,7 +1412,7 @@ static bool read_fragments(Make * m) {
     }
     memset(f, 0, sizeof *f);
     f->f = at.f;
-    f->group = NONE;
+    f->group = f->around = f->lead = NONE;
     f->parent = at.parent;
     f->used = at.used;
     f->x = at.x;
@@ -1514,7 +1528,7 @@ static size_t host_of(Make * m, size_t i) {
 
 /* Whether unit `i` is painted fragment by fragment. */
 static bool divided(const Make * m, size_t i) {
-  return m->boxes[i].whole && m->boxes[i].own > 1;
+  return m->boxes[i].whole && (m->boxes[i].own > 1 || m->boxes[i].parts > 1);
 }
 
 /* BoxInfo::split of unit `i`. (The units round it are asked first, nearly always: this is a step or two.) */
@@ -1586,42 +1600,91 @@ static size_t piece_at(Make * m, size_t unit, size_t in) {
 
 static int by_side(const void * a, const void * b) {
   const Side * x = (const Side *)a, * y = (const Side *)b;
-  return x->unit != y->unit       ? (x->unit > y->unit) - (x->unit < y->unit)
-         : x->column != y->column ? (x->column > y->column) - (x->column < y->column)
-                                  : (x->piece > y->piece) - (x->piece < y->piece);
+  return x->unit != y->unit ? (x->unit > y->unit) - (x->unit < y->unit)
+         : x->at != y->at   ? (x->at > y->at) - (x->at < y->at)
+                            : (x->piece > y->piece) - (x->piece < y->piece);
 }
 
-/* The piece of the divided context `split` that fragment `i`, or something in it, is painted in: that of the context's fragment in the same
-   fragmentainer, of which a box has one at the most, or in one round that. The context's first for what is in none of those: a box
-   that one outside the columns contains. */
-static size_t piece_beside(const Make * m, size_t split, size_t i) {
-  for (size_t column = m->frags[i].column; column != NONE; column = m->frags[column].column) {
-    size_t low = 0, high = m->side_count;
-    while (low < high) {
-      const size_t mid = low + (high - low) / 2;
-      const Side * s = &m->sides[mid];
-      if (s->unit < split || (s->unit == split && s->column < column)) {
-        low = mid + 1;
-      }
-      else {
-        high = mid;
+/* The first Side of `unit` at `at`; the number of them all where there is none. */
+static size_t side_at(const Make * m, size_t unit, size_t at) {
+  size_t low = 0, high = m->side_count;
+  while (low < high) {
+    const size_t mid = low + (high - low) / 2;
+    const Side * s = &m->sides[mid];
+    if (s->unit < unit || (s->unit == unit && s->at < at)) {
+      low = mid + 1;
+    }
+    else {
+      high = mid;
+    }
+  }
+  return low < m->side_count && m->sides[low].unit == unit && m->sides[low].at == at ? low : m->side_count;
+}
+
+/* How far a point is from fragment `i`, squared: 0 in it. */
+static double far_from(const Make * m, size_t i, double x, double y) {
+  const PFrag * f = &m->frags[i];
+  const double dx = x < f->x ? f->x - x : x > f->x + f->width ? x - f->x - f->width : 0;
+  const double dy = y < f->y ? f->y - y : y > f->y + f->height ? y - f->y - f->height : 0;
+  return dx * dx + dy * dy;
+}
+
+/* Of the Sides from `k` on that a cut box has on one line, more than one where text of the other direction parts it, the one that the
+   fragment `lead` on the line is in, or, for NONE, the text round the point. */
+static size_t stretch_at(const Make * m, size_t k, size_t lead, double x, double y) {
+  const Side * s = &m->sides[k];
+  size_t best = k;
+  double least = 0;
+  if (lead != NONE) {
+    x = m->frags[lead].x + m->frags[lead].width / 2;
+    y = m->frags[lead].y + m->frags[lead].height / 2;
+  }
+  for (size_t i = k; i < m->side_count && m->sides[i].unit == s->unit && m->sides[i].at == s->at; i++) {
+    const double far = far_from(m, m->sides[i].frag, x, y);
+    if (m->sides[i].frag == lead) {
+      return i;
+    }
+    if (i == k || far < least) {
+      best = i;
+      least = far;
+    }
+  }
+  return best;
+}
+
+/* The piece of the divided context `split` that fragment `i`, or something in it round the point, is painted in: that of the context's
+   fragment in the same fragmentainer, of which a box has one at the most, or in one round that; or, of an inline box that is cut, on the
+   same line, or in the same block that broke it. The context's first for what is in none of those: a box that one outside
+   the columns contains. */
+static size_t piece_beside(const Make * m, size_t split, size_t i, double x, double y) {
+  if (m->boxes[split].cut) {
+    const PFrag * f = &m->frags[i];
+    size_t lead = f->sides ? NONE : f->lead;
+    for (size_t at = f->sides ? i : f->around; at != NONE; lead = m->frags[at].lead, at = m->frags[at].around) {
+      const size_t k = side_at(m, split, at);
+      if (k != m->side_count) {
+        return m->sides[stretch_at(m, k, lead, x, y)].piece;
       }
     }
-    if (low < m->side_count && m->sides[low].unit == split && m->sides[low].column == column) {
-      return m->sides[low].piece;
+    return m->boxes[split].first_piece;
+  }
+  for (size_t at = m->frags[i].column; at != NONE; at = m->frags[at].column) {
+    const size_t k = side_at(m, split, at);
+    if (k != m->side_count) {
+      return m->sides[k].piece;
     }
   }
   return m->boxes[split].first_piece;
 }
 
-/* The piece of `unit` that fragment `i`, or something in it, is painted in, where the innermost first line's group round that is `group`;
-   NONE with a failure. */
-static size_t piece_within(Make * m, size_t unit, size_t i, size_t group) {
+/* The piece of `unit` that fragment `i`, or something in it round the point, is painted in, where the innermost first line's group round that
+   is `group`; NONE with a failure. */
+static size_t piece_within(Make * m, size_t unit, size_t i, size_t group, double x, double y) {
   const size_t split = split_of(m, unit);
   if (m->result != GLAY_OK) {
     return NONE;
   }
-  size_t in = split == NONE ? NONE : piece_beside(m, split, i);
+  size_t in = split == NONE ? NONE : piece_beside(m, split, i, x, y);
   /* The divided context is in the group, and not the group in it, where its fragment is. */
   if (group != NONE && (in == NONE || m->frags[m->pieces[in].frag].group != group)) {
     in = m->groups[group].piece;
@@ -1632,8 +1695,8 @@ static size_t piece_within(Make * m, size_t unit, size_t i, size_t group) {
   return piece_at(m, unit, in);
 }
 
-static size_t piece_of(Make * m, size_t unit, size_t i) {
-  return piece_within(m, unit, i, m->frags[i].group);
+static size_t piece_of(Make * m, size_t unit, size_t i, double x, double y) {
+  return piece_within(m, unit, i, m->frags[i].group, x, y);
 }
 
 /* The nearest box round line `i`: the block container's it is in; NONE for none. */
@@ -1645,41 +1708,46 @@ static size_t line_container(const Make * m, size_t i) {
   return of == NONE ? NONE : m->frags[of].box;
 }
 
-/* Group `g`, or that of the same line in the place `copy`, where a repeated header shows it over again. */
-static size_t group_in_copy(const Make * m, size_t g, size_t copy) {
-  const GLAY_Fragment * line = m->frags[m->groups[g].frag].f;
-  if (m->frags[m->groups[g].frag].copy != copy) {
+/* `i`, a group's line or a Side's `at`, or the same in the place `copy`, where a repeated header shows it over again. */
+static size_t in_copy(const Make * m, size_t i, size_t copy) {
+  const GLAY_Fragment * f = m->frags[i].f;
+  if (m->frags[i].copy != copy) {
     for (size_t k = 0; k < m->group_count; k++) {
-      if (m->frags[m->groups[k].frag].f == line && m->frags[m->groups[k].frag].copy == copy) {
-        return k;
+      if (m->frags[m->groups[k].frag].f == f && m->frags[m->groups[k].frag].copy == copy) {
+        return m->groups[k].frag;
+      }
+    }
+    for (size_t k = 0; k < m->side_count; k++) {
+      if (m->frags[m->sides[k].at].f == f && m->frags[m->sides[k].at].copy == copy) {
+        return m->sides[k].at;
       }
     }
   }
-  return g;
+  return i;
 }
 
-/* The group that fragment `i` of a box out of the flow is in: not that of what the fragment is in, its containing block, but that of the
-   place the box is taken from. */
-static size_t group_from_flow(Make * m, size_t i) {
+/* The nearest place at or above fragment `i` that is in a group, or for `sides` is a cut box's Side::at; NONE for none. A box out
+   of the flow is not where its fragment is, in its containing block, but in the place the box is taken from. */
+static size_t place_in_flow(Make * m, size_t i, bool sides) {
   const size_t copy = m->frags[i].copy;
   while (i != NONE) {
     const PFrag * f = &m->frags[i];
-    if (f->line && f->group != NONE) {
-      return group_in_copy(m, f->group, copy);
+    if (sides ? f->sides : f->line && f->group != NONE) {
+      return in_copy(m, i, copy);
     }
     if (f->box == NONE || !glay__box_out_of_flow(m->boxes[f->box].box)) {
       i = f->parent;
       continue;
     }
-    /* Its box, and then the nearest box round that which is no inline box, one of those being on several lines. */
+    /* The line its box is in the text of, or the nearest box round that which is no inline box, one of those being on several lines. */
     const size_t self = f->box;
     i = NONE;
     for (size_t u = self; u != NONE && i == NONE && !glay__box_top(m->boxes[u].box); u = info_above(m, u)) {
       const BoxInfo * b = &m->boxes[u];
-      if (b->line_group) {
-        return group_in_copy(m, b->line_group - 1, copy);
+      if (b->flow_line) {
+        i = b->flow_line - 1;
       }
-      if (u != self && b->first_frag && glay_box_mode(b->box) != &m->env->inl->inline_mode) {
+      else if (u != self && b->first_frag && glay_box_mode(b->box) != &m->env->inl->inline_mode) {
         i = b->first_frag - 1;
       }
     }
@@ -1687,7 +1755,7 @@ static size_t group_from_flow(Make * m, size_t i) {
   return NONE;
 }
 
-/* The first lines whose `::first-line` has an effect, and what is in the group of each. */
+/* The first lines whose `::first-line` has an effect. */
 static bool read_line_groups(Make * m) {
   for (size_t i = 0; i < m->frag_count; i++) {
     LineGroup * g;
@@ -1723,29 +1791,105 @@ static bool read_line_groups(Make * m) {
     }
     *g = (LineGroup){i, NONE, unit, NONE};
     m->frags[i].group = m->group_count - 1;
+  }
+  return true;
+}
+
+static bool side_put(Make * m, size_t unit, size_t at, size_t frag) {
+  Side * s;
+  PUSH(m, Side, m->sides, m->side_count, m->side_cap, s);
+  if (!s) {
+    return false;
+  }
+  *s = (Side){unit, at, frag, NONE};
+  m->boxes[unit].parts++;
+  return true;
+}
+
+/* The parts of the inline boxes that are cut: those on lines, and the blocks that broke them (CSS 2, 9.2.1.1, has a property of the inline
+   box affect such a block too). One in a single part is a group like any other. */
+static bool read_cuts(Make * m) {
+  size_t kept = 0;
+  bool any = false;
+  for (size_t i = 0; i < m->box_count && !any; i++) {
+    any = m->boxes[i].cut;
+  }
+  for (size_t i = 0; i < m->frag_count && any; i++) {
+    const PFrag * f = &m->frags[i];
+    if (f->box == NONE || f->parent == NONE) {
+      continue;
+    }
+    if (m->frags[f->parent].line) {
+      if (m->boxes[f->box].cut && !side_put(m, f->box, f->parent, i)) {
+        return false;
+      }
+      continue;
+    }
+    if (glay__box_out_of_flow(m->boxes[f->box].box)) {
+      continue;
+    }
+    const size_t parent = m->frags[f->parent].box;
+    for (size_t u = info_above(m, m->frags[i].box);
+         u != NONE && u != parent && (!m->boxes[u].styled || glay_box_mode(m->boxes[u].box) == &m->env->inl->inline_mode); u = info_above(m, u)) {
+      if (m->boxes[u].cut && !side_put(m, u, i, i)) {
+        return false;
+      }
+    }
+  }
+  for (size_t k = 0; k < m->side_count; k++) {
+    if (divided(m, m->sides[k].unit)) {
+      m->frags[m->sides[k].at].sides = true;
+      m->sides[kept++] = m->sides[k];
+    }
+  }
+  m->side_count = kept;
+  return m->result == GLAY_OK;
+}
+
+/* What each fragment is in of the groups of first lines and of the parts of inline boxes that are cut. */
+static bool read_places(Make * m) {
+  if (!m->group_count && !m->side_count) {
+    return true;
+  }
+  for (size_t i = 0; i < m->frag_count; i++) {
     size_t at = 0;
+    if (!m->frags[i].line || (m->frags[i].group == NONE && !m->frags[i].sides)) {
+      continue;
+    }
     for (const GLAY_Box * o; (o = glay__inline_line_out_of_flow(m->frags[i].f, &at)) != NULL;) {
       const size_t k = info_of(m, m->frags[i].scope, o);
       if (m->result != GLAY_OK) {
         return false;
       }
       if (k != NONE && m->boxes[k].box == o) {
-        m->boxes[k].line_group = m->group_count;
+        m->boxes[k].flow_line = i + 1;
       }
     }
   }
-  for (size_t i = 0; i < m->frag_count && m->group_count; i++) {
-    PFrag * f = &m->frags[i];
-    const size_t above = f->parent == NONE ? NONE : m->frags[f->parent].group;
-    if (f->group != NONE) {
-      m->groups[f->group].outer = above;
+  for (size_t i = 0; i < m->frag_count; i++) {
+    const size_t parent = m->frags[i].parent;
+    if (m->frags[i].box != NONE && glay__box_out_of_flow(m->boxes[m->frags[i].box].box)) {
+      const size_t line = place_in_flow(m, i, false), side = place_in_flow(m, i, true);
+      m->frags[i].group = line == NONE ? NONE : m->frags[line].group;
+      m->frags[i].around = side;
+      m->frags[i].lead = i;
     }
     else {
-      const size_t of = f->box != NONE && glay__box_out_of_flow(m->boxes[f->box].box) ? group_from_flow(m, i) : above;
-      if (m->result != GLAY_OK) {
-        return false;
+      const size_t above = parent == NONE ? NONE : m->frags[parent].group;
+      const bool own = m->frags[i].line && m->frags[i].group != NONE;
+      if (own) {
+        m->groups[m->frags[i].group].outer = above;
       }
-      m->frags[i].group = of;
+      else {
+        m->frags[i].group = above;
+      }
+      if (parent != NONE) {
+        m->frags[i].around = m->frags[parent].sides ? parent : m->frags[parent].around;
+        m->frags[i].lead = m->frags[parent].sides ? i : m->frags[parent].lead;
+      }
+    }
+    if (m->result != GLAY_OK) {
+      return false;
     }
   }
   return true;
@@ -1754,8 +1898,13 @@ static bool read_line_groups(Make * m) {
 /* The pieces of the divided contexts, one for each of their fragments, those of the first lines' groups, and then the pieces those are
    painted in. */
 static bool read_pieces(Make * m) {
-  if (!read_line_groups(m)) {
+  if (!read_line_groups(m) || !read_cuts(m) || !read_places(m)) {
     return false;
+  }
+  for (size_t k = 0; k < m->side_count; k++) {
+    if ((m->sides[k].piece = piece_put(m, m->sides[k].unit, m->sides[k].frag, NONE, NONE)) == NONE) {
+      return false;
+    }
   }
   for (size_t i = 0; i < m->frag_count; i++) {
     const PFrag * f = &m->frags[i];
@@ -1771,7 +1920,7 @@ static bool read_pieces(Make * m) {
     if (!s) {
       return false;
     }
-    *s = (Side){f->box, f->column, piece};
+    *s = (Side){f->box, f->column, i, piece};
   }
   if (m->side_count) {
     qsort(m->sides, m->side_count, sizeof *m->sides, by_side);
@@ -1787,7 +1936,7 @@ static bool read_pieces(Make * m) {
     const Piece * p = &m->pieces[k];
     const size_t frag = p->frag, group = p->as != p->unit ? m->groups[m->frags[frag].group].outer : m->frags[frag].group;
     const size_t host = p->as != p->unit ? p->as : host_of(m, p->unit);
-    const size_t in = host == NONE ? NONE : piece_within(m, host, frag, group);
+    const size_t in = host == NONE ? NONE : piece_within(m, host, frag, group, m->frags[frag].x + m->frags[frag].width / 2, m->frags[frag].y + m->frags[frag].height / 2);
     if (m->result != GLAY_OK) {
       return false;
     }
@@ -1801,7 +1950,7 @@ static bool read_pieces(Make * m) {
 static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, size_t carrier, size_t order, size_t frag,
     size_t box, size_t node, double x, double y, double width, double height) {
   Entry * e;
-  const size_t seq = m->entry_count, piece = piece_of(m, unit, frag);
+  const size_t seq = m->entry_count, piece = piece_of(m, unit, frag, x + width / 2, y + height / 2);
   if (piece == NONE) {
     return false;
   }
@@ -1920,7 +2069,7 @@ static bool box_entries(Make * m, size_t i) {
     }
     /* (Items go by their order in all of the container, which where they lie in its fragments may not be.) */
     const size_t carrier = b->floats ? i : b->item && parent->box != NONE ? m->boxes[parent->box].first_frag - 1 : f->parent;
-    const size_t piece = piece_of(m, self, i);
+    const size_t piece = piece_of(m, self, i, f->x + f->width / 2, f->y + f->height / 2);
     if (piece == NONE || !entry(m, host, b->floats ? GLAY_PAINT_PHASE_FLOATS : GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, carrier, self, i, self, f->node,
                              f->x, f->y, f->width, f->height)) {
       return false;
@@ -2330,6 +2479,16 @@ static bool group(Make * m, size_t at, GLAY_PaintPhase phase, bool begin) {
   }
   GLAY_PhysicalRect none;
   memset(&none, 0, sizeof none);
+  if (b->cut && p->frag != NONE && !first) {
+    /* The part is a block that broke the box, and has nothing of the box's own. */
+    const PFrag * f = &m->frags[p->frag];
+    if (!item(m, begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END, phase, b->z, u, f->f, f->node, rect_of(f->x, f->y, f->width, f->height))) {
+      return false;
+    }
+    m->list->items[m->list->count - 1].copy = f->copy;
+    m->list->items[m->list->count - 1].again = f->again;
+    return true;
+  }
   if (b->line) {
     const PFrag * f = &m->frags[p->frag];
     if (!item(m, begin ? GLAY_PAINT_CONTEXT_BEGIN : GLAY_PAINT_CONTEXT_END, phase, 0, u, f->f, f->content,

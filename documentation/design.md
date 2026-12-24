@@ -5868,6 +5868,11 @@ the same stacking context" (CSS Multi-column Layout 1, 3.5). The two pinned brow
 all cases alike: Chromium paints one order over all fragments, with an effect too, and Firefox paints
 fragment by fragment, without one too, positioned boxes with `z-index: auto` included. So the text decides both.
 
+*An inline box that is cut.* A mask, a clip path and a backdrop filter are of the shape of a fragment, so an inline box
+with one of these is a group for each of its fragments too: for each stretch of it on a line, with what is on the line in that stretch, and
+for each block that broke it. A float or a positioned box goes with the line it stands in. The two browsers have one group for all
+of the box, and each cuts it in a way of its own. An inline box whose effects are others (an `opacity`, a `filter`) is one group, as in both.
+
 *A first line with an opacity.* Its group is made as a box's in several fragmentainers is, since it has
 a part of each inline box that goes on after the line: what is of the line is painted in the group's own order,
 the line's background first and then what has a negative `z-index`, and the rest where it would be without the group. The group stands among

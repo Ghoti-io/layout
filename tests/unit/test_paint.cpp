@@ -1128,6 +1128,34 @@ TEST(Paint, AFirstLineWithAnOpacityIsOneGroup) {
       "[t bg-t {t line-t text-t text-t t} t] [t bg-t (s bg-s text-s s) t]");
 }
 
+// The clip path, the mask and the backdrop filter of an inline box are of each of its fragments (CSS Fragmentation 3, 5.5), so each has a group with what is in it.
+TEST(Paint, AnInlineBoxThatIsCutIsOneGroupForEachFragment) {
+  auto one = [&](const std::string & body, const std::string & more) {
+    return paint(body, "#t{width:30px}#s,#n,#o{background:red}" + more, {"t", "s", "n", "o"});
+  };
+  const std::string plain = "<div id=t>X <b id=s>X X</b> X</div>", two = "bg-t text-t text-t [s bg-s text-s text-s s] [s bg-s text-s s]";
+  for (const char * cut : {"clip-path:inset(1px)", "mask-image:linear-gradient(red,red)", "mask-border-source:linear-gradient(red,red)", "backdrop-filter:blur(1px)", "clip-path:inset(1px);opacity:.5"}) {
+    EXPECT_EQ(one(plain, std::string("#s{") + cut + "}"), two) << cut;
+  }
+  EXPECT_EQ(one(plain, "#s{opacity:.5}"), "bg-t text-t text-t [s bg-s text-s text-s bg-s text-s s]");
+  // One on one line is one group.
+  EXPECT_EQ(one("<div id=t>X <b id=s>X</b> X</div>", "#s{clip-path:inset(1px)}"), "bg-t text-t text-t text-t [s bg-s text-s s]");
+  // What is on the lines in it: an inline box, one that is cut as well, a positioned one, an atomic one, and boxes out of the flow.
+  const std::string cut = "#s{clip-path:inset(1px)}";
+  EXPECT_EQ(one("<div id=t><b id=s><i id=o>X X XX</i></b></div>", cut), "bg-t [s bg-s bg-o text-o text-o s] [s bg-s bg-o text-o s]");
+  EXPECT_EQ(one("<div id=t><b id=s><i id=o>X X XX</i></b></div>", cut + "#o{clip-path:inset(1px)}"),
+      "bg-t [s bg-s [o bg-o text-o text-o o] s] [s bg-s [o bg-o text-o o] s]");
+  EXPECT_EQ(one("<div id=t><b id=s><i id=o>X X XX</i></b></div>", cut + "#o{position:relative}"), "bg-t [s bg-s (o bg-o text-o text-o o) s] [s bg-s (o bg-o text-o o) s]");
+  EXPECT_EQ(one("<div id=t><b id=s>X X <i id=o>X</i></b></div>", cut + "#o{display:inline-block}"), "bg-t [s bg-s text-s text-s s] [s bg-s (o bg-o text-o o) s]");
+  EXPECT_EQ(one("<div id=t><b id=s>X<i id=n></i> X XX<i id=o></i></b></div>", cut + "#n,#o{position:absolute}"),
+      "bg-t [s bg-s text-s text-s text-s (n bg-n n) s] [s bg-s text-s (o bg-o o) s]");
+  // A block that breaks it is a fragment of its own, with what is in it.
+  EXPECT_EQ(one("<div id=t><b id=s>X<div id=o>X<i id=n></i></div>X</b></div>", cut + "#n{position:absolute}"),
+      "bg-t [s bg-s text-s s] [s bg-o text-o (n bg-n n) s] [s bg-s text-s s]");
+  // Two stretches of one line, that text of the other direction parts.
+  EXPECT_EQ(one("<div id=t style='width:200px'>X<b id=s>X\u05d0</b>\u05d0\u05d0</div>", cut), "bg-t text-t text-t [s bg-s text-s s] [s bg-s text-s s]");
+}
+
 // The pair names the line, as the item of its background does, and each place a header is shown over again has one.
 TEST(Paint, AFirstLinesGroupIsOfItsLine) {
   Page p("<div style='columns:3;column-fill:auto;height:100px;width:300px;column-gap:0'><table style='border-spacing:0'><thead><tr><td id=h>H<i id=n></i></td></tr></thead>"

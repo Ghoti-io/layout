@@ -734,7 +734,7 @@ bool glay__inline_first_line_box(const GLAY_Fragment * fragment, double * x, dou
 bool glay__inline_first_line(const GLAY_Fragment * fragment);
 
 /**
- * One of the floats and absolutely positioned boxes in the text of such a line: number `*at` or a later one of its paragraph's, which
+ * One of the floats and absolutely positioned boxes in the text of the line `fragment`: number `*at` or a later one of its paragraph's, which
  * `*at` is then past. NULL: no more. One between the line's last text and the next line's first is on the next, as its static
  * position is.
  */

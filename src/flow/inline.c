@@ -3843,12 +3843,12 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   h->meta = (SpanMeta *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->meta);
   h->meta_count = p->b.count;
   h->first_line = p->b.first != NULL;
-  if (h->first_line && p->b.oof_count && (h->oofs = (LineOof *)a->calloc_fn(a->ctx, p->b.oof_count, sizeof *h->oofs)) != NULL) {
+  if (p->b.oof_count && (h->oofs = (LineOof *)a->calloc_fn(a->ctx, p->b.oof_count, sizeof *h->oofs)) != NULL) {
     for (h->oof_count = 0; h->oof_count < p->b.oof_count; h->oof_count++) {
       h->oofs[h->oof_count] = (LineOof){p->b.oofs[h->oof_count].box, p->b.oofs[h->oof_count].at};
     }
   }
-  if (!h->spans || !h->objects || !h->span_boxes || !h->meta || (h->first_line && h->oof_count != p->b.oof_count)) {
+  if (!h->spans || !h->objects || !h->span_boxes || !h->meta || h->oof_count != p->b.oof_count) {
     r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
     goto done;
   }
