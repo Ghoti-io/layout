@@ -2202,6 +2202,12 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       goto done;
     }
   }
+  if (out->oof && display.kind == GLAY_DISPLAY_INLINE && display.table == GLAY_TABLE_ROLE_TABLE && pseudo == GLAY_PSEUDO_NONE &&
+      (html_named(c, n, "br") || html_named(c, n, "wbr"))) {
+    /* A break is one whatever part of a table it names (glay__gen_table()), but out of flow it is a box, as with the `block` that any
+       other display but `table` computes to there (Firefox; Chromium breaks the line for a `br` in or out of flow). */
+    display.kind = GLAY_DISPLAY_BLOCK;
+  }
   if (out->oof && (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK) && !place->ruby) {
     r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup did not blockify a float or an absolutely positioned box", "display");
     goto done;

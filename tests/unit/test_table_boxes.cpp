@@ -588,6 +588,22 @@ TEST(TableBoxes, AFormulaInAnInlineMathInARuby) {
   }
 }
 
+// A `br` or `wbr` out of flow is a box and no break, a table's display too, which blockification leaves as it is.
+TEST(TableBoxes, ABreakOutOfFlowIsABox) {
+  for (const char * tag : {"br", "wbr"}) {
+    for (const char * out : {"position:absolute", "position:fixed", "float:left"}) {
+      for (const std::string around : {"<x-y class=b>", "<x-y class=n>", "<ruby>"}) {
+        const std::string body = around + "x<" + tag + " id=K>y</" + around.substr(1, around.find_first_of(" >") - 1) + ">", sheet = std::string(kParts) + "#K{" + out + ";display:";
+        const std::string block = boxes(body, sheet + "block}");
+        EXPECT_NE(block.find("K"), std::string::npos) << body << ": " << block;
+        for (const char * display : {"table", "inline-table", "table-cell", "table-row", "inline"}) {
+          EXPECT_EQ(boxes(body, sheet + display + "}"), block) << body << " " << out << " " << display;
+        }
+      }
+    }
+  }
+}
+
 // What a run-in box and a ruby one hold is inlinified, through each inline box in them (CSS Display 3, 2.7 and 5; CSS Ruby 1, 2.2),
 // and what is in another box there is as it is: in a details' ::details-content, a control or a fieldset, whatever their own
 // display. The boxes that no element is for count, not the elements around: `P` is the block box asked about.
