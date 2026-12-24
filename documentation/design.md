@@ -2459,7 +2459,9 @@ Decoration 4, CSS Inline 3). `src/flow/text.c` maps markup's computed values to
 layout-inline's span and paragraph fields, by property name, so a property the
 registry lacks reads as its initial value:
 
-- Per span: the font features (`font-kerning`, every `font-variant-*` keyword,
+- Per span: the font features (`font-kerning`, whose `normal` takes a face's
+  proportional widths for full-width glyphs with it and whose `auto` does not
+  kern Han, kana and Hangul, every `font-variant-*` keyword,
   the feature indices `font-variant-alternates`' functions name, then
   `font-feature-settings`, applied last as CSS Fonts 4 §7.2 orders them;
   a nonzero `letter-spacing` turns the optional ligatures off), the variation

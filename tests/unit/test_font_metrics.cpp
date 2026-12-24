@@ -1017,6 +1017,35 @@ TEST(FontKerning, IsTheFeatureOfTheDirection) {
   }
 }
 
+// `normal` kerns fixed-width characters by the proportional widths the face has for them (`palt`), and `auto` leaves them alone.
+// Ahem with `kern`, 100 on every glyph, and `palt`, -300 on every glyph.
+TEST(FontKerning, OfFixedWidthCharactersTakesTheirProportionalWidths) {
+  const std::string script = words({1}) + "DFLT" + words({8, 4, 0, 0, 0xFFFF, 2, 0, 1});
+  const std::string features = words({2}) + "kern" + words({14}) + "palt" + words({20, 0, 1, 0, 0, 1, 1});
+  auto lookup = [](int value) { return words({1, 0, 1, 8, /* SinglePos */ 1, 8, 4, value & 0xFFFF, /* coverage */ 2, 1, 1, 277, 0}); };
+  const std::string lookups = words({2, 6, 6 + 26}) + lookup(100) + lookup(-300);
+  const std::string gpos = words({1, 0, 10, static_cast<int>(10 + script.size()), static_cast<int>(10 + script.size() + features.size())}) +
+      script + features + lookups;
+  Edited f(with_table(slurp(ahem_path().c_str()), "GPOS", gpos));
+  ASSERT_TRUE(f.face);
+  const struct {
+    const char * text, * style;
+    int length;
+  } cases[] = {
+      {"\u6C34\u6C34", "", 200}, {"\u6C34\u6C34", "font-kerning:normal", 160}, {"\u6C34\u6C34", "font-kerning:none", 200},
+      {"\u6C34\u6C34", "font-kerning:normal;font-feature-settings:'palt' 0", 220}, {"\u6C34\u6C34", "font-feature-settings:'kern'", 220},
+      {"\u6C34\u6C34", "writing-mode:vertical-rl;text-orientation:sideways;font-kerning:normal", 160}, {"XX", "", 220},
+  };
+  for (const auto & k : cases) {
+    SCOPED_TRACE(std::string(k.text) + k.style);
+    Page p((std::string("<div id=a>") + k.text + "</div>").c_str(), std::string("div{font:100px Ahem;inline-size:max-content;") + k.style + "}",
+        false, false, &f.fonts);
+    Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, &f.fonts);
+    auto boxes = lay(cx);
+    EXPECT_EQ(boxes[p.el("#a")].w, px(k.length));
+  }
+}
+
 // A font that matches no face declines every metric.
 TEST(FontMetrics, NoFaceDeclinesEveryMetric) {
   Page p("<div id=t></div>", "#t{font:20px serif;width:10ex;height:10cap;line-height:normal;min-width:1lh}", false, false,

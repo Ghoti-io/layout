@@ -823,11 +823,15 @@ static void features_of(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
     const GFNT_ShapeFeature * alternates, size_t alternate_count, double letter_spacing, Features * fs) {
   const GMARK_CSS_Value * v;
   fs->n = 0;
+  /* font-kerning (#font-kerning-prop): `auto`, a default, kerns what has proportional widths, so not Han, kana and Hangul, as
+     Firefox; Chromium kerns those too, and gives them no proportional widths under `normal`. */
+  v = root(s, t->font_kerning);
+  if (is(v, "auto")) {
+    feature(fs, GFNT_FEATURE_KERNING, GFNT_KERNING_AUTO);
+  }
   for (size_t i = 0; i < rule_count; i++) {
     feature(fs, rule[i].tag, rule[i].value);
   }
-  /* font-kerning (#font-kerning-prop): `auto` leaves the font's kerning to the shaper, which applies it, as both pinned browsers do. */
-  v = root(s, t->font_kerning);
   if (is(v, "normal")) {
     feature(fs, GFNT_FEATURE_KERNING, 1);
   }
