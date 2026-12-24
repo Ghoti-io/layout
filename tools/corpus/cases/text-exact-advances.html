@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-exact-advances</title>
+<meta name="spec" content="https://drafts.csswg.org/css-text-3/#letter-spacing-property">
+<meta name="assert" content="a text is as long as the sum of its letters' lengths, whatever font or size comes first on its line">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+body { font: 20px/1 Ahem; width: 1200px; }
+div { float: left; clear: left; height: 24px; line-height: 24px; }
+.l { font-family: Lato; font-size: 12.5px; }
+/* A mark says where the text before it ends. (What each browser makes of a font's height is not asked here.) */
+i { display: inline-block; width: 8px; height: 8px; vertical-align: top; }
+</style>
+<!-- One length of text after three first fonts and sizes. -->
+<div id="alone"><span class="l">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span><i id="alone-end"></i></div>
+<div id="ahem"><span>X</span><span class="l">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span><i id="ahem-end"></i></div>
+<div id="small"><span style="font-size: 13px">X</span><span class="l">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span><i id="small-end"></i></div>
+<!-- Another size, and words. -->
+<div id="words"><span class="l" style="font-size: 16px">one</span><span class="l" style="font-size: 23.75px"> two three four five six seven eight nine ten eleven</span><i id="words-end"></i></div>
+<!-- Letter and word spacing. -->
+<div id="letters"><span style="font-size: 10px; letter-spacing: 0.1px">XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX</span><i id="letters-end"></i></div>
+<div id="spaces"><span style="font-size: 10px; word-spacing: 0.3px">X X X X X X X X X X X X X X X X X X X X X X X X X X X X X X</span><i id="spaces-end"></i></div>
+<!-- Right to left. -->
+<div id="rtl" dir="rtl"><span>X</span><span class="l">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span><i id="rtl-end"></i></div>
+<!-- Beside the text in a box as long as both: it is not wrapped, though each letter rounded up would be. -->
+<div id="holder"><div id="fits" style="float: none"><span>X </span><span class="l">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span><i id="fits-end"></i></div></div>
+<!-- In a box not quite as long it is. -->
+<div id="less" style="width: 319px; height: 48px"><span>X </span><span class="l">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span><i id="less-end"></i></div>
