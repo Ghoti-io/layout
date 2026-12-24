@@ -4181,6 +4181,11 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
          the item's line: both pinned browsers have `::marker { text-indent: 0 !important }`. */
       p->po.text_indent = 0;
       hanging = each = false;
+      /* The item's `text-align` does not reach the marker's lines either, in both of them. Firefox sets the lines to the item's side and
+         Chromium to the marker's own start, which is the initial value. */
+      p->po.align = GLAYINLINE_ALIGN_START;
+      p->po.align_last = GLAYINLINE_ALIGN_LAST_AUTO;
+      p->po.justify_last = false;
     }
     p->po.hanging_indent = hanging;
     p->po.indent_each_line = each;

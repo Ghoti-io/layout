@@ -1598,7 +1598,9 @@ that loads: below, "Replaced elements"), else a marker string from
 `list-item` counter in the counter style, after the style's own prefix and
 before its own suffix, never a fallback's); `none` makes none. Only `content` and a few text properties
 apply to a marker, so its counter properties do nothing and its `display` is
-not read. Its text is resolved as a `::before`'s, and it is placed against
+not read. Nor does the `text-align` it inherits from its item: the lines of an
+outside marker of several are at the marker's own start, as in Chromium, where
+Firefox has them at its end. Its text is resolved as a `::before`'s, and it is placed against
 the list item's first line box when `list-style-position` is `outside` and
 inline at the start of its contents when `inside` (below, "Markers"). An element that is not a list item has no
 marker, whatever its `::marker`'s `content` computes to. A change of a counter

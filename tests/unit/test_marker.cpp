@@ -992,6 +992,44 @@ TEST(Marker, SpacingAndIndentOfTheItem) {
   }
 }
 
+const GLAY_Fragment * marker_fragment(const GLAY_Fragment * f) {
+  const GLAY_Box * b = glay_fragment_box(f);
+  if (b && glay_box_pseudo(b) == GLAY_PSEUDO_MARKER) {
+    return f;
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    if (const GLAY_Fragment * found = marker_fragment(glay_fragment_child(f, i))) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+// `text-align` does not apply to a ::marker, and what its list item has is not that of the marker's lines, in both pinned browsers: the
+// lines are at the marker's own start (css/css-pseudo/marker-text-align-001).
+TEST(Marker, TextAlignOfTheItem) {
+  // Where the shorter line begins in a marker of the lines "X" and "XXX".
+  auto first = [](const std::string & css) {
+    MPage p("<ol><li id=a>XX</ol>", "li{margin:0 200px;list-style-type:'X\\a XXX';" + css);
+    Context cx(p);
+    Laid l;
+    lay(l, cx);
+    const GLAY_Fragment * m = l.result ? marker_fragment(glay_layout_result_fragment(l.result)) : nullptr;
+    GLAY_TextRun run{};
+    m = m && glay_fragment_child_count(m) ? glay_fragment_child(m, 0) : nullptr; // its first line
+    if (!m || !glay_text_run(m, 0, &run) || run.run->glyph_count == 0) {
+      ADD_FAILURE() << css;
+      return -1.0;
+    }
+    EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER).w, px(60)) << css;
+    return run.run->glyphs[0].pen_x;
+  };
+  for (const char * align : {"start", "end", "right", "center", "justify", "center;text-align-last:right"}) {
+    EXPECT_EQ(first(std::string("white-space:pre;text-align:") + align + "}"), 0.0) << align;
+    EXPECT_EQ(first(std::string("white-space:pre;text-align:") + align + "}li::marker{direction:rtl}"), 40.0) << align;
+  }
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {
