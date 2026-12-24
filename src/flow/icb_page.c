@@ -153,6 +153,7 @@ GLAY_Result glay__icb_token(BlockLocal * l, GLAY_Error * error) {
   BlockBreakData data = b->was;
   GLAY_BreakTokenInit init;
   data.above = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.above, NULL), l->size.block_size, &l->clamped));
+  data.passed = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.passed, NULL), l->size.block_size, &l->clamped));
   data.fragments = b->was.fragments + 1;
   memset(&init, 0, sizeof init);
   init.box = l->box;

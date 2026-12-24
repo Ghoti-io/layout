@@ -1548,8 +1548,9 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   p.width = size[0];
   p.height = size[1];
   rect = glay__logical_in(&s->flow, width, height, &p, s->clamped);
-  if (s->asked == 3) {
-    rect.offset = s->part_rect.offset; /* (the rest is the whole box's, whose used values every fragment has) */
+  if (s->part) {
+    /* part_box() made it for this box. (The rest is the whole box's, whose used values every fragment has.) */
+    rect.offset = s->part_rect.offset;
     rect.size = glay_fragment_size_in(f, &s->flow);
   }
   if (s->part && list->items[s->next].inline_cb) {

@@ -202,6 +202,65 @@ TEST(Multicol, TrimsTheLinesOfEveryColumn) {
   }
 }
 
+// A positioned box is as far down the columns as its place is in its containing block, also where a part of that is higher than its column has room
+// (what no break divides is in it, or a line): so much of the part is passed as the column has. (Chromium and Firefox, but for the last, where
+// they differ and CSS 2, 10.1 has "the top ... of the padding box of the first" inline box. The layout failed in most of these.)
+TEST(Multicol, APlaceIsCountedByTheColumnsAndNotByWhatOverflowsThem) {
+  const auto at = [](const std::string & style) { return "<div id=p style='position:absolute;width:20px;" + style + "'></div>"; };
+  const auto held = [](const std::string & style, const std::string & inner) { return "<div style='position:relative;" + style + "'>" + inner + "</div>"; };
+  const std::string tall = high(130, "", "contain:size"), less = high(80, "", "contain:size"), line = high(20, "", "contain:size");
+  const std::string edges = "padding:10px 0;", clone = edges + "box-decoration-break:clone;";
+  const struct {
+    std::string inner, p;
+  } rows[] = {
+      {held("", at("top:55px;height:10px") + tall + high(10)), "0,55 20x5 150,0 20x5"},
+      {held("", at("top:60px;height:10px") + tall + high(10)), "150,0 20x10"},
+      {held("", at("top:80px;height:10px") + tall + high(10)), "150,20 20x10"},
+      {held("", at("top:80px;height:100px") + tall + high(10)), "150,20 20x40 300,0 20x60"},
+      {held("", at("top:130px;height:10px") + tall + high(10)), "300,10 20x10"},
+      {held("", at("top:190px;height:10px") + tall + high(10)), "450,10 20x10"},
+      {held("", at("bottom:0;height:10px") + tall + high(10)), "300,10 20x10"},
+      {held("", tall + at("height:10px") + high(10)), "300,10 20x10"},
+      {held("height:200px", at("top:80px;height:10px") + tall + high(10)), "150,20 20x10"},
+      {held("", at("top:140px;height:30px") + tall + tall + high(10)), "300,20 20x30"},
+      // After a break inside it, and below something.
+      {high(20) + held("", at("top:45px;height:10px") + high(10) + less + high(10)), "150,5 20x10"},
+      {held("", at("top:130px;height:10px") + high(60) + less + high(10)), "300,10 20x10"},
+      // Cloned edges are of each part.
+      {held(clone, at("top:70px;height:10px") + less + high(10)), "150,10 20x10"},
+      {held(clone, at("top:95px;height:10px") + less + high(10)), "150,35 20x10"},
+      {held(clone + "height:40px", at("top:75px;height:10px") + high(50)), "150,15 20x10"},
+      {held(edges + "height:40px", at("top:75px;height:10px") + high(50)), "150,15 20x10"},
+      // One of no height is still in the column that ends where it is.
+      {held("", at("top:60px;height:0") + high(100)), "0,60 20x0"},
+      {held("", at("top:61px;height:0") + high(100)), "150,1 20x0"},
+      {"<div><span style='position:relative'>" + high(20) + less + at("top:90px;height:10px") + "</span></div>", "150,30 20x10"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(cols("columns:2;column-gap:0;column-fill:auto;width:300px;height:60px", k.inner), "p"), k.p) << k.inner;
+  }
+}
+
+// A legend is the upper border of its fieldset, whose padding box starts under it: in a later column than the fieldset where the legend is higher
+// than what is left of its first. What is positioned is where it is with one long column.
+TEST(Multicol, APaddingBoxThatStartsInALaterColumn) {
+  const struct {
+    const char * p, * at;
+  } rows[] = {
+      {"height:10px", "100,20 20x10"},
+      {"height:90px", "100,20 20x80 200,0 20x10"},
+      {"bottom:0;height:10px", "200,70 20x10"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(cols("columns:4;column-gap:0;column-fill:auto;width:400px;height:100px",
+                         "<fieldset style='position:relative;margin:0;border:none;padding:0'><legend style='padding:0'>" + high(120, "") +
+                             "<div id=p style='position:absolute;left:0;width:20px;" + k.p + "'></div>" + high(130, "") + "</legend>" + high(30, "") + "</fieldset>"),
+                  "p"),
+        k.at)
+        << k.p;
+  }
+}
+
 // The columns are as low as they can be though what is trimmed at the breaks makes the parts lower together than the whole is (the text,
 // "the shortest column height possible", and Firefox; Chromium has the first at 73.33px).
 TEST(Multicol, TrimmedLinesAreBalancedToTheLeastHeight) {

@@ -2120,7 +2120,7 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
   LinesBreakData whole;
   BlockBreakData data;
   GLAY_BreakToken * last;
-  GLAY_Unit laid, above, tall;
+  GLAY_Unit laid, above, passed, tall;
   GLAY_Result r;
   laid = glay_unit_sub(glay_unit_sub(*block_size, start, &l->clamped), edges ? ends : zero, &l->clamped);
   if (own && b->from && glay_unit_cmp(laid, zero) <= 0 && !past_all(space, l)) {
@@ -2198,8 +2198,9 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
     /* (Both browsers keep them beside a piece of an empty box, which may be as short as a pixel.) */
     *block_size = init.ended || (own && least) || glay_unit_cmp(with, most) <= 0 ? with : glay_unit_max_of(*block_size, most);
   }
-  glay__positioned_reach(l, *block_size, ended, &above, &tall);
+  glay__positioned_reach(l, *block_size, ended, space->fragmentainer.block_size, &above, &passed, &tall);
   ((BlockBreakData *)glay__mutable(init.data))->above = glay_unit_to_raw(above);
+  ((BlockBreakData *)glay__mutable(init.data))->passed = glay_unit_to_raw(passed);
   ((BlockBreakData *)glay__mutable(init.data))->tall = ended ? glay_unit_to_raw(tall) : 0;
   ((BlockBreakData *)glay__mutable(init.data))->fragments = b->from ? b->was.fragments + 1 : 1;
   b->inline_oofs = b->from ? b->was.inline_oofs != 0 : glay__inline_boxes_contain(l);

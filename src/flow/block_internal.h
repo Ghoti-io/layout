@@ -243,7 +243,9 @@ typedef struct BlockBreakData {
   uint32_t bars;       /* GLAY_BREAK_BARS, and which scrollbars a scroll container shows */
   uint32_t marker;     /* its outside marker is still to be placed */
   int32_t flow;        /* once its content has ended: how much that took in all fragments, for a calc-size() of it */
-  int32_t above;       /* how much of its padding box, and once it has ended of the fragmentainers below it, is in those before */
+  int32_t above;       /* how much of its padding box is in those before */
+  int32_t passed;      /* and by how much of them positioned boxes in it are further down: less, where a part is higher than its
+                          fragmentainer has room, and more once it has ended, by all that is below it */
   int32_t tall;        /* once it has ended: how high its padding box is in all */
   int32_t wide;        /* the initial containing block's, in pages: its inline size, which is the first page's */
   uint32_t fragments;  /* how many there are so far */
@@ -1357,9 +1359,9 @@ GLAY_Result glay__block_break_hold(GLAY_ModeStep * step, BlockLocal * l, void * 
 
 /* ---- positioned boxes in a fragmentainer (positioned_break.c) ---- */
 
-/** How much of the padding box is in the fragments up to this one, which is `high`, and where the box has `ended` of the fragmentainers too;
-    and how high it is in all, if it has. */
-void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit * above, GLAY_Unit * tall);
+/** How much of the padding box is in the fragments up to this one, which is `high`; how much of their fragmentainers that is, and all that is
+    left of this one, `full` high, where the box has `ended`; and how high it is in all, if it has. */
+void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit full, GLAY_Unit * above, GLAY_Unit * passed, GLAY_Unit * tall);
 /** Add to the box's out-of-flow boxes those its token holds that are in this fragment. Its size is known. */
 GLAY_Result glay__positioned_take(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** Those of the box's out-of-flow boxes that were added since the last call and are known, by the token or an earlier layout, are not begun by

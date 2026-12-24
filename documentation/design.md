@@ -7485,10 +7485,13 @@ has that behind it, and goes on beside such a float (both browsers).
 **Positioned boxes** (`positioned_break.c`). The containing block of one is all the fragments of the box that has it, their
 padding boxes put end to end (CSS Fragmentation 3, 5), the blank
 ends of the fragmentainers with them. Each fragment asks `absolute.c` with that whole in its own coordinates. The box begins in the
-fragment its start falls in, a place right at the end of one being in the next, and from there it is a flow of its own: it
+fragment its start falls in, a place right at the end of one being in the next unless the box has no height, and from there it is a flow of its own: it
 breaks where the fragmentainers end and goes on past the end of its containing block, which has fragments of no height
 beside it. Such a fragment is no break of the containing block's own flow (`glay_break_token_positioned()`).
 
+- *A place in the whole of the containing block* is found in its parts by how much of their fragmentainers they go down, not by how high they
+  are: one that something undivided makes higher than its column has room for passes that room, and one that has ended all that is under it.
+  Under a legend higher than the column, which is its fieldset's border, the padding box starts further down than the part does.
 - *It never moves.* A whole box stays where it is and overflows a column, or is sliced by the pages. The start edges of one that may be divided
   stay too, and what is in it may begin in the next fragmentainer, as in Chromium; Firefox lets that overflow
   (`GLAY_FRAGMENTAINER_FIXED`). Where the containing block has a given height and ends in this fragmentainer, what begins the box stays with it,

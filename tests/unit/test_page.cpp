@@ -2199,6 +2199,26 @@ TEST(Page, AFloatIsAfterTheBreakAboveIt) {
   }
 }
 
+// A box that the initial containing block contains is as far down the pages as its place is, by the area of each page before it, a page that is left
+// blank for a break to the other side not counted: what comes before in the flow is no nearer to it either.
+TEST(Page, APositionedBoxIsCountedByThePagesBeforeIt) {
+  const std::string at = "<div id=p style='position:absolute;left:0;width:20px;height:100px;top:";
+  struct Case5 {
+    std::string sheet, body, at;
+  };
+  for (const Case5 & k : std::vector<Case5>{
+           {"", block("a", "", "1100px") + at + "450px'></div>", "a 1:0,0+400x400 2:0,0+400x400 3:0,0+400x300 | p 2:0,50+20x100"},
+           {"", block("a", "", "1100px") + at + "850px'></div>", "a 1:0,0+400x400 2:0,0+400x400 3:0,0+400x300 | p 3:0,50+20x100"},
+           {"@page :left{margin:50px 0}", block("a", "", "1100px") + at + "750px'></div>", "a 1:0,0+400x400 2:0,50+400x300 3:0,0+400x400 | p 3:0,50+20x100"},
+           {"", block("a", "", "300px") + block("b", "break-before:right", "500px") + at + "450px'></div>", "a 1:0,0+400x300 | b 3:0,0+400x400 4:0,0+400x100 | p 3:0,50+20x100"},
+           {"", block("a", "", "300px") + block("b", "break-before:right", "500px") + at + "850px'></div>", "a 1:0,0+400x300 | b 3:0,0+400x400 4:0,0+400x100 | p 4:0,50+20x100"},
+       }) {
+    Page p(k.body, "@page{margin:0}html,body{margin:0}" + k.sheet);
+    Context cx(p);
+    EXPECT_EQ(placed(p, print(cx.c)), k.at) << k.sheet << k.body;
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
