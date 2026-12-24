@@ -587,7 +587,8 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
         whole || effects(p, style, !inline_box, in_3d, positioned || b->item)) {
       b->unit = UNIT_CONTEXT;
       b->whole = whole || b->clips;
-      b->cut = inline_box && cut_whole(p, style);
+      /* A filter is too where the box has a style of its own on a first line, whose `color` a `currentcolor` in it is. */
+      b->cut = inline_box && (cut_whole(p, style) || (glay_box_first_line_style(box) && glay__set_to_other_than(style, p->filter, "none")));
     }
     else if (positioned) {
       b->unit = UNIT_CONTAINER;

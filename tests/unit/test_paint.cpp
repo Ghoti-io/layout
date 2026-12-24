@@ -1246,6 +1246,9 @@ TEST(Paint, AnInlineBoxThatIsCutIsOneGroupForEachFragment) {
     EXPECT_EQ(one(plain, std::string("#s{") + cut + "}"), two) << cut;
   }
   EXPECT_EQ(one(plain, "#s{opacity:.5}"), "bg-t text-t text-t [s bg-s text-s text-s bg-s text-s s]");
+  // A filter is of the whole box, but where a first line gives the box a color of its own for `currentcolor` in it (CSS Pseudo-Elements 4, "Inheritance and the ::first-line Pseudo-element").
+  EXPECT_EQ(one(plain, "#s{filter:drop-shadow(1px 0 0)}"), "bg-t text-t text-t [s bg-s text-s text-s bg-s text-s s]");
+  EXPECT_EQ(one(plain, "#s{filter:drop-shadow(1px 0 0)}#t::first-line{color:red}"), "bg-t line-t text-t text-t [s bg-s text-s text-s s] [s bg-s text-s s]");
   // One on one line is one group.
   EXPECT_EQ(one("<div id=t>X <b id=s>X</b> X</div>", "#s{clip-path:inset(1px)}"), "bg-t text-t text-t text-t [s bg-s text-s s]");
   // What is on the lines in it: an inline box, one that is cut as well, a positioned one, an atomic one, and boxes out of the flow.
