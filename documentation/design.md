@@ -7646,6 +7646,12 @@ them has no room, whatever the others could place. Both are as in both pinned br
 margin of a column's first item keeps the container in the fragmentainer that margin begins in, and the item
 goes on alone, as both browsers have it.
 
+*Paddings at a break.* A start padding with no room moves its container: the break before that is
+allowed, and between a padding and the content there is none without a gap (§4.1, class C). Chromium
+divides it in a grid, though not in its other containers. One longer than a whole column overflows
+it, and the first row begins the next; in a grid it is divided (both Chromium). An end padding with
+no room goes to the next column, and the fragment before it fills its own (§5.3).
+
 *End margins at a break.* The end margin of the last row overflows the fragmentainer, and what
 follows the container begins the next one, in both browsers (a grid's row goes on in Chromium).
 Before a forced break "adjoining margins before the break are truncated" (§5.2), so the next row

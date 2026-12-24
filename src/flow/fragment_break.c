@@ -2287,7 +2287,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
     }
     own = true;
     edges = false;
-    /* "When a box breaks, its content box extends to fill any remaining fragmentainer extent" (5.1), but what is left of a
+    /* "When a box breaks, its content box extends to fill any remaining fragmentainer extent" (5.3), but what is left of a
        `height` or a `max-height` has no more to give. */
     *block_size = l->content_block.kind == GLAY_SIZE_DEFINITE ? rest
         : l->has_max ? glay_unit_min_of(limit, glay_unit_max_of(rest, glay_unit_add(start, l->max_block, &l->clamped))) : limit;
@@ -2299,6 +2299,10 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   /* (A box in another was asked before it broke (glay__block_break_child()): this is for the one that the caller lays out.) */
   if (kind_of(l, l->box, &why) == LATER && (r = glay__block_refusal_add(l->allocator, l, l->box, why.feature, why.step, error)) != GLAY_OK) {
     return r;
+  }
+  if (!b->from && b->stopped && glay__block_break_grid(l->box) && glay_unit_cmp(b->cloned.start, zero) == 0 && glay_unit_cmp(start, left) > 0 &&
+      glay_unit_cmp(l->pos, zero) <= 0 && glay_unit_cmp(left, zero) > 0) {
+    *block_size = left; /* its start edges are divided, and its rows begin below the rest of them (Chromium, in a grid alone) */
   }
   b->ends_later = !edges && glay_unit_cmp(b->cloned.end, zero) == 0;
   return token_make(space, l, block_size, own, edges, !own && glay_unit_cmp(all, left) <= 0, glay_unit_cmp(limit, least) == 0, error);

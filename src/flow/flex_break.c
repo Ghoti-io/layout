@@ -1798,6 +1798,11 @@ static GLAY_Result begin(GLAY_ModeStep * step, BlockLocal * l, const void * in, 
   size_t n = flows_of(b);
   const GLAY_Unit least = glay__least_progress(glay_step_space(step)->environment);
   b->room = glay__block_break_left(l);
+  if (!from && !(glay__block_break_grid(l->box) && glay_unit_cmp(l->brk.cloned.start, glay_unit_zero()) == 0)) {
+    /* A start padding that is longer than the fragmentainer overflows it, and the first row begins the next one, as a block's content does.
+       A grid's is divided (glay__block_break_size()). Both as Chromium. */
+    b->room = glay_unit_max_of(b->room, glay_unit_zero());
+  }
   b->above = glay_unit_sub(l->brk.within.block_size, b->room, &l->clamped);
   if (from && glay_unit_cmp(b->room, least) < 0 && glay_unit_cmp(b->above, l->brk.cloned.start) <= 0) {
     b->room = least; /* (its repeated edges leave none: it goes on by the least a fragmentainer is high) */
