@@ -367,7 +367,9 @@ static void single_span(Sizer * s, const Entry * e) {
     t->base = t->base > e->max_content ? t->base : clamp_size(e->max_content);
   }
   else if (t->min_kind == GLAY_BREADTH_AUTO) {
-    const int64_t v = s->constraint == GLAY_GRID_SIZE_AVAILABLE ? e->minimum : e->limited_min;
+    /* Under a min-content constraint 12.5 step 2 asks for the limited min-content contribution, and both browsers take the minimum
+       contribution there. In a size found from the content, the rows of an automatic height among them, both do as the text says. */
+    const int64_t v = s->constraint == GLAY_GRID_SIZE_MAX_CONTENT ? e->limited_min : e->minimum;
     t->base = t->base > v ? t->base : clamp_size(v);
   }
   if (t->max_kind == GLAY_BREADTH_MIN_CONTENT || t->max_kind == GLAY_BREADTH_MAX_CONTENT || t->max_kind == GLAY_BREADTH_AUTO) {
