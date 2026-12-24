@@ -7762,7 +7762,9 @@ to the item itself" and forced breaks only at class A points.
 row is one item, those in the item. Flows side by side each go back to their own, and so do the
 items of one row, which are asked again with it. An avoided break between two lines is taken
 where the container has no better one before it, though one before the container would be
-better, as in both pinned browsers. An item that would rather begin in the
+better, if something in the second line that no break divides crosses the end, as in both pinned browsers;
+if that line begins right at the end, or can be divided, the container moves, as a block does (Chromium; it takes the
+break between the rows of a grid). An item that would rather begin in the
 next fragmentainer than break against `orphans` or `widows` breaks here if a break before its row
 is avoided, unless a better break is further up: §4.4 gives up `orphans` and `widows` only where
 the other rules leave too few break points. (Chromium does not look further up in a grid.) Where a

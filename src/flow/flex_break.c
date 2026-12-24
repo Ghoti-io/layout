@@ -490,12 +490,13 @@ static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppe
   b->stage = NEXT_FLOW;
 }
 
-/* How good a break before the current row is. Between two lines one that is avoided is taken all the same where no better one was passed
-   in the container: neither pinned browser moves the container for it, as they move a column. */
-static GLAY_BreakAppeal appeal_before(BlockLocal * l) {
+/* How good a break before the current row is. Between two lines one that is avoided is taken all the same where no better one was passed in the
+   container and something in the second that no break divides crosses the end (`past`: it begins there instead): neither pinned browser moves the
+   container for that, as they move a column. A grid's rows are taken apart so in either case. */
+static GLAY_BreakAppeal appeal_before(BlockLocal * l, bool past) {
   const GLAY_FlexBreak * b = l->flex_break;
   l->brk.avoided = l->brk.avoided || b->avoid;
-  if (!b->avoid || (!b->single && !(l->brk.passed && l->brk.best_appeal > GLAY_BREAK_APPEAL_AVOIDED))) {
+  if (!b->avoid || (!b->single && !(past && !glay__block_break_grid(l->box)) && !(l->brk.passed && l->brk.best_appeal > GLAY_BREAK_APPEAL_AVOIDED))) {
     return GLAY_BREAK_APPEAL_PERFECT;
   }
   return GLAY_BREAK_APPEAL_AVOIDED;
@@ -1172,7 +1173,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     b->leads = b->leads || lead;
     b->at = b->room;
     stop(step, l, (FlowAt){at->flow, at->row, 0, lead ? glay_unit_to_raw(glay_unit_sub(b->top, b->room, &l->clamped)) : 0, 0, gap_left(l)},
-        appeal_before(l), false, NULL);
+        appeal_before(l, true), false, NULL);
     return GLAY_OK;
   }
   here_clear(b);
@@ -1303,7 +1304,7 @@ static bool no_room(GLAY_ModeStep * step, BlockLocal * l, RowItem * k) {
   here_clear(b);
   b->at = b->room;
   stop(step, l, (FlowAt){at->flow, at->row, 0, glay_unit_to_raw(lead), 0, gap_left(l)},
-      !may_stop(step, l) ? GLAY_BREAK_APPEAL_LAST_RESORT : appeal_before(l), false, NULL);
+      !may_stop(step, l) ? GLAY_BREAK_APPEAL_LAST_RESORT : appeal_before(l, false), false, NULL);
   return false;
 }
 
