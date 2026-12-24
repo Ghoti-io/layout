@@ -202,6 +202,36 @@ TEST(Multicol, TrimsTheLinesOfEveryColumn) {
   }
 }
 
+// The columns are as low as they can be though what is trimmed at the breaks makes the parts lower together than the whole is (the text,
+// "the shortest column height possible", and Firefox; Chromium has the first at 73.33px).
+TEST(Multicol, TrimmedLinesAreBalancedToTheLeastHeight) {
+  const struct {
+    const char * trim;
+    int lines;
+    const char * a;
+  } rows[] = {
+      {"trim-both", 6, "0,0 100x60 100,0 100x60 200,0 100x60"},
+      {"trim-start", 6, "0,0 100x70 100,0 100x70 200,0 100x70"},
+      {"trim-end", 6, "0,0 100x70 100,0 100x70 200,0 100x70"},
+      {"none", 6, "0,0 100x80 100,0 100x80 200,0 100x80"},
+      {"trim-both", 9, "0,0 100x100 100,0 100x100 200,0 100x100"},
+      {"trim-both", 4, "0,0 100x60 100,0 100x60"},
+      {"trim-both", 5, "0,0 100x60 100,0 100x60 200,0 100x20"},
+  };
+  for (const auto & k : rows) {
+    std::string lines = "X";
+    for (int i = 1; i < k.lines; i++) {
+      lines += "<br>X";
+    }
+    for (const bool own : {false, true}) {
+      const std::string trim = "text-box-edge:text;text-box-trim:" + std::string(k.trim);
+      const std::string body = cols("columns:3;column-fill:balance;height:auto;orphans:2;widows:2;line-height:40px;" + (own ? "" : trim),
+          "<div id=a style='" + (own ? trim + ";box-decoration-break:clone" : "") + "'>" + lines + "</div>");
+      EXPECT_EQ(places(body, "a"), k.a) << k.trim << " " << k.lines << " " << own;
+    }
+  }
+}
+
 size_t fragments_of(const std::string & places) {
   return static_cast<size_t>(std::count(places.begin(), places.end(), 'x'));
 }

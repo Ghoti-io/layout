@@ -322,7 +322,7 @@ typedef struct BlockBreak {
   GLAY_BreakPoint * best;       /* what the box answers */
   bool has_shortage;
   GLAY_Unit shortage, tallest;  /* the outputs of those names */
-  bool cut_anywhere, avoided, few_widows; /* and those */
+  bool cut_anywhere, avoided, few_widows, trims_breaks; /* and those */
   GLAY_Unit starts[2];          /* its block-start border and padding, also where it goes on and has none */
   bool again;                   /* laid out again, as `parted` says */
   BlockParted parted;

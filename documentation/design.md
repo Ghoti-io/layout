@@ -7825,7 +7825,9 @@ break would be where it was, so no height that would do is passed over, unless a
 cut where any room more would have let more of it in: then the search halves the
 interval down to the unit. So it does after 16 heights too, and at `max_restarts`
 it is an error. The height found is the least that will do, in one more layout
-for each bit at the most. A cap (a definite height or `max-height`, by
+for each bit at the most. Where `text-box-trim` takes something off the lines beside a break the parts are lower
+together than the whole, so if the first height does, the search goes on from the height of the tallest
+undivided piece. A cap (a definite height or `max-height`, by
 `min-height` where that is larger) ends the search: content left over goes on in overflow columns, and
 avoided breaks are taken.
 

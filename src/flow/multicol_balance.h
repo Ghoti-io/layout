@@ -45,6 +45,7 @@ typedef struct GLAY_Balance {
   int64_t most;   ///< The least height that is known to do; -1: none is.
   int64_t whole;  ///< Every piece between two forced breaks is in one column at this one.
   uint32_t tries; ///< How often it has failed.
+  bool below;     ///< Heights under the first one were let in.
   bool first;     ///< The first height that does is taken: one was only refused for a break that something avoids.
 } GLAY_Balance;
 
@@ -68,9 +69,14 @@ typedef struct GLAY_BalanceLack {
  */
 bool glay__balance_begin(GLAY_Balance * b, const int64_t * reach, size_t pieces, uint64_t columns, int64_t unbreakable);
 
-/** At `height` the content is in the columns, with no break that something avoids. @return Whether that is the height; else `height` is
-    the next to try. */
-bool glay__balance_fits(GLAY_Balance * b);
+/**
+ * At `height` the content is in the columns, with no break that something avoids.
+ *
+ * @param lower Nothing less will do, where a break takes something off what is next to it (`text-box-trim`), so that the content's height
+ *              shared out over the columns is more than they need; INT64_MAX where none does.
+ * @return Whether that is the height; else `height` is the next to try.
+ */
+bool glay__balance_fits(GLAY_Balance * b, int64_t lower);
 
 /** At `height` it is not. @return Whether `height`, changed, is one that is known to do or is as high as can help; else it is the next to try. */
 bool glay__balance_fails(GLAY_Balance * b, const GLAY_BalanceLack * lack);

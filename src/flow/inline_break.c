@@ -67,6 +67,9 @@ static bool grow(LineBreaking * k, size_t need, GLAY_Error * error) {
   if (r == GLAY_OK && k->trim) {
     k->cuts = (GLAY_Unit *)glay__inline_grow(k->a, k->cuts, &k->cut_cap, need, sizeof *k->cuts, &r, error);
   }
+  if (r == GLAY_OK && k->trim) {
+    k->heads = (GLAY_Unit *)glay__inline_grow(k->a, k->heads, &k->head_cap, need, sizeof *k->heads, &r, error);
+  }
   return r == GLAY_OK;
 }
 
@@ -220,12 +223,12 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
       top = glay_unit_add(glay_unit_add(top, gap, clamped), high, clamped);
       k->bottoms[n] = top;
       if (k->trim) {
-        double cut = 0;
-        GLAY_Result r = glay__inline_trim_last(k->trim, laid, ps[i], li, &cut, error);
+        double cut = 0, head = 0;
+        GLAY_Result r = glay__inline_trim_line(k->trim, ps[i], li, &head, &cut, error);
         if (r != GLAY_OK) {
           return r;
         }
-        if (!glay_unit_from_measure(cut, &k->cuts[n], clamped)) {
+        if (!glay_unit_from_measure(k->parted ? cut : 0, &k->cuts[n], clamped) || !glay_unit_from_measure(k->starts ? head : 0, &k->heads[n], clamped)) {
           return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a trim that is not a number", "layout-inline");
         }
       }
@@ -252,9 +255,14 @@ static GLAY_Unit bottom_at(const LineBreaking * k, size_t n, bool * clamped) {
   return k->trim ? glay_unit_sub(k->bottoms[n], k->cuts[n], clamped) : k->bottoms[n];
 }
 
-/* How high the lines from `from` up to `to` are. */
+/* Where line `n` begins if it is the first in its fragmentainer. */
+static GLAY_Unit top_at(const LineBreaking * k, size_t n, GLAY_Unit top, bool * clamped) {
+  return n && n < k->count && k->trim ? glay_unit_add(bottom(k, n, top), k->heads[n], clamped) : bottom(k, n, top);
+}
+
+/* How high the lines from `from` up to `to` are, in a fragmentainer of their own. */
 static GLAY_Unit height(const LineBreaking * k, size_t from, size_t to, GLAY_Unit top, bool * clamped) {
-  return glay_unit_sub(bottom(k, to, top), bottom(k, from, top), clamped);
+  return glay_unit_sub(bottom(k, to, top), top_at(k, from, top, clamped), clamped);
 }
 
 /* The tallest piece no break divides: a line, or those `orphans` or `widows` hold together. Fewer than both ask for are not one piece:
@@ -270,13 +278,13 @@ static void tallest(LineBreaking * k, GLAY_Unit top, bool begins, bool all, size
     tail = 0;
   }
   for (size_t i = head; i < n; i++) {
-    most = glay_unit_max_of(most, glay_unit_sub(bottom_at(k, i, clamped), bottom(k, i, top), clamped));
+    most = glay_unit_max_of(most, glay_unit_sub(bottom_at(k, i, clamped), top_at(k, i, top, clamped), clamped));
   }
   if (head) {
     most = glay_unit_max_of(most, glay_unit_sub(bottom_at(k, head - 1, clamped), bottom(k, 0, top), clamped));
   }
   if (all) { /* (else more lines follow, and the last of these is one of those above) */
-    most = glay_unit_max_of(most, glay_unit_sub(bottom(k, n, top), bottom(k, n - tail, top), clamped));
+    most = glay_unit_max_of(most, height(k, n - tail, n, top, clamped));
   }
   io->tallest = most;
 }
@@ -758,6 +766,7 @@ void glay__inline_breaking_free(LineBreaking * k) {
     k->a->free_fn(k->a->ctx, k->places);
     k->a->free_fn(k->a->ctx, k->bottoms);
     k->a->free_fn(k->a->ctx, k->cuts);
+    k->a->free_fn(k->a->ctx, k->heads);
     k->a->free_fn(k->a->ctx, k->set);
   }
 }

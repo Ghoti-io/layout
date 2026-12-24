@@ -4550,12 +4550,22 @@ static GLAY_Result trim_first(const Trim * tr, const Laid * laid, const Holder *
 
 /* And what it takes off the last line's under side. Where a clamp point is after line `eli` of `ep` (NULL: none is), that is the last
    line: what is suppressed after it "does not affect layout" (CSS Overflow 4, `continue`). */
-GLAY_Result glay__inline_trim_last(const Trim * tr, const Laid * laid, const Para * ep, size_t eli, double * out, GLAY_Error * error) {
-  const Para * lp = ep ? ep : last_real(laid);
-  const Holder * h;
-  GLAYINLINE_Layout upto;
+GLAY_Result glay__inline_trim_line(const Trim * tr, const Para * p, size_t li, double * over, double * under, GLAY_Error * error) {
+  const Holder * h = p->fit && p->fit[li] ? p->fit[li] : p->h;
+  GLAYINLINE_Layout one = h->layout;
   GLAYINLINE_Error ie;
   GLAYINLINE_Result lr;
+  if (h == p->h) {
+    one.lines += li;
+    one.line_count = 1;
+  }
+  memset(&ie, 0, sizeof ie);
+  lr = glayinline_text_box_trim(&one, &h->strut, tr->over, tr->under, over, under, &ie);
+  return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
+}
+
+GLAY_Result glay__inline_trim_last(const Trim * tr, const Laid * laid, const Para * ep, size_t eli, double * out, GLAY_Error * error) {
+  const Para * lp = ep ? ep : last_real(laid);
   size_t last;
   double over = 0;
   *out = 0;
@@ -4566,14 +4576,7 @@ GLAY_Result glay__inline_trim_last(const Trim * tr, const Laid * laid, const Par
   while (!ep && last && glay__inline_phantom(&lp->b, lp->h->text, &lp->h->layout.lines[last])) {
     last--;
   }
-  h = lp->fit && lp->fit[last] ? lp->fit[last] : lp->h;
-  upto = h->layout;
-  if (h == lp->h) {
-    upto.line_count = last + 1;
-  }
-  memset(&ie, 0, sizeof ie);
-  lr = glayinline_text_box_trim(&upto, &h->strut, tr->over, tr->under, &over, out, &ie);
-  return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
+  return glay__inline_trim_line(tr, lp, last, &over, out, error);
 }
 
 /* In a cell whose column aligns a character, move the lines there are to the column's axis: they are laid once more with what is found. */
@@ -4737,7 +4740,10 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     double limit = 0;
     const bool one = glay__text_fit(&env->t, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &mode, &scope, &limit) &&
         scope == GLAYINLINE_TEXT_FIT_CONSISTENT;
-    lines.trim = parted ? &tr : NULL;
+    lines.parted = parted;
+    lines.starts = trims_at_break(env, box, false, false);
+    lines.trim = lines.parted || lines.starts ? &tr : NULL;
+    breaks->trims = lines.trim != NULL;
     if ((r = glay__inline_breaking_begin(&lines, breaks, &p, &room, content_inline, em.clamping && !clamp->breaks ? &count : NULL, one, a, error)) != GLAY_OK) {
       goto done;
     }

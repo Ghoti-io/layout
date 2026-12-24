@@ -851,6 +851,7 @@ static void child_breaks(const GLAY_ConstraintSpace * space, BlockLocal * l, con
     point_passed(b, appeal, NULL);
   }
   b->cut_anywhere = b->cut_anywhere || (breaks_inside && o->cut_anywhere);
+  b->trims_breaks = b->trims_breaks || o->trims_breaks;
   b->avoided = b->avoided || (breaks_inside && o->avoided);
   b->few_widows = b->few_widows || (breaks_inside && o->few_widows);
   if (breaks_inside && o->has_shortage) {
@@ -1467,6 +1468,7 @@ GLAY_Result glay__block_break_float(BlockLocal * l, const GLAY_LayoutResult * re
   /* (One whose breaks are not built is no undivided box: child_breaks().) */
   b->tallest = t.kind == WHOLE ? glay_unit_max_of(b->tallest, t.high) : t.kind == LATER || fate == BLOCK_FLOAT_LATER ? b->tallest
       : glay_unit_max_of(b->tallest, o->tallest_unbreakable);
+  b->trims_breaks = b->trims_breaks || o->trims_breaks;
   if (t.kind == BREAKS) {
     b->cut_anywhere = b->cut_anywhere || o->cut_anywhere;
     if (fate != BLOCK_FLOAT_LATER) {
@@ -2022,6 +2024,7 @@ static void lines_break(const GLAY_ConstraintSpace * space, BlockLocal * l) {
   BlockBreak * b = &l->brk;
   const GLAY_LineBreaks * io = &b->lines;
   b->reads_start = b->reads_start || io->reads_first;
+  b->trims_breaks = b->trims_breaks || io->trims;
   b->tallest = glay_unit_max_of(b->tallest, glay_unit_max_of(io->tallest, io->letter));
   b->needed = glay_unit_max_of(b->needed, glay_unit_add(glay__block_content_block_start(l), io->letter, &l->clamped));
   if (io->best) {
@@ -2348,6 +2351,7 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
     glay_deps_exact(deps, GLAY_FIELD_PLACED, glay_unit_zero());
   }
   out->ends_with_slice = b->slice_last && !b->stopped && !l->independent && glay_unit_cmp(l->size.block_size, l->pos) == 0;
+  out->trims_breaks = b->trims_breaks;
   if (!l->floats.stopped) {
     out->has_shortage = b->has_shortage;
     out->shortage = b->shortage;

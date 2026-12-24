@@ -1385,6 +1385,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       b->back = NULL;
       l->brk.tallest = glay_unit_max_of(l->brk.tallest, o->tallest_unbreakable);
       l->brk.cut_anywhere = l->brk.cut_anywhere || o->cut_anywhere;
+      l->brk.trims_breaks = l->brk.trims_breaks || o->trims_breaks;
       l->brk.avoided = l->brk.avoided || o->avoided;
       avoid_start(glay_step_space(step), l, o->break_before.avoid);
       l->brk.few_widows = l->brk.few_widows || o->few_widows;

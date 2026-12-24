@@ -1586,9 +1586,9 @@ TEST(FragmentBreak, WhatBalancingIsTold) {
       {R"(<div style="border-bottom:7px solid"><div class=m style="height:97px"></div></div>)", 97, 4, GLAY_BREAK_APPEAL_LAST_RESORT},
       {R"(<div class=m style="height:20px"></div><div style="border-bottom:7px solid"><div class=m style="height:77px"></div></div>)", 20, 4,
           GLAY_BREAK_APPEAL_PERFECT},
-      /* (the last line is trimmed for the break, which was taken where it was not: 85px and 18px in 100px) */
+      /* (the last line is trimmed for the break, which was taken where it was not: 85px and 18px in 100px. A line alone is trimmed on both sides.) */
       {R"(<div style="line-height:30px;orphans:1;widows:1;text-box:trim-both text;box-decoration-break:clone"><div>aa<br>aa<br>aa</div><div
-          class=m style="height:18px"></div></div>)", 25, 3, GLAY_BREAK_APPEAL_PERFECT},
+          class=m style="height:18px"></div></div>)", 20, 3, GLAY_BREAK_APPEAL_PERFECT},
       {R"(<div style="line-height:30px;text-box:trim-start text"><div>aa</div><div class=m style="height:90px"></div></div>)", 25, 15,
           GLAY_BREAK_APPEAL_PERFECT},
       {R"(<div style="line-height:30px;orphans:1;widows:1;text-box:trim-end text;box-decoration-break:clone">aa<br>aa<br>aa<br>aa</div>)", 25, 15,

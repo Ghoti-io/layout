@@ -96,7 +96,7 @@ Found search(const std::vector<Piece> & pieces, uint64_t columns, bool told = tr
   while (!known && out.tries < 1000) {
     const Filled f = fill(pieces, columns, b.height);
     out.tries++;
-    known = f.columns <= columns && f.lack.tallest <= b.height ? glay__balance_fits(&b) : glay__balance_fails(&b, &f.lack);
+    known = f.columns <= columns && f.lack.tallest <= b.height ? glay__balance_fits(&b, INT64_MAX) : glay__balance_fails(&b, &f.lack);
   }
   out.height = b.height;
   return out;
@@ -184,17 +184,27 @@ TEST(Multicol_balance, TheEdges) {
   const GLAY_BalanceLack avoided = {25, true, 0, true}, cut = {25, true, 0, false};
   EXPECT_FALSE(glay__balance_fails(&b, &avoided));
   EXPECT_EQ(b.height, 100);
-  EXPECT_TRUE(glay__balance_fits(&b));
+  EXPECT_TRUE(glay__balance_fits(&b, INT64_MAX));
   EXPECT_TRUE(glay__balance_begin(&b, &all, 1, 2, 0));
   EXPECT_FALSE(glay__balance_fails(&b, &avoided));
   EXPECT_FALSE(glay__balance_fails(&b, &cut));
   EXPECT_EQ(b.height, 125);
-  EXPECT_TRUE(glay__balance_fits(&b));
+  EXPECT_TRUE(glay__balance_fits(&b, INT64_MAX));
   EXPECT_TRUE(glay__balance_begin(&b, &all, 1, 2, 0));
   EXPECT_FALSE(glay__balance_fails(&b, &cut));
-  EXPECT_FALSE(glay__balance_fits(&b)); // else what is between is tried
+  EXPECT_FALSE(glay__balance_fits(&b, INT64_MAX)); // else what is between is tried
   // Of forced breaks each has its columns: 20 and 90 in three are 45.
   const int64_t two[] = {20, 90};
+  // Where breaks take something off, the first height is no floor: the least that may do is next, and what it lacks says how much more.
+  const int64_t lines = 220;
+  const GLAY_BalanceLack lack = {.shortage = 20, .anywhere = false, .tallest = 40, .avoided = false};
+  EXPECT_TRUE(glay__balance_begin(&b, &lines, 1, 3, 40));
+  EXPECT_EQ(b.height, 74);
+  EXPECT_FALSE(glay__balance_fits(&b, 40));
+  EXPECT_EQ(b.height, 40);
+  EXPECT_FALSE(glay__balance_fails(&b, &lack));
+  EXPECT_EQ(b.height, 60);
+  EXPECT_TRUE(glay__balance_fits(&b, 40));
   EXPECT_TRUE(glay__balance_begin(&b, two, 2, 3, 0));
   EXPECT_EQ(b.height, 45);
   EXPECT_FALSE(glay__balance_begin(&b, two, 2, 2, 0));

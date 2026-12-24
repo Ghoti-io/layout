@@ -71,8 +71,13 @@ bool glay__balance_begin(GLAY_Balance * b, const int64_t * reach, size_t pieces,
   return true;
 }
 
-bool glay__balance_fits(GLAY_Balance * b) {
+bool glay__balance_fits(GLAY_Balance * b, int64_t lower) {
   b->most = b->height;
+  if (!b->tries && !b->below && max_of(lower, 1) < b->height) {
+    b->below = true;
+    b->height = b->least = max_of(lower, 1);
+    return false;
+  }
   if (b->most <= b->least || (b->first && b->tries <= UPWARD)) {
     return true;
   }

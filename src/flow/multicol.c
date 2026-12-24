@@ -512,12 +512,19 @@ static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   const bool avoided = open && o->avoided;
   const bool bad = open && (o->break_appeal < GLAY_BREAK_APPEAL_WIDOWS || avoided || (m->feed.count > 1 && o->few_widows));
   const bool tall = glay_unit_cmp(o->tallest_unbreakable, m->height) > 0; /* (a table's or a flex container's row was not asked before) */
+  bool trims = false;
   *again = false;
   if (open && !bad && !tall && (uint64_t)m->feed.count < columns) {
     return GLAY_OK;
   }
   if (!open && !tall) {
-    if (glay__balance_fits(&m->balance)) {
+    int64_t lower = 0;
+    for (size_t i = 0; i < m->feed.count; i++) {
+      const GLAY_LayoutOutputs * of = glay_layout_result_outputs(m->feed.held[i]);
+      trims = trims || of->trims_breaks;
+      lower = glay_unit_to_raw(of->tallest_unbreakable) > lower ? glay_unit_to_raw(of->tallest_unbreakable) : lower;
+    }
+    if (glay__balance_fits(&m->balance, trims ? lower : INT64_MAX)) {
       m->trying = false;
       return GLAY_OK;
     }

@@ -152,7 +152,7 @@ typedef struct GridBreak {
   uint32_t best_row;
   bool passed;
   GLAY_BreakPoint * better;       /* what the table answers */
-  bool has_shortage, cut_anywhere, avoided, few_widows;
+  bool has_shortage, cut_anywhere, avoided, few_widows, trims_breaks;
   GLAY_Unit shortage, tallest;
   GLAY_Unit rise;                 /* how far above its start, no more than 0, what overflows it does */
   GLAY_Unit reach;                /* how far down the table and what overflows it reach, where all of it has room */
@@ -2835,6 +2835,7 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
   b->cut_anywhere = b->cut_anywhere || o->cut_anywhere;
+  b->trims_breaks = b->trims_breaks || o->trims_breaks;
   b->avoided = b->avoided || o->avoided;
   b->few_widows = b->few_widows || o->few_widows;
   if (o->has_shortage && (!b->has_shortage || glay_unit_cmp(o->shortage, b->shortage) < 0)) {
@@ -3655,6 +3656,7 @@ static GLAY_Result break_answer(GLAY_ModeStep * step, GridLocal * l, GLAY_Layout
   out->has_shortage = b->has_shortage;
   out->shortage = b->shortage;
   out->cut_anywhere = b->cut_anywhere;
+  out->trims_breaks = b->trims_breaks;
   out->avoided = b->avoided || (b->stopped && b->took == GLAY_BREAK_APPEAL_AVOIDED);
   out->few_widows = b->few_widows;
   out->tallest_unbreakable = b->tallest;

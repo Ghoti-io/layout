@@ -1242,14 +1242,18 @@ typedef struct LineBreaking {
   size_t * places;       /* and how many are laid up to it, those that count for nothing (glay__inline_phantom()) with them */
   GLAY_Unit * bottoms;
   GLAY_Unit * cuts;      /* what each loses at its under side where a break is after it; NULL: nothing */
+  GLAY_Unit * heads;     /* and at its over side where one is before it */
   const Trim * trim;     /* by this; NULL: none does */
-  size_t end_cap, place_cap, bottom_cap, cut_cap;
+  bool starts, parted;   /* the first line after a break, and the last one before it */
+  size_t end_cap, place_cap, bottom_cap, cut_cap, head_cap;
   size_t stay;           /* how many stay */
   size_t next;           /* where the last one that stays ended when it was chosen */
 } LineBreaking;
 
 /** What `tr` takes off the under side of line `eli` of `ep`, or of the last of `laid` where that is NULL. */
 GLAY_Result glay__inline_trim_last(const Trim * tr, const Laid * laid, const Para * ep, size_t eli, double * out, GLAY_Error * error);
+/** And off both sides of line `li` of `p`. */
+GLAY_Result glay__inline_trim_line(const Trim * tr, const Para * p, size_t li, double * over, double * under, GLAY_Error * error);
 /** Set `room` to lay lines from where they go on. `clamp`: the clamp they count, NULL for none. `whole`: they are scaled by one factor,
     which the lines to the text's end say, where the token has none. */
 GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, Para * p, Room * room, GLAY_Unit content_inline,

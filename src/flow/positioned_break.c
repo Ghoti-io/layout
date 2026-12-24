@@ -742,6 +742,7 @@ static void parted_breaks(BlockLocal * l, const GLAY_LayoutResult * res) {
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
   b->cut_anywhere = b->cut_anywhere || o->cut_anywhere;
+  b->trims_breaks = b->trims_breaks || o->trims_breaks;
   if (o->has_shortage) {
     glay__block_break_short(l, o->shortage);
   }
