@@ -553,10 +553,33 @@ TEST(FragmentBoxes, CountersInBoxesOfOtherStyles) {
   EXPECT_EQ(two("body{counter-reset:k 4}", three), "0,0 100x20 5| 0,20 100x20 6|7|/0,40 1280x10 8|");
   EXPECT_EQ(two("#a{counter-reset:k}", three), "0,0 100x20 1| 0,20 100x20 2|3|/0,40 1280x10 4|");
   EXPECT_EQ(two("body{counter-reset:reversed(k)} p{counter-increment:k -1}", three), "0,0 100x20 4| 0,20 100x20 3|2|/0,40 1280x10 1|");
+  EXPECT_EQ(two("section{counter-reset:k} p::before{content:counters(k,'.')}", "<div id=a><section><p></p><p></p><p></p></section></div><p id=z></p>"),
+      "0,0 100x20 1| 0,20 100x20 2|3|/0,40 1280x10 1|") << "one instance, though it is made twice";
   // Quotes are as deep as they are there.
   EXPECT_EQ(two("p::before{content:open-quote} p{quotes:'a' 'b' 'c' 'd' 'e' 'f'}", three), "0,0 100x20 a| 0,20 100x20 c|e|/0,40 1280x10 e|");
   // A list's numbers, and one that asks for text before the end of the walk.
   EXPECT_EQ(Seen("<ol id=a><li>A<li>B<li>C</ol>", "ol{list-style-position:inside;padding:0;margin:0}" + base).of("a"), "0,0 100x20 1. A| 0,20 100x20 2. B|3. C|");
+}
+
+// What a later box's contents are made of has the styles of that box, whatever way it comes to them.
+TEST(FragmentBoxes, EveryWayToAStyleOfALaterBox) {
+  const std::string base = "#a{width:100px;height:10px} ";
+  const auto of = [&](const std::string & body, const std::string & css, const char * id = "a") { return Seen("<div id=a>" + body + "</div>", base + css).of(id); };
+  // The boxes of a first line are copies.
+  const std::string first = "<p>A</p><p>B<i id=q>C</i></p>", small = "#a::nth-fragment(2) i{font-size:5px} ";
+  EXPECT_EQ(of(first, small + "p::first-line{color:red}", "q"), of(first, small, "q"));
+  EXPECT_NE(of(first, small, "q"), of(first, "", "q"));
+  // `display: contents` has a style and no box.
+  const std::string bare = "<p>A</p><p><u>B C</u></p>", pre = "#a{width:20px} #a::nth-fragment(2){white-space:pre} ";
+  EXPECT_EQ(of(bare, pre + "u{display:contents}"), of(bare, pre));
+  EXPECT_EQ(of(bare, pre), "0,0 20x10 A| 0,10 20x10 B C|");
+  // The box's direction is that of its content.
+  EXPECT_EQ(of("<p>A</p><p id=q>B</p>", "p{width:50px} #a::nth-fragment(2){direction:rtl}", "q"), of("<p>A</p><p id=q>B</p>", "p{width:50px} #a{direction:rtl}", "q"));
+  // `::details-content` is between the element and what is in it.
+  const std::string details = "<details open><summary>S</summary><p>A</p><p id=q>B</p></details>", half = "summary{list-style:none} p{line-height:1} details::details-content{font-size:5px} ";
+  EXPECT_EQ(of(details, half + "#a::nth-fragment(2){color:red}", "q"), "0,15 100x5 B|");
+  // Lines that were balanced in one font are so again in another.
+  EXPECT_EQ(of("<p>aa aa aa aa</p>", "p{text-wrap:balance} #a::nth-fragment(2){font-size:20px;line-height:20px;height:20px}"), "0,0 100x10 aa aa| 0,10 100x20 aa aa|");
 }
 
 // A run-in goes into a block "that does not establish a new block formatting context" (CSS Display 3, 5), which a fragmentation container
@@ -852,6 +875,10 @@ TEST(FragmentBoxes, OtherBoxesBeforeTheBreak) {
   }
   // White space between blocks that only `white-space: pre` has a line for is before the next block, and is nothing in the box after it.
   EXPECT_EQ(of("<p>a</p> <p>b</p> <p>c</p>", "#a::nth-fragment(2){white-space:pre}"), three);
+  // One in the lines that are over is not placed again, two begin where the text goes on, and a first letter may be another text's.
+  EXPECT_EQ(of("aa<i>x</i> bb cc", "#a::nth-fragment(2) i{float:left}"), "0,0 30x10 aax| 0,10 30x10 bb| 0,20 30x10 cc|");
+  EXPECT_EQ(of("a<br><i>x</i><u>y</u>b<br>c", "#a::nth-fragment(2) :is(i,u){float:left}"), "0,0 30x10 a| 0,10 30x10 b|x|y| 0,20 30x10 c|");
+  EXPECT_EQ(of("<i>x</i>aa bb cc", "#a::first-letter{color:red} #a::nth-fragment(2) i{float:left}"), of("<i>x</i>aa bb cc", ""));
   // The place in a text whose boxes are others, after an atomic inline and at one.
   EXPECT_EQ(of("<i>x</i>a <b>q</b> cc d", "b{display:inline-block} #a::nth-fragment(2) i{float:left} #a{width:40px}"), "0,0 40x10 xa |q| 0,10 40x10 cc d|");
   EXPECT_EQ(of("<i>x</i>aa <b>q</b> d", "b{display:inline-block} #a::nth-fragment(2) i{float:left}"), "0,0 30x10 xaa| 0,10 30x10  d|q|");
@@ -903,6 +930,10 @@ TEST(FragmentBoxes, PositionOptions) {
     r.layout();
     EXPECT_EQ(r.of("a"), want) << i;
   }
+  for (const double width : {900, 1280}) {
+    r.layout(width);
+    EXPECT_EQ(r.of("a"), want) << width << ": with nothing changed the record is the first's still";
+  }
   // The later one too.
   EXPECT_EQ(Seen(body, sheet + "#a::nth-fragment(1){top:40px} #a::nth-fragment(2){top:90px}").of("a"), "0,40 50x20 A|B| 0,5 50x20 C|");
   // What is in it may say that it inherits what an option sets: then the option is not for it alone.
@@ -943,6 +974,14 @@ TEST(FragmentBoxes, TheRoot) {
     EXPECT_EQ(r.root(), k.want) << k.sheet;
     EXPECT_EQ(r.area(), k.area) << k.sheet;
   }
+  // One box is what the element's is without the property, in the principal writing mode too.
+  for (const std::string css : {"", "html{display:flex}", "html{display:grid}", "html::before{content:'X'}", "html{overflow:scroll}", "html{overflow:hidden;width:2000px}"}) {
+    for (const std::string more : {"", "body{writing-mode:vertical-rl}", "body{direction:rtl}"}) {
+      const Seen r(three, on + css + more), plain(three, "#a{continue:normal}" + css + more);
+      EXPECT_EQ(r.root(), plain.root()) << css << more;
+      EXPECT_EQ(r.area(), plain.area()) << css << more;
+    }
+  }
   // In quirks mode it fills the viewport, and one that is divided is as high.
   EXPECT_EQ(Seen("<p style='break-after:region'>A</p>B", on, true, true).root(), "0,0 1280x800 A| 0,800 1280x800 B|");
   // As a fresh document is, at another width and after a change.
@@ -965,26 +1004,30 @@ TEST(FragmentBoxes, TheRoot) {
 
 // The canvas is painted once, before every box of the root element, and all of them before what is in them.
 TEST(FragmentBoxes, TheCanvas) {
-  const Seen r("A<br>B<br>C", "#a{continue:normal} html{continue:fragments;height:20px;background:red;border-left:1px solid}");
-  GLAY_PaintList * list = nullptr;
-  GLAY_Error err{};
-  ASSERT_EQ(glay_context_paint_list(r.cx.c, r.r, &list, &err), GLAY_OK) << (err.message ? err.message : "");
-  std::string order;
-  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
-    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
-    if (it->kind == GLAY_PAINT_CANVAS) {
-      EXPECT_EQ(glay_box_node(it->box), r.p.el("html"));
-      order += "canvas ";
+  const auto painted = [](const std::string & body) {
+    const Seen r(body, "#a{continue:normal} html{continue:fragments;height:20px;background:red;border-left:1px solid} p{position:relative;z-index:-1}");
+    GLAY_PaintList * list = nullptr;
+    GLAY_Error err{};
+    EXPECT_EQ(glay_context_paint_list(r.cx.c, r.r, &list, &err), GLAY_OK) << (err.message ? err.message : "");
+    std::string order;
+    for (size_t i = 0; list && i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      if (it->kind == GLAY_PAINT_CANVAS) {
+        EXPECT_EQ(glay_box_node(it->box), r.p.el("html"));
+        order += "canvas ";
+      }
+      else if (it->kind == GLAY_PAINT_DECORATIONS && it->box && glay_box_node(it->box) == r.p.el("html")) {
+        order += "box ";
+      }
+      else if (it->kind == GLAY_PAINT_TEXT) {
+        order += "text ";
+      }
     }
-    else if (it->kind == GLAY_PAINT_DECORATIONS && it->box && glay_box_node(it->box) == r.p.el("html")) {
-      order += "box ";
-    }
-    else if (it->kind == GLAY_PAINT_TEXT) {
-      order += "text ";
-    }
-  }
-  EXPECT_EQ(order, "canvas box box text text text text text ") << "a br is one of its own";
-  glay_paint_list_destroy(list);
+    glay_paint_list_destroy(list);
+    return order;
+  };
+  EXPECT_EQ(painted("A<br>B<br>C"), "canvas box box text text text text text ") << "a br is one of its own";
+  EXPECT_EQ(painted("<p>A</p>B<br>C"), "canvas box box text text text text ") << "what has a negative `z-index` too";
 }
 
 TEST(FragmentBoxes, WhatIsRefused) {

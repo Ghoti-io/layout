@@ -55,7 +55,7 @@ static bool same_thing(const GLAY_Box * a, const GLAY_Box * b) {
 
 /* And in the same way. */
 static bool alike(const GLAY_Box * a, const GLAY_Box * b) {
-  return same_thing(a, b) && glay_box_mode(a) == glay_box_mode(b) && glay__box_out_of_flow(a) == glay__box_out_of_flow(b) && glay__box_floats(a) == glay__box_floats(b);
+  return same_thing(a, b) && glay_box_mode(a) == glay_box_mode(b) && glay__box_out_of_flow(a) == glay__box_out_of_flow(b);
 }
 
 /* `k` or the first after it that is in flow. */
