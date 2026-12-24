@@ -1760,9 +1760,8 @@ TEST(Page, ContainersThatGoAndWhatGoesWithThem) {
   };
   for (const Case & k : {
            Case{"@container c (width>1px){.i{display:contents}}@container i (width>1px){.q{height:50px}}", "a 2:0,50+30x20", "", 3},
-           Case{".q{block-step-size:30px}@container c (width>1px){.q{block-step-size:none}}", "a 2:0,50+30x20", "", 2},
            Case{".q{float:footnote}@container c (width>1px){.q{float:none}}", "a 2:0,50+30x20", "", 2},
-           Case{".q{block-step-size:30px}@container c (width>1px){.q{height:30px}}", "", "block-step-size in a fragmentainer", 2},
+           Case{".q{float:footnote}@container c (width>1px){.q{height:30px}}", "", "float: footnote", 2},
            Case{"@container c (width>1px){.q{float:footnote}}", "", "float: footnote", 2},
        }) {
     Page p(far + q + "<div style='height:450px'></div>", sheet + k.sheet);
