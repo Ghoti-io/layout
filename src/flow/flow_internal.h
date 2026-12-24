@@ -182,6 +182,9 @@ bool glay__size_is_intrinsic(GLAY_SizeValueKind kind);
 
 /** Whether a size value is stretch-fit sizing: `stretch`, `stretch()` and `contain` (GLAY_SV_CONTAIN). */
 bool glay__size_is_stretch(GLAY_SizeValueKind kind);
+/* The same of a min size, a percentage of which with no basis "is treated as '0'" (CSS 2, 10.7), whatever length is added to it. */
+GLAY_Result glay__block_axis_min(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
+    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error);
 
 /** CSS Overflow 4, `continue`: whether a block container with `style` is a line-clamp container (`continue: collapse`, or
     `-webkit-legacy` on a vertical legacy box, gmark_css_computed_is_vertical_webkit_box()). Box generation makes such a

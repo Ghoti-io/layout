@@ -683,6 +683,22 @@ TEST(Measure, ACalculatedAutomaticMinimumWithARatio) {
   }
 }
 
+// CSS 2, 10.7: in a min-height the percentage of an automatic height "is treated as '0'", and what is added to it stays (Chromium;
+// Firefox takes the whole calculation for 0).
+TEST(Measure, AMinimumOfALengthAndAPercentageOfNothing) {
+  for (const char * child : {"", "display:flow-root", "float:left", "display:inline-block", "display:table", "display:flex",
+           "display:grid"}) {
+    for (const char * parent : {"", "display:flex", "display:flex;flex-direction:column"}) {
+      Widths t("<div id=r><div id=x><div id=y></div></div></div>", std::string("#r{display:flow-root;width:200px} #x{") + parent +
+              "} #y{align-self:start;min-height:calc(25px + 50%);" + child + "}");
+      EXPECT_EQ(t.h("#y"), 25) << child << " in " << parent;
+    }
+  }
+  Widths m("<div id=r><div id=x><div id=y></div></div></div>",
+      "#r{display:flow-root;width:200px} #y{height:40px;max-height:calc(25px + 50%)}");
+  EXPECT_EQ(m.h("#y"), 40) << "a maximum is none";
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

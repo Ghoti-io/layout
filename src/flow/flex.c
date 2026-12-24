@@ -291,7 +291,9 @@ static GLAY_Result size_read(const GLAY_Flex * f, const GLAY_FlexInput * in, con
   }
   room = glay_unit_max_of(glay_unit_sub(room, pb, clamped), glay_unit_zero());
   if (sv->kind == GLAY_SV_LENGTH) {
-    if ((r = glay_length_resolve(sv->value, basis, sv->zoom, &bv, &kind, clamped, error)) != GLAY_OK) {
+    /* (a percentage of nothing in a min is 0, and what is added to it stays: CSS 2, 10.7) */
+    const GLAY_Unit zero = glay_unit_zero();
+    if ((r = glay_length_resolve(sv->value, basis || which != 1 ? basis : &zero, sv->zoom, &bv, &kind, clamped, error)) != GLAY_OK) {
       return r;
     }
     if (kind != GLAY_LENGTH_RESOLVED) {

@@ -2902,7 +2902,7 @@ static GLAY_Result minimum_of(const GLAY_GridInput * in, const GLAY_Box * box, c
     *content = sv;
     return GLAY_OK;
   }
-  if ((r = glay__block_axis(&sv, NULL, NULL, glay_unit_zero(), border_box, pb, &v, &definite, NULL, in->clamped, error)) !=
+  if ((r = glay__block_axis_min(&sv, NULL, NULL, glay_unit_zero(), border_box, pb, &v, &definite, NULL, in->clamped, error)) !=
       GLAY_OK) {
     return r;
   }

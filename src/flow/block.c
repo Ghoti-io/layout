@@ -160,6 +160,16 @@ GLAY_Unit glay__block_content_block_start(BlockLocal * l) {
       &l->clamped);
 }
 
+GLAY_Result glay__block_axis_min(const GLAY_SizeValue * sv, const GLAY_Unit * basis, const GLAY_Unit * available, GLAY_Unit margins,
+    bool border_box, GLAY_Unit pb, GLAY_Unit * out, bool * definite, bool * content, bool * clamped, GLAY_Error * error) {
+  const GLAY_Unit zero = glay_unit_zero();
+  GLAY_Result r = glay__block_axis(sv, basis, available, margins, border_box, pb, out, definite, content, clamped, error);
+  if (r != GLAY_OK || *definite || basis || sv->kind != GLAY_SV_LENGTH) {
+    return r;
+  }
+  return glay__block_axis(sv, &zero, available, margins, border_box, pb, out, definite, content, clamped, error);
+}
+
 void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
   if (l) {
     glay_fragment_builder_discard(l->builder);
@@ -790,13 +800,13 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       l->reads_available = true;
     }
   }
-  /* §10.7: a min of a percentage of an indefinite size is 0, a max `none`. */
+  /* §10.7: a percentage of an indefinite size is 0 in a min, and makes a max `none`. */
   l->min_block = glay_unit_zero();
   memset(l->content_calc, 0, sizeof l->content_calc);
   l->has_calc_basis = basis != NULL;
   l->calc_basis = basis ? *basis : glay_unit_zero();
   l->calc_bb = bb;
-  if ((r = glay__block_axis(&min, basis, available, block_margins, bb, pb_block, &v, &definite, &l->min_block_content, &l->clamped,
+  if ((r = glay__block_axis_min(&min, basis, available, block_margins, bb, pb_block, &v, &definite, &l->min_block_content, &l->clamped,
            error)) != GLAY_OK) {
     return r;
   }

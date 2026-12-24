@@ -1244,7 +1244,7 @@ static GLAY_Result used_block(const GLAY_FlowProps * props, GLAY_ModeStep * step
   }
   for (int i = 0; i < 3; i++) {
     bool content = false; /* a content keyword: the rows' height, which is the least anyway */
-    if ((r = glay__block_axis(&sv[i], i ? limit_basis : basis, rooms[i].kind == GLAY_SIZE_DEFINITE ? &rooms[i].value : NULL, margins, bb, edges,
+    if ((r = (i == 1 ? glay__block_axis_min : glay__block_axis)(&sv[i], i ? limit_basis : basis, rooms[i].kind == GLAY_SIZE_DEFINITE ? &rooms[i].value : NULL, margins, bb, edges,
              &v[i], &is[i], i ? &content : NULL, &l->clamped, error)) != GLAY_OK) {
       return r;
     }
