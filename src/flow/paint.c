@@ -172,6 +172,7 @@ typedef struct Entry {
   size_t child;   /* ENTRY_UNIT: the unit's Piece */
   size_t node;
   size_t annotation; /* ENTRY_ANNOTATION: which of the line's; ENTRY_MODE: which of the fragment's items */
+  size_t run;        /* ENTRY_ANNOTATION: which run of its text */
   double x, y, width, height;
 } Entry;
 
@@ -2003,7 +2004,7 @@ static bool entry(Make * m, size_t unit, GLAY_PaintPhase phase, EntryKind kind, 
   if (!e) {
     return false;
   }
-  *e = (Entry){piece, (uint8_t)phase, (uint8_t)kind, carrier, false, order, false, seq, frag, box, NULL, NONE, node, 0, x, y, width, height};
+  *e = (Entry){piece, (uint8_t)phase, (uint8_t)kind, carrier, false, order, false, seq, frag, box, NULL, NONE, node, 0, 0, x, y, width, height};
   return true;
 }
 
@@ -2175,8 +2176,9 @@ static void text_entry(void * ctx, const GLAY_Box * box, double x, double y, dou
   }
 }
 
-/* The ruby annotations of line `i`, each text of its box's: in tree order after the text of its base and before what
-   follows the box (CSS Positioned Layout 4, "Painting order", paints a line's boxes and text in tree order; CSS Ruby 1 says no other). */
+/* The text of the ruby annotations of line `i`, each run of it its box's as the line's own text is: in tree order, so after the text of its
+   base and before what follows the annotation (CSS Positioned Layout 4, "Painting order", paints a line's boxes and text in tree
+   order; CSS Ruby 1 says no other), and with the box that is positioned or makes a stacking context round it. */
 static bool annotation_entries(Make * m, size_t i) {
   const PFrag * line = &m->frags[i];
   GLAY_InlineLineView lv;
@@ -2185,39 +2187,24 @@ static bool annotation_entries(Make * m, size_t i) {
   }
   for (size_t k = 0; k < lv.line->annotation_count; k++) {
     GLAY_InlineAnnotationView v;
-    const GLAY_Box * box, * last;
-    size_t self, order;
-    if (!glay__inline_annotation_view(line->f, k, &v) || v.annotation->kind != GLAYINLINE_ANNOTATION_RUBY) {
+    if (!glay__inline_annotation_view(line->f, k, &v)) {
       continue;
     }
-    box = v.box ? v.box : v.container;
-    last = v.last ? v.last : box;
-    if (!box) {
-      GLAY_InlineRunView base;
-      size_t run = v.annotation->base_end > v.annotation->base_start
-                       ? glay__inline_run_of_byte(line->f, v.annotation->base_end - 1) : SIZE_MAX;
-      if (run == SIZE_MAX || !glay__inline_run_view(line->f, run, &base)) {
+    for (size_t j = 0; j < v.run_count; j++) {
+      GLAY_InlineAnnotationRunView a;
+      size_t self;
+      if (!glay__inline_annotation_run_view(line->f, k, j, &a) || !a.run.run->glyph_count || a.run.run->object || !a.run.box ||
+          (self = info_of(m, line->scope, a.run.box)) == NONE) {
         continue;
       }
-      box = last = base.box;
-    }
-    /* Its last descendant's place: the backgrounds of the boxes in the annotation are under its text. */
-    for (const GLAY_Box * b = last ? glay_box_first_child(last) : NULL; b; b = glay_box_first_child(last)) {
-      for (; b; b = glay_box_next_sibling(b)) {
-        last = b;
+      if (!entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_ANNOTATION, i, self, i, self, text_node(m, i, self),
+              line->x + a.run.x + a.run.dx, line->y + a.run.y + a.run.dy, a.run.width, a.run.height)) {
+        return false;
       }
+      m->entries[m->entry_count - 1].text = a.run.box;
+      m->entries[m->entry_count - 1].annotation = k;
+      m->entries[m->entry_count - 1].run = j;
     }
-    self = info_of(m, line->scope, box);
-    order = info_of(m, line->scope, last);
-    if (self == NONE || order == NONE) {
-      continue;
-    }
-    if (!entry(m, m->boxes[self].owner, GLAY_PAINT_PHASE_CONTENT, ENTRY_ANNOTATION, i, order, i, self, text_node(m, i, self),
-            line->x + v.x + v.dx, line->y + v.y + v.dy, v.width, v.height)) {
-      return false;
-    }
-    m->entries[m->entry_count - 1].text = box;
-    m->entries[m->entry_count - 1].annotation = k;
   }
   return true;
 }
@@ -2511,7 +2498,7 @@ static bool put_entry(Make * m, const Entry * e) {
   }
   as_on_line(m, m->frags[e->frag].scope, e->box, e->text ? e->text : glay_fragment_box(m->frags[e->frag].f));
   m->list->items[m->list->count - 1].annotation = e->kind == ENTRY_ANNOTATION ? e->annotation : 0;
-  m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : 0;
+  m->list->items[m->list->count - 1].index = e->kind == ENTRY_MODE ? e->annotation : e->kind == ENTRY_ANNOTATION ? e->run : 0;
   m->list->items[m->list->count - 1].copy = m->frags[e->frag].copy;
   m->list->items[m->list->count - 1].again = m->frags[e->frag].again;
   m->list->items[m->list->count - 1].page = m->frags[e->frag].page;

@@ -89,39 +89,42 @@ static bool run_hidden(const GLAY_TextOverflow * o, size_t j, const GLAYINLINE_L
   return run->glyph_count ? glyphs >= run->glyph_count : whole;
 }
 
+/* What a run of a line and one of an annotation's text are told alike. */
+static void run_out(const GLAY_InlineRunView * v, bool first_line, size_t index, GLAY_TextRun * out) {
+  out->index = index;
+  out->run = v->run;
+  out->kind = (GLAY_TextRunKind)v->kind;
+  out->box = v->kind == GLAY_INLINE_SPAN_HYPHEN ? NULL : v->box;
+  out->style = v->style ? (const void *)v->style : style_of(v->box, first_line);
+  out->zoom = zoom_of(out->style);
+  out->span_start = v->span_start;
+  out->span_end = v->span_end;
+  out->x = v->x + v->dx;
+  out->y = v->y + v->dy;
+  out->width = v->width;
+  out->height = v->height;
+  out->dx = v->dx;
+  out->dy = v->dy;
+  out->origin_x = v->origin_x;
+  out->origin_y = v->origin_y;
+  out->quarter_turns = v->run->orientation == GLAYINLINE_ORIENT_RUN_CW ? 1u : v->run->orientation == GLAYINLINE_ORIENT_RUN_CCW ? 3u : 0u;
+}
+
 bool glay_text_run(const GLAY_Fragment * fragment, size_t index, GLAY_TextRun * out) {
   GLAY_InlineLineView lv;
   GLAY_InlineRunView v;
   GLAY_InlineTextOverflow o;
-  const GMARK_CSS_Flow * flow;
   if (out) {
     memset(out, 0, sizeof *out);
   }
   if (!fragment || !out || !glay__inline_line_view(fragment, &lv) || !glay__inline_run_view(fragment, index, &v)) {
     return false;
   }
-  flow = glay_fragment_flow(fragment);
-  out->index = index;
-  out->run = v.run;
-  out->kind = (GLAY_TextRunKind)v.kind;
-  out->box = v.kind == GLAY_INLINE_SPAN_HYPHEN ? NULL : v.box;
-  out->style = v.style ? (const void *)v.style : style_of(v.box, lv.first_line);
-  out->zoom = zoom_of(out->style);
-  out->span_start = v.span_start;
-  out->span_end = v.span_end;
+  run_out(&v, lv.first_line, index, out);
   if (v.kind == GLAY_INLINE_SPAN_TEXT && v.run->start >= v.span_start) {
     out->box_offset = v.run->start - v.span_start;
   }
-  out->x = v.x + v.dx;
-  out->y = v.y + v.dy;
-  out->width = v.width;
-  out->height = v.height;
-  out->dx = v.dx;
-  out->dy = v.dy;
-  out->origin_x = v.origin_x;
-  out->origin_y = v.origin_y;
-  out->quarter_turns = v.run->orientation == GLAYINLINE_ORIENT_RUN_CW ? 1u : v.run->orientation == GLAYINLINE_ORIENT_RUN_CCW ? 3u : 0u;
-  out->vertical = !glay_flow_inline_is_horizontal(flow);
+  out->vertical = !glay_flow_inline_is_horizontal(glay_fragment_flow(fragment));
   if (glay__inline_fragment_text_overflow(fragment, &o)) {
     out->hidden = run_hidden(&o, index, v.run);
   }
@@ -258,6 +261,35 @@ bool glay_text_annotation(const GLAY_Fragment * fragment, size_t index, GLAY_Tex
     }
   }
   return true;
+}
+
+size_t glay_text_annotation_run_count(const GLAY_Fragment * fragment, size_t index) {
+  GLAY_InlineAnnotationView v;
+  return fragment && glay__inline_annotation_view(fragment, index, &v) ? v.run_count : 0;
+}
+
+bool glay_text_annotation_run(const GLAY_Fragment * fragment, size_t index, size_t run, GLAY_TextAnnotationRun * out) {
+  GLAY_InlineLineView lv;
+  GLAY_InlineAnnotationRunView v;
+  if (out) {
+    memset(out, 0, sizeof *out);
+  }
+  if (!fragment || !out || !glay__inline_line_view(fragment, &lv) || !glay__inline_annotation_run_view(fragment, index, run, &v)) {
+    return false;
+  }
+  run_out(&v.run, lv.first_line, run, &out->text);
+  out->text.vertical = v.track->vertical;
+  out->text.decorations = v.decorations;
+  out->text.decoration_count = v.decoration_count;
+  out->track = v.track;
+  out->bytes = v.bytes;
+  out->room_before = v.room_before;
+  out->room_after = v.room_after;
+  return true;
+}
+
+double glay_text_annotation_box_shift(const GLAY_Fragment * fragment, size_t index, size_t run, const GLAY_Box * box) {
+  return fragment && box ? glay__inline_annotation_box_shift(fragment, index, run, box) : 0.0;
 }
 
 /* Whether the span is not its box's text but what a formula shows in place of it at a break (`linebreakmultchar`): all of it stands for all of

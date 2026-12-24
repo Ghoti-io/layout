@@ -98,6 +98,31 @@ typedef struct LineOof {
   size_t at;
 } LineOof;
 
+/** A stretch of the text of a ruby annotation, for painting it (inline_ruby_text.c). */
+typedef struct AnnPiece {
+  size_t start, end;    /* its bytes of the annotation's text */
+  const GLAY_Box * box; /* the box whose text it is, or the atomic inline's */
+  uint8_t kind;         /* a GLAY_InlineSpanKind */
+  const GLAY_InlineDecoration * decos; /* what decorates it, innermost first */
+  size_t deco_count;
+} AnnPiece;
+
+/** The text of a ruby annotation by the boxes it is in, kept for painting: one for each of layout-inline's annotations, with
+    those nested in it. In the paragraph's store. */
+typedef struct AnnText {
+  size_t index;                /* its own in the list it is in: GLAYINLINE_LineAnnotation::annotation_index */
+  size_t from;                 /* where its text begins in its level's, which layout-inline sets as one where the level merges */
+  const char * bytes;          /* its text */
+  size_t length;
+  size_t plan, segment, level; /* its level (RubyAnn) */
+  const AnnPiece * pieces;     /* in the text's order */
+  size_t count;
+  const GLAY_Box ** boxes;     /* layout-inline's boxes of it; NULL for one that is no element's */
+  size_t box_count;
+  struct AnnText * children;
+  size_t child_count;
+} AnnText;
+
 typedef struct Holder {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * a;
@@ -135,6 +160,7 @@ typedef struct Holder {
   /* For each of the paragraph's annotations, the box of the ruby annotation and of its annotation container (NULL where
      it has none, or for an emphasis mark); NULL where it has no annotations (glay__inline_ruby_make()). */
   const GLAY_Box ** ann_box, ** ann_container;
+  AnnText * ann_text; /* with them, each one's text; zeroed for an emphasis mark */
   /* A line laid again at its `text-fit` factor (glay__inline_fit_lines()): the paragraph's holder, held, whose text, objects,
      decorations and span data this one's point into; this one owns only its paragraph, layout and spans. NULL: none. */
   struct Holder * base;
@@ -190,6 +216,7 @@ typedef struct LineRef {
      line's flow; NULL where none is moved. */
   GLAY_LogicalOffset * run_moved;
   GLAY_LogicalOffset * ann_moved; /* and each ruby annotation's, one per annotation of the line; NULL likewise */
+  GLAY_LogicalOffset * ann_run_moved; /* and that of each run of their text (glay__inline_ann_run()), one annotation's after another's */
   struct OverflowJudged * judged; /* a line judged again where it is placed (overflow_judge()); owned */
   bool suppressed; /* the line is visually suppressed (a line clamp's, or after a block ellipsis's) */
   bool phantom;    /* CSS 2 §9.4.2 */
@@ -303,6 +330,7 @@ typedef struct AnnSpan {
   size_t start, end;
   const GMARK_CSS_Computed_Style * style;
   size_t box;            /* 1 + the index of the innermost box it is in; 0: none */
+  const GLAY_Box * of;   /* the box whose text it is, or the atomic inline's; NULL: an empty base's */
   const GLAY_Box * atom; /* an atomic inline's box; NULL: text */
   size_t atom_index;     /* that atomic inline's among Build::atoms (glay__inline_ruby_collect()); SIZE_MAX not found */
   bool own_shift;        /* its object is set off the baseline of the box it is in (glay__inline_atom_object()) */
@@ -1627,6 +1655,32 @@ void glay__inline_spans_text(const Build * b, size_t sf, size_t se, size_t * sta
     3.3), so its track is its content area. A base is broken across lines where its annotations can be broken too, or a forced
     line break in it breaks it (ruby_desc()). */
 GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error);
+
+/** Where the text of annotation `anns[i]` begins in its level's; `from` is not after the first annotation of its ruby. */
+size_t glay__inline_ruby_merged_start(const RubyAnn * anns, size_t from, size_t i);
+
+/* ---- inline_ruby_text.c ---- */
+
+/** The text of annotation `anns[i]` and of those nested in it, by the boxes it is in, into `*out`, which is `index`th of its list. */
+GLAY_Result glay__inline_ann_text_make(Para * p, const RubyAnn * anns, size_t i, size_t index, AnnText * out, GLAY_Error * error);
+
+/** A run of the text of a ruby annotation on a line. */
+typedef struct AnnRun {
+  const GLAYINLINE_LineAnnotation * track; /* the annotation it is in: the one asked of, or one nested in it */
+  const GLAYINLINE_LineRun * run;
+  const AnnText * text;   /* whose text it is: in a merged track, the sibling's */
+  const AnnPiece * piece; /* and the stretch of it; NULL none */
+  size_t from;            /* where that text begins in the track's */
+} AnnRun;
+
+/** How many runs the text of ruby annotation `la` has, those of the annotations nested in it after its own. */
+size_t glay__inline_ann_run_count(const GLAYINLINE_LineAnnotation * la);
+
+/** And of all the ruby annotations of line `l`. */
+size_t glay__inline_line_ann_runs(const GLAYINLINE_Line * l);
+
+/** Run `index` of them; false past the last. `h` is the holder with the annotations' boxes. */
+bool glay__inline_ann_run(const Holder * h, const GLAYINLINE_LineAnnotation * la, size_t index, AnnRun * out);
 
 /* ---- inline_letter.c ---- */
 

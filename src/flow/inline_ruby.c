@@ -339,9 +339,9 @@ typedef struct AnnMake {
 } AnnMake;
 
 /* Text `t` (`n` bytes, not 0) in style `style`, in box `box` (1 + its index; 0: none), an atomic inline's U+FFFC where
-   `atom` is its box: a span of the annotation's text. */
+   `atom` is its box: a span of the annotation's text, which is `of`'s. */
 static GLAY_Result span_put(const GLAY_InlineEnv * env, AnnMake * m, const char * t, size_t n, const GMARK_CSS_Computed_Style * style,
-    size_t box, const GLAY_Box * atom, GLAY_Error * error) {
+    size_t box, const GLAY_Box * of, const GLAY_Box * atom, GLAY_Error * error) {
   GLAY_Result r = buf_put(env, &m->text, t, n, error);
   AnnSpan * s;
   if (r != GLAY_OK) {
@@ -357,6 +357,7 @@ static GLAY_Result span_put(const GLAY_InlineEnv * env, AnnMake * m, const char 
   s->end = m->text.n;
   s->style = style;
   s->box = box;
+  s->of = of;
   s->atom = atom;
   s->atom_index = SIZE_MAX;
   return GLAY_OK;
@@ -543,17 +544,17 @@ bool glay__inline_reads_columns(const GLAY_InlineEnv * env, const GLAY_Box * own
   return false;
 }
 
-/* Text `t` of a text run in style `s`, in box `cur`: a span of its own, inside an anonymous box of its own where its
+/* Text `t` of box `of`, a text run in style `s`, in box `cur`: a span of its own, inside an anonymous box of its own where its
    white space is other than the box's (a `display: contents` element's, which its text inherits). */
 static GLAY_Result text_put(GLAY_InlineEnv * env, AnnMake * m, const char * t, size_t n, const GMARK_CSS_Computed_Style * s,
-    size_t cur, GLAY_Error * error) {
+    size_t cur, const GLAY_Box * of, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * cs = cur ? m->boxes[cur - 1].style : m->as;
   size_t x;
   GLAY_Result r;
   if (white_space_same(env, s, cs)) {
-    return span_put(env, m, t, n, s, cur, NULL, error);
+    return span_put(env, m, t, n, s, cur, of, NULL, error);
   }
-  if ((r = box_put(env, m, NULL, s, ANN_BOX_ANON, cur, &x, error)) != GLAY_OK || (r = span_put(env, m, t, n, s, x, NULL, error)) != GLAY_OK) {
+  if ((r = box_put(env, m, NULL, s, ANN_BOX_ANON, cur, &x, error)) != GLAY_OK || (r = span_put(env, m, t, n, s, x, of, NULL, error)) != GLAY_OK) {
     return r;
   }
   m->boxes[x - 1].end = m->text.n;
@@ -600,7 +601,7 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
       x = cur;
       k = m->boxes[x - 1].box;
       if (glay_box_pseudo(k) != GLAY_PSEUDO_NONE && (t = glay_box_text(k, &n)) != NULL && n &&
-          ((r = text_put(env, m, t, n, style_on(m->line, k), x, error)) != GLAY_OK || !glay__inline_taken(*v))) {
+          ((r = text_put(env, m, t, n, style_on(m->line, k), x, k, error)) != GLAY_OK || !glay__inline_taken(*v))) {
         return r;
       }
       m->boxes[x - 1].end = m->text.n;
@@ -616,18 +617,18 @@ static GLAY_Result content_walk(GLAY_InlineEnv * env, AnnMake * m, const GLAY_Bo
     const GLAY_Box * end = k;
     if (glay__inline_break(env, k)) {
       /* A forced line break: one segment break, in the style of the box it is in. */
-      r = span_put(env, m, "\n", 1, cs, cur, NULL, error);
+      r = span_put(env, m, "\n", 1, cs, cur, k, NULL, error);
     }
     else if (glay__inline_text(env, k)) {
       if ((t = glay_box_text(k, &n)) != NULL && n) {
-        r = text_put(env, m, t, n, s, cur, error);
+        r = text_put(env, m, t, n, s, cur, k, error);
       }
     }
     else if (glay__inline_atomic(env, k)) {
       /* An atomic inline: an object in the annotation's text, in the style of the box it is in, its content its own;
          its track grows to hold it where it reaches further, as Chromium's does. In an inter-character annotation, a
          vertical-rl column, its object is made in the column's axes (glay__inline_atom_object()). */
-      r = span_put(env, m, "\xEF\xBF\xBC", 3, cs, cur, k, error);
+      r = span_put(env, m, "\xEF\xBF\xBC", 3, cs, cur, k, k, error);
     }
     else if (glay_box_mode(k) == &env->inline_mode) {
       if (glay__ruby_nested(env, k, last, &end)) {
@@ -2439,7 +2440,7 @@ static GLAY_Result own_along(RubyLine * o, const GLAYINLINE_LineAnnotation * la,
    sets a level's annotations as one text, each sibling's after those before it (merge_levels() lists them in order).
    A line's runs and nested annotations give their bytes in that whole text, on a divided annotation's later lines
    too. `from` is not after the first of its ruby's. */
-static size_t merged_start(const RubyAnn * anns, size_t from, size_t i) {
+size_t glay__inline_ruby_merged_start(const RubyAnn * anns, size_t from, size_t i) {
   size_t at = 0;
   for (size_t k = from; k < i; k++) {
     if (anns[k].plan == anns[i].plan && anns[k].segment == anns[i].segment && anns[k].level == anns[i].level) {
@@ -2582,7 +2583,7 @@ static GLAY_Result nested_on_line(RubyLine * o, const GLAYINLINE_LineAnnotation 
       }
       if (r == GLAY_OK) {
         r = nested_on_line(o, lc, ca, part ? pf : 0, part ? pn : lc->box_count,
-            part ? merged_start(a->children, 0, index) : 0, own_top, own_bottom, error);
+            part ? glay__inline_ruby_merged_start(a->children, 0, index) : 0, own_top, own_bottom, error);
       }
     }
   }
@@ -2776,7 +2777,7 @@ GLAY_Result glay__inline_ruby_on_line(Build * b, const Holder * h, const LineVie
       }
       r = ann_on_line(&o, h, la, box, &b->ruby[h->ruby_of[index]], la->part_count != 0,
           la->part_count ? la->parts[q].box_first : 0, la->part_count ? la->parts[q].box_count : la->box_count,
-          la->part_count ? merged_start(b->ruby, b->ruby[h->ruby_of[index]].plan, h->ruby_of[index]) : 0, error);
+          la->part_count ? glay__inline_ruby_merged_start(b->ruby, b->ruby[h->ruby_of[index]].plan, h->ruby_of[index]) : 0, error);
     }
   }
   containers_unite(&o);
@@ -3328,13 +3329,18 @@ GLAY_Result glay__inline_ruby_make(Para * p, bool * clamped, GLAY_Error * error)
   h->ruby_of = of;
   h->ruby_of_count = n;
   if (n && (!(h->ann_box = (const GLAY_Box **)b->a->calloc_fn(b->a->ctx, n, sizeof *h->ann_box)) ||
-               !(h->ann_container = (const GLAY_Box **)b->a->calloc_fn(b->a->ctx, n, sizeof *h->ann_container)))) {
+               !(h->ann_container = (const GLAY_Box **)b->a->calloc_fn(b->a->ctx, n, sizeof *h->ann_container)) ||
+               !(h->ann_text = (AnnText *)glay__text_store_alloc(&h->store, n * sizeof *h->ann_text)))) {
     return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory setting a paragraph's ruby", NULL);
   }
+  memset(h->ann_text, 0, n * sizeof *h->ann_text);
   for (size_t i = 0; i < n; i++) {
     if (of[i] != SIZE_MAX) {
       h->ann_box[i] = b->ruby[of[i]].box;
       h->ann_container[i] = b->ruby[of[i]].container;
+      if ((r = glay__inline_ann_text_make(p, b->ruby, of[i], i, &h->ann_text[i], error)) != GLAY_OK) {
+        return r;
+      }
     }
   }
   return GLAY_OK;

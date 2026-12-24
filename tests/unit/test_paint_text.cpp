@@ -1172,6 +1172,88 @@ TEST(PaintText, AnnotationsNameTheirBoxesAndMoveWithTheirBase) {
   EXPECT_FALSE(glay_text_annotation(lines[0], lt.annotation_count, &an));
 }
 
+// The runs of an annotation's text, with those of the annotation nested in it: each is told of its own box, as the line's runs are.
+TEST(PaintText, TheRunsOfAnAnnotationAreTheirOwnBoxes) {
+  Page p("<p id=p style='text-decoration:underline'><u id=u><ruby id=r>XXXX<rt id=rt>a<i id=i>b<b id=b>c</b></i><ruby id=n><em id=e>d</em>"
+         "<rt id=m>f</rt></ruby></rt></ruby></u></p>",
+      std::string(kBase) + "p{margin:0}u{text-decoration:underline}i,b,em{font-style:normal;font-weight:normal;text-decoration:none}"
+                           "#rt{text-decoration:overline}#i{color:red;position:relative;left:3px;top:1px}#b{text-decoration:line-through;"
+                           "position:relative;left:4px;vertical-align:2px}#n{text-decoration:underline}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  auto lines = d.lines();
+  ASSERT_EQ(lines.size(), 1u);
+  struct Want {
+    const char * text, * of;
+    double dx, dy, shift;
+    std::vector<const char *> decorated;
+  };
+  // "When specified on or propagated to a ruby container, the decorations are propagated only to the ruby base": the annotations have none of
+  // the paragraph's, the u's or their own ruby's, and the base of the nested ruby has its ruby's and those of the annotation it is in.
+  const std::vector<Want> wants = {{"a", "#rt", 0, 0, 0, {"#rt"}}, {"b", "#i", 3, 1, 0, {"#rt"}}, {"c", "#b", 7, 1, -2, {"#b", "#rt"}},
+      {"d", "#e", 0, 0, 0, {"#n", "#rt"}}, {"f", "#m", 0, 0, 0, {}}};
+  ASSERT_EQ(glay_text_annotation_run_count(lines[0], 0), wants.size());
+  for (size_t i = 0; i < wants.size(); i++) {
+    const Want & w = wants[i];
+    GLAY_TextAnnotationRun a;
+    ASSERT_TRUE(glay_text_annotation_run(lines[0], 0, i, &a)) << w.text;
+    EXPECT_EQ(a.text.index, i);
+    EXPECT_EQ(a.text.kind, GLAY_TEXT_RUN_TEXT);
+    EXPECT_EQ(std::string(a.bytes, a.text.span_end - a.text.span_start), w.text);
+    ASSERT_NE(a.text.box, nullptr);
+    EXPECT_EQ(glay_box_node(glay_box_parent(a.text.box)), static_cast<const void *>(p.el(w.of))) << w.text;
+    EXPECT_EQ(a.text.style, glay_box_style(a.text.box)) << w.text;
+    EXPECT_EQ(a.text.dx, w.dx) << w.text;
+    EXPECT_EQ(a.text.dy, w.dy) << w.text;
+    EXPECT_NEAR(glay_text_annotation_box_shift(lines[0], 0, i, a.text.box), w.shift, 0.05) << w.text;
+    ASSERT_EQ(a.text.decoration_count, w.decorated.size()) << w.text;
+    for (size_t k = 0; k < w.decorated.size(); k++) {
+      EXPECT_EQ(glay_box_node(a.text.decorations[k].box), static_cast<const void *>(p.el(w.decorated[k]))) << w.text << " " << k;
+    }
+    // The run's rectangle is where its glyphs are.
+    EXPECT_NEAR(a.text.x, a.text.run->glyphs[0].pen_x - a.text.origin_x + w.dx, 1e-6) << w.text;
+  }
+  GLAY_TextAnnotationRun none;
+  EXPECT_FALSE(glay_text_annotation_run(lines[0], 0, wants.size(), &none));
+  EXPECT_EQ(none.track, nullptr);
+  EXPECT_FALSE(glay_text_annotation_run(lines[0], 1, 0, &none));
+}
+
+// Annotations that merge are one text on one track; each run is still told of its own annotation's box. The track of annotations that do
+// not is each one's own.
+TEST(PaintText, TheRunsOfMergedAnnotationsAreEachTheirOwn) {
+  for (const bool merge : {true, false}) {
+    Page p("<p id=p><ruby id=r><rb>XX</rb><rb>YY</rb><rt id=s>a</rt><rt id=t>b<i id=i>c</i></rt></ruby></p>",
+        std::string(kBase) + "p{margin:0}i{font-style:normal}#t{position:relative;top:2px;text-decoration:underline}" +
+            (merge ? "#r{ruby-merge:merge}" : ""));
+    Context cx(p);
+    Laid d;
+    ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+    auto lines = d.lines();
+    ASSERT_EQ(lines.size(), 1u);
+    GLAY_LineText lt;
+    ASSERT_TRUE(glay_fragment_line_text(lines[0], &lt));
+    ASSERT_EQ(lt.annotation_count, merge ? 1u : 2u);
+    std::string text, of;
+    for (size_t k = 0; k < lt.annotation_count; k++) {
+      for (size_t i = 0; i < glay_text_annotation_run_count(lines[0], k); i++) {
+        GLAY_TextAnnotationRun a;
+        ASSERT_TRUE(glay_text_annotation_run(lines[0], k, i, &a));
+        ASSERT_NE(a.text.box, nullptr);
+        const void * e = glay_box_node(glay_box_parent(a.text.box));
+        const char at = e == p.el("#s") ? 's' : e == p.el("#t") ? 't' : e == p.el("#i") ? 'i' : '?';
+        text += std::string(a.bytes, a.text.span_end - a.text.span_start);
+        of += at;
+        EXPECT_EQ(a.text.dy, at == 's' ? 0 : 2) << at;
+        EXPECT_EQ(a.text.decoration_count, at == 's' ? 0u : 1u) << at;
+      }
+    }
+    EXPECT_EQ(text, "abc") << merge;
+    EXPECT_EQ(of, "sti") << merge;
+  }
+}
+
 // CSS Text Decoration 4, text-emphasis-style: a mark is centered on the character it marks, not set at the character's start.
 TEST(PaintText, AnEmphasisMarkIsCenteredOnItsCharacter) {
   Page p("<p id=p><em id=e>X</em></p>", std::string(kBase) + "p{margin:0}em{font-style:normal;text-emphasis:dot}");

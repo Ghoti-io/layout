@@ -802,6 +802,14 @@ GLAY_Result glay__inline_judge_overflow(void * ctx, const GLAY_Fragment * line, 
     }
     memcpy(ref->ann_moved, old->ann_moved, annotations * sizeof *ref->ann_moved);
   }
+  if (old->ann_run_moved) {
+    size_t runs = glay__inline_line_ann_runs(&old->h->layout.lines[old->line]);
+    if (!(ref->ann_run_moved = (GLAY_LogicalOffset *)a->calloc_fn(a->ctx, runs, sizeof *ref->ann_run_moved))) {
+      glay__inline_lineref_release(ref);
+      return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
+    }
+    memcpy(ref->ann_run_moved, old->ann_run_moved, runs * sizeof *ref->ann_run_moved);
+  }
   if (old->moved_count) {
     if (!(ref->moved = (GLAYINLINE_ClusterExtent *)a->calloc_fn(a->ctx, old->moved_count, sizeof *ref->moved))) {
       glay__inline_lineref_release(ref);

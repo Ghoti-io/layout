@@ -3905,7 +3905,8 @@ the glyphs, so a painter that draws glyphs adds it. `text-overflow` and clamping
 move nothing (a line with no text box has one paint item for its marks, its block container's, and an
 atomic inline a mark hides has none), and a sticky shift is the paint chain's. A leader's copies are moved
 with its box; an atomic inline's displacement is its own fragment's. A ruby annotation's
-(`glay_text_annotation()`) is that of its own box and the boxes it is in, not its base's; an
+(`glay_text_annotation()`) is that of its own box and the boxes it is in, not its base's, and that of a run of its text
+(`glay_text_annotation_run()`) also that of the boxes inside it; an
 emphasis mark's is its text's.
 
 The box of a text run is the text run's box, whose parent is the inline box it is in
@@ -3948,9 +3949,17 @@ runs, styles, decorations and emphasis marks are read as any line's; `glay_text_
 `leader_count` copies stand `leader_pos` along the line, one string's advance apart;
 `glay_text_annotation()` each ruby and emphasis track of the line with its
 rectangle, runs and kind, the annotation's box and its container's (none for an
-emphasis mark, whose owner is the box of the text it marks), the style of its text,
-and the displacement of the run holding its base (the offsets on the annotation's
-own boxes are carried by their fragments).
+emphasis mark, whose owner is the box of the text it marks), the style of that box,
+and the displacement of its own boxes. An annotation's text can be in boxes of its own, so
+`glay_text_annotation_run()` tells each run of it, and of the annotations nested in it, as
+`glay_text_run()` tells the line's: its box, style, displacement and decorating boxes, and
+the paint list has an item for each. What decorates it ends at its annotation container: a
+decoration of the ruby, or of what the ruby is in, is "propagated only to the ruby base" (CSS Text
+Decoration 4, 2.1). Under `ruby-align: space-around` the room at the two ends of the annotation is
+part of its text's spread, which a decoration covers, and the runs there say how much it is.
+`glay_text_annotation_box_shift()` is `glay_text_box_shift()` among the annotation's boxes, from
+the outermost one's baseline: an underlined `rtc` whose `rt` has a `vertical-align` is underlined
+by that `rt`'s baseline.
 
 *Highlight pseudo-elements* (`::selection`, `::target-text`, `::search-text`,
 `::spelling-error`, `::grammar-error`, `::highlight()`) make no box, so they are not

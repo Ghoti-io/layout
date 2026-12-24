@@ -104,13 +104,16 @@ struct Painted {
     auto f = b ? names.find(glay_box_node(b)) : names.end();
     return f == names.end() ? "" : f->second;
   }
+  std::string item_name(const GLAY_PaintItem * it) const {
+    return it->kind == GLAY_PAINT_TEXT || it->kind == GLAY_PAINT_ANNOTATION ? text_name(it) : name(it);
+  }
   // The list as words, of the named elements alone: `bg a`, `text a`, `[a` and `a]` a context's group, `{a` and `a}` that of its ::first-line, `(a` and `a)`
   // a container's.
   std::string words() const {
     std::string out;
     for (size_t i = 0; i < glay_paint_list_count(list); i++) {
       const GLAY_PaintItem * it = glay_paint_list_item(list, i);
-      std::string n = it->kind == GLAY_PAINT_TEXT ? text_name(it) : name(it), w;
+      std::string n = item_name(it), w;
       if (n.empty()) {
         continue;
       }
@@ -136,7 +139,7 @@ struct Painted {
   const GLAY_PaintItem * first(const std::string & n, GLAY_PaintKind kind) const {
     for (size_t i = 0; i < glay_paint_list_count(list); i++) {
       const GLAY_PaintItem * it = glay_paint_list_item(list, i);
-      if (it->kind == kind && name(it) == n) {
+      if (it->kind == kind && item_name(it) == n) {
         return it;
       }
     }
@@ -365,12 +368,24 @@ TEST(Paint, ARubyAnnotationIsPaintedAtItsBoxsPlaceInTreeOrder) {
   const char * body = "<p id=p><ruby id=r><span id=b>AA</span><rt id=t><i id=i>x</i></rt><span id=c>BB</span><rt id=u>y</rt></ruby>"
                       "<span id=s>C</span></p>";
   const std::vector<std::string> ids = {"b", "t", "i", "c", "u", "s"};
-  EXPECT_EQ(paint(body, "", ids), "bg-b text-b bg-t bg-i ann-t bg-c text-c bg-u ann-u bg-s text-s");
+  EXPECT_EQ(paint(body, "", ids), "bg-b text-b bg-t bg-i ann-i bg-c text-c bg-u ann-u bg-s text-s");
   // A positioned annotation is painted with its box: over the line's text, or under it.
-  EXPECT_EQ(paint(body, "#t{position:relative}", ids), "bg-b text-b bg-c text-c bg-u ann-u bg-s text-s (t bg-t bg-i ann-t t)");
+  EXPECT_EQ(paint(body, "#t{position:relative}", ids), "bg-b text-b bg-c text-c bg-u ann-u bg-s text-s (t bg-t bg-i ann-i t)");
   EXPECT_EQ(paint(body, "#t{position:relative;z-index:-1}", ids),
-      "[t bg-t bg-i ann-t t] bg-b text-b bg-c text-c bg-u ann-u bg-s text-s");
-  EXPECT_EQ(paint(body, "#t{opacity:.5}", ids), "bg-b text-b bg-c text-c bg-u ann-u bg-s text-s [t bg-t bg-i ann-t t]");
+      "[t bg-t bg-i ann-i t] bg-b text-b bg-c text-c bg-u ann-u bg-s text-s");
+  EXPECT_EQ(paint(body, "#t{opacity:.5}", ids), "bg-b text-b bg-c text-c bg-u ann-u bg-s text-s [t bg-t bg-i ann-i t]");
+}
+
+// Each text of an annotation is its own box's (CSS Positioned Layout 4, "Painting order"): one in a positioned box, or under a negative
+// `z-index`, is painted with that box and not with the annotation, whose background can cover it.
+TEST(Paint, ABoxInARubyAnnotationPaintsItsOwnText) {
+  const char * body = "<p id=p><ruby id=r><span id=b>AA</span><rt id=t>x<i id=i>y</i>z</rt></ruby><span id=s>C</span></p>";
+  const std::vector<std::string> ids = {"b", "t", "i", "s"};
+  EXPECT_EQ(paint(body, "", ids), "bg-b text-b bg-t ann-t bg-i ann-i ann-t bg-s text-s");
+  EXPECT_EQ(paint(body, "#i{position:relative}", ids), "bg-b text-b bg-t ann-t ann-t bg-s text-s (i bg-i ann-i i)");
+  EXPECT_EQ(paint(body, "#i{position:relative;z-index:-1}", ids), "[i bg-i ann-i i] bg-b text-b bg-t ann-t ann-t bg-s text-s");
+  EXPECT_EQ(paint(body, "#t{contain:paint}#i{position:relative;z-index:-1}", ids),
+      "[i bg-i ann-i i] bg-b text-b bg-t ann-t ann-t bg-s text-s") << "containment does not apply to an internal ruby box";
 }
 
 // CSS Positioned Layout 3, 3.3: an annotation is moved by its own box and the boxes that is in, not by its base.

@@ -805,13 +805,29 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t run, GLAY_Inli
 typedef struct GLAY_InlineAnnotationView {
   const GLAYINLINE_LineAnnotation * annotation;
   const GLAY_Box * box, * container;
-  const GLAY_Box * last;     ///< the box of a merged annotation's last part; `box` for any other
+  size_t run_count;          ///< the runs of its text (glay__inline_annotation_run_view())
   double x, y, width, height; ///< rectangle, fragment's physical px, before it is moved
   double dx, dy;             ///< a ruby annotation's displacement by its own boxes' `position: relative`, physical px
   double origin_x, origin_y; ///< subtract from a glyph's coordinates for the fragment's
 } GLAY_InlineAnnotationView;
 
 bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineAnnotationView * out);
+
+/** A run of the text of a ruby annotation of a line, as GLAY_InlineRunView is one of the line's own: its bytes and its span's are of its track's text. */
+typedef struct GLAY_InlineAnnotationRunView {
+  GLAY_InlineRunView run;
+  const GLAYINLINE_LineAnnotation * track; ///< the annotation it is in: the line's, or one nested in that
+  const GLAY_InlineDecoration * decorations; ///< what decorates it, innermost first
+  size_t decoration_count;
+  const char * bytes;        ///< the text from the run's span_start to its span_end
+  double room_before, room_after; ///< what the track's column leaves of its text's spread, at an end of the track the run is at
+} GLAY_InlineAnnotationRunView;
+
+/** Run `run` of the text of annotation `i` of a line, the runs of those nested in it after its own; false for an emphasis mark. */
+bool glay__inline_annotation_run_view(const GLAY_Fragment * fragment, size_t i, size_t run, GLAY_InlineAnnotationRunView * out);
+
+/** glay_text_annotation_box_shift() of a line's annotation. */
+double glay__inline_annotation_box_shift(const GLAY_Fragment * fragment, size_t i, size_t run, const GLAY_Box * box);
 
 /** Span `i` of a line's paragraph: its box, what it is and its bytes. */
 typedef struct GLAY_InlineSpanView {

@@ -73,6 +73,7 @@ void glay__inline_lineref_release(void * p) {
   h->a->free_fn(h->a->ctx, ref->moved);
   h->a->free_fn(h->a->ctx, ref->run_moved);
   h->a->free_fn(h->a->ctx, ref->ann_moved);
+  h->a->free_fn(h->a->ctx, ref->ann_run_moved);
   h->a->free_fn(h->a->ctx, ref);
   glay__inline_holder_release(h);
 }
@@ -189,7 +190,7 @@ bool glay__inline_fragment_letter_origin(const GLAY_Fragment * fragment, double 
   return ref != NULL;
 }
 
-/* How far `moved[j]` (LineRef::run_moved, LineRef::ann_moved) is, physically (x toward the right, y down), as the line's
+/* How far `moved[j]` (LineRef::run_moved, LineRef::ann_moved, LineRef::ann_run_moved) is, physically (x toward the right, y down), as the line's
    flow has it. */
 static void displacement(const GLAY_LogicalOffset * moved, const GMARK_CSS_Flow * flow, size_t j, double * dx, double * dy) {
   double along = 0, across = 0;
@@ -448,14 +449,9 @@ bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY
   {
     size_t index = l->annotations[i].annotation_index;
     if (index < h->ruby_of_count && h->ann_box) {
-      out->box = out->last = h->ann_box[index];
+      out->box = h->ann_box[index];
       out->container = h->ann_container[index];
-    }
-    if (out->annotation->part_count) {
-      index = out->annotation->parts[out->annotation->part_count - 1].annotation_index;
-      if (index < h->ruby_of_count && h->ann_box && h->ann_box[index]) {
-        out->last = h->ann_box[index];
-      }
+      out->run_count = glay__inline_ann_run_count(out->annotation);
     }
   }
   {
@@ -468,6 +464,93 @@ bool glay__inline_annotation_view(const GLAY_Fragment * fragment, size_t i, GLAY
     displacement(ref->ann_moved, flow, i, &out->dx, &out->dy);
   }
   return true;
+}
+
+bool glay__inline_annotation_run_view(const GLAY_Fragment * fragment, size_t i, size_t j, GLAY_InlineAnnotationRunView * out) {
+  const LineRef * ref = text_ref(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  const GLAYINLINE_Line * l;
+  GLAYINLINE_Line own;
+  GMARK_CSS_Flow flow;
+  AnnRun a;
+  size_t base = 0;
+  memset(out, 0, sizeof *out);
+  if (!ref || !h->meta) {
+    return false;
+  }
+  l = &ref->h->layout.lines[ref->line];
+  if (i >= l->annotation_count || !glay__inline_ann_run(h, &l->annotations[i], j, &a)) {
+    return false;
+  }
+  out->track = a.track;
+  out->run.run = a.run;
+  out->run.kind = a.run->hyphen ? GLAY_INLINE_SPAN_HYPHEN : a.piece ? (GLAY_InlineSpanKind)a.piece->kind : GLAY_INLINE_SPAN_OTHER;
+  if (a.piece) {
+    out->run.box = a.piece->box;
+    out->run.span_start = a.from + a.piece->start;
+    out->run.span_end = a.from + a.piece->end;
+    out->bytes = a.text->bytes + a.piece->start;
+    out->decorations = a.piece->decos;
+    out->decoration_count = a.piece->deco_count;
+  }
+  /* An inter-character annotation's text is a column in a row. */
+  flow = *glay_fragment_flow(fragment);
+  if (a.track->vertical && !glay__inline_vertical_flow(&flow)) {
+    flow.writing_mode = GMARK_CSS_WRITING_MODE_VERTICAL_RL;
+  }
+  memset(&own, 0, sizeof own);
+  own.baseline = a.track->vertical ? a.track->box.x + a.track->box.width / 2 : a.track->box.y + a.track->box.height;
+  run_rect(&flow, &own, a.run, &out->run.x, &out->run.y, &out->run.width, &out->run.height);
+  text_origin(fragment, ref, l, &out->run.origin_x, &out->run.origin_y);
+  out->run.x -= out->run.origin_x;
+  out->run.y -= out->run.origin_y;
+  for (size_t k = 0; ref->ann_run_moved && k < i; k++) {
+    base += glay__inline_ann_run_count(&l->annotations[k]);
+  }
+  displacement(ref->ann_run_moved, glay_fragment_flow(fragment), base + j, &out->run.dx, &out->run.dy);
+  {
+    size_t first = 0, last = a.track->run_count;
+    while (first < last && !a.track->runs[first].glyph_count) {
+      first++;
+    }
+    while (last > first && !a.track->runs[last - 1].glyph_count) {
+      last--;
+    }
+    if (first < last) {
+      out->room_before = a.run == &a.track->runs[first] ? a.track->room_before : 0;
+      out->room_after = a.run == &a.track->runs[last - 1] ? a.track->room_after : 0;
+    }
+  }
+  return true;
+}
+
+double glay__inline_annotation_box_shift(const GLAY_Fragment * fragment, size_t i, size_t j, const GLAY_Box * box) {
+  const LineRef * ref = text_ref(fragment);
+  const Holder * h = ref ? (ref->h->base ? ref->h->base : ref->h) : NULL;
+  const GLAYINLINE_Line * l = ref ? &ref->h->layout.lines[ref->line] : NULL;
+  size_t first = 0;
+  AnnRun a;
+  if (!l || !h->meta || i >= l->annotation_count || !glay__inline_ann_run(h, &l->annotations[i], j, &a) || !a.text) {
+    return 0;
+  }
+  /* The pieces that are of its own text's boxes: all of them, or a merged track's part's. */
+  size_t end = a.track->box_count;
+  for (size_t k = 0; k < a.track->part_count; k++) {
+    const GLAYINLINE_AnnotationPart * part = &a.track->parts[k];
+    if (part->annotation_index == a.text->index) {
+      first = part->box_first;
+      end = part->box_first + part->box_count;
+    }
+  }
+  for (const GLAY_Box * at = box; at; at = glay_box_parent(at)) {
+    for (size_t k = first; k < end && k < a.track->box_count; k++) {
+      const GLAYINLINE_BoxPiece * pc = &a.track->boxes[k];
+      if (pc->box < a.text->box_count && a.text->boxes[pc->box] == at) {
+        return pc->baseline - a.track->boxes[first].baseline;
+      }
+    }
+  }
+  return 0;
 }
 
 bool glay__inline_span_view(const GLAY_Fragment * fragment, size_t i, GLAY_InlineSpanView * out) {
@@ -1277,6 +1360,34 @@ GLAY_Result glay__inline_move_runs(const Build * b, const GLAY_Box * stop, LineR
       return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
     }
     ref->ann_moved[i] = d;
+  }
+  /* And each run of its text by the boxes that run is in, up from its own. */
+  for (size_t i = 0, base = 0; i < l->annotation_count; i++) {
+    const Holder * own = h->base ? h->base : h;
+    const size_t count = glay__inline_ann_run_count(&l->annotations[i]);
+    for (size_t j = 0; j < count; j++) {
+      GLAY_LogicalOffset d = {glay_unit_zero(), glay_unit_zero()};
+      AnnRun run;
+      GLAY_Result r;
+      if (!glay__inline_ann_run(own, &l->annotations[i], j, &run) || !run.piece || !run.piece->box) {
+        continue;
+      }
+      if (!pass) {
+        pass = glay__box_new_pass(run.piece->box);
+      }
+      if ((r = glay__relative_chain(b->env->flow, b->env, run.piece->box, stop, &b->env->inset, pass, &d, b->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (!glay_unit_cmp(d.inline_offset, glay_unit_zero()) && !glay_unit_cmp(d.block_offset, glay_unit_zero())) {
+        continue;
+      }
+      if (!ref->ann_run_moved &&
+          !(ref->ann_run_moved = (GLAY_LogicalOffset *)h->a->calloc_fn(h->a->ctx, glay__inline_line_ann_runs(l), sizeof *ref->ann_run_moved))) {
+        return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory holding a line", NULL);
+      }
+      ref->ann_run_moved[base + j] = d;
+    }
+    base += count;
   }
   return GLAY_OK;
 }

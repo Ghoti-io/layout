@@ -91,10 +91,10 @@ typedef enum GLAY_PaintKind {
    */
   GLAY_PAINT_GAPS,
   /**
-   * One ruby annotation's text on one line. `fragment` is the line's, `annotation` its index there
-   * (glay_text_annotation()), `box` the annotation's box (its container's or its base's where it has none) and `rect` its
-   * track. It is where the annotation's box is in tree order: over its base, under the line's text after it, and with the
-   * box where that is positioned or makes a stacking context.
+   * One run of the text of a ruby annotation on one line. `fragment` is the line's, `annotation` the annotation's index there and `index`
+   * the run's in it (glay_text_annotation_run()), `box` the box whose text it is, as a ::GLAY_PAINT_TEXT's, and `rect` the run's.
+   * It is where that box is in tree order: over the annotation's base, under the line's text after it, and with the box round it that is
+   * positioned or makes a stacking context.
    */
   GLAY_PAINT_ANNOTATION,
   /**
@@ -231,7 +231,7 @@ typedef struct GLAY_PaintItem {
   const GLAY_Box * box;           ///< The box drawn or grouped; in an atomic inline on a `::first-line`'s line, that line's copy of it, with the styles it has there.
   const GLAY_Fragment * fragment; ///< Its fragment (a text or annotation item's line); NULL for a group whose box has none.
   size_t annotation;              ///< A ::GLAY_PAINT_ANNOTATION: its index among the line's annotations; 0 for any other.
-  size_t index;                   ///< A ::GLAY_PAINT_MODE: its index among the items of its fragment; 0 for any other.
+  size_t index;                   ///< A ::GLAY_PAINT_MODE: its index among the items of its fragment; a ::GLAY_PAINT_ANNOTATION: the run's among its annotation's; 0 for any other.
   size_t node;                    ///< The chain it is drawn through: an index for glay_paint_list_node().
   /**
    * 0, or a number for the ::GLAY_FRAGMENT_REPEATED fragment it is in: a table's header or footer that a later fragmentainer

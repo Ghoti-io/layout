@@ -237,13 +237,14 @@ typedef struct GLAY_TextAnnotation {
   const GLAY_Box * box;
   const GLAY_Box * container; ///< Its annotation container's box; NULL for none.
   /**
-   * The style of its text (a `GMARK_CSS_Computed_Style`): the annotation box's, or its container's when it has none;
-   * for an emphasis mark the style of the text it marks. NULL when none can be told.
+   * The style of the annotation box (a `GMARK_CSS_Computed_Style`), or its container's when it has none, which each run of its text
+   * need not have (glay_text_annotation_run()); for an emphasis mark the style of the text it marks. NULL when none can be told.
    */
   const void * style;
   /**
    * How far `position: relative` moves the track, physical px: a ruby annotation by its own box and the inline boxes that is
-   * in (not by its base's); an emphasis mark as the text it marks. Added to a glyph's coordinates.
+   * in (not by its base's); an emphasis mark as the text it marks. Added to a glyph's coordinates. A box inside the annotation may
+   * move a run of its text further.
    */
   double dx, dy;
   double x, y;               ///< The track's top left corner in the line fragment's physical px, `dx` and `dy` included.
@@ -252,6 +253,44 @@ typedef struct GLAY_TextAnnotation {
 
 /** @brief Annotation `index` of `fragment`'s line; false, `*out` zeroed, past the end. */
 GLAY_API bool glay_text_annotation(const GLAY_Fragment * fragment, size_t index, GLAY_TextAnnotation * out);
+
+/** @brief A run of the text of a ruby annotation. */
+typedef struct GLAY_TextAnnotationRun {
+  /**
+   * The run as one of a line's is, but for its bytes, which are of @p track's text: `index` is its index among the annotation's, `box`
+   * the box whose text it is, `style`, `dx`, `dy` and the decorations by the boxes that is in, up to the annotation container
+   * ("the decorations are propagated only to the ruby base", CSS Text Decoration 4, 2.1). `box_offset` is 0: white space was processed
+   * in the text, so its bytes are not told of the box's.
+   */
+  GLAY_TextRun text;
+  const GLAYINLINE_LineAnnotation * track; ///< The annotation it is in: the line's, or one nested in that.
+  /**
+   * The room along the line, physical px, that its text's spread (`ruby-align: space-around`) leaves before it at the annotation's end,
+   * toward the smaller coordinate, and after it. It is the text's, so a decoration covers it. 0 for a run at neither end.
+   */
+  double room_before;
+  double room_after; ///< See @p room_before.
+  /**
+   * The bytes of the run's box's text, white space processed: those of `text.span_start` to `text.span_end` of the track's. A glyph's cluster
+   * less `text.span_start` is its place here.
+   */
+  const char * bytes;
+} GLAY_TextAnnotationRun;
+
+/** @brief How many runs the text of annotation `index` has, those of the annotations nested in it counted; 0 for an emphasis mark. */
+GLAY_API size_t glay_text_annotation_run_count(const GLAY_Fragment * fragment, size_t index);
+
+/**
+ * @brief Run `run` of the text of annotation `index` of `fragment`'s line: those of its own track in visual order, then those of each
+ * annotation nested in it. The emphasis marks on them are `track`'s children.
+ *
+ * @param out Receives it; zeroed where there is none.
+ * @return Whether there is.
+ */
+GLAY_API bool glay_text_annotation_run(const GLAY_Fragment * fragment, size_t index, size_t run, GLAY_TextAnnotationRun * out);
+
+/** @brief glay_text_box_shift() for a box round run `run` of annotation `index`: from the baseline of the outermost box of the annotation. */
+GLAY_API double glay_text_annotation_box_shift(const GLAY_Fragment * fragment, size_t index, size_t run, const GLAY_Box * box);
 
 /** @brief Where a byte of a line's paragraph came from. */
 typedef struct GLAY_TextSource {
