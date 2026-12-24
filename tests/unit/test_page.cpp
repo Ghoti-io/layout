@@ -2989,6 +2989,72 @@ TEST(Page, AStringInTheDocumentMayNeverSettle) {
   }
 }
 
+// Two circles of references: one that reads the other's text shows it (only the reference that leads round to where it is shows nothing).
+TEST(Page, ACircleOfReferencesReadsAnother) {
+  Page p("<p id=a title='#b' lang='#c'></p><p id=b title='#a'></p><p id=c title='#d'></p><p id=d title='#c'></p>",
+      "p::before{content:attr(id) target-text(attr(title),before) target-text(attr(lang),before)}p{string-set:t content(before)}@page{@top-left{content:string(t) ' ' string(t,last)}}");
+  Context cx(p);
+  EXPECT_EQ(words(print(cx.c)), "[ac d]");
+}
+
+// The count of how often a string in the document may change begins again after a change of the document, and with pages of another size.
+TEST(Page, AStringInTheDocumentChangesAgain) {
+  Page q("<h1 id=a title=a></h1><p>x</p>", "h1{string-set:t attr(title)}p::before{content:string(t)}");
+  GLAY_StyledTree bare = *q.t();
+  bare.viewport = nullptr;
+  q.tree = &bare;
+  Context cx(q);
+  for (char v = 'a'; v <= 'n'; v++) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(q.el("#a"), nullptr, nullptr, "title", &v, 1), GMARK_TREE_OK);
+    q.sync();
+    GLAY_Change change = {q.el("#a"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+    EXPECT_EQ(text_in(glay_fragment_box(glay_fragment_child(glay_layout_result_fragment(print(cx.c).pages[0].result), 0))), std::string(1, v) + "x");
+    EXPECT_TRUE(glay_context_pages_settled(cx.c)) << v;
+  }
+  // At 200px by 200px it never settles (as AStringInTheDocumentMayNeverSettle) and at 200px by 600px it does. After that each other size is one at which it may change again: where
+  // the count went on from the pages of the last size, the pages at 600px wide would be two, with the text of the start.
+  Page p("<h1>X</h1><div id=i></div>", "@page{margin:0}body{font:100px/100px Ahem;orphans:1;widows:1;margin:0}h1{margin:0;font:inherit;string-set:t 'X X'}"
+                                       "div{width:100px;break-inside:avoid;string-set:t 'X'}div::before{content:string(t)}");
+  GLAY_StyledTree still = *p.t();
+  still.viewport = nullptr;
+  p.tree = &still;
+  Context cy(p);
+  std::string got;
+  for (const auto & size : std::vector<std::pair<int, int>>{{200, 200}, {200, 200}, {200, 600}, {200, 200}, {600, 200}}) {
+    const Printed all = print(cy.c, size.first, size.second);
+    got += std::to_string(all.pages.size()) + (glay_context_pages_settled(cy.c) ? " " : "? ");
+  }
+  EXPECT_EQ(got, "2? 2? 1 1? 1? ");
+}
+
+// What an element with no box of its own has before its first child is on the page that child begins.
+TEST(Page, AStringInAPseudoElementWithNoBox) {
+  Page p("<h1>A</h1><section><h1 style='break-before:page'>B</h1><p style='break-before:page'>s</p></section>",
+      "h1{string-set:t content()}section::before{display:contents;content:string(t)}");
+  Context cx(p);
+  const Printed all = print(cx.c);
+  ASSERT_EQ(all.error, "");
+  EXPECT_EQ(text_in(glay_fragment_box(glay_fragment_child(glay_layout_result_fragment(all.pages[0].result), 0))), "ABBs");
+}
+
+// A layout that is not in pages, after one that was, shows no value in the document.
+TEST(Page, AStringInTheDocumentIsOfPagesAlone) {
+  Page p("<h1>A</h1><p>x</p>", "p::before{content:string(t)}h1{string-set:t content()}");
+  GLAY_StyledTree bare = *p.t();
+  bare.viewport = nullptr;
+  p.tree = &bare;
+  Context cx(p);
+  for (int i = 0; i < 2; i++) {
+    EXPECT_EQ(text_in(glay_fragment_box(glay_fragment_child(glay_layout_result_fragment(print(cx.c).pages[0].result), 0))), "AAx") << i;
+    GLAY_Environment env = viewport(400, 400);
+    GLAY_LayoutResult * r = nullptr;
+    ASSERT_EQ(glay_context_layout(cx.c, &env, &r, nullptr), GLAY_OK);
+    EXPECT_EQ(text_in(glay_fragment_box(glay_layout_result_fragment(r))), "Ax") << i;
+    glay_layout_result_unref(r);
+  }
+}
+
 // Every allocation that fails leaves an error and nothing held, but for those of a box's kept answers, without which the pages are the same.
 TEST(Page, EveryAllocationMayFail) {
   for (int kind = 0; kind < 5; kind++) {
