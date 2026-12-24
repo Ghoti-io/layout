@@ -1950,8 +1950,8 @@ static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
   if (pseudo == GLAY_PSEUDO_NONE && !c->tree->fragment_style) {
     return glay__gen_refuse(c, n, pseudo, "fragment_style", "-", error);
   }
-  return pseudo != GLAY_PSEUDO_NONE ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a scroll marker, a marker group or a scroll button", "7.Z1b", error)
-      : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root of a document laid out in a rectangle", "7.Z1b", error);
+  return pseudo != GLAY_PSEUDO_NONE ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a scroll marker, a marker group or a scroll button", "7.Z1c", error)
+      : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root of a document laid out in a rectangle", "7.Z1c", error);
 }
 
 /* Whether `content` is the element() that "can only be used in page margin boxes" (CSS Generated Content for Paged Media 3, 1.2.3): nowhere else
@@ -1966,7 +1966,7 @@ static bool running_content(const GMARK_CSS_Value * v) {
 /* Refuse what is told of an element by its one box, where it is in fragment boxes whose contents have styles of their own: it may have several. */
 static GLAY_Result one_box(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
   if (gmark_css_computed_position_option_count(style) || (pseudo == GLAY_PSEUDO_NONE && glay__gen_top_index(c, n))) {
-    return glay__gen_refuse(c, n, pseudo, "position options or the top layer in fragment boxes whose contents have other styles", "7.Z1b", error);
+    return glay__gen_refuse(c, n, pseudo, "position options or the top layer in fragment boxes whose contents have other styles", "7.Z1c", error);
   }
   return GLAY_OK;
 }
@@ -4680,7 +4680,7 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
   inner.content = true;
   if (e->own) {
     if (e->first_box && w && w->tree_count && !w->trees[w->tree_next].root && glay__gen_region_in(c, e->node)) {
-      if ((r = glay__gen_refuse(c, e->node, e->pseudo, "a named flow, a region or fragment boxes in fragment boxes whose contents have other styles", "7.Z1b", error)) != GLAY_OK) {
+      if ((r = glay__gen_refuse(c, e->node, e->pseudo, "a named flow, a region or fragment boxes in fragment boxes whose contents have other styles", "7.Z1c", error)) != GLAY_OK) {
         return r;
       }
       w->tree_next = 0; /* (where refusals are only told, it shows what the first does) */
@@ -5571,7 +5571,7 @@ static GLAY_Result roots_walk(GLAY_Context * c, GLAY_Box * icb, GLAY_Node root, 
   memset(&made, 0, sizeof made);
   made.mode = &c->run_mode;
   if ((r = root_scroll_parts(c, root, style, &scrolls, error)) != GLAY_OK ||
-      (scrolls && (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element with fragment boxes", "7.Z1b", error)) != GLAY_OK) ||
+      (scrolls && (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element with fragment boxes", "7.Z1c", error)) != GLAY_OK) ||
       (r = c->tree->anonymous_style(c->tree->user, style, &made.style, error)) != GLAY_OK) {
     return r;
   }

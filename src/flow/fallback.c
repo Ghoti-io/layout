@@ -79,7 +79,7 @@ static GLAY_Result shown_same(GLAY_OofSolve * s, const GLAY_Box * top, GLAY_Erro
       gmark_css_computed_free(style);
       gmark_css_computed_free(was);
       if (!same) {
-        return s->refuse(s->user, top, "a position option of a fragment box that its contents inherit from", "7.Z1b", error);
+        return s->refuse(s->user, top, "a position option of a fragment box that its contents inherit from", "7.Z1c", error);
       }
     }
     while (!next && b != shown) {

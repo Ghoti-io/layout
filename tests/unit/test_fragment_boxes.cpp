@@ -844,7 +844,7 @@ TEST(FragmentBoxes, PositionOptions) {
     return of.cx.refused.features.empty() ? std::string() : of.cx.refused.features[0];
   };
   EXPECT_EQ(refused("p{margin-left:inherit}"), "");
-  EXPECT_EQ(refused("p{position:relative;top:inherit}"), "a position option of a fragment box that its contents inherit from (7.Z1b)");
+  EXPECT_EQ(refused("p{position:relative;top:inherit}"), "a position option of a fragment box that its contents inherit from (7.Z1c)");
 }
 
 // "The root element": its boxes are siblings in the initial containing block. Their margins do not collapse (CSS 2, 8.3.1), and they have the
@@ -930,14 +930,14 @@ TEST(FragmentBoxes, WhatIsRefused) {
     return all;
   };
   EXPECT_EQ(refused("#a{display:grid;position:relative} #a > *{position:absolute}"),
-      "a positioned child of a grid container whose fragment boxes contain it (7.Z1b);");
+      "a positioned child of a grid container whose fragment boxes contain it (7.Z1c);");
   EXPECT_EQ(refused(""), "");
   EXPECT_EQ(refused("#a::nth-fragment(1){background:red;margin:3px}"), "");
   // A box whose contents have other styles goes on with the same content, where that is known to be the same.
   const std::string high = "#a{height:10px;width:100px} #a::nth-fragment(2){color:red}", three = "a<br>b<br>c";
   const auto in = [&](const std::string & css, const std::string & body) { return refused(high + css, "<div id=a>" + body + "</div>"); };
   EXPECT_EQ(in("", three), "");
-  const std::string other = "contents with other boxes, or lines of other text, in a fragment box than in the one before it (7.Z1b);";
+  const std::string other = "contents with other boxes, or lines of other text, in a fragment box than in the one before it (7.Z1c);";
   EXPECT_EQ(in("#a::nth-fragment(2){white-space:pre}", three), other);
   EXPECT_EQ(in("#a::nth-fragment(2){text-transform:uppercase}", three), other);
   EXPECT_EQ(in("#a::nth-fragment(2){direction:rtl}", three), other);
@@ -945,24 +945,24 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(in("#a::nth-fragment(2) h1{float:left}", "<h1></h1><p>a</p><p>b</p>"), other);
   EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<p>a</p><p><i>b</i></p>"), "") << "it is after what is taken";
   EXPECT_EQ(in("#a::nth-fragment(2){text-transform:uppercase}", "<p>a</p><p>b</p>"), "") << "a line that begins there";
-  const std::string kept = "a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles (7.Z1b);";
+  const std::string kept = "a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles (7.Z1c);";
   for (const char * display : {"flex", "grid", "table"}) {
     const std::string box = "<div style='display:" + std::string(display) + "'>";
     EXPECT_EQ(in("", box + three + "</div>"), kept) << display;
     EXPECT_EQ(in("", "<p>a</p>" + box + "b</div>"), "") << display;
   }
   EXPECT_EQ(in("", "<div style='position:relative'><div style='position:absolute'>" + three + "</div></div>"), kept);
-  const std::string flows = "a named flow, a region or fragment boxes in fragment boxes whose contents have other styles (7.Z1b);";
+  const std::string flows = "a named flow, a region or fragment boxes in fragment boxes whose contents have other styles (7.Z1c);";
   EXPECT_EQ(in("p{continue:fragments}", "<p>a</p><p>b</p>"), flows);
   EXPECT_EQ(in("u{flow-into:x} #z{flow-from:x}", "<u>a</u><p>b</p><p>c</p></div><div id=z>"), flows);
-  const std::string one = "position options or the top layer in fragment boxes whose contents have other styles (7.Z1b);";
+  const std::string one = "position options or the top layer in fragment boxes whose contents have other styles (7.Z1c);";
   EXPECT_EQ(in("p{container-type:inline-size}", "<p>a</p><p>b</p>"), "");
   EXPECT_NE(refused("#a::nth-fragment(1){color:red} i{position:absolute;position-try-fallbacks:flip-block}").find(one), std::string::npos);
   EXPECT_EQ(refused("#a::nth-fragment(1){writing-mode:vertical-rl}"), "");
-  const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1b);";
+  const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1c);";
   EXPECT_EQ(refused("html{continue:fragments;height:9px} #a{continue:normal}"), "");
   EXPECT_EQ(refused("html{continue:fragments} html::scroll-button(down){content:'x'} #a{continue:normal}"),
-      "scroll buttons or a marker group of a root element with fragment boxes (7.Z1b);");
+      "scroll buttons or a marker group of a root element with fragment boxes (7.Z1c);");
   EXPECT_EQ(refused("#a{continue:normal;overflow:scroll;height:9px} #a::scroll-button(down){content:'x';display:block;continue:fragments}"), scrolls);
   // An inline box and a table's rows have nothing to divide.
   EXPECT_EQ(refused("#a{display:inline}"), "");

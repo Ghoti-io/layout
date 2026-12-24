@@ -636,7 +636,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     return GLAY_ERR_INTERNAL;
   }
   if (s->holder_box && glay__region_grid_child(s->holder_box, e->box) &&
-      (r = s->refuse(s->user, e->box, "a positioned child of a grid container whose fragment boxes contain it", "7.Z1b", error)) != GLAY_OK) {
+      (r = s->refuse(s->user, e->box, "a positioned child of a grid container whose fragment boxes contain it", "7.Z1c", error)) != GLAY_OK) {
     return r; /* (the grid's lines are not known in them) */
   }
   if ((r = physical(&s->flow, width, height, &own, &cb, s->clamped, error)) != GLAY_OK ||

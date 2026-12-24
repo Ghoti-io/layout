@@ -5,20 +5,20 @@ a ::scroll-marker in a named flow	7.Z2b
 a box whose place in a wrapping context does not settle	7.Z9
 a column-span of some of the columns	7.M5
 a divided region that does not end where it did undivided	7.Z2b
-a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles	7.Z1b
+a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles	7.Z1c
 a footnote area as wide as its content	7.Z5b
 a footnote area of vertical text	7.Z5b
 a footnote area that is floated or positioned elsewhere	7.Z5b
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
-a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1b
-a position option of a fragment box that its contents inherit from	7.Z1b
+a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1c
+a position option of a fragment box that its contents inherit from	7.Z1c
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box that is aligned in a flex or grid container that breaks	7.B4n
 a positioned box that starts in a region before its containing block	7.Z2b
-a positioned child of a grid container whose fragment boxes contain it	7.Z1b
+a positioned child of a grid container whose fragment boxes contain it	7.Z1c
 a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b
@@ -35,9 +35,9 @@ clear of page floats	7.Z4
 column-height or column-wrap in a region	7.M5
 column-span in a region with columns	7.M5
 columns that move in a wrapping context	7.Z9
-contents with other boxes, or lines of other text, in a fragment box than in the one before it	7.Z1b
-continue: fragments on a scroll marker, a marker group or a scroll button	7.Z1b
-continue: fragments on the root of a document laid out in a rectangle	7.Z1b
+contents with other boxes, or lines of other text, in a fragment box than in the one before it	7.Z1c
+continue: fragments on a scroll marker, a marker group or a scroll button	7.Z1c
+continue: fragments on the root of a document laid out in a rectangle	7.Z1c
 continue: paginate	7.Z1
 copy-into	7.P3b
 display: run-in at the top of a named flow	7.Z2b
@@ -54,11 +54,11 @@ line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
 line-grid: a region with an end in a fragmentainer	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 offset-path on a frameset or a frame	7.T9
-position options or the top layer in fragment boxes whose contents have other styles	7.Z1b
+position options or the top layer in fragment boxes whose contents have other styles	7.Z1c
 position: running() on the root or on a pseudo-element	7.P3b
 regions in pages	7.Z2b
 scroll buttons or a marker group of a root element that is a multi-column container	7.M5
 scroll buttons or a marker group of a root element that is a table	7.T9
-scroll buttons or a marker group of a root element with fragment boxes	7.Z1b
+scroll buttons or a marker group of a root element with fragment boxes	7.Z1c
 target-text() of a ::before or an ::after that has its own text in it	7.P3b
 the text of the ::before, the ::after or the ::marker of an element that has no box where it is	7.P3b
