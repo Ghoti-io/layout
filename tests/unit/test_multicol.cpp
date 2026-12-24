@@ -2816,6 +2816,20 @@ TEST(Multicol, ThreeContainersWithNoHeightAreBalancedTogether) {
 }
 
 // What overflows a box that spans the columns goes on in the outer columns, beside all that follows the box; both browsers.
+// "When an unforced break occurs before or after a block-level box, any margins adjoining the break are truncated to zero" (CSS Fragmentation 3,
+// 5.2): under a row of columns that goes on from the outer column before, the spanner's margin adjoins none; where nothing is left for a row it does.
+TEST(Multicol, ASpannerKeepsItsMarginUnderAResumedRow) {
+  const struct {
+    int above;
+    const char * s, * b;
+  } rows[] = {{260, "150,40 150x20", "150,70 75x10 225,70 75x10"}, {200, "150,0 150x20", "150,30 75x10 225,30 75x10"}};
+  for (const auto & k : rows) {
+    const std::string page = cols("columns:2;height:100px", "<div style='columns:2;column-gap:0'>" + high(k.above) + high(20, "s", "column-span:all;margin:10px 0") + high(20, "b") + "</div>");
+    EXPECT_EQ(places(page, "s"), k.s) << k.above;
+    EXPECT_EQ(places(page, "b"), k.b) << k.above;
+  }
+}
+
 TEST(Multicol, WhatOverflowsASpannerGoesOnInTheNextColumn) {
   const std::string span = "column-span:all", in = "<div id=m class=m style='width:auto;columns:2'>";
   const auto tall = [&](int h, const std::string & id, const std::string & inner) {

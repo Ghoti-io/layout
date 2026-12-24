@@ -994,6 +994,7 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   memset(&l->strut, 0, sizeof l->strut);
   l->placed = true;
   l->leading = false;
+  l->brk.trims = false; /* what follows the row is not at the fragmentainer's start, wherever the row began */
   if (glay__gaps_wanted(l->data->props, style)) {
     if (last && l->content_block.kind == GLAY_SIZE_DEFINITE && !l->cell) {
       /* The columns of the last row are as high as the container is, in this fragmentainer. */
