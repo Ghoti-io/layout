@@ -189,7 +189,19 @@ GLAY_Result glay__gen_scroll_marker(GLAY_Context * c, size_t count, size_t below
   }
   for (size_t i = below; c->regions.on && i > at + 1; i--) {
     if (c->frames[i - 1].aside == FRAME_FLOW) {
-      /* What scrolls it is a scroll container round the region it is shown in, not one round the element. */
+      /* What scrolls it is a scroll container round the region it is shown in, not one round the element. An element with
+         no such pseudo-element, as most have none, has nothing to place. */
+      const GMARK_CSS_Flow flow = glay__gen_box_flow(c, c->frames[c->frames[below - 1].block].box);
+      const Place place = glay__gen_place_of(c, below - 1);
+      Made m;
+      if ((r = glay__gen_element(c, origin, pseudo, &flow, false, GLAY_FILL_NONE, &place, &m, error)) != GLAY_OK) {
+        return r;
+      }
+      const bool some = m.makes_box || (m.contents && !glay__gen_no_content(c, m.style));
+      gmark_css_computed_free(m.style);
+      if (!some) {
+        return GLAY_OK;
+      }
       return glay__gen_refuse(c, origin, pseudo, "a ::scroll-marker in a named flow", "7.Z2b", error);
     }
   }

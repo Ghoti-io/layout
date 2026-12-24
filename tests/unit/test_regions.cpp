@@ -232,6 +232,36 @@ TEST(Regions, WhatIsRefused) {
       std::string::npos);
 }
 
+// A marker of an element of a flow is refused where the scroll container has a group for it, and an element that has none is no marker's.
+TEST(Regions, OnlyAnElementWithAScrollMarkerIsRefusedForIt) {
+  const std::string html = "<div id=s><p id=a class=x><b id=b>1</b></p><p id=c class=x><b id=d>2</b></p><div id=r class=fx></div></div>",
+                    group = "#s{overflow:auto;scroll-marker-group:after}", refused = "! a ::scroll-marker in a named flow (7.Z2b)";
+  const std::string plain = boxes(html.c_str(), "#s{overflow:auto}");
+  EXPECT_EQ(plain.find("! "), std::string::npos) << plain;
+  const struct {
+    const char * marker;
+    bool made;
+  } cases[] = {
+      {"", false},
+      {"#b::scroll-marker{color:red}", false},
+      {"#b::scroll-marker{content:none}", false},
+      {"#a::scroll-marker{content:'m';display:none}", false},
+      {"#b::scroll-marker{content:'';display:contents}", false},
+      {"#b::scroll-marker{content:'m';display:contents}", true},
+      {"#b::scroll-marker{content:''}", true},
+      {"#b::scroll-marker{content:'m'}", true},
+      {"#d::scroll-marker{content:'m';display:block}", true},
+      {"#r::scroll-marker{content:'m'}", false}, // (it is in no flow)
+  };
+  for (const auto & c : cases) {
+    const std::string got = boxes(html.c_str(), (group + c.marker).c_str());
+    EXPECT_EQ(got.find(refused) != std::string::npos, c.made) << c.marker << ": " << got;
+    EXPECT_EQ(got.find("! ") != std::string::npos, c.made) << c.marker << ": " << got;
+    // With no group there is no place for one either.
+    EXPECT_EQ(boxes(html.c_str(), (std::string("#s{overflow:auto}") + c.marker).c_str()), plain) << c.marker;
+  }
+}
+
 // The limits the regions in `f` say their content has, in order: "auto" or a height.
 void limits(const GLAY_Fragment * f, std::string & out) {
   if (const GLAY_FragmentRegion * k = glay__fragment_region(f)) {

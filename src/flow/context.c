@@ -3333,7 +3333,7 @@ static GLAY_Result quietly_settable(GLAY_Context * c, size_t fi, const GMARK_CSS
 }
 
 /* Whether the content of a pseudo-element of `style` is empty strings alone. */
-static bool no_content(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+bool glay__gen_no_content(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.content), * list;
   size_t n;
   if (!v || v->kind != GMARK_CSS_VAL_LIST || !v->child_count) {
@@ -3421,7 +3421,7 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
     return r;
   }
   if (made.contents && (c->frames[f->base].slot || c->frames[f->base].after_part)) {
-    if (no_content(c, made.style)) {
+    if (glay__gen_no_content(c, made.style)) {
       gmark_css_computed_free(made.style);
       return GLAY_OK;
     }

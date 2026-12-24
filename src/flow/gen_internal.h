@@ -794,6 +794,9 @@ void glay__gen_leads_drop(GLAY_Context * c);
 
 Place glay__gen_place_of(const GLAY_Context * c, size_t fi);
 
+/** Whether the `content` of a pseudo-element of `style` is empty strings alone, which make no text. */
+bool glay__gen_no_content(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
+
 /** The style of `node` (`pseudo`) made from `parent` and `first_line_parent` (the styled tree's style_with_parents), for a
     box that does not inherit from its parent in the tree. The caller has checked that the tree has the callback. */
 GLAY_Result glay__gen_parented_style(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * parent,
