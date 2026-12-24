@@ -201,6 +201,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"flow-into", &p->flow_into},
       {"flow-from", &p->flow_from},
       {"region-fragment", &p->region_fragment},
+      {"string-set", &p->string_set},
+      {"copy-into", &p->copy_into},
       {"block-step-insert", &p->block_step_insert},
       {"block-step-align", &p->block_step_align},
       {"block-step-round", &p->block_step_round},

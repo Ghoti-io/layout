@@ -409,6 +409,40 @@ void glay__inline_parts_clear(GLAY_InlineEnv * env) {
   env->parts_count = 0;
 }
 
+/* Take slot `j` out of a table of `cap` slots with open addressing: what was pushed past it moves back. */
+#define FORGET(table, cap, j)                                                                                          \
+  do {                                                                                                                 \
+    size_t hole_ = (j);                                                                                                \
+    for (size_t k_ = (hole_ + 1) & ((cap) - 1); (table)[k_].box; k_ = (k_ + 1) & ((cap) - 1)) {                         \
+      const size_t home_ = (size_t)hash_ptr((table)[k_].box) & ((cap) - 1);                                            \
+      if (((k_ - home_) & ((cap) - 1)) >= ((k_ - hole_) & ((cap) - 1))) {                                              \
+        (table)[hole_] = (table)[k_];                                                                                  \
+        hole_ = k_;                                                                                                    \
+      }                                                                                                                \
+    }                                                                                                                  \
+    memset(&(table)[hole_], 0, sizeof (table)[hole_]);                                                                 \
+  } while (0)
+
+void glay__inline_forget(GLAY_InlineEnv * env, const GLAY_Box * box) {
+  if (glay__inline_first_line_get(env, box)) {
+    size_t j = (size_t)hash_ptr(box) & (env->first_lines_cap - 1);
+    while (env->first_lines[j].box != box) {
+      j = (j + 1) & (env->first_lines_cap - 1);
+    }
+    gmark_css_computed_free((GMARK_CSS_Computed_Style *)glay__mutable(env->first_lines[j].style));
+    FORGET(env->first_lines, env->first_lines_cap, j);
+    env->first_lines_count--;
+  }
+  if (glay__inline_part_flags(env, box)) {
+    size_t j = (size_t)hash_ptr(box) & (env->parts_cap - 1);
+    while (env->parts[j].box != box) {
+      j = (j + 1) & (env->parts_cap - 1);
+    }
+    FORGET(env->parts, env->parts_cap, j);
+    env->parts_count--;
+  }
+}
+
 bool glay__inline_level(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   const GLAY_Mode * m = glay_box_mode(box);
   return m == &env->inline_mode || m == &env->text_mode || m == &env->atomic_mode || m == &env->atomic_flex_mode || m == &env->atomic_grid_mode ||

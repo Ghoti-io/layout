@@ -94,8 +94,10 @@ typedef struct Scope {
 
 typedef struct Snap {
   size_t inst;
-  size_t k; /* the counter's value after its first `k` operations */
+  size_t k;      /* the counter's value after its first `k` operations */
+  int64_t value; /* its value, where `inst` is SNAP_VALUE: that of no counter here */
 } Snap;
+#define SNAP_VALUE SIZE_MAX
 
 typedef enum PieceKind {
   PIECE_TEXT,     /* `text` alone */
@@ -161,6 +163,8 @@ struct GLAY_Counters {
   bool unsure, again;
   int64_t * known;
   size_t known_count;
+  GLAY_CounterRefFn refs; /* what cross-references show, asked with `refs_user`; NULL: nothing */
+  void * refs_user;
 };
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
@@ -259,8 +263,17 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   }
 }
 
+void glay__counters_refs(GLAY_Counters * c, GLAY_CounterRefFn fn, void * user) {
+  c->refs = fn;
+  c->refs_user = user;
+}
+
 uint64_t glay__counters_now(const GLAY_Counters * c) {
   return c->seq;
+}
+
+uint64_t glay__counters_tick(GLAY_Counters * c) {
+  return ++c->seq;
 }
 
 bool glay__counters_again(const GLAY_Counters * c) {
@@ -336,6 +349,12 @@ GLAY_ContentFunction glay__content_function(const GMARK_CSS_Value * v) {
   }
   if (text_is(v, "string") || text_is(v, "content")) {
     return GLAY_CONTENT_FN_NAMED_STRING;
+  }
+  if (text_is(v, "element")) {
+    const GMARK_CSS_Value * first = NULL;
+    size_t count = 0;
+    glay__content_arguments(v, &first, &count, 1);
+    return first && first->kind == GMARK_CSS_VAL_CUSTOM_IDENT ? GLAY_CONTENT_FN_RUNNING : GLAY_CONTENT_FN_IMAGE; /* (the image of an element names it by its id) */
   }
   if (text_is(v, "leader")) {
     return GLAY_CONTENT_FN_LEADER;
@@ -677,16 +696,17 @@ static GLAY_Result snap(GLAY_Counters * c, size_t inst, GLAY_Error * error) {
   GROW(c, snaps, snap_count, snap_cap);
   c->snaps[c->snap_count].inst = inst;
   c->snaps[c->snap_count].k = c->inst[inst].ops;
+  c->snaps[c->snap_count].value = 0;
   c->snap_count++;
   return GLAY_OK;
 }
 
 /* The arguments of counter() and counters(), commas dropped: the name, the joining string (counters()), the style. */
-static void arguments(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out, size_t * count, size_t max) {
+void glay__content_arguments(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out, size_t * count, size_t max) {
   for (size_t i = 0; i < v->child_count; i++) {
     const GMARK_CSS_Value * a = &v->children[i];
     if (a->kind == GMARK_CSS_VAL_LIST || a->kind == GMARK_CSS_VAL_BLOCK) {
-      arguments(a, out, count, max);
+      glay__content_arguments(a, out, count, max);
     }
     else if (a->kind != GMARK_CSS_VAL_TOKEN) {
       if (*count < max) {
@@ -806,7 +826,7 @@ const GMARK_CSS_Value * glay__content_counter(const GMARK_CSS_Value * v) {
   const GMARK_CSS_Value * args[3] = {NULL, NULL, NULL};
   size_t count = 0;
   if (fn == GLAY_CONTENT_FN_COUNTER || fn == GLAY_CONTENT_FN_COUNTERS) {
-    arguments(v, args, &count, 3);
+    glay__content_arguments(v, args, &count, 3);
   }
   return count && args[0]->kind == GMARK_CSS_VAL_CUSTOM_IDENT ? args[0] : NULL;
 }
@@ -819,7 +839,7 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
   const GMARK_CSS_Counter_Style * cs = NULL;
   bool refused = false;
   GLAY_Result r;
-  arguments(v, args, &count, 3);
+  glay__content_arguments(v, args, &count, 3);
   if (count < (plural ? 2u : 1u) || count > (plural ? 3u : 2u) || args[0]->kind != GMARK_CSS_VAL_CUSTOM_IDENT ||
       (plural && args[1]->kind != GMARK_CSS_VAL_STRING)) {
     return fail(error, GLAY_ERR_INTERNAL, "markup gave a counter function whose arguments are not a name, a string and a style",
@@ -837,7 +857,7 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
      content property is not itself scoped, and can refer to counters established outside of the subtree" (CSS
      Containment 2, 3.4), whose value there is what the operations outside it made, since those inside act on counters of
      their own (scoped()). The style is the declaration's: a name is looked up in the tree scope of the `content` that wrote it. */
-  if ((r = counter_style(c, g, style, g->style, props->content, "content", &cs, &refused, error)) != GLAY_OK || refused) {
+  if ((r = counter_style(c, g, style, g->style, g->list ? props->string_set : props->content, "content", &cs, &refused, error)) != GLAY_OK || refused) {
     return r;
   }
   if (plural) {
@@ -860,6 +880,54 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
   c->pieces[c->piece_count].length = sep ? sep->text.length : 0;
   c->pieces[c->piece_count].snap = first;
   c->pieces[c->piece_count].snaps = c->snap_count - first;
+  c->pieces[c->piece_count].style = cs;
+  c->pieces[c->piece_count].flow = gmark_css_computed_flow(g->style);
+  c->piece_count++;
+  return GLAY_OK;
+}
+
+/* target-counter(), target-counters() and target-text() (CSS Generated Content 3, "Cross references"): what is where the link leads. A link that
+   leads nowhere is an error whose handling the specification leaves open, and shows nothing. */
+static GLAY_Result target_function(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g, const GMARK_CSS_Value * v, GLAY_Error * error) {
+  const bool plural = glay__is_function(v, "target-counters");
+  const GMARK_CSS_Value * args[4] = {NULL, NULL, NULL, NULL};
+  const GMARK_CSS_Counter_Style * cs = NULL;
+  const size_t least = plural ? 3 : 2;
+  size_t count = 0, values, first = c->snap_count;
+  bool refused = false;
+  GLAY_RefValue got;
+  GLAY_Result r;
+  if (!c->refs) {
+    return GLAY_OK;
+  }
+  if ((r = c->refs(c->refs_user, g, v, &got, error)) != GLAY_OK || !got.found) {
+    return r;
+  }
+  if (glay__is_function(v, "target-text")) {
+    return text_piece(c, got.text, got.count, error);
+  }
+  glay__content_arguments(v, args, &count, 4);
+  if (count < least || count > least + 1 || (plural && args[2]->kind != GMARK_CSS_VAL_STRING)) {
+    return fail(error, GLAY_ERR_INTERNAL, "markup gave a cross-reference whose arguments are not a link, a name, a string and a style", "content");
+  }
+  if ((r = counter_style(c, g, count > least ? args[least] : NULL, g->style, g->list ? props->string_set : props->content, "content", &cs, &refused, error)) != GLAY_OK || refused) {
+    return r;
+  }
+  /* With no counter of the name there it is as counter() is: 0. */
+  values = plural && got.count ? got.count : 1;
+  for (size_t i = 0; i < values; i++) {
+    GROW(c, snaps, snap_count, snap_cap);
+    c->snaps[c->snap_count].inst = SNAP_VALUE;
+    c->snaps[c->snap_count].k = 0;
+    c->snaps[c->snap_count++].value = got.count ? got.values[got.count - values + i] : 0;
+  }
+  GROW(c, pieces, piece_count, piece_cap);
+  memset(&c->pieces[c->piece_count], 0, sizeof c->pieces[c->piece_count]);
+  c->pieces[c->piece_count].kind = PIECE_COUNTERS;
+  c->pieces[c->piece_count].text = plural ? args[2]->text.data : NULL;
+  c->pieces[c->piece_count].length = plural ? args[2]->text.length : 0;
+  c->pieces[c->piece_count].snap = first;
+  c->pieces[c->piece_count].snaps = values;
   c->pieces[c->piece_count].style = cs;
   c->pieces[c->piece_count].flow = gmark_css_computed_flow(g->style);
   c->piece_count++;
@@ -1062,7 +1130,7 @@ static GLAY_Result content_leader(GLAY_Counters * c, const GLAY_GenContent * g, 
   const char * text;
   GLAY_Result r;
   *made = false;
-  arguments(v, args, &count, 1);
+  glay__content_arguments(v, args, &count, 1);
   if (count != 1) {
     return fail(error, GLAY_ERR_INTERNAL, "markup gave a leader() without one argument", "content");
   }
@@ -1099,6 +1167,90 @@ const GMARK_CSS_Value * glay__content_replacement(const GLAY_FlowProps * props, 
   return NULL;
 }
 
+/* string(), content(): what `g->named` says, which outlives the text. */
+static GLAY_Result named(GLAY_Counters * c, const GLAY_GenContent * g, const GMARK_CSS_Value * v, GLAY_Error * error) {
+  const char * text = "";
+  size_t length = 0;
+  GLAY_Result r = g->named(g->named_user, v, &text, &length, error);
+  return r == GLAY_OK ? text_piece(c, text, length, error) : r;
+}
+
+/* One item of a content list. */
+static GLAY_Result content_item(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g, const GMARK_CSS_Value * v,
+    size_t * start, bool * images, GLAY_Error * error) {
+  bool made = false;
+  GLAY_Result r = GLAY_OK;
+  if (v->kind == GMARK_CSS_VAL_STRING) {
+    r = text_piece(c, v->text.data, v->text.length, error);
+  }
+  else if (v->kind == GMARK_CSS_VAL_KEYWORD) {
+    if (text_is(v, "open-quote") || text_is(v, "no-open-quote")) {
+      r = quote(c, props, g, true, text_is(v, "open-quote"), error);
+    }
+    else if (text_is(v, "close-quote") || text_is(v, "no-close-quote")) {
+      r = quote(c, props, g, false, text_is(v, "close-quote"), error);
+    }
+    else if (text_is(v, "contents")) {
+      if (g->list) {
+        return named(c, g, v, error); /* content(), of string-set */
+      }
+      /* Generated Content 3, 3: the element's contents, unless an earlier user took them. The element is always
+         that user: its own content computes to `contents` (normal), behaves as normal (none), or has no effect (a
+         content list); and one replaced by an image has no ::before or ::after. So here it is nothing. (The
+         section's example, which moves an element's contents into its ::after when the element's content is none,
+         contradicts the definition of none; the definition is followed.) */
+    }
+    else if (text_is(v, "disc") || text_is(v, "circle") || text_is(v, "square") || text_is(v, "disclosure-open") ||
+             text_is(v, "disclosure-closed")) {
+      r = glyph(c, g, v, error);
+    }
+    else {
+      return fail(error, GLAY_ERR_INTERNAL, "markup gave a content keyword layout does not know", "content");
+    }
+  }
+  else if (v->kind == GMARK_CSS_VAL_FUNCTION) {
+    switch (glay__content_function(v)) {
+    case GLAY_CONTENT_FN_COUNTER:
+      r = counter_function(c, props, g, v, false, error);
+      break;
+    case GLAY_CONTENT_FN_COUNTERS:
+      r = counter_function(c, props, g, v, true, error);
+      break;
+    case GLAY_CONTENT_FN_TARGET:
+      r = target_function(c, props, g, v, error);
+      break;
+    case GLAY_CONTENT_FN_NAMED_STRING:
+      if (!g->named) {
+        /* string() reads a named string as of a page (string-set), and content() is string-set's own. */
+        r = g->refuse(g->user, g->node, g->pseudo, "generated content: string() outside a page margin box", "7.P3b", error);
+        break;
+      }
+      r = named(c, g, v, error);
+      break;
+    case GLAY_CONTENT_FN_LEADER:
+      r = content_leader(c, g, v, start, &made, error);
+      *images = *images || made; /* (the text goes to runs, as round an image) */
+      break;
+    case GLAY_CONTENT_FN_RUNNING:
+      break; /* "can only be used in page margin boxes", where it is no text (page_margin.c) */
+    case GLAY_CONTENT_FN_IMAGE:
+      r = content_image(c, g, v, false, start, &made, error);
+      *images = *images || made;
+      break;
+    default:
+      return fail(error, GLAY_ERR_INTERNAL, "markup gave a content function layout does not know", "content");
+    }
+  }
+  else if (v->kind == GMARK_CSS_VAL_URL) {
+    r = content_image(c, g, v, false, start, &made, error);
+    *images = *images || made;
+  }
+  else {
+    return fail(error, GLAY_ERR_INTERNAL, "markup gave a content item of a kind that is not one", "content");
+  }
+  return r;
+}
+
 GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g, bool * nonempty,
     GLAY_Error * error) {
   const GMARK_CSS_Value * content = gmark_css_computed_root(g->style, props->content);
@@ -1126,6 +1278,9 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
   }
   if (g->replaced) {
     return GLAY_OK;
+  }
+  if (glay__content_function(content) == GLAY_CONTENT_FN_RUNNING) {
+    return GLAY_OK; /* no text */
   }
   if (glay__is_keyword(content, "normal")) {
     /* A marker's (Lists 3, 3.2): its image, else its string. */
@@ -1159,69 +1314,7 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
     const GMARK_CSS_Value * list = &content->children[0];
     for (size_t i = 0, n = list->kind == GMARK_CSS_VAL_LIST ? list->child_count : 1; i < n; i++) {
       const GMARK_CSS_Value * v = list->kind == GMARK_CSS_VAL_LIST ? &list->children[i] : list;
-      r = GLAY_OK;
-      if (v->kind == GMARK_CSS_VAL_STRING) {
-        r = text_piece(c, v->text.data, v->text.length, error);
-      }
-      else if (v->kind == GMARK_CSS_VAL_KEYWORD) {
-        if (text_is(v, "open-quote") || text_is(v, "no-open-quote")) {
-          r = quote(c, props, g, true, text_is(v, "open-quote"), error);
-        }
-        else if (text_is(v, "close-quote") || text_is(v, "no-close-quote")) {
-          r = quote(c, props, g, false, text_is(v, "close-quote"), error);
-        }
-        else if (text_is(v, "contents")) {
-          /* Generated Content 3, 3: the element's contents, unless an earlier user took them. The element is always
-             that user: its own content computes to `contents` (normal), behaves as normal (none), or has no effect (a
-             content list); and one replaced by an image has no ::before or ::after. So here it is nothing. (The
-             section's example, which moves an element's contents into its ::after when the element's content is none,
-             contradicts the definition of none; the definition is followed.) */
-        }
-        else if (text_is(v, "disc") || text_is(v, "circle") || text_is(v, "square") || text_is(v, "disclosure-open") ||
-                 text_is(v, "disclosure-closed")) {
-          r = glyph(c, g, v, error);
-        }
-        else {
-          return fail(error, GLAY_ERR_INTERNAL, "markup gave a content keyword layout does not know", "content");
-        }
-      }
-      else if (v->kind == GMARK_CSS_VAL_FUNCTION) {
-        switch (glay__content_function(v)) {
-        case GLAY_CONTENT_FN_COUNTER:
-          r = counter_function(c, props, g, v, false, error);
-          break;
-        case GLAY_CONTENT_FN_COUNTERS:
-          r = counter_function(c, props, g, v, true, error);
-          break;
-        case GLAY_CONTENT_FN_TARGET:
-          /* A link target's counter or text: a forward reference, and most often to the page counter, so with
-             pagination. */
-          r = g->refuse(g->user, g->node, g->pseudo, "generated content: cross-references", "7.P4", error);
-          break;
-        case GLAY_CONTENT_FN_NAMED_STRING:
-          /* string() reads a named string as of a page (string-set), content() is string-set's own: pagination's. */
-          r = g->refuse(g->user, g->node, g->pseudo, "generated content: named strings", "7.P3", error);
-          break;
-        case GLAY_CONTENT_FN_LEADER:
-          r = content_leader(c, g, v, &start, &made, error);
-          images = images || made; /* (the text goes to runs, as round an image) */
-          break;
-        case GLAY_CONTENT_FN_IMAGE:
-          r = content_image(c, g, v, false, &start, &made, error);
-          images = images || made;
-          break;
-        default:
-          return fail(error, GLAY_ERR_INTERNAL, "markup gave a content function layout does not know", "content");
-        }
-      }
-      else if (v->kind == GMARK_CSS_VAL_URL) {
-        r = content_image(c, g, v, false, &start, &made, error);
-        images = images || made;
-      }
-      else {
-        return fail(error, GLAY_ERR_INTERNAL, "markup gave a content item of a kind that is not one", "content");
-      }
-      if (r != GLAY_OK) {
+      if ((r = content_item(c, props, g, v, &start, &images, error)) != GLAY_OK) {
         return r;
       }
     }
@@ -1306,9 +1399,14 @@ typedef struct Values {
 /* A snapshot's value during the walk, or false when it is a reversed counter's whose starting value is computed from
    operations still to come (Lists 3, 4.4.2) and no earlier generation gave it. */
 static bool value_now(const GLAY_Counters * c, const Snap * sn, int64_t * out) {
-  const Instance * in = &c->inst[sn->inst];
+  const Instance * in;
   int64_t v;
   size_t k = 0;
+  if (sn->inst == SNAP_VALUE) {
+    *out = sn->value;
+    return true;
+  }
+  in = &c->inst[sn->inst];
   if (in->has_initial) {
     v = in->initial;
   }
@@ -1330,6 +1428,9 @@ static bool value_now(const GLAY_Counters * c, const Snap * sn, int64_t * out) {
 
 static int64_t value_of(const GLAY_Counters * c, const Values * vs, const Snap * sn) {
   int64_t v = 0;
+  if (sn->inst == SNAP_VALUE) {
+    return sn->value;
+  }
   if (vs->offset) {
     return vs->values[vs->offset[sn->inst] + sn->inst + sn->k];
   }
@@ -1539,6 +1640,24 @@ GLAY_Result glay__counters_settle(GLAY_Counters * c, size_t from, GLAY_CounterIm
   return r;
 }
 
+GLAY_Result glay__counters_text(GLAY_Counters * c, const GLAY_FlowProps * props, const GLAY_GenContent * g, GMARK_CSS_Counter_Text * out,
+    GLAY_Error * error) {
+  const Values vs = {NULL, NULL};
+  const size_t first = c->piece_count;
+  size_t start = first;
+  bool images = false;
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; r == GLAY_OK && i < g->list_count; i++) {
+    r = content_item(c, props, g, &g->list[i], &start, &images, error);
+  }
+  for (size_t p = first; r == GLAY_OK && p < c->piece_count; p++) {
+    const GMARK_CSS_Status st = piece_text(c, &c->pieces[p], &vs, out);
+    r = st == GMARK_CSS_OK ? GLAY_OK : text_failed(st, error);
+  }
+  c->piece_count = first;
+  return r;
+}
+
 /* ---- pages (page_counters.c) ---- */
 
 void glay__counters_begin(GLAY_Counters * c, const GLAY_StyledTree * tree, struct GLAY_LangTable * langs) {
@@ -1607,12 +1726,12 @@ GLAY_Result glay__counters_at(const GLAY_Counters * c, uint64_t at, const char *
   GLAY_Result r = GLAY_OK;
   for (size_t i = 0; i < c->inst_count && r == GLAY_OK; i++) {
     const Instance * in = &c->inst[i];
-    if (in->name_length != length || (length && memcmp(in->name, name, length) != 0) || in->from > at || (in->to && in->to <= at)) {
+    if ((name && (in->name_length != length || (length && memcmp(in->name, name, length) != 0))) || in->from > at || (in->to && in->to <= at)) {
       continue;
     }
     last = i;
     if (!innermost_only && (r = replay(c, i, at, &v, error)) == GLAY_OK) {
-      r = fn(user, name, length, v, error);
+      r = fn(user, in->name, in->name_length, v, error);
     }
   }
   if (innermost_only && last != SIZE_MAX && (r = replay(c, last, at, &v, error)) == GLAY_OK) {

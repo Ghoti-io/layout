@@ -225,6 +225,17 @@ std::string margins(const GLAY_Page & page, bool text = false) {
   return out;
 }
 
+// The text of what is in a box, in tree order.
+std::string text_in(const GLAY_Box * box) {
+  std::string out;
+  for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
+    size_t n = 0;
+    const char * t = glay_box_text(k, &n);
+    out += (t ? std::string(t, n) : "") + text_in(k);
+  }
+  return out;
+}
+
 // The text of each margin box of a page, each by itself in brackets.
 std::string words(const GLAY_Page & page) {
   const GLAY_Fragment * all = glay_layout_result_fragment(page.result);
@@ -232,13 +243,7 @@ std::string words(const GLAY_Page & page) {
   for (size_t i = 0; i < glay_fragment_child_count(all); i++) {
     const GLAY_Box * box = glay_fragment_box(glay_fragment_child(all, i));
     if (box && glay_box_pseudo(box) != GLAY_PSEUDO_NONE) {
-      out += "[";
-      for (const GLAY_Box * k = glay_box_first_child(glay_box_first_child(box)); k; k = glay_box_next_sibling(k)) {
-        size_t n = 0;
-        const char * t = glay_box_text(k, &n);
-        out += t ? std::string(t, n) : "";
-      }
-      out += "]";
+      out += "[" + text_in(glay_box_first_child(box)) + "]";
     }
   }
   return out;
@@ -2085,6 +2090,220 @@ TEST(Page, EffectsReachOtherPages) {
 }
 
 // What cannot be paged yet is refused by the slice that builds it.
+// CSS Generated Content for Paged Media 3, 1.1 and 1.2, whose own examples some of these are; no browser has any of it.
+TEST(Page, NamedStringsAndRunningElements) {
+  struct Case {
+    const char * sheet, * body, * want;
+  };
+  // The four readings of a name, on pages that set it not at all, once, twice, not at all, and once after something else.
+  const char * const names = "<p></p><h2 style='break-before:page'>A</h2><h2 style='break-before:page'>B</h2><h2>C</h2><p style='break-before:page'></p>"
+                             "<p style='break-before:page;height:9px'></p><h2>D</h2>";
+  for (const Case & k : std::vector<Case>{
+           {"h2{string-set:t content()}@page{@top-left{content:string(t)}}", names, "[] [A] [B] [C] [D]"},
+           // (The figures of the section: "first ... If there is no assignment on the page, the entry value is used".)
+           {"h2{string-set:t content()}@page{@top-left{content:string(t,first)}@top-center{content:string(t,start)}@top-right{content:string(t,last)}@bottom-left{content:string(t,first-except)}}", names,
+               "[][][][] [A][A][A][] [B][B][C][] [C][C][C][C] [D][C][D][]"},
+           // The first and the last verse of a page, of verses that go on over the break, set on inline boxes: page 2 begins in verse 2.
+           {"body{font:100px/200px Ahem;orphans:1;widows:1}b{string-set:v attr(id)}@page{@top-left{content:string(v,first)'-'string(v,last)}@top-right{content:string(v,start)}}",
+               "<b id=v1>X</b> <b id=v2>X<br>X<br>X</b><br><b id=v3>X</b>", "[v1-v2][v1] [v3-v3][v2]"},
+           // A telephone book's names: of the last entry that begins on the page, though it goes on over the break.
+           {"dt{string-set:n content()}dd{height:150px;margin:0}dt{height:20px}@page{margin:0;@top-left{content:string(n)' - 'string(n,last)}}",
+               "<dl style='margin:0'><dt>Abel<dd><dt>Baker<dd><dt>Cole<dd><dt>Dent<dd></dl>", "[Abel - Cole] [Dent - Dent]"},
+           {"h1{string-set:header content(before) ':' content(text)}h1::before{content:'Chapter ' counter(chapter)}h1{counter-increment:chapter}@page{@top-left{content:string(header)}}",
+               "<h1> Loomings\n </h1>", "[Chapter 1:Loomings]"},
+           {"h1{string-set:a content(first-letter), b content(after) '!'}h1::after{content:'end'}@page{@top-left{content:string(a)}@top-right{content:string(b)}}", "<h1>&ldquo;To be&rdquo;</h1>",
+               "[\u201cT][end!]"},
+           // "determined as if 'white-space: normal' had been set": and what is in no box is no text, and a line break is a space.
+           {"p{white-space:pre;string-set:t content()}i{display:none}@page{@top-left{content:'<' string(t) '>'}}", "<p>  a \n\t b<i>x</i><br>c<span> d</span>e<div>f</div></p>", "[<a b c de>]"},
+           {"section{string-set:t contents}@page{@top-left{content:'<' string(t) '>'}}", "<section>a<div>b</div>c</section>", "[<a b c>]"},
+           // "Assigned at the point when the content box of the element is first created (or would have been created if the element's display value is none)".
+           {"title{string-set:t content()}@page{@top-left{content:string(t)}}", "<p></p><title>Moby</title><p style='break-before:page'></p>", "[Moby] [Moby]"},
+           {"u{display:none;string-set:t attr(id)}@page{@top-left{content:string(t)}}", "<p></p><u id=a></u><p style='break-before:page'></p><p style='break-before:page'></p><u id=b></u>", "[a] [a] [b]"},
+           {"u{display:none;string-set:t attr(id)}@page{@top-left{content:string(t)}}", "<p style='height:500px'></p><u id=a></u><p></p>", "[] [a]"},
+           {"u{display:none;string-set:t attr(id)}@page{@top-left{content:string(t)}}", "<p>X<u id=a></u></p><p style='break-before:page'><u id=b></u>X</p>", "[a] [b]"},
+           {"i{string-set:t attr(id)}@page{@top-left{content:string(t)}}", "<p>X<i id=a></i></p><p style='break-before:page'><i id=b></i>X</p>", "[a] [b]"},
+           {"div{display:contents;string-set:t attr(id)}@page{@top-left{content:string(t)}}", "<p></p><div id=a><p style='break-before:page'></p></div>", "[] [a]"},
+           {"p{string-set:t 'a', t 'b', s 'c'}@page{@top-left{content:string(t) string(t,last) string(s) string(none-such) '.'}}", "<p></p>", "[abc.]"},
+           // Counters are as they are at the element; the page's where the document has none of the name.
+           {"p{counter-increment:n;string-set:t counter(n) '/' counters(n,'.',upper-roman) '/' counter(page) '/' counter(pages)}@page{@top-left{content:string(t)}}",
+               "<p></p><p style='break-before:page'></p><div style='break-before:page'></div>", "[1/I/1/3] [2/II/2/3] [2/II/2/3]"},
+           // CSS Generated Content 3: no effect on the descendants of an element with style containment.
+           {"p{string-set:t attr(id)}@page{@top-left{content:string(t,last)}}", "<p id=a></p><div style='contain:style'><p id=b></p></div>", "[a]"},
+           {"h1{position:running(header)}@page{@top-left{content:element(header)}}", "<h1>A <i>b</i></h1><p></p><p style='break-before:page'></p><h1>C</h1>", "[A b] [C]"},
+           {"h1{position:running(h)}@page{@top-left{content:element(h)}@top-center{content:element(h,start)}@top-right{content:element(h,last)}@bottom-left{content:element(h,first-except)}}",
+               "<h1>A</h1><p></p><h1>B</h1><p style='break-before:page'>.</p><h1>C</h1><p style='break-before:page'></p>", "[A][A][B][] [C][B][C][] [C][C][C][C]"},
+           // Its counters are those of its place in the document, and those of the page it is shown on.
+           {"h1{position:running(h);counter-increment:c}h1::before{content:counter(c) '. '}h1::after{content:' ' counter(page) '/' counter(pages)}p::before{content:counter(c)}@page{@top-left{content:element(h)}}",
+               "<h1>A</h1><p></p><p style='break-before:page'></p><h1>B</h1><p></p>", "[1. A 1/2] [2. B 2/2]"},
+           {"h1{position:running(h)}b{string-set:t content()}u{position:running(u)}@page{@top-left{content:element(h)}@top-center{content:string(t) element(u)}@top-right{content:string(t)}@bottom-left{content:element(u)}}",
+               "<h1>A<b>B</b><u>C</u></h1><p></p>", "[AB][B][C]"},
+           {"h1{position:running(h)}@page{@top-left{content:element(h)}}", "<h1>A<table><tr><td>B</table><div style='float:left'>C</div><span style='position:absolute'>D</span></h1><p></p>", "[ABCD]"},
+       }) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(words(all), k.want) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(words(again), k.want) << k.sheet << k.body;
+    for (const GLAY_Page & page : again.pages) {
+      EXPECT_TRUE(page.stands) << k.sheet << k.body;
+    }
+  }
+}
+
+// The pages of web-platform-tests (css/css-gcpm, string-set-001 to -012 and using-strings-001 to -005), which are judged by eye: each says what its running head is.
+TEST(Page, NamedStringsAreWhatTheirTestsSay) {
+  struct Case {
+    const char * name, * set, * shown, * body, * want;
+  };
+  const char * const title = "<h1 title='Hello, World'>Chapter Title</h1><p>P</p>";
+  const std::string s6 = "<h2 id=s1>Section One</h2><h2 id=s2>Section Two</h2><h2 id=s3>Section Three</h2><h2 id=s4>Section Four</h2><p>P</p><h2 id=s5>Section Five</h2><h2 id=s6>Section Six</h2>";
+  for (const Case & k : std::vector<Case>{
+           {"string-set-001", "h1{string-set:title 'hello, world'}", "string(title)", title, "[hello, world]"},
+           {"string-set-002", "h1{string-set:title content()}", "string(title)", title, "[Chapter Title]"},
+           {"string-set-003", "h1{string-set:title content(text)}", "string(title)", title, "[Chapter Title]"},
+           {"string-set-004", "h1{string-set:title content(first-letter)}", "string(title)", title, "[C]"},
+           {"string-set-005", "h1{string-set:title counter(page)}", "string(title)", title, "[1]"},
+           {"string-set-006", "h1{string-set:title content(before)}h1::before{content:'before-'}", "string(title)", title, "[before-]"},
+           {"string-set-007", "h1{string-set:title content(after)}h1::after{content:'-after'}", "string(title)", title, "[-after]"},
+           {"string-set-008", "h1{string-set:left content(), right content(), center content(first-letter)}", "string(left) string(center) string(right)", title, "[Chapter TitleCChapter Title]"},
+           {"string-set-009", "h1{string-set:title counter(page) ' of ' counter(pages)}", "string(title)", title, "[1 of 1]"},
+           {"string-set-010", "h1{string-set:title content();display:none}", "string(title)", title, "[Chapter Title]"},
+           {"string-set-011", "h1{string-set:title content();display:none}#d2{page-break-before:always}", "string(title)", "<h1>Chapter One Title</h1><p>P</p><div id=d2><h1>Chapter Two Title</h1><p>Q</p></div>",
+               "[Chapter One Title] [Chapter Two Title]"},
+           {"string-set-012", "h1{string-set:header attr(title)}", "string(header)", title, "[Hello, World]"},
+           {"using-strings-001", "h2{string-set:section content()}", "string(section)", s6.c_str(), "[Section One]"},
+           {"using-strings-002", "h2{string-set:section content()}", "string(section,last)", s6.c_str(), "[Section Six]"},
+           {"using-strings-003", "h2{string-set:section content()}#s2{page-break-before:always}#s4{page-break-after:always}body::before{content:'P';display:block}", "string(section,start)", s6.c_str(),
+               "[] [Section Two] [Section Four]"},
+           {"using-strings-004", "#s1{string-set:title content()}#s2,#s3,#s4{page-break-before:always}", "string(title,first-except)", s6.c_str(), "[] [Section One] [Section One] [Section One]"},
+           {"using-strings-005", "h2{string-set:title content()}#s2,#s4{page-break-before:always}", "string(title,last)", s6.c_str(), "[Section One] [Section Three] [Section Six]"},
+       }) {
+    Page p(k.body, std::string(k.set) + "h1,h2,p{margin:0;font:10px/10px Ahem}@page{size:800px;@top-center{content:" + k.shown + "}}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.name;
+    EXPECT_EQ(words(all), k.want) << k.name;
+  }
+}
+
+// It makes no room where it was, and is laid out in the margin box; in a layout that is not in pages it is where it was, as in both pinned browsers.
+TEST(Page, ARunningElementIsOutOfTheFlow) {
+  Page p("<div id=a style='height:50px'></div>" + block("b"), "@page{size:400px;margin:100px;@top-left{width:200px;content:element(h)}}#a{position:running(h)}");
+  GLAY_StyledTree bare = *p.t(); // (with the callback the units of another viewport make the boxes again)
+  bare.viewport = nullptr;
+  p.tree = &bare;
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(placed(p, all), "a 1:100,25+200x50 | b 1:100,100+200x20");
+  GLAY_Environment env = viewport(400, 400);
+  GLAY_LayoutResult * r = nullptr;
+  ASSERT_EQ(glay_context_layout(cx.c, &env, &r, nullptr), GLAY_OK);
+  EXPECT_EQ(glay_fragment_child_count(glay_fragment_child(glay_fragment_child(glay_layout_result_fragment(r), 0), 0)), 2u);
+  glay_layout_result_unref(r);
+  Printed again = print(cx.c);
+  EXPECT_EQ(placed(p, again), "a 1:100,25+200x50 | b 1:100,100+200x20");
+}
+
+// CSS Generated Content 3, "Cross references": what is where the link leads, as the boxes and the pages have it in the end; no browser has any of it.
+TEST(Page, CrossReferences) {
+  struct Case {
+    const char * sheet, * body, * want;
+    int passes;
+  };
+  const char * const book = "<a href='#c1'></a><a href='#c2'></a><h1 id=c1 style='break-before:page'>One</h1><p></p><h1 id=c2 style='break-before:page'>Two</h1>";
+  for (const Case & k : std::vector<Case>{
+           // The section's two examples: "discussed on page 137", and a table of contents.
+           {"a::after{content:target-counter(url('#c1'),page)}a[href='#c2']::after{content:target-counter(attr(href),page)}a{string-set:t content(after)}@page{@top-left{content:string(t) ' ' string(t,last)}}", book, "[2 3] [3 3] [3 3]", 2},
+           {"a::after{content:target-counter(attr(href),page,lower-roman) '/' target-counter(attr(href),pages)}a{string-set:t content(after)}@page{@top-left{content:string(t) ' ' string(t,last)}}", book,
+               "[ii/3 iii/3] [iii/3 iii/3] [iii/3 iii/3]", 2},
+           {"@page{counter-increment:page 10}a::after{content:target-counter('#c2',page)}a{string-set:t content(after)}@page{@top-left{content:string(t)}}", book, "[30] [30] [30]", 2},
+           // A counter of the document needs no page; nor does a text.
+           {"h1{counter-increment:c}a::after{content:target-counter(attr(href),c) target-text(attr(href)) target-text(attr(href),first-letter)}a{string-set:t content(after)}@page{@top-left{content:string(t) ' ' string(t,last)}}", book,
+               "[1OneO 2TwoT] [2TwoT 2TwoT] [2TwoT 2TwoT]", 1},
+           {"h1{counter-increment:c}h1::before{content:counter(c) '. '}h1::after{content:' (' counter(c) ')'}a::after{content:target-text(attr(href),before) target-text(attr(href),content) target-text(attr(href),after)}a{string-set:t content(after)}@page{@top-left{content:string(t)}}",
+               book, "[1.One(1)] [2.Two(2)] [2.Two(2)]", 1},
+           {"section{counter-reset:s;counter-increment:s}div{counter-increment:s}div::before{content:target-counters('#x',s,'.') ' ' target-counters('#x',s,'-',upper-roman) ' ' target-counter('#x',s)}div{string-set:t content(before)}@page{@top-left{content:string(t)}}",
+               "<div></div><section><section><p id=x></p></section></section>", "[1.1 I-I 1]", 1},
+           // "If there's no fragment, if the ID referenced isn't there, or if the URL points to an outside document, the user agent must treat that as an error."
+           {"a::after{content:'<' target-counter(attr(href),page) target-text(attr(href)) target-counters(attr(href),page,'.') '>'}a{string-set:t content(after)}@page{@top-left{content:string(t) string(t,last)}}",
+               "<a href='#none'></a><a href='http://example.com/#x'></a><p id=x></p>", "[<><>]", 1},
+           // From a margin box, and from what is in one.
+           {"@page{@top-left{content:'of ' target-counter('#c2',page)}}", book, "[of 3] [of 3] [of 3]", 3},
+           {"i{display:none}@page{@top-left{content:target-counter('#i',page) target-text('#i')}}", "<p></p><i>x</i><p style='break-before:page'></p><i id=i>y</i>", "[2y] [2y]", 3},
+           {"h1{position:running(h)}h1::after{content:' to ' target-counter('#x',page)}@page{@top-left{content:element(h)}}", "<h1>A</h1><p></p><p id=x style='break-before:page'></p>", "[A to 2] [A to 2]", 2},
+           // Targets with no box, or an empty one, or in a running element: where they would be.
+           {"a::after{content:target-counter('#x',page)}a{string-set:t content(after)}@page{@top-left{content:string(t)}}", "<a></a><p></p><p style='break-before:page'></p><i id=x style='display:none'></i>", "[2] [2]", 2},
+           {"a::after{content:target-counter('#x',page)}a{string-set:t content(after)}@page{@top-left{content:string(t)}}", "<a></a><p></p><p style='break-before:page'><i id=x></i>X</p>", "[2] [2]", 2},
+           {"a::after{content:target-counter('#x',page)}a{string-set:t content(after)}@page{@top-left{content:string(t)}}", "<a></a><p></p><div id=x style='display:contents'><p style='break-before:page'>X</p></div>", "[2] [2]", 2},
+           {"a::after{content:target-counter('#x',page)}a{string-set:t content(after)}h1{position:running(h)}@page{@top-left{content:string(t)}}", "<a></a><p></p><p style='break-before:page'></p><h1 id=x></h1>", "[2] [2]", 2},
+           {"a::after{content:target-counter('#x',page)}a{string-set:t content(after)}@page{@top-left{content:string(t,last)}}", "<p></p><p style='break-before:page'></p><i id=x style='display:none'></i><a></a>", "[] [2]", 2},
+           // The text of one goes into another's, whichever is first.
+           {"p::before{content:'x' target-text(attr(title),before)}p{string-set:t content(before)}@page{@top-left{content:string(t)}}", "<p title='#b'></p><p id=b title='#c'></p><p id=c title='#d'></p>", "[xxx]", 1},
+           // The number makes the contents longer, which moves the chapter on: "X" while it is not known, three lines after.
+           {"@counter-style s{system:symbols;symbols:'X X X' 'X X X' 'X';suffix:''}@page{size:300px;margin:50px;@top-left{content:string(t)}}body{font:100px/100px Ahem;orphans:1;widows:1;margin:0}a{display:block;width:100px}a::after{content:target-counter('#x',page,s)}h1{margin:0;font:inherit;string-set:t counter(page)}",
+               "<a></a><h1 id=x>X</h1>", "[] [2]", 3},
+       }) {
+    Page p(k.body, k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(words(all), k.want) << k.sheet << k.body;
+    EXPECT_TRUE(glay_context_pages_settled(cx.c)) << k.sheet;
+    EXPECT_EQ(all.passes, k.passes) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(words(again), k.want) << k.sheet << k.body;
+    for (const GLAY_Page & page : again.pages) {
+      EXPECT_TRUE(page.stands) << k.sheet << k.body;
+    }
+  }
+}
+
+// A document can be written that never settles: the number that puts the target on page 2 is three lines long, and that which puts it on page 1 is one.
+TEST(Page, ACrossReferenceMayNeverSettle) {
+  Page p("<a></a><h1 id=x>X</h1>", "@counter-style s{system:symbols;symbols:'X X X' 'X';suffix:''}@page{size:300px;margin:50px}body{font:100px/100px Ahem;orphans:1;widows:1;margin:0}a{display:block;width:100px}a::after{content:target-counter('#x',page,s)}h1{margin:0;font:inherit}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(all.passes, 8);
+  EXPECT_FALSE(glay_context_pages_settled(cx.c));
+}
+
+// What a link leads to is found again after a change.
+TEST(Page, ACrossReferenceFollowsAChange) {
+  Page p("<a href='#x'></a><p id=x>One</p><p id=y style='break-before:page'>Two</p>",
+      "a::after{content:target-text(attr(href)) ' ' target-counter(attr(href),page)}a{string-set:t content(after)}@page{@top-left{content:string(t)}}");
+  GLAY_StyledTree bare = *p.t();
+  bare.viewport = nullptr;
+  p.tree = &bare;
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(words(all), "[One 1] [One 1]");
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("a"), nullptr, nullptr, "href", "#y", 2), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change change = {p.el("a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+  Printed again = print(cx.c, 400, 400, 40, &all);
+  EXPECT_EQ(words(again), "[Two 2] [Two 2]");
+  // The ids change places.
+  auto * const x = p.el("#x"), * const y = p.el("#y");
+  ASSERT_EQ(gmark_tree_element_set_attribute(x, nullptr, nullptr, "id", "y", 1), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_element_set_attribute(y, nullptr, nullptr, "id", "x", 1), GMARK_TREE_OK);
+  p.sync();
+  change.node = x;
+  ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+  EXPECT_EQ(words(print(cx.c)), "[One 1] [One 1]");
+  // In a layout that is not in pages there is no page, and the counter is 0; then the pages have it again.
+  GLAY_Environment env = viewport(400, 400);
+  GLAY_LayoutResult * r = nullptr;
+  ASSERT_EQ(glay_context_layout(cx.c, &env, &r, nullptr), GLAY_OK);
+  EXPECT_EQ(text_in(glay_fragment_box(glay_layout_result_fragment(r))), "One 0OneTwo");
+  glay_layout_result_unref(r);
+  EXPECT_EQ(words(print(cx.c)), "[One 1] [One 1]");
+}
+
 TEST(Page, WhatIsNotBuiltIsRefused) {
   struct Case {
     const char * body, * sheet, * want;
@@ -2096,7 +2315,11 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
            Case{"<div style='height:720px'></div><div class=c><div class=q></div></div>",
                "@page{size:400px;margin:0}@page :left{margin-right:100px}.c{container-type:inline-size}.q{height:100px;break-inside:avoid;contain:size}@container (width>350px){.q{height:50px}}",
                "a query that moves its container to a page that answers it otherwise (a layout cycle)"},
-           Case{"<div>X</div>", "@page{@top-left{content:string(x)}}", "generated content"},
+           Case{"<div>X</div>", "div::before{content:string(x)}", "generated content"},
+           Case{"<div></div>", "div::before{content:'x';position:running(h)}", "position"},
+           Case{"<div></div>", "div{copy-into:h element}", "copy-into"},
+           Case{"<p id=a title='#b'></p><p id=b title='#a'></p>", "p::before{content:'x' target-text(attr(title),before)}", "target-text() of a "},
+           Case{"<div></div>", "div::before{content:'x';copy-into:h element}", "copy-into"},
            Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"}}) {
     Page p(k.body, k.sheet);
     Context cx(p);
@@ -2113,11 +2336,13 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
 
 // Every allocation that fails leaves an error and nothing held, but for those of a box's kept answers, without which the pages are the same.
 TEST(Page, EveryAllocationMayFail) {
-  for (int kind = 0; kind < 3; kind++) {
+  for (int kind = 0; kind < 5; kind++) {
     const bool positioned = kind == 1;
-    Page p(kind == 2 ? block("i", "", "450px") + "<div style='container-type:inline-size'><div class=q>X</div></div>" :
+    Page p(kind == 4 ? "<a></a><p></p><h1 id=x>A</h1>" : kind == 3 ? "<h1>A<i>B</i></h1><p></p><u></u>" : kind == 2 ? block("i", "", "450px") + "<div style='container-type:inline-size'><div class=q>X</div></div>" :
         positioned ? "<div style='position:fixed;top:0'>X</div>" + block("i", "", "450px") + "<div style='position:absolute;top:10px'>Y<i style='position:absolute;top:500px'>Z</i></div>" :
-                        block("i") + block("j", "page:a;break-before:right", "450px"), kind == 2 ? "@container (width>1px){.q{height:50px}}" : "@page a{size:20em 300px;margin:1em}");
+                        block("i") + block("j", "page:a;break-before:right", "450px"), kind == 2 ? "@container (width>1px){.q{height:50px}}" :
+        kind == 4 ? "a::after{content:target-counter('#x',page) target-text('#x',before)}h1::before{content:'x'}@page{@top-left{content:target-counters('#x',c,'.')}}" :
+        kind == 3 ? "h1{position:running(h);string-set:s content() counter(page)}h1::before{content:'x'}u{display:none;string-set:t 'v'}@page{@top-left{content:element(h)}@top-right{content:string(s) string(t)}}" : "@page a{size:20em 300px;margin:1em}");
     size_t total = 0, quiet = 0;
     std::string whole;
     for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {
@@ -2128,7 +2353,7 @@ TEST(Page, EveryAllocationMayFail) {
         Printed all = print(cx.c);
         if (fail == SIZE_MAX) {
           total = counter.count;
-          EXPECT_EQ(all.pages.size(), kind ? 2u : 4u) << all.error;
+          EXPECT_EQ(all.pages.size(), kind >= 3 ? 1u : kind ? 2u : 4u) << all.error;
           whole = placed(p, all);
         }
         else if (counter.count > counter.fail && all.error.empty()) {

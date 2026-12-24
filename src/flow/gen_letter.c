@@ -211,11 +211,19 @@ static FirstText letter_match(GLAY_Context * c, const GMARK_CSS_Computed_Style *
   return FIRST_LETTER;
 }
 
-/* Whether the content language of the block container whose ::first-letter waits is Dutch. */
-static bool letter_dutch(const GLAY_Context * c) {
-  GLAY_Lang l = glay__gen_node_lang(c, c->fl_node);
+static bool in_dutch(const GLAY_Context * c, GLAY_Node n) {
+  GLAY_Lang l = glay__gen_node_lang(c, n);
   return l.tag && l.length >= 2 && (l.tag[0] == 'n' || l.tag[0] == 'N') && (l.tag[1] == 'l' || l.tag[1] == 'L') &&
          (l.length == 2 || l.tag[2] == '-');
+}
+
+/* Whether the content language of the block container whose ::first-letter waits is Dutch. */
+static bool letter_dutch(const GLAY_Context * c) {
+  return in_dutch(c, c->fl_node);
+}
+
+bool glay__gen_first_letter_in(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s, size_t length, size_t * start, size_t * end) {
+  return letter_match(c, style, s, length, false, in_dutch(c, n), start, end) == FIRST_LETTER;
 }
 
 /* The pending ::first-letter's box where it floats (CSS 2 §5.12.2: "similar to an inline-level element if its 'float'

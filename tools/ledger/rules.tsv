@@ -65,7 +65,7 @@ module	css-fonts-5	inline	3	-
 module	css-forms	none	-	-	form controls are the caller's replaced content, which the caller measures
 module	css-gaps	paint	-	6,7.PT3	gap decorations; the gaps themselves are classified below
 module	css-gcpm	layout	7.Z5	-	paged media
-module	css-gcpm-4	layout	7.P3	-	paged media
+module	css-gcpm-4	layout	7.P3b	-	paged media
 module	css-grid	layout	6	-
 module	css-grid-3	layout	out	-	grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05)
 module	css-image-animation	paint	-	5

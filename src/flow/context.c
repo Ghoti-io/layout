@@ -662,6 +662,7 @@ static void free_boxes(GLAY_Context * c) {
     }
   }
   glay__gen_regions_free(c->a, &c->regions);
+  glay__page_names_free(c);
   {
     GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
     c->retired.layouts += n->layouts;
@@ -774,6 +775,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
     a->free_fn(a->ctx, c);
     return r;
   }
+  glay__counters_refs(c->counters, glay__page_ref, c);
   /* The inherited properties of the ledger's layout and inline entries: a restyle that changes one reaches the boxes
      of the element's descendants, which keep their own styles, so it rebuilds. */
   c->inherited = (GMARK_CSS_Property_Id *)a->calloc_fn(a->ctx, glay_property_ledger_count() + 1, sizeof *c->inherited);
@@ -923,6 +925,8 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->restyled);
   c->a->free_fn(c->a->ctx, c->top);
   c->a->free_fn(c->a->ctx, c->twin_blocks);
+  glay__counters_destroy(c->name_counters);
+  glay__page_refs_free(c);
   c->a->free_fn(c->a->ctx, c->runin);
   glay__gen_leads_drop(c);
   c->a->free_fn(c->a->ctx, c->leads);
@@ -1914,6 +1918,15 @@ static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
       : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow", "7.Z1b", error);
 }
 
+/* Whether `content` is the element() that "can only be used in page margin boxes" (CSS Generated Content for Paged Media 3, 1.2.3): nowhere else
+   is it a value at all. */
+static bool running_content(const GMARK_CSS_Value * v) {
+  while (v && v->kind == GMARK_CSS_VAL_LIST && v->child_count == 1) {
+    v = &v->children[0];
+  }
+  return v && glay__content_function(v) == GLAY_CONTENT_FN_RUNNING;
+}
+
 /* (`given`, NULL but for a floated ::first-letter: its style, of `version`, which is not asked of the styled tree. It has no
    `content`: its box is there because its text is.) */
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * given, uint64_t version,
@@ -1960,7 +1973,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       goto done;
     }
     /* CSS Positioned Layout 4, "The ::backdrop Pseudo-Element": it generates a box unless its content is `none`. */
-    if (glay__is_keyword(content, "none") || (glay__is_keyword(content, "normal") && pseudo != GLAY_PSEUDO_BACKDROP)) {
+    if (glay__is_keyword(content, "none") || (glay__is_keyword(content, "normal") && pseudo != GLAY_PSEUDO_BACKDROP) || running_content(content)) {
       if ((pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER) && glay__gen_region_named(&c->props, style)) {
         r = glay__gen_refuse(c, n, pseudo, "flow-from on a pseudo-element", "7.Z2b", error);
       }
@@ -2002,6 +2015,25 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       display.kind = GLAY_DISPLAY_FLOW_ROOT;
     }
     display.run_in = false;
+  }
+  if (display.kind != GLAY_DISPLAY_CONTENTS && !(n == c->running_node && pseudo == GLAY_PSEUDO_NONE) && glay__page_running(c, style)) {
+    /* "removes the element (and associated ::before and ::after pseudo-elements) from the normal flow, and makes it available to place in a page
+       margin box" (CSS Generated Content for Paged Media 3, 1.2.1). In a layout that is not in pages there is no such box, and it stays where it
+       is: both pinned browsers, which know no `running()`, show it there. */
+    c->running = true;
+    if (c->paging && (pseudo != GLAY_PSEUDO_NONE || is_root)) {
+      if ((r = glay__gen_refuse(c, n, pseudo, "position: running() on the root or on a pseudo-element", "7.P3b", error)) != GLAY_OK) {
+        goto done;
+      }
+    }
+    else if (c->paging) {
+      out->running = true;
+      goto done;
+    }
+  }
+  if (c->paging && !glay__is_keyword(gmark_css_computed_root(style, c->props.copy_into), "none") &&
+      (r = glay__gen_refuse(c, n, pseudo, "copy-into", "7.P3b", error)) != GLAY_OK) {
+    goto done;
   }
   embedded_root = c->embedded && is_root && pseudo == GLAY_PSEUDO_NONE;
   if (embedded_root) {
@@ -2181,13 +2213,6 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     goto done;
   }
   if ((r = query_container_check(c, n, pseudo, style, error)) != GLAY_OK) {
-    goto done;
-  }
-  /* CSS Generated Content for Paged Media, running elements: `position: running()` takes the box out of the flow to set
-     it in a page margin, which is pagination's (7.P3). A refused value is laid out as the initial one. */
-  if (display.kind != GLAY_DISPLAY_CONTENTS &&
-      glay__is_function(glay__value_single(gmark_css_computed_root(style, c->inl.p.position)), "running") &&
-      (r = glay__gen_refuse(c, n, pseudo, "position: running()", "7.P3", error)) != GLAY_OK) {
     goto done;
   }
   if (display.kind == GLAY_DISPLAY_CONTENTS && is_root) {
@@ -2716,7 +2741,7 @@ GLAY_Result glay__gen_append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, G
     c->split_host = NULL;
   }
   /* The map finds an element's own box (a split inline box's first part); a pseudo-element's box is found through it. */
-  if (pseudo == GLAY_PSEUDO_NONE && made->mode != &c->inl.text_mode && made->mode != &c->inl.break_mode && !glay__gen_map_get(&c->map, n) &&
+  if (pseudo == GLAY_PSEUDO_NONE && !c->running_node && made->mode != &c->inl.text_mode && made->mode != &c->inl.break_mode && !glay__gen_map_get(&c->map, n) &&
       !map_put(c->a, &c->map, n, *out)) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory indexing a box by its node", NULL);
   }
@@ -4698,6 +4723,11 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         gmark_css_computed_free(made.style);
         goto fail;
       }
+      const bool notes = np == GLAY_PSEUDO_NONE && number <= 1 && !c->running_node;
+      if ((made.br || made.wbr) && notes && (r = glay__page_names_meet(c, c->frames, count, n, &made, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        goto fail;
+      }
       if (made.br) {
         r = forced_break(c, fi, n, made.style, made.version, error);
         gmark_css_computed_free(made.style);
@@ -4748,6 +4778,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         gmark_css_computed_free(made.style);
         WALK_NEXT(n, np);
         break;
+      }
+      if (notes && (r = glay__page_names_meet(c, c->frames, count, n, &made, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        goto fail;
       }
       memset(&fr, 0, sizeof fr);
       fr.node = n;
@@ -5203,6 +5237,49 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   return GLAY_OK;
 }
 
+GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY_Error * error) {
+  GLAY_BoxTree * const boxes = c->boxes;
+  GLAY_Counters * const counters = c->counters;
+  const bool regions = c->regions.on;
+  const size_t twins = c->twin_count;
+  size_t count = 1;
+  Frame fr;
+  GLAY_Result r;
+  c->boxes = glay__box_tree(in);
+  c->counters = c->page_counters;
+  c->regions.on = false; /* (what goes into a named flow there was refused where it was met) */
+  c->running_node = n;
+  c->runin_count = 0;
+  c->runin_target = NULL;
+  c->runin_target_pseudo = GLAY_PSEUDO_NONE;
+  c->runin_emitting = n; /* a run-in goes into no box after it */
+  glay__gen_leads_drop(c);
+  c->lead_box = NULL;
+  memset(&fr, 0, sizeof fr);
+  fr.node = c->tree->parent(c->tree->user, n);
+  fr.kind = FRAME_BLOCK;
+  fr.box = in;
+  fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(in);
+  fr.mixed = true;
+  if ((r = glay__gen_push(c, 0, &fr, error)) == GLAY_OK && (r = walk_loop(c, &count, 1, n, GLAY_PSEUDO_NONE, error)) == GLAY_OK &&
+      (r = glay__gen_table_end(c, 0, error)) == GLAY_OK && (r = glay__counters_finish(c->counters, glay__gen_counter_images, c, error)) == GLAY_OK) {
+    r = glay__gen_check_boxes(c, in, false, error);
+  }
+  glay__gen_fl_cancel(c);
+  glay__gen_leads_drop(c);
+  glay__gen_table_clear(c);
+  for (size_t i = twins; i < c->twin_count && r == GLAY_OK; i++) {
+    r = glay__gen_line_twins(c, c->twin_blocks[i], error);
+  }
+  c->twin_count = twins;
+  c->runin_emitting = NULL;
+  c->running_node = NULL;
+  c->regions.on = regions;
+  c->counters = counters;
+  c->boxes = boxes;
+  return r;
+}
+
 /* The principal writing mode (CSS Writing Modes 4, 8): the root's flow, except that when the root has an HTML body child
    whose display is not none, the root's used writing-mode and direction are the first such child's computed ones. The
    text lets text-orientation propagate too, and does not require it; it is left the root's. A tree without
@@ -5411,6 +5488,8 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   GLAY_Result r;
   c->inl.feature_values_read = false;
   free_boxes(c);
+  c->paged_boxes = c->paging != NULL;
+  glay__page_refs_begin(c);
   c->box_builds++;
   c->cq_boxes = 0;
   if ((r = glay_box_tree_create(c->a, &c->limits, &c->boxes, error)) != GLAY_OK) {
@@ -5492,6 +5571,9 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   }
   glay__counters_reset(c->counters, t, &c->langs);
   glay__box_set_point(root_box, false, 0);
+  if ((r = glay__page_names_meet(c, NULL, 0, root, &made, error)) != GLAY_OK) {
+    return r;
+  }
   if ((r = walk(c, root, root_box, &made, error)) != GLAY_OK) {
     return r;
   }
@@ -5553,8 +5635,6 @@ GLAY_Result glay__gen_check_boxes(GLAY_Context * c, GLAY_Box * top, bool count, 
   return GLAY_OK;
 }
 
-/* The boxes, current with the tree: the restyled elements restyled, or the box tree generated again. With container
-   queries a generation reads every style again, so the report of reads starts again before it. */
 /* Generate the boxes, keeping what box generation asks the view source (view_note()). */
 static GLAY_Result build_asking(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
@@ -5566,8 +5646,28 @@ static GLAY_Result build_asking(GLAY_Context * c, GLAY_Error * error) {
   return r;
 }
 
+/* build_asking(), with every counter's starting value known. */
+static GLAY_Result build_settled(GLAY_Context * c, GLAY_Error * error) {
+  bool restyled = false;
+  GLAY_Result r = GLAY_OK;
+  for (int i = 0; r == GLAY_OK && (!i || (i == 1 && glay__counters_again(c->counters))); i++) {
+    /* (Once more: text a ::first-letter was taken from read a reversed counter whose starting value the walk had not reached,
+       glay__gen_first_letter_generated().) */
+    if (c->cq && (r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_RESTART, &restyled, error)) != GLAY_OK) {
+      return r;
+    }
+    r = build_asking(c, error);
+  }
+  return r;
+}
+
+/* The boxes, current with the tree: the restyled elements restyled, or the box tree generated again. With container
+   queries a generation reads every style again, so the report of reads starts again before it. */
 static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   GLAY_Result r;
+  if ((c->running || c->ref_count) && c->boxes && c->paged_boxes != (c->paging != NULL)) {
+    c->rebuild = true; /* a running element is in the flow of a layout that is not in pages, and no reference has a page there */
+  }
   if (c->parented) {
     c->rebuild = true; /* its styles made from given parents have no version to compare (style_with_parents) */
   }
@@ -5626,19 +5726,11 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     c->rebuild = now != c->inl.feature_values_version;
   }
   if (c->rebuild || !c->boxes) {
-    bool restyled = false;
-    if (c->cq && (r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_RESTART, &restyled, error)) != GLAY_OK) {
-      c->rebuild = true;
-      return r;
-    }
-    if ((r = build_asking(c, error)) == GLAY_OK && glay__counters_again(c->counters)) {
-      /* Text a ::first-letter was taken from read a reversed counter whose starting value the walk had not reached
-         (glay__gen_first_letter_generated()): once more, with those values. */
-      if (c->cq && (r = c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_RESTART, &restyled, error)) != GLAY_OK) {
-        c->rebuild = true;
-        return r;
+    if ((r = build_settled(c, error)) == GLAY_OK) {
+      bool more = false;
+      /* A cross-reference shows what is later in the document (page_refs.c). */
+      for (size_t round = 0; (r = glay__page_refs_built(c, round, &more, error)) == GLAY_OK && more && (r = build_settled(c, error)) == GLAY_OK; round++) {
       }
-      r = build_asking(c, error);
     }
     if (r != GLAY_OK) {
       free_boxes(c);
@@ -6285,6 +6377,9 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   c->scrolls.count = 0;
   c->choice_count = 0;
   c->cq_prev_valid = false;
+  if (c->paging && c->paging->in->number == 1) {
+    glay__page_refs_pages(c);
+  }
   if ((c->paging && c->cq && c->paging->in->number == 1 && (r = cq_pages_begin(c, error)) != GLAY_OK) || (r = page_units(c, error)) != GLAY_OK) {
     return r;
   }

@@ -548,7 +548,7 @@ by hand, in the same way.
 | `calc()` with a percentage or a layout-time size | 3 | resolved at use from markup's unresolved expression |
 | Line clamping and `text-overflow` | 3 | built (3.7): the clamp point, the suppressed content, the automatic clamp point and the block overflow ellipsis (§12, "Line clamping"); `text-overflow`'s marks (§12, "`text-overflow`"); `continue: discard` is fragmentation (§17, "Discarded content"); a `text-overflow` mark judges a transformed atomic inline by where it is seen |
 | Container queries | 3 | built (3.8): size, scroll-state and style queries and `cq*` units answered from the boxes, laid out again until the answers settle, with markup's report of which styles read a container (§12, "Container queries"); the box of a replaced element or a generated one has nothing in it to query it, and the root is no scroll container (§12) |
-| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page (7.P2), `position: running()` (7.P3) and `::column` markers (7.M4) are later slices' |
+| Positioned layout, anchor positioning, sticky geometry, the top layer, stacking contexts, scroll markers and buttons | 4 | built (§12, "Positioning" and what follows it). The static position in a flex or grid container, grid-area containing blocks and flex and grid item stacking are built with flex and grid (§14); relative and sticky table parts with tables (§15); fragmented positioned boxes (7.B4b), a fixed box repeated on each page and `position: running()` are in §18, and `::column` markers (7.M4) are later slices' |
 | CSSOM's resolved values that are used values, and the geometry of scroll and view progress timelines | 4 | built (§13), a grid's tracks with it (§14) |
 | Flex, grid and subgrid | 6 | built (§14), `-webkit-box` and gap records with them; flex containers and grids break across fragments (§16) |
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
@@ -581,7 +581,8 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.M1, 7.M2 | columns; balancing |
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
 | 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what goes past its page; positioned and fixed boxes in pages |
-| 7.P3, 7.P4 | running strings and elements; cross-references |
+| 7.P3, 7.P4 | named strings and running elements; cross-references |
+| 7.P3b | `copy-into`; `string()` outside a margin box; a running root or pseudo-element |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
 | 7.Z3, 7.Z4, 7.Z5 | `wrap-flow` and `wrap-through`; page floats; footnotes |
@@ -1463,10 +1464,10 @@ counters' values; `open-quote` and `close-quote` are quotation marks (below);
 effect; CSS Generated Content 3 §3's example, which moves the contents into
 `::after` when the element's `content` is `none`, contradicts the definition
 of `none`, and the definition is followed). `leader()` is a leader (below).
-Refused: the cross-references, `target-counter()`, `target-counters()`
-and `target-text()`, which read a link target's counters or text and most
-often the page counter, and the named strings, `string()` and `content()`,
-which are read as of a page: both with pagination (7.P4 and 7.P3). Text that is not empty
+`target-counter()`, `target-counters()` and `target-text()` show what is where
+a link leads (§18, "Cross-references"). `string()` is read as of a page and
+only a page's margin box has one: elsewhere it is refused. `element()` with
+a name "can only be used in page margin boxes", so a pseudo-element has no box with it. Text that is not empty
 is inline content: in a block pseudo-element, the content of its own inline
 formatting context. The alternative text after a slash is never
 rendered. A restyled element that has a pseudo-element box, or would have one
@@ -8186,6 +8187,34 @@ deepest element that goes on over the break: the walk that counts leaves its clo
 the values at the point the page's token names are looked up and nothing is walked again. The document's own `counter(page)` is an ordinary
 counter of that name, and its operations do not change the page's. `pages` is the number of pages the last pass had: a page that read another
 number makes `glay_context_pages_settled()` false. A margin box's quotes begin at depth 0.
+
+**Named strings and running elements** (`page_strings.c`). The walk that makes the boxes notes each `string-set` and each element that is
+`position: running()`, in tree order, with the point of the counters there and the block container it is in. Elements with no box are walked for this
+too: a string is assigned "at the point when the content box of the element is first created (or would have been created if the element's display
+value is none)". When a page is laid out, the boxes that show something on it say which of them are on it: one whose element has a box is on the first
+page that shows any of it, and one without is where an empty box would be: in a line where what follows it is, and among blocks right after the box before it, though the next begins a
+page. `first`, `start`, `last` and `first-except` choose among those on the page and the last one before it. `start` takes the first of the page where
+nothing on the page is before its element.
+
+The text of a string is made when a margin box asks. `content()` is the element's text "as if `white-space: normal` had been set": what makes no box is left out
+of it, and a line break or the edge of a block in it is a space, since no line has the words on either side together. The counters in it are the document's at the element,
+and the page's where the document has none of the name. A name has one string at a time and not one for each level of nesting: the values the specification
+defines by page ("the value of the first assignment on the page") leave no room for others.
+
+A running element makes no box where it is, but its counters count there, as the text has a footnote's do. `element()` makes its boxes in the margin box, for
+each page, with the counters as they were at the element and those of the page in them: a header can show `counter(page)`. In a layout that is not in
+pages it stays in the flow, since there is nowhere else to show it.
+
+`copy-into` is refused. Its draft (CSS Generated Content for Paged Media 4, "Not Ready") has `content` take the bare name of a copy without saying so in
+the grammar of `content`, and without its page selectors (`:first-of-page`), which style an element by the page it is on, a name holds the copies of the whole
+document.
+
+**Cross-references** (`page_refs.c`). A link may lead to what the walk has not met, and to a page that is not laid out. So the context keeps an answer for each target and
+counter name, or part of its text. The walk uses the answers there are. When it is over they are found again, from the counters at the target's point, and if one that
+is in a box has changed, the boxes are made again. The page of a target is found as a string's is. After the last page an answer that a box or a margin box
+showed otherwise makes `glay_context_pages_settled()` false, and the pages laid out next have the new one. A document can be written that never settles (the
+number that puts a chapter on page 2 is so long that it does so), so the caller stops after a few passes and has a reference that is wrong by then. A link that leads nowhere is an
+error whose handling the specification leaves open, and shows nothing.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
 page, and up to three of the page box: its background, first of all and over the whole page and its bleed area; its borders, over the canvas,

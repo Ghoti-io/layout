@@ -306,12 +306,12 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
   /* What reaches past its own box: its decorations, which propagate to its inline content, and its text-box-trim, which
      trims a descendant's line. And its `display`, whose change can leave a box of the same mode with other boxes under
      it: `block ruby`, and the root's `ruby`, put an anonymous ruby container around the content. And what named flow it or
-     its content is in, or it shows. And whether it makes a line grid, which a letter in it was measured in
+     its content is in, or it shows, and its named strings. And whether it makes a line grid, which a letter in it was measured in
      (glay__line_grid_spacing()). */
   {
-    const GMARK_CSS_Property_Id reach[7] = {c->inl.p.text_decoration_line, c->inl.p.text_box_trim, c->props.display,
-        c->props.flow_into, c->props.flow_from, c->props.region_fragment, c->props.line_grid};
-    for (size_t i = 0; i < 7; i++) {
+    const GMARK_CSS_Property_Id reach[8] = {c->inl.p.text_decoration_line, c->inl.p.text_box_trim, c->props.display,
+        c->props.flow_into, c->props.flow_from, c->props.region_fragment, c->props.line_grid, c->props.string_set};
+    for (size_t i = 0; i < 8; i++) {
       if (!glay__gen_values_equal(gmark_css_computed_root(old, reach[i]), gmark_css_computed_root(made.style, reach[i]))) {
         gmark_css_computed_free(made.style);
         *rebuild = true;
@@ -394,6 +394,12 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
     uint32_t why = changes[i].reasons;
     if (why != GLAY_CHANGE_ENVIRONMENT && c->boxes) {
       glay__box_tree_set_outdated(c->boxes, true);
+    }
+    if (why != GLAY_CHANGE_ENVIRONMENT && c->ref_count) {
+      c->rebuild = true; /* what a link leads to, and its text, have no version to compare */
+      if (why != GLAY_CHANGE_STYLE) {
+        glay__page_refs_free(c); /* (an element may be gone) */
+      }
     }
     if (why == GLAY_CHANGE_STYLE) {
       c->restyled[c->restyled_count++] = changes[i].node;

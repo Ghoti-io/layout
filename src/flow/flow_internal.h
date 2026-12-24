@@ -89,6 +89,7 @@ typedef struct GLAY_FlowProps {
   bool line_grids; ///< A box that was generated has a `line-snap` or a `box-snap`: boxes are told what line grid they are in (line_grid.c).
   GMARK_CSS_Property_Id wrap_flow, wrap_through;
   GMARK_CSS_Property_Id flow_into, flow_from, region_fragment;
+  GMARK_CSS_Property_Id string_set, copy_into;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
@@ -1160,10 +1161,13 @@ typedef enum GLAY_ContentFunction {
   GLAY_CONTENT_FN_TARGET,       ///< target-counter(), target-counters(), target-text()
   GLAY_CONTENT_FN_NAMED_STRING, ///< string(), content()
   GLAY_CONTENT_FN_LEADER,       ///< leader()
+  GLAY_CONTENT_FN_RUNNING,      ///< element() with the name of a running element
   GLAY_CONTENT_FN_IMAGE         ///< An `<image>` function.
 } GLAY_ContentFunction;
 
 GLAY_ContentFunction glay__content_function(const GMARK_CSS_Value * value);
+/** The arguments of a `content` function: the first `max` of them in `out`, and in `*count` (0 at first) how many there are. */
+void glay__content_arguments(const GMARK_CSS_Value * function, const GMARK_CSS_Value ** out, size_t * count, size_t max);
 /** The name in a counter() or counters(), or NULL for anything else. */
 const GMARK_CSS_Value * glay__content_counter(const GMARK_CSS_Value * value);
 
@@ -1202,9 +1206,25 @@ typedef struct GLAY_GenContent {
   bool runs;
   /** Its text makes anonymous flex or grid items: with `runs`, text that is empty makes no run, and so no item. */
   bool items;
+  /** What string() is, in a page margin box, or content() in `string-set`: text that outlives glay__counters_finish(). NULL: refused by name. */
+  GLAY_Result (*named)(void * named_user, const GMARK_CSS_Value * function, const char ** text, size_t * length, GLAY_Error * error);
+  void * named_user;
+  const GMARK_CSS_Value * list; ///< glay__counters_text(): a `<content-list>` of `string-set`, in place of the style's `content`.
+  size_t list_count;
 } GLAY_GenContent;
 
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);
+/** What a target-counter(), target-counters() or target-text() shows: the counters of its name where its link leads, the outermost first, or text;
+    either outlives the text it goes into. */
+typedef struct GLAY_RefValue {
+  bool found; ///< False: the link leads nowhere in the document.
+  const int64_t * values;
+  const char * text;
+  size_t count; ///< Of `values`, or the bytes of `text`.
+} GLAY_RefValue;
+typedef GLAY_Result (*GLAY_CounterRefFn)(void * user, const GLAY_GenContent * g, const GMARK_CSS_Value * function, GLAY_RefValue * out, GLAY_Error * error);
+/** Have `counters` ask `fn` for them. */
+void glay__counters_refs(GLAY_Counters * counters, GLAY_CounterRefFn fn, void * user);
 void glay__counters_destroy(GLAY_Counters * counters);
 /** Start a box generation: no counters, depth 0, quote depth 0; counter style names are looked up in `tree`. */
 void glay__counters_reset(GLAY_Counters * counters, const GLAY_StyledTree * tree, struct GLAY_LangTable * langs);
@@ -1236,10 +1256,15 @@ typedef GLAY_Result (*GLAY_CounterImagesFn)(void * user, GLAY_Box * run, const G
 GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_CounterImagesFn images, void * user, GLAY_Error * error);
 /** A point in the walk: what has happened so far, and nothing after it (glay__counters_at()). */
 uint64_t glay__counters_now(const GLAY_Counters * counters);
+/** A point of its own, for an element that does nothing to the counters. */
+uint64_t glay__counters_tick(GLAY_Counters * counters);
+/** Append the text of `g->list` to `out`, with the counter values of now, every counter's being known (glay__counters_seed()). */
+GLAY_Result glay__counters_text(GLAY_Counters * counters, const GLAY_FlowProps * props, const GLAY_GenContent * g, GMARK_CSS_Counter_Text * out,
+    GLAY_Error * error);
 /** A counter and a value; anything but ::GLAY_OK ends what calls it. */
 typedef GLAY_Result (*GLAY_CounterValueFn)(void * user, const char * name, size_t length, int64_t value, GLAY_Error * error);
 /** After glay__counters_finish(): the counters of a name in scope at point `at` of the walk, the outermost first or only the
-    innermost, with their values there. */
+    innermost, with their values there. `name` NULL: those of every name (with `innermost_only` false). */
 GLAY_Result glay__counters_at(const GLAY_Counters * counters, uint64_t at, const char * name, size_t length, bool innermost_only,
     GLAY_CounterValueFn fn, void * user, GLAY_Error * error);
 /** The counters a counter property's computed value names. */

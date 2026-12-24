@@ -50,6 +50,10 @@ static GMARK_CSS_Computed_Style * style_of(const GLAY_Box * box) {
 void glay__page_record_free(GLAY_Context * c, GLAY_PageRecord * record) {
   for (int i = 0; i < GLAY_PAGE_MARGIN_BOXES; i++) {
     if (record->boxes[i]) {
+      const GLAY_Box * top = glay_box_tree_root(record->boxes[i]);
+      for (const GLAY_Box * b = record->running ? top : NULL; b; b = glay__gen_next_in(b, top)) {
+        glay__inline_forget(&c->inl, b);
+      }
       glay__gen_free_styles((GLAY_Box *)glay__mutable(glay_box_tree_root(record->boxes[i])));
       glay_box_tree_destroy(record->boxes[i]);
     }
@@ -71,7 +75,8 @@ static void sum_of(uint64_t * sum, const void * data, size_t length) {
   }
 }
 
-/* What a margin box's box says, whatever its text run is at: which it is, its style's version and its text; an image is asked for again. */
+/* What a margin box's box says, whatever its text run is at: which it is, its style's version, the running element in it and its text; an image is
+   asked for again. (What is in a running element changes with the document's boxes, and then no page stands.) */
 static void sum_box(uint64_t * sum, const GLAY_Box * top) {
   const uint64_t version = glay_box_style_version(top);
   const GLAY_Pseudo pseudo = glay_box_pseudo(top);
@@ -81,6 +86,8 @@ static void sum_box(uint64_t * sum, const GLAY_Box * top) {
     size_t n = 0;
     const char * text = glay_box_text(b, &n);
     const GLAY_BoxReplaced * image = glay__box_replaced(b);
+    const GLAY_Node node = glay_box_node(b);
+    sum_of(sum, &node, sizeof node);
     sum_of(sum, &n, sizeof n);
     if (text && n) {
       sum_of(sum, text, n);
@@ -95,8 +102,13 @@ static void sum_box(uint64_t * sum, const GLAY_Box * top) {
 
 /* The tree of one margin box, whose style it takes over. */
 static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Computed_Style * style, uint64_t version, uint64_t at,
-    const GLAY_PageCounters * shown, GLAY_BoxTree ** out, GLAY_Error * error) {
+    const GLAY_PageCounters * shown, const GLAY_PageCounters * now, GLAY_BoxTree ** out, bool * held, GLAY_Error * error) {
   const GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+  const GMARK_CSS_Value * content = gmark_css_computed_root(style, c->props.content);
+  GLAY_PageText * texts = NULL;
+  GLAY_PageStrings strings = {c, now, &texts};
+  GLAY_Node running = NULL;
+  uint64_t was_at = 0;
   GLAY_BoxInit init;
   GLAY_GenContent g;
   GLAY_Box * box = NULL, * in = NULL;
@@ -131,12 +143,28 @@ static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Comput
   g.applies = g.runs = true;
   g.refuse = glay__gen_content_refuse;
   g.user = c;
+  g.named = glay__page_string;
+  g.named_user = &strings;
   glay__gen_begin(c, &g, in, version);
   if ((r = glay__page_counters_margin(c, at, shown, style, &seen, error)) == GLAY_OK &&
       (r = glay__counters_pseudo(c->page_counters, &c->props, &g, &nonempty, error)) == GLAY_OK) {
     r = glay__counters_finish(c->page_counters, glay__gen_counter_images, c, error);
   }
+  glay__page_texts_free(c->a, texts);
   glay__page_counters_free(c->a, &seen);
+  while (content && content->kind == GMARK_CSS_VAL_LIST && content->child_count == 1) {
+    content = &content->children[0];
+  }
+  if (r == GLAY_OK && content && glay__content_function(content) == GLAY_CONTENT_FN_RUNNING && (running = glay__page_running_node(c, content, &was_at)) != NULL) {
+    /* "places an element (which has been removed from the normal flow via running()) in a page margin box" (CSS Generated Content for Paged
+       Media 3, 1.2.3): what a counter was at the element, and what it is on the page it is shown on. */
+    *held = true;
+    if ((r = glay__page_counters_running(c, was_at, shown, &seen, error)) == GLAY_OK) {
+      r = glay__gen_running(c, in, running, error);
+    }
+    glay__page_counters_free(c->a, &seen);
+    return r;
+  }
   return r != GLAY_OK ? r : glay__gen_check_boxes(c, in, false, error);
 }
 
@@ -149,6 +177,9 @@ GLAY_Result glay__page_margins_make(GLAY_Context * c, const GLAY_Fragment * on, 
   GLAY_PageCounters shown = {0};
   GLAY_Result r = glay__page_counters_step(c, at, number > 1 && number - 2 < c->page_box_count ? &c->page_records[number - 2].after : NULL, style, &out->now.after, &shown, error);
   out->now.sum = 14695981039346656037u;
+  if (r == GLAY_OK) {
+    r = glay__page_names_find(c, on, error);
+  }
   /* (A page of a document with no element has none of the styles they would inherit, nor a box of its own that is drawn.) */
   for (int i = 0; r == GLAY_OK && c->tree->root(c->tree->user) && i < GLAY_PAGE_MARGIN_BOXES; i++) {
     const GLAY_Pseudo area = (GLAY_Pseudo)(GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER + i);
@@ -161,7 +192,7 @@ GLAY_Result glay__page_margins_make(GLAY_Context * c, const GLAY_Fragment * on, 
       gmark_css_computed_free(own); /* (`normal` computes to `none` there) */
       continue;
     }
-    if ((r = make_one(c, area, own, version, at, &shown, &out->now.boxes[i], error)) != GLAY_OK) {
+    if ((r = make_one(c, area, own, version, at, &shown, &out->now.after, &out->now.boxes[i], &out->now.running, error)) != GLAY_OK) {
       break;
     }
     sum_box(&out->now.sum, glay_box_tree_root(out->now.boxes[i]));

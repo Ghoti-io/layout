@@ -132,6 +132,9 @@ typedef struct ViewAsk {
   GLAY_Unit width, height; /* that size */
 } ViewAsk;
 
+typedef struct GLAY_PageName GLAY_PageName; /* page_strings.c */
+typedef struct GLAY_PageRef GLAY_PageRef;   /* page_refs.c */
+
 struct GLAY_Context {
   const GLAY_StyledTree * tree;
   const GMARK_CSS_Registry * registry;
@@ -223,6 +226,23 @@ struct GLAY_Context {
   uint32_t page_total;
   bool page_total_read, page_total_off;
   GLAY_Counters * page_counters; /* a page's or a margin box's while it is made */
+  /* The named strings and the running elements of the document in tree order (page_strings.c), when it is in pages; the first box on the page last
+     asked about; the counters of a named string while its text is made; whether a running element was met; and the running element whose boxes
+     are being made for a margin box, NULL for none. */
+  GLAY_PageName * page_names;
+  size_t page_name_count, page_name_cap;
+  const GLAY_Box * page_name_first;
+  GLAY_Counters * name_counters;
+  /* What the cross-references lead to, by element, with what they show (page_refs.c); and once the last page is laid out, whether one showed what is
+     not so (`refs_off`), and whether that was in the document's boxes. */
+  GLAY_PageRef * refs;
+  size_t ref_count, ref_cap;
+  size_t * ref_at; /* a table by element of `ref_slots`, a power of 2: 1 + the index in `refs` */
+  size_t ref_slots;
+  bool refs_off, refs_told;
+  bool running;
+  bool paged_boxes; /* the boxes were made for pages */
+  GLAY_Node running_node;
   /* The positioned boxes that begin on an earlier page than the one that found them: those the pages being laid out are told of, and those that
      these found; and page 1 of these, how old the document was, and the version of its style (page.c, "what the pages before told"). */
   GLAY_PlacedBoxes * page_told, * page_found;
@@ -394,6 +414,7 @@ typedef struct Made {
   bool math_cell;  /* a cell that is an `mtd`'s: its children are in an anonymous row */
   bool frameset;   /* an HTML frameset's (glay__gen_frameset_boxes()) */
   bool columns;    /* a multi-column container: its content goes into a box of its own in it (glay__gen_columns_box()) */
+  bool running;    /* a running element of a document in pages: no box where it is */
 } Made;
 
 /** One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -851,6 +872,8 @@ void glay__gen_fl_resume(GLAY_Context * c, FlState * s);
 GLAY_Result glay__gen_first_letter(GLAY_Context * c, size_t fi, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s,
     size_t len, uint64_t version, GLAY_Error * error);
 
+/** Where the first-letter text of `s`, the text of element `n` of the style `style`, is; false where it has none. */
+bool glay__gen_first_letter_in(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * s, size_t length, size_t * start, size_t * end);
 /** Text run `run` of generated content, in `*at`, while a ::first-letter waits: its text looked in as a text node's is
     (first_letter_in()). White space that collapses is passed over, as text_given() passes it. */
 GLAY_Result glay__gen_first_letter_run(GLAY_Context * c, GLAY_Box * run, const Place * at, GLAY_Error * error);
@@ -948,6 +971,34 @@ GLAY_Result glay__gen_scroll_group_left(GLAY_Context * c, const Frame * f, GLAY_
     frames in use. */
 GLAY_Result glay__gen_scroll_marker(GLAY_Context * c, size_t count, size_t below, GLAY_Node origin, GLAY_Pseudo owner,
     const GMARK_CSS_Computed_Style * style, GLAY_Position position, bool top, GLAY_Error * error);
+
+/* ---- page_strings.c ---- */
+
+/** The name in `position: running()`, NULL for any other position. */
+const GMARK_CSS_Value * glay__page_running(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
+/** Element `n`, of which `made` says what box it makes, is met in the walk, under the frames `in` (`depth` of them), before its counter properties:
+    its named strings, or the running element it is, are noted. */
+GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t depth, GLAY_Node n, const Made * made, GLAY_Error * error);
+void glay__page_names_free(GLAY_Context * c);
+/** The boxes of running element `n` in `in`, a margin box's, with the counters of `page_counters` (context.c). */
+GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY_Error * error);
+
+/* ---- page_refs.c ---- */
+
+void glay__page_refs_free(GLAY_Context * c);
+/** The boxes are about to be made. */
+void glay__page_refs_begin(GLAY_Context * c);
+/** Element `n`, which makes no box, is met in the walk at the point `at`, in the block container `around`; `inside`: `display: contents`. */
+void glay__page_refs_meet(GLAY_Context * c, GLAY_Node n, uint64_t at, const GLAY_Box * around, bool inside);
+/** The boxes are made, for the `round + 1`th time: find what each reference shows. `*rebuild`: one in them shows something else. */
+GLAY_Result glay__page_refs_built(GLAY_Context * c, size_t round, bool * rebuild, GLAY_Error * error);
+/** Page 1 is about to be laid out. */
+void glay__page_refs_pages(GLAY_Context * c);
+/** The last page is laid out. */
+GLAY_Result glay__page_refs_paged(GLAY_Context * c, GLAY_Error * error);
+/** The GLAY_CounterRefFn of the document's boxes, and that of a page's margin boxes; `user` is the context. */
+GLAY_Result glay__page_ref(void * user, const GLAY_GenContent * g, const GMARK_CSS_Value * function, GLAY_RefValue * out, GLAY_Error * error);
+GLAY_Result glay__page_ref_in_page(void * user, const GLAY_GenContent * g, const GMARK_CSS_Value * function, GLAY_RefValue * out, GLAY_Error * error);
 
 /* ---- restyle.c ---- */
 

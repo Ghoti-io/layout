@@ -201,7 +201,7 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
                 // without anonymous_style an image in a flex or grid pseudo-element is refused; without cell_spans a
                 // cell spans one row and column; without image_alpha an image is refused as a shape; without page_style
                 // a layout in pages is; without page_descriptor a page has the caller's size; without link_target a
-                // target-counter() is refused; without the two for MathML a formula has no attributes; without viewport
+                // cross-reference is refused; without the two for MathML a formula has no attributes; without viewport
                 // the viewport units of pages are what the caller made them;
                 // without fragment_style continue: fragments is refused
     }

@@ -1457,6 +1457,24 @@ static GLAY_Result cb_url_shape(void * user, GLAY_Node element, const char * url
   return GLAY_OK;
 }
 
+/* The element a link leads to: `url` a url() or a string, of which only a fragment alone names something of the document. */
+static GLAY_Result cb_link_target(void * user, GLAY_Node element, const GMARK_CSS_Value * url, GLAY_Node * out, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  GMARK_CSS_SVG_Shape shape;
+  GMARK_CSS_Status st;
+  if (!url || (url->kind != GMARK_CSS_VAL_URL && url->kind != GMARK_CSS_VAL_STRING)) {
+    return GLAY_OK;
+  }
+  memset(&shape, 0, sizeof shape);
+  st = gmark_cssom_document_svg_shape(a->document, gmark_css_markup_handle((const GMARK_Tree_Node *)element), url->text.data, url->text.length, 0, 0, &shape);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  gmark_cssom_buffer_free(gmark_cssom_document_allocator(a->document), shape.path);
+  *out = (GLAY_Node)shape.element;
+  return GLAY_OK;
+}
+
 /* The metrics nothing measured behind the media queries of the document's rules: its rule index's (made current
    here, as a computed style's read would). */
 static GLAY_Result cb_media_assumed(void * user, uint32_t * out, GLAY_Error * error) {
@@ -1815,6 +1833,7 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.cell_spans = cb_cell_spans;
   a->table.page_style = cb_page_style;
   a->table.page_descriptor = cb_page_descriptor;
+  a->table.link_target = cb_link_target;
   a->table.math_attribute = cb_math_attribute;
   a->table.math_length = cb_math_length;
   a->table.viewport = cb_viewport;

@@ -37,23 +37,26 @@ continue: fragments on a flex or grid container	7.Z1b
 continue: fragments on a table cell or a caption	7.Z1b
 continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow	7.Z1b
 continue: paginate	7.Z1
+copy-into	7.P3b
 display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
 float: footnote	7.Z5
 flow-from on a fieldset	7.Z2b
 flow-from on a pseudo-element	7.Z2b
 flow-into inside inline content of the same named flow	7.Z2b
+flow-into or flow-from in a running element, or in one with no box, of a document in pages	7.Z2b
 fragmentation of a table	7.B7
-generated content: cross-references	7.P4
-generated content: named strings	7.P3
+generated content: string() outside a page margin box	7.P3b
 line-grid: a box whose place in its line grid does not settle	7.Z9
 line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
 line-grid: a region with an end in a fragmentainer	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 margin-trim of a multi-column container	7.M4
 offset-path on a frameset or a frame	7.T9
-position: running()	7.P3
+position: running() on the root or on a pseudo-element	7.P3b
 regions in pages	7.Z2b
 scroll buttons or a marker group of a root element that is a multi-column container	7.M4
 scroll buttons or a marker group of a root element that is a table	7.T9
+target-text() of a ::before or an ::after that has its own text in it	7.P3b
+the text of the ::before, the ::after or the ::marker of an element that has no box where it is	7.P3b
 what a box clips after its end in a fragmentainer	7.B4b

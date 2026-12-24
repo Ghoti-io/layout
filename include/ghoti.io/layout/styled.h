@@ -630,8 +630,9 @@ typedef struct GLAY_StyledTree {
   /**
    * The element of this tree that a link leads to, for `target-counter()`, `target-counters()` and `target-text()` (CSS
    * Generated Content 3): `url` is the function's computed first argument, in the `content` of `element` or of one of its
-   * pseudo-elements. `*out` is NULL (as on entry) where the link leads out of the document or to nothing. Without it these
-   * functions are refused naming the caller (`-`).
+   * pseudo-elements, a string or a url(). `*out` is NULL (as on entry) where the link leads out of the document or to nothing, and
+   * the function shows nothing then. A change of what a link leads to, as of an element's id, is reported as a change of either element.
+   * Without the callback these functions are refused naming the caller (`-`).
    */
   GLAY_Result (*link_target)(void * user, GLAY_Node element, const GMARK_CSS_Value * url, GLAY_Node * out, GLAY_Error * error);
   /**

@@ -258,6 +258,7 @@ GLAY_Result glay__page_counters_step(GLAY_Context * c, uint64_t at, const GLAY_P
   if (!c->page_counters && (r = glay__counters_create(c->a, &c->page_counters, error)) != GLAY_OK) {
     return r;
   }
+  glay__counters_refs(c->page_counters, glay__page_ref_in_page, c);
   for (size_t i = 0; before && r == GLAY_OK && i < before->count; i++) {
     r = push(c->a, &first, before->items[i].name, before->items[i].length, before->items[i].value, error);
   }
@@ -309,4 +310,40 @@ GLAY_Result glay__page_counters_margin(GLAY_Context * c, uint64_t at, const GLAY
     r = seed(c->page_counters, all, error);
   }
   return r;
+}
+
+/* ---- the counters of what a margin box takes from the document ---- */
+
+static GLAY_Result string_reads(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * page, const GMARK_CSS_Value * v, GLAY_PageCounters * list, GLAY_Error * error) {
+  const GMARK_CSS_Value * name = glay__content_counter(v);
+  const size_t had = list->count;
+  const GLAY_PageCounter * of_page;
+  GLAY_Result r = reads(c, at, v, list, error);
+  if (r != GLAY_OK || !name || list->count != had || find(list, name->text.data, name->text.length) ||
+      !(of_page = find(page, name->text.data, name->text.length))) {
+    return r;
+  }
+  return push(c->a, list, of_page->name, of_page->length, of_page->value, error);
+}
+
+GLAY_Result glay__page_counters_string(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * page, const GMARK_CSS_Value * list, size_t count,
+    GLAY_PageCounters * all, GLAY_Error * error) {
+  GLAY_Result r = push(c->a, all, "pages", 5, c->page_total, error);
+  for (size_t i = 0; r == GLAY_OK && i < count; i++) {
+    r = string_reads(c, at, page, &list[i], all, error);
+  }
+  glay__counters_begin(c->name_counters, c->tree, &c->langs);
+  return r != GLAY_OK ? r : seed(c->name_counters, all, error);
+}
+
+GLAY_Result glay__page_counters_running(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * shown, GLAY_PageCounters * all, GLAY_Error * error) {
+  Into to = {c->a, all};
+  GLAY_Result r = glay__counters_at(c->counters, at, NULL, 0, false, into, &to, error);
+  c->page_total_read = true; /* (what is in it may ask) */
+  r = r != GLAY_OK ? r : push(c->a, all, "pages", 5, c->page_total, error);
+  for (size_t i = 0; r == GLAY_OK && i < shown->count; i++) {
+    r = push(c->a, all, shown->items[i].name, shown->items[i].length, shown->items[i].value, error);
+  }
+  glay__counters_begin(c->page_counters, c->tree, &c->langs);
+  return r != GLAY_OK ? r : seed(c->page_counters, all, error);
 }

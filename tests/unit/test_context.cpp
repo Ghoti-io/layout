@@ -618,9 +618,9 @@ TEST(Generated, ContentIsRefusedByItsStep) {
       {"content:open-quote;quotes:'<' '>'", nullptr},
       {"content:close-quote;quotes:'<' '>'", nullptr}, // at depth 0: ignored, no mark
       {"content:contents", nullptr},                   // the element has used its contents
-      {"content:target-counter('#a', c)", "generated content: cross-references (7.P4)"},
-      {"content:target-text('#a')", "generated content: cross-references (7.P4)"},
-      {"content:string(x)", "generated content: named strings (7.P3)"},
+      {"content:target-counter('#a', c)", nullptr},
+      {"content:target-text('#a')", nullptr},
+      {"content:string(x)", "generated content: string() outside a page margin box (7.P3b)"},
       {"content:leader(dotted)", nullptr},
       {"content:url(a.png)", "generated content: an image, with no image callback in the styled tree (-)"},
       {"content:filter(url(a.png), invert(1))", "generated content: an image, with no image callback in the styled tree (-)"},
@@ -1067,6 +1067,25 @@ TEST(Counters, QuotesAutoLookup) {
   EXPECT_STREQ(glay__quotes_for_language("fr-CH-extra", 5)->open[1], "‹"); // the length bounds the tag
 }
 
+// Generated Content 3, "Cross references", in a layout that is not in pages: what comes later is known too.
+TEST(Counters, ACrossReferenceShowsWhatIsWhereItLeads) {
+  Page p("<div id=a></div><div id=b></div><section><section id=s><h1 id=h>  T\n<i>x</i></h1></section></section>",
+      "section{counter-reset:s 4}#s{counter-reset:s 7}h1{counter-increment:c 3}h1::before{content:counter(c) ')'}"
+      "#a::before{content:target-counter('#h', c) target-counters('#s', s, '.') target-counter('#s', s) target-text('#h') target-text('#h', before) target-counter('#h', page)}#b::before{content:'[' target-text('#none') ']'}");
+  Context cx(p, true);
+  layout(cx, viewport());
+  EXPECT_EQ(TX(p, "#a", GLAY_PSEUDO_BEFORE), "34.77T x3)0");
+  EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "[]");
+  GLAY_StyledTree bare = *p.t();
+  EXPECT_TRUE(glay_styled_tree_has(&bare, GLAY_STYLED_CB_LINK_TARGET));
+  bare.link_target = nullptr;
+  p.tree = &bare;
+  Context plain(p, false);
+  layout(plain, viewport());
+  ASSERT_FALSE(plain.refused.features.empty());
+  EXPECT_EQ(plain.refused.features[0], "generated content: a cross-reference, with no link_target callback in the styled tree (-)");
+}
+
 // A refused item contributes nothing to the text, and the box is still there.
 TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   Page p("<div id=a></div><div id=b></div>",
@@ -1078,7 +1097,7 @@ TEST(Counters, ARefusedItemIsAbsentFromTheText) {
   EXPECT_EQ(TX(p, "#b", GLAY_PSEUDO_BEFORE), "()");
   ASSERT_EQ(cx.refused.features.size(), 2u);
   EXPECT_EQ(cx.refused.features[0], "generated content: a counter style with an image symbol, with no image callback in the styled tree (-)");
-  EXPECT_EQ(cx.refused.features[1], "generated content: named strings (7.P3)");
+  EXPECT_EQ(cx.refused.features[1], "generated content: string() outside a page margin box (7.P3b)");
 }
 
 // CSS Viewport 1, zoom: "the used value of a CSS property is pre-multiplied" by the effective zoom, the product of the

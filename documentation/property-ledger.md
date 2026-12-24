@@ -11,12 +11,12 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 137 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 315 |
+| implemented | 316 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 1 |
-| layout or inline, and its grammar reaches a length or percentage | 141 |
+| layout or inline, and its grammar reaches a length or percentage | 142 |
 
 | | Specifications |
 | --- | --- |
@@ -307,7 +307,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `content` | css-content | layout | 3 | 5 | implemented (not-a-length, not-a-length) | yes | images in generated content are drawn |
 | `content-visibility` | css-contain | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `continue` | css-overflow-4 | layout | 3,7.R1,7.Z1 | 5 | implemented (not-a-length, not-a-length) |  | collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7.R1), and fragments gives it as many boxes as its content needs (7.Z1); paginate is refused by name (7.Z1); leaving out what a clamp point suppresses is layout-paint's |
-| `copy-into` | css-gcpm-4 | layout | 7.P3 | - | refused | yes | paged media |
+| `copy-into` | css-gcpm-4 | layout | 7.P3b | - | refused | yes | paged media |
 | `corner` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-block-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-block-end-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
@@ -720,7 +720,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `speak-as` | css-speech | none | - | - |  |  | aural rendering |
 | `stop-color` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `stop-opacity` | SVG | none | - | - |  | yes | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
-| `string-set` | css-content | layout | 7.P3 | - | refused |  | running strings of paged media |
+| `string-set` | css-content | layout | 7.P3 | - | implemented (not-a-length, not-a-length) | yes | running strings of paged media |
 | `stroke` | SVG | paint | - | 5b |  | yes | stroke of text (css-fill-stroke); SVG shapes are vector's; HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-align` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `stroke-alignment` | svg-strokes | none | - | - |  |  | SVG strokes; vector's |

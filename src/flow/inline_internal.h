@@ -206,6 +206,8 @@ GLAY_Result glay__inline_part_mark(GLAY_InlineEnv * env, const GLAY_Box * box, u
 unsigned glay__inline_part_flags(const GLAY_InlineEnv * env, const GLAY_Box * box);
 /** Forget every part (the box tree is generated again). */
 void glay__inline_parts_clear(GLAY_InlineEnv * env);
+/** Box `box` is to be freed, and others of the box tree are not: what is kept of it goes. */
+void glay__inline_forget(GLAY_InlineEnv * env, const GLAY_Box * box);
 
 /** How a check refuses: the feature and its step, both static. */
 typedef GLAY_Result (*GLAY_InlineRefuseFn)(void * user, const char * feature, const char * step, GLAY_Error * error);

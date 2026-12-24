@@ -63,6 +63,7 @@ typedef struct GLAY_PageRecord {
   GLAY_PageCounters after;                       /**< The counters of page contexts as the page leaves them to the next. */
   GLAY_BoxTree * boxes[GLAY_PAGE_MARGIN_BOXES];  /**< A tree for each margin box of the page last laid out, NULL for none. */
   uint64_t sum;                                  /**< Of what is in them. */
+  bool running;                                  /**< A running element is in one of them. */
   double extent, moved;                          /**< Its page area's extent along the pages, px, and GLAY_PageReach::moved. */
 } GLAY_PageRecord;
 
@@ -139,6 +140,45 @@ GLAY_Result glay__page_margins_make(GLAY_Context * c, const GLAY_Fragment * on, 
 /** Lay them out in the margins of the page and add them to `builder`, the page's. */
 GLAY_Result glay__page_margins_lay(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_PageAxis * x, const GLAY_PageAxis * y,
     GLAY_FragmentBuilder * builder, bool * clamped, GLAY_Error * error);
+/**
+ * What a margin box's string() is (GLAY_GenContent::named): its `user`. `texts` holds the text of each, for glay__page_texts_free().
+ */
+typedef struct GLAY_PageText GLAY_PageText;
+typedef struct GLAY_PageStrings {
+  GLAY_Context * c;
+  const GLAY_PageCounters * now; /**< The counters of page contexts on this page. */
+  GLAY_PageText ** texts;
+} GLAY_PageStrings;
+GLAY_Result glay__page_string(void * user, const GMARK_CSS_Value * function, const char ** text, size_t * length, GLAY_Error * error);
+void glay__page_texts_free(const GLAY_Allocator * a, GLAY_PageText * texts);
+/** Where an element is in the document, whether or not it has a box. */
+typedef struct GLAY_PagePlace {
+  const GLAY_Box * box;    /**< The element's, or that of what it is in; NULL: none. */
+  uint64_t at;             /**< The point of the document's counters after its own properties. */
+  const GLAY_Box * around; /**< The block container it is in. */
+  uint32_t page;           /**< The page it begins on; 0: none so far. */
+  bool inside;             /**< It has no box and is what is in it (`display: contents`). */
+  bool sought;             /**< `after` is known: */
+  const GLAY_Box * after;  /**< of an element with no box in a block container of blocks, the box it would come after. */
+} GLAY_PagePlace;
+/** Where the `i`th target of the cross-references is, NULL while that is not known; how many there are. */
+size_t glay__page_refs_places(GLAY_Context * c, size_t i, GLAY_PagePlace ** out);
+/** The text of element `n`, of the style `style`, as `string-set` has it: `what` is "text", "first-letter", "before", "after" or "marker".
+    `*out` is the caller's to free, with the context's allocator. */
+GLAY_Result glay__page_text(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * what, char ** out, size_t * length, GLAY_Error * error);
+/** Find which of the named strings the running elements and the targets of cross-references are on the page `c` is laying out; `on` is its page area, NULL for a blank page. */
+GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GLAY_Error * error);
+/** The running element that `function`, an element(), places on it, NULL for none, and the point of the document's counters before it. */
+GLAY_Node glay__page_running_node(const GLAY_Context * c, const GMARK_CSS_Value * function, uint64_t * at);
+/**
+ * Set the context's `name_counters` up for the `<content-list>` of a named string set at `at`: the document's counters there, and what the document has
+ * none of as the page context has it (`page`). `*all` as for glay__page_counters_margin().
+ */
+GLAY_Result glay__page_counters_string(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * page, const GMARK_CSS_Value * list, size_t count,
+    GLAY_PageCounters * all, GLAY_Error * error);
+/** Set the context's `page_counters` up for a running element that was at `at`: the document's counters there, and in them those of the page. */
+GLAY_Result glay__page_counters_running(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * shown, GLAY_PageCounters * all, GLAY_Error * error);
+
 /** Free what `margins` still holds; and what `record` does. */
 void glay__page_margins_free(GLAY_Context * c, GLAY_PageMargins * margins);
 void glay__page_record_free(GLAY_Context * c, GLAY_PageRecord * record);

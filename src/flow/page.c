@@ -605,11 +605,13 @@ GLAY_Result glay__page_first_area(GLAY_Context * c, GLAY_Unit size[2], GLAY_Erro
 
 /* The page is laid out, or stands. After the last one the number of pages is known, and the pages are laid out again if they have shown
    another (glay_context_pages_settled()). */
-static void page_done(GLAY_Context * c, const GLAY_Paging * p) {
+static GLAY_Result page_done(GLAY_Context * c, const GLAY_Paging * p, GLAY_Error * error) {
   if (!p->next) {
     c->page_total_off = c->page_total_read && c->page_total != p->in->number;
     c->page_total = p->in->number;
+    return glay__page_refs_paged(c, error);
   }
+  return GLAY_OK;
 }
 
 /* Whether the margin boxes of a page that stands say what they said. */
@@ -685,11 +687,15 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
       return r;
     }
     *out = glay_layout_result_ref(p->in->was->result);
-    page_done(c, p);
     if (p->in->number == 1) {
       page_first(c, *out, p->made, version);
     }
-    return GLAY_OK;
+    r = page_done(c, p, error);
+    if (r != GLAY_OK) {
+      glay_layout_result_unref(*out);
+      *out = NULL;
+    }
+    return r;
   }
   if ((r = page_box(c, p->in->number, style, version, &box, error)) != GLAY_OK ||
       (r = page_edges(c, p, style, &kFlow, &x, &y, padding, &area, &clamped, error)) != GLAY_OK) {
@@ -775,7 +781,10 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     margins.now.moved = was.moved;
     c->page_records[p->in->number - 1] = margins.now;
     margins.now = was;
-    page_done(c, p);
+    if ((r = page_done(c, p, error)) != GLAY_OK) {
+      glay_layout_result_unref(*out);
+      *out = NULL;
+    }
   }
   glay__page_margins_free(c, &margins);
   if (r == GLAY_OK && p->in->number == 1) {
@@ -857,5 +866,5 @@ void glay_page_release(GLAY_Page * page) {
 }
 
 bool glay_context_pages_settled(const GLAY_Context * context) {
-  return !context || (!context->page_found && !context->page_total_off && !context->cq_off);
+  return !context || (!context->page_found && !context->page_total_off && !context->refs_off && !context->cq_off);
 }
