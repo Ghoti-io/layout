@@ -164,6 +164,9 @@ typedef struct Holder {
   /* A line laid again at its `text-fit` factor (glay__inline_fit_lines()): the paragraph's holder, held, whose text, objects,
      decorations and span data this one's point into; this one owns only its paragraph, layout and spans. NULL: none. */
   struct Holder * base;
+  /* Not NULL: `paragraph` is this holder's, shaped from input alike (inline_share.c); it is held, and only it frees the
+     paragraph. */
+  struct Holder * lender;
   bool again; /* another layout of the paragraph of `base`, whose all but the layout is (inline_break.c) */
   /* For each of the paragraph's annotations (GLAYINLINE_ParagraphOptions::annotations), the index of its ruby
      annotation in Build::ruby, SIZE_MAX for an emphasis mark (glay__inline_ruby_make()); NULL when it has no ruby. */
@@ -1078,6 +1081,11 @@ GLAYINLINE_UnicodeBidi glay__inline_ruby_bidi(const GLAY_InlineEnv * env, const 
 GLAYINLINE_SpanDirection glay__inline_span_direction(const GMARK_CSS_Computed_Style * s);
 
 void glay__inline_holder_release(void * p);
+/* inline_share.c: give `h`, whose text and `spans` spans are made and whose paragraph is not, the paragraph of a kept
+   holder that was made from input alike; false when there is none. */
+bool glay__inline_shaped_take(GLAY_InlineEnv * env, Holder * h, size_t spans, const GLAYINLINE_ParagraphOptions * po);
+/* Keep `h`, whose paragraph has been made with `po`, for the ones after it; false when out of memory. */
+bool glay__inline_shaped_keep(GLAY_InlineEnv * env, Holder * h, size_t spans, const GLAYINLINE_ParagraphOptions * po);
 
 /** `p` grown to hold `need` items of `size` (doubling), or `p` unchanged with `*r` set when it cannot be. */
 void * glay__inline_grow(const GLAY_Allocator * a, void * p, size_t * cap, size_t need, size_t size, GLAY_Result * r,

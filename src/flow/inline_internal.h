@@ -88,6 +88,7 @@ typedef struct GLAY_InlineEnv {
   struct KeptParagraph * kept[GLAY_KEPT_PARAGRAPHS];
   size_t kept_count;
   uint64_t kept_uses;
+  struct GLAY_Shaped * shaped; /* the paragraphs last made in the layout in progress (inline_share.c); NULL: none */
   const GLAY_Allocator * a;
   const GLAY_FlowProps * flow;
   GLAY_InlineProps p;
@@ -198,6 +199,8 @@ void glay__inline_env_free(GLAY_InlineEnv * env);
 
 /** Drop the paragraphs kept for their next fragments: before boxes or styles change, and when a layout ends. */
 void glay__inline_kept_clear(GLAY_InlineEnv * env);
+/* Let go of the paragraphs kept to be shared (inline_share.c). */
+void glay__inline_shaped_clear(GLAY_InlineEnv * env);
 
 /** The content language of `box`'s text: the styled tree's `lang` of the nearest element box at or above it. */
 GLAY_Lang glay__inline_lang(const GLAY_InlineEnv * env, const GLAY_Box * box);

@@ -671,6 +671,7 @@ void glay__inline_kept_clear(GLAY_InlineEnv * env) {
     kept_free(env->a, env->kept[i]);
   }
   env->kept_count = 0;
+  glay__inline_shaped_clear(env);
 }
 
 void glay__inline_kept_forget(GLAY_InlineEnv * env, const GLAY_Box * box) {

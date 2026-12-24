@@ -1510,7 +1510,12 @@ void glay__inline_holder_release(void * p) {
     h->a->free_fn(h->a->ctx, h);
     return;
   }
-  glayinline_paragraph_free(h->paragraph);
+  if (h->lender) {
+    glay__inline_holder_release(h->lender);
+  }
+  else {
+    glayinline_paragraph_free(h->paragraph);
+  }
   if (h->base) {
     h->a->free_fn(h->a->ctx, h->spans);
     h->a->free_fn(h->a->ctx, h->boxes);
@@ -4350,10 +4355,18 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
     GLAYINLINE_TextSpan none;
     memset(&none, 0, sizeof none);
     none.style = h->strut;
-    if ((lr = glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
-            &h->paragraph, &ie)) != GLAYINLINE_OK) {
-      r = glay__inline_to_glay(lr, &ie, error);
-      goto done;
+    /* A paragraph alike that has been shaped is used again (inline_share.c). */
+    const bool shares = p->b.count && h->text_length && !env->presentation_failed && !env->sa_failed;
+    if (!shares || !glay__inline_shaped_take(env, h, p->b.count, &p->po)) {
+      if ((lr = glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
+              &h->paragraph, &ie)) != GLAYINLINE_OK) {
+        r = glay__inline_to_glay(lr, &ie, error);
+        goto done;
+      }
+      if (shares && env->presentation_failed == GLAY_OK && !env->sa_failed && !glay__inline_shaped_keep(env, h, p->b.count, &p->po)) {
+        r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory keeping a paragraph to share", NULL);
+        goto done;
+      }
     }
     glay__inline_paragraph_made(&p->b, h->paragraph);
     /* What is added to a line's extent from here on. */

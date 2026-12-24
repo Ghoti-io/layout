@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -101,7 +102,65 @@ TEST(Memory, AnEntryOfALongDocumentHoldsABoundedNumberOfBytes) {
   ASSERT_GT(large, small);
   const size_t each = (large - small) / 100;
   printf("held an entry: %zu bytes\n", each);
-  EXPECT_LT(each, 100000u);
+  EXPECT_LT(each, 60000u);
+}
+
+namespace {
+
+/** The block sizes of the `p`s of `body`, in order. `late`: the result is let go after the context that made it. */
+std::vector<double> heights(const std::string & body, size_t count, bool late, Held & held) {
+  const Page p(body, "body{font:8px/10px Ahem}p{margin:0;width:64px}.size{font-size:16px}.spaced{letter-spacing:3px}.in{text-indent:30px}"
+                     ".box b{font-weight:400;padding:0 24px}.up{text-transform:uppercase;word-spacing:40px}");
+  std::vector<double> out;
+  GLAY_LayoutResult * res = nullptr;
+  {
+    const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &held.a);
+    const GLAY_Environment env = viewport(800, 600);
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+    const GLAY_Fragment * main = glay_layout_result_fragment(res);
+    while (main && glay_fragment_child_count(main) == 1) {
+      main = glay_fragment_child(main, 0);
+    }
+    for (size_t i = 0; main && i < glay_fragment_child_count(main); i++) {
+      out.push_back(glay_unit_to_px(glay_fragment_size(glay_fragment_child(main, i)).block_size));
+    }
+    if (!late) {
+      glay_layout_result_unref(res);
+    }
+  }
+  if (late) {
+    glay_layout_result_unref(res);
+  }
+  EXPECT_EQ(held.bytes, 0u);
+  EXPECT_EQ(out.size(), count);
+  return out;
+}
+
+} // namespace
+
+// Paragraphs of one text share their shaping only where everything it is shaped from is alike: each is as tall as alone.
+TEST(Memory, ParagraphsAlikeShareAndOthersDoNot) {
+  const char * kinds[] = {"", "class=size", "class=spaced", "class=in", "class=box", "class=up"};
+  const size_t n = sizeof kinds / sizeof *kinds;
+  std::vector<double> alone;
+  std::string body = "<main>";
+  for (size_t i = 0; i < n; i++) {
+    const std::string one = std::string("<p ") + kinds[i] + ">aa <b>bb</b> cc</p>";
+    Held held;
+    alone.push_back(heights("<main>" + one + "<p></p></main>", 2, false, held)[0]);
+    body += one + one;
+  }
+  body += "</main>";
+  EXPECT_NE(alone[0], alone[1]);
+  EXPECT_NE(alone[0], alone[4]);
+  for (bool late : {false, true}) {
+    Held held;
+    const std::vector<double> all = heights(body, 2 * n, late, held);
+    ASSERT_EQ(all.size(), 2 * n);
+    for (size_t i = 0; i < all.size(); i++) {
+      EXPECT_EQ(all[i], alone[i / 2]) << i << " " << kinds[i / 2];
+    }
+  }
 }
 
 int main(int argc, char ** argv) {
