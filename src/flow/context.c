@@ -600,7 +600,7 @@ static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const G
     if (glay_fragment_scroll(f)) {
       const void * node = b ? glay_box_node(b) : NULL;
       if (f == top && b && glay_box_first_child(b)) {
-        node = glay_box_node(glay_box_first_child(b));
+        node = glay_box_node(glay__box_root_element(b));
       }
       if ((r = cq_shifts(c, f, node, b && glay_box_pseudo(b) == GLAY_PSEUDO_DETAILS_CONTENT ? GLAY_PSEUDO_DETAILS_CONTENT
                    : GLAY_PSEUDO_NONE, env, &shifts, error)) != GLAY_OK) {
@@ -1363,7 +1363,7 @@ GLAY_Result glay__gen_container_check(GLAY_Context * c, GLAY_Node node, GLAY_Pse
 
 GMARK_CSS_Flow glay__gen_box_flow(const GLAY_Context * c, const GLAY_Box * box) {
   const GLAY_Box * parent = glay_box_parent(box);
-  if (parent && glay_box_anonymous(parent) && !glay_box_parent(parent)) {
+  if (glay__box_principal(box) || (parent && glay_box_anonymous(parent) && !glay_box_parent(parent))) {
     return c->icb_flow;
   }
   if (glay_box_anonymous(box) && parent) {
@@ -1951,7 +1951,7 @@ static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
     return glay__gen_refuse(c, n, pseudo, "fragment_style", "-", error);
   }
   return pseudo != GLAY_PSEUDO_NONE ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a scroll marker, a marker group or a scroll button", "7.Z1b", error)
-      : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root", "7.Z1b", error);
+      : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root of a document laid out in a rectangle", "7.Z1b", error);
 }
 
 /* Whether `content` is the element() that "can only be used in page margin boxes" (CSS Generated Content for Paged Media 3, 1.2.3): nowhere else
@@ -2205,8 +2205,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       /* CSS 2 §9.5. A flex or grid item does not float (CSS Flexbox 1, 4), nor a child of a math box (MathML Core), and a top
          layer box is positioned. */
       const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
-      if (glay__is_keyword(v, "none") || (is_root && floats_beside(v))) {
-        /* The viewport floats the root element (viewport.c). It is no out-of-flow box of a block container. */
+      const bool divided_root = is_root && c->fragment_node == n && pseudo == GLAY_PSEUDO_NONE;
+      if (glay__is_keyword(v, "none") || (is_root && !divided_root && floats_beside(v))) {
+        /* The viewport floats the root element (viewport.c). It is no out-of-flow box of a block container, but for one with fragment
+           boxes, which are in one. */
       }
       else if (glay__is_keyword(v, "footnote")) {
         /* "An element becomes a footnote by applying float: footnote to that element" (CSS Generated Content for Paged Media 3, 2.2): not a
@@ -3842,12 +3844,12 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
 static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
   GLAY_Result r = GLAY_OK;
-  if (count == 1 && c->paging && !c->running_node) {
-    glay__counters_footnotes(c->counters);
-  }
   if (f->fragment && flowed(c, f->node, f->pseudo)->first_box) {
     /* A fragment box after the one its element's content went into the flow from: the element's counters and its marker were met there. */
     return glay__counters_element(c->counters, &c->props, NULL, false, error);
+  }
+  if (c->paging && !c->running_node && (count == 1 || (count == 2 && c->frames[0].aside == FRAME_ROOTS))) {
+    glay__counters_footnotes(c->counters); /* (this is the root element) */
   }
   if (f->style_contain && f->kind != FRAME_CONTENTS && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) {
     return r;
@@ -4521,6 +4523,9 @@ static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, 
   if (w->tree_count) {
     w->trees[w->tree_next].root = w->root;
   }
+  if (w->own && w->first_pseudo == GLAY_PSEUDO_NONE && w->first_region == c->tree->root(c->tree->user)) {
+    glay__box_mark_principal(w->root);
+  }
   w->frame->kind = FRAME_BLOCK;
   w->frame->box = w->root;
   w->frame->style = style;
@@ -4732,7 +4737,7 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
 
 /* The item after `node` in the walk's frame `f`: that after it among its kids, those that go into a named flow included. */
 static void walk_next(const GLAY_Context * c, const Frame * f, GLAY_Node node, GLAY_Pseudo pseudo, GLAY_Node * n, GLAY_Pseudo * np) {
-  if (f->aside == FRAME_FLOW) {
+  if (f->aside == FRAME_FLOW || f->aside == FRAME_ROOTS) {
     *n = NULL; /* it was pushed for one */
     *np = GLAY_PSEUDO_NONE;
   }
@@ -4909,7 +4914,12 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         c->fragment_node = n;
         c->fragment_number = number;
       }
-      r = glay__gen_element(c, n, np, &pf, false, n == c->body && np == GLAY_PSEUDO_NONE ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &made, error);
+      if (f->aside == FRAME_ROOTS) {
+        r = glay__gen_element(c, n, np, NULL, true, c->root_is_html ? GLAY_FILL_HTML : GLAY_FILL_NONE, NULL, &made, error);
+      }
+      else {
+        r = glay__gen_element(c, n, np, &pf, false, n == c->body && np == GLAY_PSEUDO_NONE ? GLAY_FILL_BODY : GLAY_FILL_NONE, &place, &made, error);
+      }
       c->fragment_node = NULL;
       if (r != GLAY_OK) {
         goto fail;
@@ -5534,6 +5544,62 @@ GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, const GLAY_Runnin
   return r;
 }
 
+/* Whether a root element of `style` has scroll buttons or a marker group with a box. */
+static GLAY_Result root_scroll_parts(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * style, bool * any, GLAY_Error * error) {
+  Place place = {style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE, false};
+  const bool was = c->quiet;
+  GLAY_Result r = GLAY_OK;
+  c->quiet = true;
+  for (int i = glay__gen_group_wanted(c, style) ? 0 : 1; i < 5 && !*any && r == GLAY_OK; i++) {
+    Made m;
+    if ((r = glay__gen_element(c, root, glay__gen_scroll_boxes[i], &c->icb_flow, false, GLAY_FILL_NONE, &place, &m, error)) == GLAY_OK) {
+      *any = m.makes_box;
+      gmark_css_computed_free(m.style);
+    }
+  }
+  c->quiet = was;
+  return r;
+}
+
+/* The root element has fragment boxes: a box round them in the initial containing block `icb`, and the walk for each. */
+static GLAY_Result roots_walk(GLAY_Context * c, GLAY_Box * icb, GLAY_Node root, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  size_t count = 0;
+  bool scrolls = false;
+  Frame fr;
+  Made made;
+  GLAY_Result r;
+  memset(&made, 0, sizeof made);
+  made.mode = &c->run_mode;
+  if ((r = root_scroll_parts(c, root, style, &scrolls, error)) != GLAY_OK ||
+      (scrolls && (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element with fragment boxes", "7.Z1b", error)) != GLAY_OK) ||
+      (r = c->tree->anonymous_style(c->tree->user, style, &made.style, error)) != GLAY_OK) {
+    return r;
+  }
+  memset(&fr, 0, sizeof fr);
+  c->runin_count = 0;
+  glay__gen_leads_drop(c);
+  c->lead_box = NULL;
+  c->runin_target = c->runin_emitting = NULL;
+  c->runin_target_pseudo = GLAY_PSEUDO_NONE;
+  glay__counters_reset(c->counters, c->tree, &c->langs);
+  if ((r = glay__gen_append_sharing(c, icb, NULL, GLAY_PSEUDO_NONE, made.mode, made.style, 0, 0, &fr.box, error)) != GLAY_OK) {
+    gmark_css_computed_free(made.style);
+    return r;
+  }
+  gmark_css_computed_free(made.style);
+  glay__box_mark_roots(fr.box);
+  fr.kind = FRAME_BLOCK;
+  fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(fr.box);
+  fr.mixed = true;
+  fr.aside = FRAME_ROOTS;
+  fr.aside_last = true;
+  if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
+    return r;
+  }
+  count++;
+  return walk_loop(c, &count, 0, root, GLAY_PSEUDO_NONE, error);
+}
+
 /* The principal writing mode (CSS Writing Modes 4, 8): the root's flow, except that when the root has an HTML body child
    whose display is not none, the root's used writing-mode and direction are the first such child's computed ones. The
    text lets text-orientation propagate too, and does not require it; it is left the root's. A tree without
@@ -5819,15 +5885,19 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     gmark_css_computed_free(made.style);
     return r;
   }
-  if ((r = glay__gen_append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) != GLAY_OK) {
-    return r;
+  const GLAY_RegionElement * own = flowed(c, root, GLAY_PSEUDO_NONE);
+  if (own && own->own) {
+    r = roots_walk(c, icb, root, made.style, error);
+    gmark_css_computed_free(made.style);
+    root_box = glay_box_first_child(icb);
   }
-  glay__counters_reset(c->counters, t, &c->langs);
-  glay__box_set_point(root_box, false, 0);
-  if ((r = glay__page_names_meet(c, NULL, 0, root, &made, error)) != GLAY_OK) {
-    return r;
+  else if ((r = glay__gen_append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) == GLAY_OK) {
+    glay__counters_reset(c->counters, t, &c->langs);
+    glay__box_set_point(root_box, false, 0);
+    r = glay__page_names_meet(c, NULL, 0, root, &made, error);
+    r = r != GLAY_OK ? r : walk(c, root, root_box, &made, error);
   }
-  if ((r = walk(c, root, root_box, &made, error)) != GLAY_OK) {
+  if (r != GLAY_OK) {
     return r;
   }
   if ((r = glay__counters_finish(c->counters, glay__gen_counter_images, c, error)) != GLAY_OK) {
@@ -6005,7 +6075,7 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     }
     {
       /* A border width of a style is whole device pixels at the ratio the style was computed at, and at no other. */
-      const GLAY_Box * root = glay_box_first_child(glay_box_tree_root(c->boxes));
+      const GLAY_Box * root = glay__box_root_element(glay_box_tree_root(c->boxes));
       const GMARK_CSS_Computed_Style * style = root ? (const GMARK_CSS_Computed_Style *)glay_box_style(root) : NULL;
       if (style && gmark_css_computed_device_pixel_ratio(style) != c->dpr) {
         free_boxes(c);

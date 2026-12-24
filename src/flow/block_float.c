@@ -829,7 +829,7 @@ GLAY_Result glay__block_float_ask(const GLAY_BlockModeData * data, GLAY_ModeStep
   }
   l->child = box; /* what a measure asks for */
   const bool table = glay__table_wrapper(box);
-  cf = gmark_css_computed_flow(cs);
+  cf = glay__block_flow_of(box, &l->flow);
   orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
   cb_inline.kind = GLAY_SIZE_DEFINITE;
   cb_inline.value = l->content_inline;

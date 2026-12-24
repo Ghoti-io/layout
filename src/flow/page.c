@@ -594,7 +594,7 @@ GLAY_Result glay__page_first_area(GLAY_Context * c, GLAY_Unit size[2], GLAY_Erro
   GLAY_PageAxis x, y;
   uint64_t version = 0;
   bool clamped = false;
-  GLAY_Result r = page_context(c, c->paging, icb ? glay_box_first_child(icb) : NULL, &recto, &style, &version, error);
+  GLAY_Result r = page_context(c, c->paging, icb ? glay__box_root_element(icb) : NULL, &recto, &style, &version, error);
   if (r == GLAY_OK && (r = page_edges(c, c->paging, style, &kFlow, &x, &y, padding, &area, &clamped, error)) == GLAY_OK) {
     size[0] = x.content;
     size[1] = y.content;
@@ -636,7 +636,7 @@ static GLAY_Result margins_stand(GLAY_Context * c, const GLAY_Paging * p, const 
 GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, GLAY_LayoutResult ** out, GLAY_Error * error) {
   GLAY_Paging * p = c->paging;
   const GLAY_Box * icb = glay_box_tree_root(c->boxes);
-  const GLAY_Box * root = glay_box_first_child(icb);
+  const GLAY_Box * root = glay__box_root_element(icb);
   GMARK_CSS_Computed_Style * style = NULL;
   GMARK_CSS_Page_Side recto;
   GLAY_FragmentBuilder * b = NULL;

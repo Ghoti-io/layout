@@ -444,6 +444,7 @@ typedef enum FrameAside {
   FRAME_HERE = 0,
   FRAME_FLOW,   /* the flow root of `flow`, for one element or for one element's content */
   FRAME_FLOWED, /* on that: the element whose content it is, in place of which that stands, as `display: contents` has it */
+  FRAME_ROOTS,  /* the box round the fragment boxes of the root element, which is all it is for */
   FRAME_UNSEEN  /* the subtree of `node` makes no box, but what is in it and goes into a flow does */
 } FrameAside;
 

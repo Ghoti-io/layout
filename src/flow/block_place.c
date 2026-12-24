@@ -177,6 +177,15 @@ GLAY_Result glay__block_fit_table(const GLAY_FlowProps * props, BlockLocal * l, 
                       cb_inline->value, cb_inline->value, false, &sizes, border_box, &l->clamped, error);
 }
 
+GMARK_CSS_Flow glay__block_flow_of(const GLAY_Box * box, const GMARK_CSS_Flow * around) {
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(glay__block_style_of(box));
+  if (glay__box_principal(box)) {
+    flow.writing_mode = around->writing_mode;
+    flow.direction = around->direction;
+  }
+  return flow;
+}
+
 GLAY_Result glay__block_orthogonal_child_size(const GLAY_FlowProps * props, GLAY_ModeStep * step, BlockLocal * l,
     const GMARK_CSS_Computed_Style * cs, const GLAY_Size * cb_inline, const GLAY_Size * letter, bool column,
     GLAY_Unit * own_inline, bool * asked, GLAY_Error * error) {
@@ -563,7 +572,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     return ask_replaced(props, step, l, error);
   }
   {
-    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+    GMARK_CSS_Flow cf = glay__block_flow_of(l->child, &l->flow);
     l->child_orthogonal = gmark_css_flow_axis(&cf, true) != gmark_css_flow_axis(&l->flow, true);
     if (l->child_orthogonal) {
       /* CSS Writing Modes 4, 7.3: sized in its own writing mode, against this box's block size, then positioned in
@@ -628,7 +637,7 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     return r;
   }
   {
-    GMARK_CSS_Flow cf = gmark_css_computed_flow(cs);
+    GMARK_CSS_Flow cf = glay__block_flow_of(l->child, &l->flow);
     /* A flex or grid fieldset's `justify-items` aligns its items, of which its rendered legend is none (both pinned
        browsers). */
     if ((r = glay__block_child_justify(props, l->on_legend && l->data->flex ? NULL : justify_parent(step, l), &l->flow, glay_box_anonymous(l->child) ? NULL : cs,
@@ -2375,6 +2384,10 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
     l->pos = glay_unit_add(start, glay_fragment_size_in(f, &l->flow).block_size, &l->clamped);
     l->strut = o->end_margin_strut;
     glay_margin_strut_append(&l->strut, l->child_margin_end);
+    if (glay__box_roots(glay_step_box(step))) {
+      l->pos = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
+      memset(&l->strut, 0, sizeof l->strut);
+    }
   }
   if (!o->collapsed_through) {
     l->trail_empty = SIZE_MAX;

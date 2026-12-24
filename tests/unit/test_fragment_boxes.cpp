@@ -42,7 +42,7 @@ struct Seen {
   Page p;
   Context cx;
   GLAY_LayoutResult * r = nullptr;
-  explicit Seen(const std::string & body, const std::string & sheet = "", bool strict = true) : p(body, kBase + sheet), cx(p, strict) {
+  explicit Seen(const std::string & body, const std::string & sheet = "", bool strict = true, bool quirks = false) : p(body, kBase + sheet, quirks), cx(p, strict, quirks ? GLAY_DOCUMENT_QUIRKS : GLAY_DOCUMENT_NO_QUIRKS) {
     layout();
   }
   void layout(double width = 1280) {
@@ -65,6 +65,19 @@ struct Seen {
     }
     walk(glay_layout_result_fragment(r), 0, 0, p.el(("#" + id).c_str()), pseudo, false, out);
     return out;
+  }
+  // The same of the root element.
+  std::string root() const {
+    std::string out;
+    if (r) {
+      walk(glay_layout_result_fragment(r), 0, 0, p.el("html"), GLAY_PSEUDO_NONE, false, out);
+    }
+    return out;
+  }
+  // The area the viewport scrolls over.
+  std::string area() const {
+    const GLAY_LogicalRect a = glay_fragment_overflow(glay_layout_result_fragment(r));
+    return px(a.offset.inline_offset) + "," + px(a.offset.block_offset) + " " + px(a.size.inline_size) + "x" + px(a.size.block_size);
   }
   // Where the floats of each line-clamp container are clipped, from its start.
   std::string clipped() const {
@@ -289,6 +302,12 @@ TEST(FragmentBoxes, PositionedBoxes) {
                "<p id=b style='position:absolute;right:0;top:0;width:5px;height:5px'></p>A<br>B<br>C</div></div>", "", false);
   EXPECT_EQ(r.of("a"), "20,20 50x20 A|B| 20,40 50x20 C|");
   EXPECT_EQ(r.of("b"), "135,0 5x5 ");
+  // From a later box too: it is placed in what contains them all, or where it would have been in its box.
+  const Seen later("<div style='position:relative;padding:20px;width:100px'><div id=a style='width:50px;height:20px'>A<br>B<br>C"
+                   "<p id=b style='position:absolute;right:0;top:0;width:5px;height:5px'></p><p id=c style='position:absolute;width:5px;height:5px'></p></div></div>");
+  EXPECT_EQ(later.of("a"), "20,20 50x20 A|B| 20,40 50x20 C|");
+  EXPECT_EQ(later.of("b"), "135,0 5x5 ");
+  EXPECT_EQ(later.of("c"), "20,50 5x5 ");
 }
 
 // "Fragment boxes may themselves be broken (due to fragmentation in a fragmentation context outside of them, such as pages, columns, or other
@@ -302,12 +321,6 @@ TEST(FragmentBoxes, ABoxIsDividedAsAnyOther) {
   for (int lines = 1; lines <= 24; lines++) {
     std::string text, a, b;
     for (int i = 0; i < lines; i++) {
-  // From a later box too: it is placed in what contains them all, or where it would have been in its box.
-  const Seen later("<div style='position:relative;padding:20px;width:100px'><div id=a style='width:50px;height:20px'>A<br>B<br>C"
-                   "<p id=b style='position:absolute;right:0;top:0;width:5px;height:5px'></p><p id=c style='position:absolute;width:5px;height:5px'></p></div></div>");
-  EXPECT_EQ(later.of("a"), "20,20 50x20 A|B| 20,40 50x20 C|");
-  EXPECT_EQ(later.of("b"), "135,0 5x5 ");
-  EXPECT_EQ(later.of("c"), "20,50 5x5 ");
       const std::string line(1, static_cast<char>('A' + i));
       text += (i ? "<br>" : "") + line;
       a += (i % 3 ? "" : (i ? " 0," : "0,") + std::to_string(i * 10) + " 100x30 ") + line + "|";
@@ -521,6 +534,9 @@ TEST(FragmentBoxes, LinesInABoxOfAnotherStyle) {
   EXPECT_EQ(of("b", "<p>A<br>B</p><p><b id=b style='display:inline-block;width:1em'>C</b></p>", "#a::nth-fragment(2){direction:rtl;text-align:left}"), "90,20 10x10 C|") << "from the right";
   // The first line's style is made from the block's, which is that of the box it is in.
   EXPECT_EQ(of("a", "<p>A<br>B</p><p>CCCC CCCC DD</p>", big + "p::first-line{font-size:.5em}"), "0,0 100x20 A|B| 0,20 100x20 CCCC CCCC| 0,40 100x20 DD|");
+  EXPECT_EQ(of("a", "<p>A<br>B</p><p><b>CCCC CCCC DD</b></p>", "p::first-line{font-size:5px} #a::nth-fragment(2) b{font-size:20px;line-height:10px}"),
+      "0,0 100x20 A|B| 0,20 100x20 CCCC| 0,40 100x20 CCCC DD|") << "a line of it is 13px high";
+  EXPECT_EQ(of("a", "<p>A<br>B</p><p><u style='display:contents'>C  D</u></p>", "#a::nth-fragment(2){white-space:pre}"), "0,0 100x20 A|B| 0,20 100x20 C  D|");
   EXPECT_EQ(of("b", "A<br>B<br><u style='display:contents'><b id=b style='display:inline-block;width:1em'>C</b></u>", big), "0,20 20x20 C|");
   EXPECT_EQ(of("b", "<p>A<br>B</p><b id=b style='float:right;width:1em'>C</b>", big), "80,20 20x20 C|");
 }
@@ -540,9 +556,6 @@ TEST(FragmentBoxes, CountersInBoxesOfOtherStyles) {
   // Quotes are as deep as they are there.
   EXPECT_EQ(two("p::before{content:open-quote} p{quotes:'a' 'b' 'c' 'd' 'e' 'f'}", three), "0,0 100x20 a| 0,20 100x20 c|e|/0,40 1280x10 e|");
   // A list's numbers, and one that asks for text before the end of the walk.
-  EXPECT_EQ(of("a", "<p>A<br>B</p><p><b>CCCC CCCC DD</b></p>", "p::first-line{font-size:5px} #a::nth-fragment(2) b{font-size:20px;line-height:10px}"),
-      "0,0 100x20 A|B| 0,20 100x20 CCCC| 0,40 100x20 CCCC DD|") << "a line of it is 13px high";
-  EXPECT_EQ(of("a", "<p>A<br>B</p><p><u style='display:contents'>C  D</u></p>", "#a::nth-fragment(2){white-space:pre}"), "0,0 100x20 A|B| 0,20 100x20 C  D|");
   EXPECT_EQ(Seen("<ol id=a><li>A<li>B<li>C</ol>", "ol{list-style-position:inside;padding:0;margin:0}" + base).of("a"), "0,0 100x20 1. A| 0,20 100x20 2. B|3. C|");
 }
 
@@ -834,6 +847,79 @@ TEST(FragmentBoxes, PositionOptions) {
   EXPECT_EQ(refused("p{position:relative;top:inherit}"), "a position option of a fragment box that its contents inherit from (7.Z1b)");
 }
 
+// "The root element": its boxes are siblings in the initial containing block. Their margins do not collapse (CSS 2, 8.3.1), and they have the
+// principal writing mode.
+TEST(FragmentBoxes, TheRoot) {
+  const std::string on = "#a{continue:normal} html{continue:fragments}", three = "A<br>B<br>C";
+  const struct {
+    std::string sheet, body, want, area;
+  } all[] = {
+      {"html{height:20px}", three, "0,0 1280x20 A|B| 0,20 1280x20 C|", "0,0 1280x800"},
+      {"", three, "0,0 1280x30 A|B|C|", "0,0 1280x800"},
+      {"html{height:20px;margin:5px}", three, "5,5 1270x20 A|B| 5,35 1270x20 C|", "0,0 1280x800"},
+      {"html{height:20px} html::nth-fragment(2){width:50px;margin-left:7px}", three, "0,0 1280x20 A|B| 7,20 50x20 C|", "0,0 1280x800"},
+      {"html{height:50%}", three, "0,0 1280x400 A|B|C|", "0,0 1280x800"},
+      {"html{height:50%}", "<p style='break-after:region'>A</p>B", "0,0 1280x400 A| 0,400 1280x400 B|", "0,0 1280x800"},
+      {"html{height:700px;margin-bottom:9px}", "<p style='break-after:region'>A</p>B", "0,0 1280x700 A| 0,709 1280x700 B|", "0,0 1280x1418"},
+      {"html{height:20px;width:1300px;margin-right:9px}", three, "0,0 1300x20 A|B| 0,20 1300x20 C|", "0,0 1309x800"},
+      {"html{width:20px;writing-mode:vertical-rl}", three, "0,0 800x20 A|B| 0,20 800x20 C|", "0,0 800x1280"},
+      {"html{width:20px} body{writing-mode:vertical-rl}", three, "0,0 800x20 A|B| 0,20 800x20 C|", "0,0 800x1280"},
+      {"html{width:20px;float:left} body{writing-mode:vertical-rl}", three, "0,0 10x20 A|B| 10,0 10x20 C|", "0,0 800x1280"},
+      {"html{height:20px;float:right}", three, "1270,0 10x20 A|B| 1260,0 10x20 C|", "0,0 1280x800"},
+      {"html{height:20px;display:flex}", three, "0,0 1280x20 A|B| 0,20 1280x20 C|", "0,0 1280x800"},
+      {"html{height:20px} body{height:10px;background:red}", three, "0,0 1280x20 A|B| 0,20 1280x20 C|", "0,0 1280x800"},
+      // An absolutely positioned box in it is placed in the initial containing block, which is what contains it.
+      {"html{height:20px} b{position:absolute;top:100px;left:7px}", "A<br>B<br>C<b>D</b>", "0,0 1280x20 A|B| 0,20 1280x20 C|", "0,0 1280x800"},
+  };
+  for (const auto & k : all) {
+    const Seen r(k.body, on + k.sheet);
+    EXPECT_EQ(r.root(), k.want) << k.sheet;
+    EXPECT_EQ(r.area(), k.area) << k.sheet;
+  }
+  // In quirks mode it fills the viewport, and one that is divided is as high.
+  EXPECT_EQ(Seen("<p style='break-after:region'>A</p>B", on, true, true).root(), "0,0 1280x800 A| 0,800 1280x800 B|");
+  // As a fresh document is, at another width and after a change.
+  const std::string body = "<div id=a>AAAA BBBB CCCC DDDD EEEE</div>", sheet = on + "html{height:20px}";
+  Seen r(body, sheet);
+  for (const double width : {60, 1280, 100, 45, 1280}) {
+    r.layout(width);
+    Seen fresh(body, sheet);
+    fresh.layout(width);
+    EXPECT_EQ(r.root(), fresh.root()) << width;
+    EXPECT_EQ(r.area(), fresh.area()) << width;
+  }
+  GLAY_Change change = {r.p.el("html"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(gmark_tree_element_set_attribute(r.p.el("html"), nullptr, nullptr, "style", "height:10px", 11), GMARK_TREE_OK);
+  r.p.sync();
+  ASSERT_EQ(glay_context_changed(r.cx.c, &change, 1, nullptr), GLAY_OK);
+  r.layout(100);
+  EXPECT_EQ(r.root(), "0,0 100x10 AAAA BBBB| 0,10 100x10 CCCC DDDD| 0,20 100x10 EEEE|");
+}
+
+// The canvas is painted once, before every box of the root element, and all of them before what is in them.
+TEST(FragmentBoxes, TheCanvas) {
+  const Seen r("A<br>B<br>C", "#a{continue:normal} html{continue:fragments;height:20px;background:red;border-left:1px solid}");
+  GLAY_PaintList * list = nullptr;
+  GLAY_Error err{};
+  ASSERT_EQ(glay_context_paint_list(r.cx.c, r.r, &list, &err), GLAY_OK) << (err.message ? err.message : "");
+  std::string order;
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+    if (it->kind == GLAY_PAINT_CANVAS) {
+      EXPECT_EQ(glay_box_node(it->box), r.p.el("html"));
+      order += "canvas ";
+    }
+    else if (it->kind == GLAY_PAINT_DECORATIONS && it->box && glay_box_node(it->box) == r.p.el("html")) {
+      order += "box ";
+    }
+    else if (it->kind == GLAY_PAINT_TEXT) {
+      order += "text ";
+    }
+  }
+  EXPECT_EQ(order, "canvas box box text text text text text ") << "a br is one of its own";
+  glay_paint_list_destroy(list);
+}
+
 TEST(FragmentBoxes, WhatIsRefused) {
   const auto refused = [&](const std::string & css, const std::string & body = "<div id=a>a<i>b</i></div>") {
     const Seen r(body, css, false);
@@ -874,7 +960,9 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_NE(refused("#a::nth-fragment(1){color:red} i{position:absolute;position-try-fallbacks:flip-block}").find(one), std::string::npos);
   EXPECT_EQ(refused("#a::nth-fragment(1){writing-mode:vertical-rl}"), "");
   const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1b);";
-  EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), "continue: fragments on the root (7.Z1b);");
+  EXPECT_EQ(refused("html{continue:fragments;height:9px} #a{continue:normal}"), "");
+  EXPECT_EQ(refused("html{continue:fragments} html::scroll-button(down){content:'x'} #a{continue:normal}"),
+      "scroll buttons or a marker group of a root element with fragment boxes (7.Z1b);");
   EXPECT_EQ(refused("#a{continue:normal;overflow:scroll;height:9px} #a::scroll-button(down){content:'x';display:block;continue:fragments}"), scrolls);
   // An inline box and a table's rows have nothing to divide.
   EXPECT_EQ(refused("#a{display:inline}"), "");

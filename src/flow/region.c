@@ -434,7 +434,7 @@ static GLAY_Result region_slice(const GLAY_RegionRecord * k, GLAY_ModeStep * ste
 static void flow_space(const GLAY_NamedFlow * f, const GLAY_RegionRecord * k, GLAY_Unit width, const GLAY_Environment * env, GLAY_ConstraintSpace * out) {
   const GLAY_Size * percent = &f->regions->percent_block;
   /* (Fragment boxes whose contents have styles of their own may differ in their direction.) */
-  const GMARK_CSS_Flow own = k->tree == SIZE_MAX ? f->flow : gmark_css_computed_flow(glay__block_style_of(k->box));
+  const GMARK_CSS_Flow own = k->tree == SIZE_MAX ? f->flow : k->own;
   glay__child_space(&own, width, percent, percent, width, env, &k->scrollport, out);
 }
 
@@ -614,10 +614,11 @@ GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, uint64_t
 }
 
 GLAY_Result glay__region_place(GLAY_Context * c, GLAY_RegionRecord * k, GLAY_Box * box, GLAY_Node node, GLAY_Error * error) {
-  const GMARK_CSS_Flow own = gmark_css_computed_flow(glay__block_style_of(box));
+  GLAY_Box * region = glay__multicol_around(glay_box_parent(box));
+  const GMARK_CSS_Flow own = glay__box_principal(region) ? c->icb_flow : gmark_css_computed_flow(glay__block_style_of(box));
   k->box = box;
   k->node = node;
-  GLAY_Box * region = glay__multicol_around(glay_box_parent(box));
+  k->own = own;
   if (k->flow->own) {
     glay__box_mark_fragment_box(region);
   }
@@ -715,6 +716,10 @@ bool glay__region_later(const GLAY_Box * box) {
 const GLAY_Box * glay__region_shown(const GLAY_Box * box) {
   const GLAY_RegionRecord * k = glay__box_region(box) ? record_of(box) : NULL;
   return k && k->number ? root_of(k) : NULL;
+}
+
+const GLAY_Box * glay_box_fragment_content(const GLAY_Box * box) {
+  return box ? glay__region_shown(box) : NULL;
 }
 
 bool glay__region_grid_child(const GLAY_Box * box, const GLAY_Box * child) {

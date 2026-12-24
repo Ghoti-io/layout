@@ -64,6 +64,7 @@ struct GLAY_Box {
   const void * line_style;    /* on a ::first-line's first line (box_internal.h); NULL: its own style */
   GLAY_Box * line_twin;       /* its subtree restyled for a ::first-line's first line (box_internal.h); NULL: none */
   bool atomic_letter;         /* an atomic initial letter (box_internal.h) */
+  bool roots, principal; /* the box round the root element's fragment boxes; it has the principal writing mode (box_internal.h) */
   bool region, css_region, holds_region; /* it shows a part of a named flow; it is a CSS Region; there is a region's box below it (box_internal.h) */
   bool flow_root;             /* glay__box_flow_root() */
   bool block_dependent;       /* it or a box below it reads a percentage or a stretch of its block size (box_internal.h) */
@@ -1108,6 +1109,27 @@ void glay__box_set_around(GLAY_Box * box, GLAY_Box * parent) {
 
 bool glay__box_flow_root(const GLAY_Box * box) {
   return box->flow_root;
+}
+
+void glay__box_mark_roots(GLAY_Box * box) {
+  box->roots = box->principal = true;
+}
+
+bool glay__box_roots(const GLAY_Box * box) {
+  return box->roots;
+}
+
+const GLAY_Box * glay__box_root_element(const GLAY_Box * icb) {
+  const GLAY_Box * root = glay_box_first_child(icb);
+  return root && root->roots && glay_box_first_child(root) ? glay_box_first_child(root) : root;
+}
+
+void glay__box_mark_principal(GLAY_Box * box) {
+  box->principal = true;
+}
+
+bool glay__box_principal(const GLAY_Box * box) {
+  return box->principal || (box->parent && box->parent->roots);
 }
 
 bool glay__box_region(const GLAY_Box * box) {

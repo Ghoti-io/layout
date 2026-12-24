@@ -64,8 +64,8 @@ typedef struct GLAY_RegionRecord {
   GLAY_Box * box;     ///< The region flow content box: the anonymous box in the region that its part of the flow is in.
   GLAY_NamedFlow * flow; ///< Which it shows.
   bool first;         ///< Of its chain.
+  GMARK_CSS_Flow own; ///< Its own writing mode and direction.
   uint64_t number;    ///< A fragment box's, from 1.
-  bool later;         ///< And there is one of the same element before it.
   size_t tree;        ///< Which of the flow's boxes it shows (GLAY_NamedFlow::trees); SIZE_MAX: there is one root.
   /* What the layout of its box found. */
   bool seen;          ///< It has a fragment.

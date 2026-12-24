@@ -8983,11 +8983,19 @@ the first box there is of it, as a box in several fragments has that of its firs
 positioned box tries its position options for itself, and what is recorded for the element
 is the first's, so a later one begins with its base styles in every layout.
 
+**The root element.** Its boxes are siblings in the initial containing block, in an
+anonymous box that stands there in place of its one box and is all that is in it. Their
+margins do not collapse with one another ("Margins of the root element's box do not
+collapse", CSS 2 §8.3.1), all have the principal writing mode, and the viewport scrolls
+over the margin boxes of all. What is propagated to the viewport and to the canvas is the
+first's, and all of them are painted over the one canvas before what is in any.
+
 *Refused by name:* where the contents have other styles in one fragment box than in
 another, a flex, grid or table container or a positioned box that goes on from one to
 the other, content that has other boxes or other text before the break, a named
-flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root, on
-scroll markers, their groups and scroll buttons; a positioned child of a grid container
+flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root of a
+document laid out in a rectangle, which has no place for a second box, on scroll markers,
+their groups and scroll buttons, and on a root element that has such parts itself; a positioned child of a grid container
 whose fragment boxes contain it, which its lines would place; and a position option of a
 fragment box that sets what its contents say they inherit. `continue: paginate` has no text: its section says only
 that it is to be written.

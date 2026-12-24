@@ -108,7 +108,7 @@ static void axes(GMARK_CSS_Writing_Mode mode, int along[2], int down[2]) {
    style says. */
 static GLAY_WrapTurn turn_of(const GMARK_CSS_Flow * flow, const GLAY_Box * box) {
   const GLAY_Box * around = glay_box_parent(box);
-  const bool root = around && !glay_box_parent(around) && (glay__box_out_of_flow(box) == GLAY_IN_FLOW || glay__box_floats(box));
+  const bool root = around && (!glay_box_parent(around) || glay__box_principal(box)) && (glay__box_out_of_flow(box) == GLAY_IN_FLOW || glay__box_floats(box));
   const bool as_flow = root || (glay_box_anonymous(box) && !glay__table_wrapper(box));
   const GMARK_CSS_Computed_Style * style = as_flow ? NULL : style_of(box);
   int x0[2], y0[2], x1[2], y1[2];

@@ -103,6 +103,16 @@ void glay__box_mark_fragment_box(GLAY_Box * box);
 void glay__box_set_around(GLAY_Box * box, GLAY_Box * parent);
 /** Whether glay__box_set_around() said what is around `box`: the content of a named flow is in it. */
 bool glay__box_flow_root(const GLAY_Box * box);
+/** The root element has fragment boxes: `box` is the anonymous box round them, which stands in the initial containing block in place of the root
+    element's one box. "Margins of the root element's box do not collapse" (CSS 2, 8.3.1): neither do any of theirs. */
+void glay__box_mark_roots(GLAY_Box * box);
+bool glay__box_roots(const GLAY_Box * box);
+/** The first box of the root element, in initial containing block `icb`; the box round its boxes where there are to be several and is none, and
+    NULL where it generates no box. */
+const GLAY_Box * glay__box_root_element(const GLAY_Box * icb);
+/** The principal writing mode is that of `box`, whatever its style says: a box of the root element, and what stands for one. */
+void glay__box_mark_principal(GLAY_Box * box);
+bool glay__box_principal(const GLAY_Box * box);
 /** Whether `box` shows a part of a named flow: it is a CSS Region, or a fragment box of its element. */
 bool glay__box_region(const GLAY_Box * box);
 /** Whether `box` is a CSS Region, which is a stacking context and the containing block of what is positioned in it. */

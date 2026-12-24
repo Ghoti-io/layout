@@ -339,7 +339,7 @@ static GLAY_Result walk_fragments(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const 
   Frame * stack = NULL;
   size_t depth = 0, cap = 0;
   uint32_t viewport = GLAY_CSSOM_NONE;
-  const GLAY_Box * root = glay_box_first_child(glay_box_tree_root(view->boxes));
+  const GLAY_Box * root = glay__box_root_element(glay_box_tree_root(view->boxes));
   GLAY_Result r = GLAY_OK;
   Frame top;
   /* The viewport's scrolling is the root element's (CSS Overflow 3, 3.3). */

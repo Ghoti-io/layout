@@ -636,6 +636,9 @@ bool glay__table_caption_below(const GLAY_FlowProps * props, const GLAY_Box * ca
     embedded layout. */
 bool glay__table_root(const GLAY_Box * box);
 
+/** The flow of block-level box `box` in a box whose own is `around`: its style's, but that a box of the root element has the principal writing
+    mode, which is `around` there. */
+GMARK_CSS_Flow glay__block_flow_of(const GLAY_Box * box, const GMARK_CSS_Flow * around);
 /** The writing mode and direction of a cell in a table of `table`: its own, or for an anonymous one what it inherits, which is
     the table's where that comes from the root element, whose used ones are the principal ones. */
 GMARK_CSS_Flow glay__table_cell_flow(const GLAY_Box * cell, const GMARK_CSS_Flow * table);

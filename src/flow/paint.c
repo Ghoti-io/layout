@@ -2089,6 +2089,9 @@ static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t c
 /* Whether `box` is a part of the table whose wrapper is `unit`: painted with the unit's own background, under all that has a
    negative `z-index` in it (CSS Positioned Layout 4, "paint a stacking context", step 4: a table's decorations are its parts'). */
 static bool part_of(const Make * m, const GLAY_Box * box, size_t unit) {
+  if (glay__box_roots(m->boxes[unit].box)) {
+    return glay_box_parent(box) == m->boxes[unit].box; /* the boxes of the root element are what its stacking context begins with */
+  }
   if (glay__box_table(m->boxes[unit].box)->part != GLAY_TABLE_BOX_WRAPPER) {
     return false;
   }
@@ -2600,8 +2603,13 @@ static bool canvas_items(Make * m) {
   const PFrag * root = &m->frags[0];
   GLAY_PhysicalRect canvas = rect_of(root->x, root->y, root->width, root->height);
   const bool page = page_of(m, &canvas);
-  return item(m, GLAY_PAINT_CANVAS, GLAY_PAINT_PHASE_ROOT, 0, m->root_box, root->f, 0, canvas) &&
-      (!page || page_item(m, GLAY_PAINT_PAGE_BORDERS, canvas));
+  if (!item(m, GLAY_PAINT_CANVAS, GLAY_PAINT_PHASE_ROOT, 0, m->root_box, root->f, 0, canvas)) {
+    return false;
+  }
+  if (glay__box_roots(m->boxes[m->root_box].box)) {
+    m->list->items[m->list->count - 1].box = glay__box_root_element(m->env->root_box);
+  }
+  return !page || page_item(m, GLAY_PAINT_PAGE_BORDERS, canvas);
 }
 
 /* The painting of piece `piece`, a stacking context's, and of all that is in it. */

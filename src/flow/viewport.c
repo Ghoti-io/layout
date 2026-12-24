@@ -556,6 +556,25 @@ static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal 
   return GLAY_OK;
 }
 
+/* The margin boxes of the root element's fragment boxes, in `round` at `at`, as far as they go inline: from the origin into `*out`, whose block
+   size stays. The margins are as specified, as those of the one box of a root element are. */
+static GLAY_Result viewport_inline_ends(ViewportLocal * l, const GLAY_FlowProps * props, const GLAY_Fragment * round, GLAY_LogicalOffset at, GLAY_LogicalRect * out,
+    GLAY_Error * error) {
+  for (size_t i = 0; i < glay_fragment_child_count(round); i++) {
+    const GLAY_Fragment * f = glay_fragment_child(round, i);
+    const GLAY_Unit from = glay_unit_add(at.inline_offset, glay_fragment_child_offset(round, i).inline_offset, &l->clamped);
+    GLAY_Unit end = glay_unit_add(from, glay_fragment_size_in(f, &l->flow).inline_size, &l->clamped);
+    GLAY_Margin is, ie, bs, be;
+    const GLAY_Result r = glay__read_margins(props, glay__block_style_of(glay_fragment_box(f)), &l->flow, l->icb.inline_size, &is, &ie, &bs, &be, &l->clamped, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    end = glay_unit_add(end, ie.value, &l->clamped);
+    out->size.inline_size = glay_unit_max_of(out->size.inline_size, end);
+  }
+  return GLAY_OK;
+}
+
 /* The boxes of the top layer, the initial containing block's beside the root's (CSS Positioned Layout 4): absolutely or
    fixed positioned, their static position the block's start. */
 static GLAY_Result viewport_top(ViewportLocal * l, const GLAY_Box * root, GLAY_Error * error) {
@@ -723,7 +742,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       l->scrollport.block_size = space->available_block;
     }
     else {
-      glay__overflow_read_viewport(props, vd->style, !root ? NULL : glay__block_style_of(root), env, &l->ov);
+      glay__overflow_read_viewport(props, vd->style, !root ? NULL : glay__block_style_of(glay__box_root_element(box)), env, &l->ov);
       l->inline_bar = glay__overflow_inline(&l->ov, &l->flow) == GLAY_OVERFLOW_SCROLL;
       l->block_bar = glay__overflow_block(&l->ov, &l->flow) == GLAY_OVERFLOW_SCROLL;
       viewport_icb(l, env);
@@ -943,6 +962,13 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       margin.offset.inline_offset = zero;
       margin.offset.block_offset = zero;
       glay__logical_rect_union(&area, &margin, &l->clamped);
+      if (glay__box_roots(root)) {
+        /* (Its boxes' block-end margins are in the box round them.) */
+        if ((r = viewport_inline_ends(l, props, rf, at, &margin, error)) != GLAY_OK) {
+          return r;
+        }
+        glay__logical_rect_union(&area, &margin, &l->clamped);
+      }
     }
     if (shows && glay__overflow_inline(&l->ov, &l->flow) == GLAY_OVERFLOW_AUTO && !l->inline_bar &&
         glay_unit_cmp(glay_unit_add(area.offset.inline_offset, area.size.inline_size, &l->clamped), l->icb.inline_size) > 0) {

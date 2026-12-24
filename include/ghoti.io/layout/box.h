@@ -280,6 +280,18 @@ GLAY_API bool glay_box_math_text(const GLAY_Box * box);
  */
 GLAY_API bool glay_box_text_source(const GLAY_Box * box, const void ** node, size_t * offset);
 
+/**
+ * The box round the content that a fragment box shows a part of.
+ *
+ * An element with `continue: fragments` has as many boxes as its content needs, and what is in them is not among their children: it is one
+ * tree of boxes, or one for each of the styles that `::nth-fragment()` gives it, and each fragment box shows a part of one. The box
+ * round it is anonymous. glay_box_parent() leads from it to the first of the fragment boxes that show it.
+ *
+ * @param box The box; may be NULL.
+ * @return That box, or NULL where `box` is no fragment box.
+ */
+GLAY_API const GLAY_Box * glay_box_fragment_content(const GLAY_Box * box);
+
 #ifdef __cplusplus
 }
 #endif

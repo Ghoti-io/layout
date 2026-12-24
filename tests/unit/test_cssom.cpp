@@ -647,6 +647,15 @@ TEST(Cssom, AScrollTimelineIsItsContainersScroll) {
   EXPECT_EQ(d.read("#o", "opacity"), "0.9");
 }
 
+// The viewport's scrolling is the root element's where that has fragment boxes too: 2000 high in a viewport of 800.
+TEST(Cssom, TheRootScrollsWithFragmentBoxes) {
+  Doc d("<div id=r class=t></div>", kAnimate + "html{continue:fragments} #r{animation-timeline:scroll(root);height:2000px}");
+  d.lay();
+  d.scrolls.block[d.page.el("html")] = 300;
+  glay_cssom_scrolled(d.cssom.c);
+  EXPECT_EQ(d.read("#r", "opacity"), "0.25");
+}
+
 TEST(Cssom, AViewTimelineIsTheSubjectsPlaceInItsContainer) {
   // Unlike before and after the subject, so that neither edge stands for the other.
   const std::string content = "<div style=height:200px></div><div id=%s class=t></div><div style=height:400px></div>";

@@ -440,7 +440,7 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
       goto done;
     }
   }
-  if (w->level_count && glay__gen_fragments_on(&c->props, style)) {
+  if ((w->level_count || !c->embedded) && glay__gen_fragments_on(&c->props, style)) { /* (an embedded root is the rectangle it is laid out in) */
     if ((r = may_be_region(w, n, GLAY_PSEUDO_NONE, style, true, &divided, error)) != GLAY_OK) {
       goto done;
     }

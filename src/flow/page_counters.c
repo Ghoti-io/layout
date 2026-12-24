@@ -160,7 +160,7 @@ static uint64_t line_point(const GLAY_Fragment * on, const GLAY_Box * box) {
    break". */
 static uint64_t point_of(const GLAY_InlineEnv * inl, const GLAY_Box * icb, const GLAY_BreakToken * from, const GLAY_Fragment * on) {
   if (!from) {
-    const GLAY_Box * root = glay_box_first_child(icb);
+    const GLAY_Box * root = glay__box_root_element(icb);
     return root ? glay__box_point(root, false) + 1 : 0;
   }
   for (;;) {
