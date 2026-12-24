@@ -1045,7 +1045,11 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
         cs->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
       }
     }
-    if (b->from && (l->floats.ask.cleared || l->floats.beside.on) && glay_unit_cmp(cs->fragmentainer.block_offset, b->within.block_size) >= 0) {
+    /* Floats alone put it lower than the start. They end, so that one that goes to the next fragmentainer has more room at last. (What has no
+       formatting context of its own has a margin that adjoins the break, and moves only from the very end.) */
+    if ((l->floats.ask.cleared || l->floats.beside.on) &&
+        (glay_unit_cmp(cs->fragmentainer.block_offset, b->within.block_size) >= 0 ||
+            (!glay__block_shares_context(l->child) && glay_unit_cmp(cs->fragmentainer.block_offset, glay_unit_zero()) > 0))) {
       cs->fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
     }
     if (cs->fragmentainer_start && !glay__block_shares_context(l->child)) {

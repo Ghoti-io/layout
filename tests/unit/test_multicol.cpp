@@ -406,6 +406,19 @@ TEST(Multicol, ABoxBesideASpanningBoxCountsNoBlankAboveIt) {
   }
 }
 
+// A float fills the first column, so that what is under it is at the column's end and has no room: it is in the next column under the rest of the
+// float, or, where that has too little room for what no break divides, in the one after (both browsers).
+TEST(Multicol, WhatIsUnderAFloatThatFillsTheFirstColumn) {
+  const std::string f = "<div style='float:left;width:5px;height:100px'></div>", u = high(100, "u", "contain:size");
+  const std::string table = "<div style='display:table;width:100%;table-layout:fixed;border-spacing:0'><div style='display:table-row'><div style='display:table-cell'>";
+  const auto doc = [&f](const std::string & x) { return cols("columns:4;column-gap:0;column-fill:auto;width:300px;height:60px", f + x); };
+  for (const std::string & x : {table + u + "</div></div></div>", "<div id=x style='display:flow-root;width:100%'>" + u + "</div>", "<div id=x style='display:grid;width:100%'>" + u + "</div>",
+           "<div id=x style='clear:left'>" + u + "</div>", "<div style='clear:left'>" + table + u + "</div></div></div></div>"}) {
+    EXPECT_EQ(places(doc(x), "u"), "150,0 75x100") << x;
+    EXPECT_TRUE(x.find("id=x") == std::string::npos || places(doc(x), "x") == "150,0 75x100") << x << places(doc(x), "x");
+  }
+}
+
 // A legend is the upper border of its fieldset, whose padding box starts under it: in a later column than the fieldset where the legend is higher
 // than what is left of its first. What is positioned is where it is with one long column.
 TEST(Multicol, APaddingBoxThatStartsInALaterColumn) {
