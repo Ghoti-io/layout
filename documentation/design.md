@@ -3855,10 +3855,15 @@ box its text is in, up through every box whose `text-decoration-line` is not
 element's, so each is counted at its own box), to the nearest atomic inline,
 whose ancestors' decorations do not reach its content. On the first formatted
 line a `::first-line` that decorates is one more, just inside its element, as
-a record with `first_line` set. An atomic inline and a marker have no list.
+a record with `first_line` set. An atomic inline and an outside marker have no list, nor what is in
+the marker, which is out of flow; an inside one is an inline box as any.
 The list is a run's `decorations` in the text accessor ("The text accessor for
 painting", below), each record naming the box and the style that decorates, which
-the painter draws from with the face's metrics. On a `display: contents` element,
+the painter draws from with the face's metrics. It names the box whose font that
+is too (`font_box`): the box itself where it is an inline box of the text's block
+container, else that block container, because a decoration of a block, or of an
+inline box that a block splits, is propagated to the anonymous inline box of the
+block the text is in (2.1). Chromium does that; Firefox keeps the outer box's. On a `display: contents` element,
 which has no box, it does nothing: decorations "have no effect on descendants
 when specified on an element with display: contents" (CSS Text Decoration 4,
 2.1).

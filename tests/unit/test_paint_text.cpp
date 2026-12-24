@@ -763,6 +763,58 @@ TEST(PaintText, ADecorationSaysWhichSideItsLanguageUnderlines) {
   }
 }
 
+// CSS Text Decoration 4, 2.1: a decoration of a block, or of an inline box that a block split, goes to the anonymous inline box of the block the text is
+// in, whose font it takes; one of an inline box in that block keeps its own. An outside marker is out of flow, and no decoration reaches it.
+TEST(PaintText, ADecorationTakesTheFontOfTheBlockTheTextIsInOrOfTheInlineBoxThatHasIt) {
+  const struct {
+    const char * html;
+    std::vector<std::string> fonts; // of the decorations of the run "AA", innermost first: the id of the box
+  } cases[] = {
+      {"<div id=d class=u><h1 id=h>AA</h1></div>", {"h"}},
+      {"<div id=d class=u>AA</div>", {"d"}},
+      {"<div id=d class=u><span>AA</span></div>", {"d"}},
+      {"<div id=d class=u><h1 id=h class=u><span id=s class=u><b>AA</b></span></h1></div>", {"s", "h", "h"}},
+      {"<div><span id=s class=u>B<h1 id=h>AA</h1></span></div>", {"h"}},
+      {"<div class=u><span id=i class=u style='display:inline-block'>AA</span></div>", {"i"}},
+      {"<ul class=u><li id=l class=u>AA</ul>", {"l", "l"}},
+      {"<ul class=u><li id=l class=u style='list-style-position:inside'>AA</ul>", {"l", "l"}},
+  };
+  for (const auto & k : cases) {
+    SCOPED_TRACE(k.html);
+    Page p(k.html, std::string(kBase) + ".u{text-decoration:underline}ul{list-style:'M'}");
+    Context cx(p);
+    Laid d;
+    ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+    const bool inside = std::string(k.html).find("inside") != std::string::npos;
+    size_t met = 0;
+    std::set<const GLAY_Fragment *> lines; // (a marker and its text are two items of one line)
+    for (const auto * item : d.texts()) {
+      if (!lines.insert(item->fragment).second) {
+        continue;
+      }
+      GLAY_LineText lt;
+      ASSERT_TRUE(glay_fragment_line_text(item->fragment, &lt));
+      for (size_t j = 0; j < lt.run_count; j++) {
+        GLAY_TextRun run;
+        ASSERT_TRUE(glay_text_run(item->fragment, j, &run));
+        const std::string text(lt.text + run.run->start, run.run->end - run.run->start);
+        if (text == "M") {
+          EXPECT_EQ(run.decoration_count, inside ? 2u : 0u);
+        }
+        if (text != "AA") {
+          continue;
+        }
+        met++;
+        ASSERT_EQ(run.decoration_count, k.fonts.size());
+        for (size_t n = 0; n < k.fonts.size(); n++) {
+          EXPECT_EQ(glay_box_node(run.decorations[n].font_box), p.el(("#" + k.fonts[n]).c_str())) << n;
+        }
+      }
+    }
+    EXPECT_EQ(met, 1u);
+  }
+}
+
 // A decoration is a box on the run, with the style that decorates, and the geometry is layout-inline's, clipped to the line.
 TEST(PaintText, DecorationsNameTheBoxesAndTheirStyles) {
   Page p("<p id=p>AA <span id=u>BB</span> CC</p>",

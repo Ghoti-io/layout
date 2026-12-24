@@ -52,6 +52,7 @@ static size_t decorating(const GLAY_InlineEnv * env, const GLAY_Box * box, GLAY_
         out[count].box = k;
         out[count].style = s;
         out[count].first_line = false;
+        out[count].font_box = k;
         out[count].underline_right = glay__underline_right(glay__inline_lang(env, k));
       }
       count++;

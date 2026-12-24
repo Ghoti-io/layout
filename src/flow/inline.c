@@ -2862,10 +2862,11 @@ static GLAY_Result deco_add(const GLAY_Allocator * a, Holder * h, size_t * total
   return GLAY_OK;
 }
 
-/* Whether no box round `k` decorates what is in it (CSS Text Decoration 4, 2.1; for a `table` in quirks mode the Quirks Mode
-   Standard, 3.11, as in Firefox and not in Chromium). */
+/* Whether no box round `k` decorates what is in it (CSS Text Decoration 4, 2.1: decorations "are not propagated to floating and absolutely
+   positioned descendants", nor to an outside ::marker, which is out of flow as they are, CSS Lists 3, 3.5; for a `table` in quirks mode the
+   Quirks Mode Standard, 3.11, as in Firefox and not in Chromium). */
 static bool decorations_end(const GLAY_InlineEnv * env, const GLAY_Box * k) {
-  return glay__inline_atomic(env, k) || glay__box_out_of_flow(k) || (glay__box_html(k)->table && !glay_box_anonymous(k));
+  return glay__inline_atomic(env, k) || glay__box_out_of_flow(k) || glay__inline_outside_marker(env, k) || (glay__box_html(k)->table && !glay_box_anonymous(k));
 }
 
 /* What a decoration reaches `box` from: the inline box that a block-level box broke, else the box it is in: a decoration of an inline box is
@@ -2903,6 +2904,16 @@ static const GLAY_Box * decorating(const GLAY_InlineEnv * env, const GLAY_Box * 
   return found;
 }
 
+/* Whether `k` is one of the boxes from `from` up to `block`, without it. */
+static bool in_block(const GLAY_Box * k, const GLAY_Box * from, const GLAY_Box * block) {
+  for (const GLAY_Box * x = from; x && x != block; x = glay_box_parent(x)) {
+    if (x == k) {
+      return true;
+    }
+  }
+  return false;
+}
+
 static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
   Build * b = &p->b;
   Holder * h = p->h;
@@ -2916,8 +2927,12 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
   for (size_t i = 0; i < b->count; i++) {
     const GLAY_Box * k = b->info[i].box;
     h->deco_start[i] = total;
+    const GLAY_Box * block = k;
     if (k && !b->info[i].own) {
       k = glay_box_parent(k);
+    }
+    while (block && glay__inline_level(b->env, block) && !(block != b->info[i].box && glay__inline_atomic(b->env, block))) {
+      block = glay_box_parent(block);
     }
     /* A ::first-line that decorates is met at a box of its own, so there every box is looked at. */
     for (; k && (each || (k = decorating(b->env, k)) != NULL); k = decorated_from(k)) {
@@ -2928,6 +2943,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
         d.box = b->first->of;
         d.style = b->first->style;
         d.first_line = true;
+        d.font_box = NULL;
         d.underline_right = glay__underline_right(glay__inline_lang(b->env, d.box));
         if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
           return r;
@@ -2939,6 +2955,7 @@ static GLAY_Result decorations_make(Para * p, GLAY_Error * error) {
         d.box = k;
         d.style = ks;
         d.first_line = false;
+        d.font_box = in_block(k, b->info[i].box, block) ? k : block;
         d.underline_right = glay__underline_right(glay__inline_lang(b->env, k));
         if ((r = deco_add(a, h, &total, &cap, d, error)) != GLAY_OK) {
           return r;

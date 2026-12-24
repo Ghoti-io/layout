@@ -80,6 +80,10 @@ typedef struct GLAY_TextDecoration {
   /** In a column, `text-underline-position` with neither `left` nor `right` puts the underline on the right: `box` is in
    * Japanese, Korean or Mongolian (CSS Text Decoration 4, the default style sheet's rules by language). */
   bool underline_right;
+  /** The box whose font the lines have their thickness, their place and their percentages of (glay_box_style()); NULL with `first_line`, whose
+   * style has it. It is `box` where that is an inline box of the text's block container, and else the block container, whose own anonymous
+   * inline box the decoration is propagated to (CSS Text Decoration 4, 2.1). */
+  const GLAY_Box * font_box;
 } GLAY_TextDecoration;
 
 /** @brief One edge's `text-overflow` mark on a line (CSS Overflow 4), as ::GLAY_TextOverflow has it. */
