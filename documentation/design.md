@@ -554,7 +554,7 @@ by hand, in the same way.
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P8 | pages are built (§18) |
-| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions"), `continue: discard` (§17, "Discarded content"), regions and overflow fragments (§21) are built |
+| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions"), `continue: discard` (§17, "Discarded content"), regions and overflow fragments (§21), and footnotes (§18) are built |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
@@ -586,6 +586,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
 | 7.Z3, 7.Z4, 7.Z5 | `wrap-flow` and `wrap-through`; page floats; footnotes |
+| 7.Z5b | footnotes at the foot of a column, or in vertical text; a footnote area elsewhere than at the foot of the page |
 | 7.Z6, 7.Z7, 7.Z8 | `block-step-*` and `line-height-step`; line grids; `shape-inside` and `border-boundary` |
 | 7.PT1 to 7.PT4 | layout-paint's part: floats; tables; fragments; pages |
 | 7.F8, 7.T9, 7.B8, 7.M5 | the conformance suites' failures, each fixed or ruled on |
@@ -8215,6 +8216,30 @@ is in a box has changed, the boxes are made again. The page of a target is found
 showed otherwise makes `glay_context_pages_settled()` false, and the pages laid out next have the new one. A document can be written that never settles (the
 number that puts a chapter on page 2 is so long that it does so), so the caller stops after a few passes and has a reference that is wrong by then. A link that leads nowhere is an
 error whose handling the specification leaves open, and shows nothing.
+
+**Footnotes** (`page_notes.c`; CSS Generated Content for Paged Media 3, "Footnotes"). No browser has them, and the text says of its own algorithm that it is missing, so
+what follows names what was chosen. An element of `float: footnote` makes no box where it is. Its `::footnote-call` does, and what is in it counts there, as in a
+running element. Its own boxes are in a tree of the page its call is on, under a block container with the style of `@footnote`, `::footnote-marker` first in it.
+In a layout that is not in pages, on a flex or grid item, on a positioned element and on a pseudo-element `float` makes no footnote, and the box is where it was.
+
+A page is laid out until its footnotes have room. The document's part gets the height of the page area without what the page before left over. The footnotes whose calls are
+on the page are found as a string's place is, and their boxes made. If they have room below that part the page stands. Otherwise the part gets less: as much as leaves
+room for the footnotes of the most lines that can have them all below, and then of the next line if one of its footnotes can begin there and go on at the next page.
+`footnote-policy: line` and `block` rule out the last: the line, or the paragraph, goes to the next page. A line that is the first on its page stays, whatever its footnotes'
+policy. A break before a line is made by giving the part less room, so `orphans`, `widows` and `break-inside` hold as at any page's end. The part only gets smaller, so this ends,
+and `GLAY_Limits::max_restarts` bounds it.
+
+What is left over is first in the next page's area. A footnote whose turn does not come because one before it is not at its end waits too ("may place the footnote body on
+a later page"). Where the document has no room beside what is left over, the page has footnotes alone, and so do the pages after the document's end. The area
+is at most 80% of the page area unless `@footnote` has a `max-height` ("user agents may set a default max-height"), which does not hold on a page of footnotes alone. Percentages of
+the page area's height, and the initial containing block's, are of the document's part.
+
+The `footnote` counter is made on the root element and incremented by each footnote unless `counter-increment` names it, as `list-item` is. A page context that resets or
+sets it has the first footnote called on it, or on a later page, begin from there. Which page that is on is known after the last page, so the numbers settle as cross-references do.
+`footnote-display: compact` puts footnotes on one line where two neighbors of inline content alone fit on it together.
+
+A page with footnotes is always laid out again. An area that is itself floated or positioned elsewhere, or of vertical text, footnotes in a document of vertical text, and
+footnotes at the foot of a column are refused.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
 page, and up to three of the page box: its background, first of all and over the whole page and its bleed area; its borders, over the canvas,

@@ -922,6 +922,7 @@ void glay_context_destroy(GLAY_Context * c) {
   glay__counters_destroy(c->page_counters);
   glay__counters_destroy(c->counters);
   c->a->free_fn(c->a->ctx, c->inherited);
+  c->a->free_fn(c->a->ctx, c->note_starts);
   c->a->free_fn(c->a->ctx, c->restyled);
   c->a->free_fn(c->a->ctx, c->top);
   c->a->free_fn(c->a->ctx, c->twin_blocks);
@@ -1937,6 +1938,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   Place out_of_ruby, legend_place_in, legacy_place;
   bool fieldset = false, legend = false;
   bool independent = false, scroll = false, embedded_root = false;
+  GLAY_NoteDisplay note = GLAY_NOTE_NONE;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
   if (given) {
@@ -2150,9 +2152,27 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       if (glay__is_keyword(v, "none") || (is_root && floats_beside(v))) {
         /* The viewport floats the root element (viewport.c). It is no out-of-flow box of a block container. */
       }
+      else if (glay__is_keyword(v, "footnote")) {
+        /* "An element becomes a footnote by applying float: footnote to that element" (CSS Generated Content for Paged Media 3, 2.2): not a
+           pseudo-element, nor the root, which has nothing to be called from. Without pages there is no footnote area, and in a page's margin the
+           content of a page is not the document's: it stays where it is. */
+        const bool element = pseudo == GLAY_PSEUDO_NONE && !is_root;
+        c->running = c->running || element;
+        if (element && c->paging && n == c->running_node && c->running_note != GLAY_NOTE_NONE) {
+          note = c->running_note;
+        }
+        else if (element && c->paging && (!c->running_node || c->running_note != GLAY_NOTE_NONE)) {
+          if (glay__page_note_able(c, style)) {
+            gmark_css_computed_free(style);
+            memset(out, 0, sizeof *out);
+            out->footnote = true;
+            return GLAY_OK;
+          }
+          r = glay__gen_refuse(c, n, pseudo, "float: footnote in a document of vertical text, or with float-reference: column", "7.Z5b", error);
+        }
+      }
       else if (!floats_beside(v)) {
-        r = glay__is_keyword(v, "footnote") ? glay__gen_refuse(c, n, pseudo, "float: footnote", "7.Z5", error)
-                                            : glay__gen_refuse(c, n, pseudo, "float: a page float", "7.Z4", error);
+        r = glay__gen_refuse(c, n, pseudo, "float: a page float", "7.Z4", error);
       }
       else {
         out->oof = GLAY_OOF_FLOAT;
@@ -2161,6 +2181,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
         goto done;
       }
     }
+  }
+  if (note == GLAY_NOTE_INLINE && !out->part) {
+    /* "placed in the footnote area as an inline element". (markup blockified it, as it does all that floats.) */
+    display.kind = display.kind == GLAY_DISPLAY_BLOCK ? GLAY_DISPLAY_INLINE : display.kind == GLAY_DISPLAY_FLOW_ROOT ? GLAY_DISPLAY_INLINE_BLOCK : display.kind;
   }
   if (place && place->item && !out->top && !embedded_root && pseudo != GLAY_PSEUDO_NONE) {
     /* Blockified, as every item is (CSS Flexbox 1, 4). markup knows the parent box of a ::before and an ::after; a scroll
@@ -3733,6 +3757,9 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
 static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   const Frame * f = &c->frames[count - 1];
   GLAY_Result r = GLAY_OK;
+  if (count == 1 && c->paging && !c->running_node) {
+    glay__counters_footnotes(c->counters);
+  }
   if (f->fragment && c->regions.flows[flowed(c, f->node)->into].frame) {
     /* A fragment box after the one its element's content went into the flow from: the element's counters and its marker were met there. */
     return glay__counters_element(c->counters, &c->props, NULL, false, error);
@@ -3742,10 +3769,18 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   }
   /* What is in an element with no box is in the box around that element, and the counters it makes are for what follows in
      that box: the Working Group had counters go by the box tree (csswg-drafts #674), as both pinned browsers do here. */
+  if (f->pseudo == GLAY_PSEUDO_NONE) {
+    glay__page_note_counts(c, f->node);
+  }
   if (f->kind != FRAME_CONTENTS && (r = glay__counters_element(c->counters, &c->props, f->style, f->list_item,
            error)) != GLAY_OK) {
     return r;
   }
+  if (f->node == c->running_node && f->pseudo == GLAY_PSEUDO_NONE && c->running_note != GLAY_NOTE_NONE && !f->skips &&
+      (r = glay__gen_marker(c, count - 1, NULL, GLAY_PSEUDO_FOOTNOTE_MARKER, f->style, error)) != GLAY_OK) {
+    return r;
+  }
+  f = &c->frames[count - 1];
   if ((r = glay__gen_scroll_marker(c, count, count - 1, f->node, f->pseudo, f->style,
            f->kind == FRAME_CONTENTS ? GLAY_POSITION_STATIC : glay__position(&c->props, f->style),
            f->pseudo == GLAY_PSEUDO_NONE && top_rendered(c, f->node, f->style), error)) != GLAY_OK) {
@@ -3860,6 +3895,12 @@ static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Pla
     }
     if ((r = glay__gen_element(c, n, np, flow, false, GLAY_FILL_NONE, &at, &m, error)) != GLAY_OK) {
       break;
+    }
+    if (m.footnote) {
+      kid = false; /* its call has no kids */
+      if ((r = glay__gen_element(c, n, GLAY_PSEUDO_FOOTNOTE_CALL, flow, false, GLAY_FILL_NONE, &at, &m, error)) != GLAY_OK) {
+        break;
+      }
     }
     if (m.part && m.part != GLAY_TABLE_BOX_WRAPPER) {
       if (!in_inline) {
@@ -4027,6 +4068,9 @@ static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLA
         break;
       }
       gmark_css_computed_free(m.style);
+      if (m.footnote) {
+        break; /* its call is in the line the run-in would be in */
+      }
       if (!m.makes_box && !m.contents) {
         continue;
       }
@@ -4779,6 +4823,13 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         WALK_NEXT(n, np);
         break;
       }
+      if (made.footnote) {
+        if ((r = glay__page_note_meet(c, count, n, error)) != GLAY_OK) {
+          goto fail;
+        }
+        WALK_NEXT(n, np);
+        break;
+      }
       if (notes && (r = glay__page_names_meet(c, c->frames, count, n, &made, error)) != GLAY_OK) {
         gmark_css_computed_free(made.style);
         goto fail;
@@ -4859,6 +4910,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           }
         }
         glay__box_set_html(b, &bh);
+        if (np == GLAY_PSEUDO_NONE) {
+          glay__page_note_counts(c, n);
+        }
         if ((r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK ||
             (made.style_contain && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) ||
             (r = glay__counters_element(c->counters, &c->props, made.style, made.list_item, error)) != GLAY_OK ||
@@ -5237,34 +5291,63 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   return GLAY_OK;
 }
 
-GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY_Error * error) {
-  GLAY_BoxTree * const boxes = c->boxes;
-  GLAY_Counters * const counters = c->counters;
-  const bool regions = c->regions.on;
-  const size_t twins = c->twin_count;
+/* The boxes of element `n` in frame 0, whose counters begin as the context's have been set. */
+static GLAY_Result running_one(GLAY_Context * c, GLAY_Node n, GLAY_NoteDisplay note, GLAY_Error * error) {
   size_t count = 1;
-  Frame fr;
   GLAY_Result r;
-  c->boxes = glay__box_tree(in);
-  c->counters = c->page_counters;
-  c->regions.on = false; /* (what goes into a named flow there was refused where it was met) */
   c->running_node = n;
+  c->running_note = note;
   c->runin_count = 0;
   c->runin_target = NULL;
   c->runin_target_pseudo = GLAY_PSEUDO_NONE;
   c->runin_emitting = n; /* a run-in goes into no box after it */
+  return (r = walk_loop(c, &count, 1, n, GLAY_PSEUDO_NONE, error)) != GLAY_OK || (r = glay__gen_table_end(c, 0, error)) != GLAY_OK
+             ? r
+             : glay__counters_finish(c->counters, glay__gen_counter_images, c, error);
+}
+
+GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, const GLAY_RunningIn * list, size_t count, GLAY_RunningFn before, void * user, GLAY_Error * error) {
+  GLAY_BoxTree * const boxes = c->boxes;
+  GLAY_Counters * const counters = c->counters;
+  const bool regions = c->regions.on;
+  const size_t twins = c->twin_count;
+  Frame fr;
+  GLAY_Result r = GLAY_OK;
   glay__gen_leads_drop(c);
   c->lead_box = NULL;
   memset(&fr, 0, sizeof fr);
-  fr.node = c->tree->parent(c->tree->user, n);
   fr.kind = FRAME_BLOCK;
   fr.box = in;
   fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(in);
   fr.mixed = true;
-  if ((r = glay__gen_push(c, 0, &fr, error)) == GLAY_OK && (r = walk_loop(c, &count, 1, n, GLAY_PSEUDO_NONE, error)) == GLAY_OK &&
-      (r = glay__gen_table_end(c, 0, error)) == GLAY_OK && (r = glay__counters_finish(c->counters, glay__gen_counter_images, c, error)) == GLAY_OK) {
-    r = glay__gen_check_boxes(c, in, false, error);
+  for (size_t i = 0; r == GLAY_OK && i < count; i++) {
+    /* (`before` sets the counters up from the document's.) */
+    if ((r = before(user, i, error)) != GLAY_OK) {
+      break;
+    }
+    c->boxes = glay__box_tree(in);
+    c->counters = c->page_counters;
+    c->regions.on = false; /* (what goes into a named flow there was refused where it was met) */
+    fr.node = c->tree->parent(c->tree->user, list[i].node);
+    if (!i) {
+      r = glay__gen_push(c, 0, &fr, error);
+    }
+    else {
+      c->frames[0].node = fr.node;
+      /* Two inline footnotes would be one word, had they nothing between them. */
+      r = list[i].note == GLAY_NOTE_INLINE && list[i - 1].note == GLAY_NOTE_INLINE
+              ? text_given(c, 0, fr.node, fr.style, " ", 1, glay_box_style_version(in), error) : GLAY_OK;
+    }
+    r = r != GLAY_OK ? r : running_one(c, list[i].node, list[i].note, error);
+    c->runin_emitting = NULL;
+    c->running_node = NULL;
+    c->running_note = GLAY_NOTE_NONE;
+    c->regions.on = regions;
+    c->counters = counters;
+    c->boxes = boxes;
   }
+  c->boxes = glay__box_tree(in);
+  r = r != GLAY_OK ? r : glay__gen_check_boxes(c, in, false, error);
   glay__gen_fl_cancel(c);
   glay__gen_leads_drop(c);
   glay__gen_table_clear(c);
@@ -5272,10 +5355,6 @@ GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY
     r = glay__gen_line_twins(c, c->twin_blocks[i], error);
   }
   c->twin_count = twins;
-  c->runin_emitting = NULL;
-  c->running_node = NULL;
-  c->regions.on = regions;
-  c->counters = counters;
   c->boxes = boxes;
   return r;
 }

@@ -58,14 +58,33 @@ typedef struct GLAY_PageCounters {
   size_t count, cap;
 } GLAY_PageCounters;
 
+/** The boxes of the footnotes that are called on one page, and those of them that are left for the next one (page_notes.c). */
+typedef struct GLAY_NoteGroup GLAY_NoteGroup;
+typedef struct GLAY_NoteRest GLAY_NoteRest;
+
 /** What a layout context keeps of a page beside its box. */
 typedef struct GLAY_PageRecord {
   GLAY_PageCounters after;                       /**< The counters of page contexts as the page leaves them to the next. */
   GLAY_BoxTree * boxes[GLAY_PAGE_MARGIN_BOXES];  /**< A tree for each margin box of the page last laid out, NULL for none. */
   uint64_t sum;                                  /**< Of what is in them. */
   bool running;                                  /**< A running element is in one of them. */
-  double extent, moved;                          /**< Its page area's extent along the pages, px, and GLAY_PageReach::moved. */
+  double extent, moved;                          /**< The extent of the document's part of its page area along the pages, px, and GLAY_PageReach::moved. */
+  GLAY_BoxTree * notes;                          /**< The footnote area's box, NULL for none; */
+  GLAY_NoteGroup ** groups;                      /**< whose footnotes are in it (page_notes.c); */
+  size_t group_count;
+  GLAY_NoteRest * rest;                          /**< and what of them goes on at the next page. */
+  size_t rest_count;
+  bool ended;                                    /**< The document is at its end there, and only what is left of footnotes or was moved is on the pages after. */
+  bool resets_notes;                             /**< Its page context sets the `footnote` counter, to this: */
+  int64_t notes_from;
 } GLAY_PageRecord;
+
+/** The sizes of a footnote area: its content box's width, and what its margins, borders and padding take of the height; and its `height`, `min-height` and `max-height`. */
+typedef struct GLAY_NotesArea {
+  GLAY_Unit width, outside;
+  GLAY_Unit height, least, most;
+  bool given, has_most;
+} GLAY_NotesArea;
 
 /** How far a page's contents go past its area along the pages (page_reach.c). */
 GLAY_Result glay__page_reach(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GLAY_Fragment * area, GLAY_PageReach * out, GLAY_Error * error);
@@ -75,6 +94,10 @@ typedef struct GLAY_PageMargins {
   GLAY_PageRecord now;
   GLAY_LayoutRefusal * refusals; /**< What was refused in them, in making them or in laying them out. */
   size_t refusal_count, refusal_cap;
+  GLAY_LayoutResult ** noted;    /**< What is in the footnote area, and how far down in its content box. */
+  GLAY_Unit * noted_at;
+  size_t noted_count;
+  GLAY_Unit notes_height;        /**< That box's height. */
 } GLAY_PageMargins;
 
 /** One axis of a page box: the page, its two margins, its padding and border together, and what is left for the page area. */
@@ -161,6 +184,17 @@ typedef struct GLAY_PagePlace {
   bool sought;             /**< `after` is known: */
   const GLAY_Box * after;  /**< of an element with no box in a block container of blocks, the box it would come after. */
 } GLAY_PagePlace;
+/** One pair of a `string-set`, a running element or a footnote. */
+struct GLAY_PageName {
+  GLAY_Node node;
+  GMARK_CSS_Computed_Style * style;  /**< The element's, a reference: `name` and `value` are in it. */
+  const GMARK_CSS_Value * name;      /**< NULL for a footnote. */
+  const GMARK_CSS_Value * value;     /**< Its `<content-list>`; NULL: none, but it is taken out of the flow. */
+  size_t value_count;
+  GLAY_PagePlace place;              /**< A footnote's is its call's. */
+  bool footnote;
+  size_t outer;                      /**< It is in the footnote that is one less than this in the list; 0: in none. */
+};
 /** Where the `i`th target of the cross-references is, NULL while that is not known; how many there are. */
 size_t glay__page_refs_places(GLAY_Context * c, size_t i, GLAY_PagePlace ** out);
 /** The text of element `n`, of the style `style`, as `string-set` has it: `what` is "text", "first-letter", "before", "after" or "marker".
@@ -176,8 +210,28 @@ GLAY_Node glay__page_running_node(const GLAY_Context * c, const GMARK_CSS_Value 
  */
 GLAY_Result glay__page_counters_string(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * page, const GMARK_CSS_Value * list, size_t count,
     GLAY_PageCounters * all, GLAY_Error * error);
-/** Set the context's `page_counters` up for a running element that was at `at`: the document's counters there, and in them those of the page. */
-GLAY_Result glay__page_counters_running(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * shown, GLAY_PageCounters * all, GLAY_Error * error);
+/** Set the context's `page_counters` up for a running element that was at `at`: the document's counters there, and in them those of the page, without the one
+    of the name `but` (NULL: with all, and `pages` counts as read). */
+GLAY_Result glay__page_counters_running(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * shown, const char * but, GLAY_PageCounters * all, GLAY_Error * error);
+
+/**
+ * Lay out the document's part on the page `c` is laying out, whose page area is `width` by `height`, with its footnotes and what the page before left of
+ * those before it. `*out` is that part (glay__page_area()), in the first `*room` of the page area; NULL where there is none: with `document` false, or where
+ * footnotes take the page. The footnotes and their area are left in `margins`.
+ */
+GLAY_Result glay__page_notes_settle(GLAY_Context * c, const GLAY_Environment * env, const GMARK_CSS_Computed_Style * style, GLAY_Unit width, GLAY_Unit height,
+    bool spread, bool document, GLAY_PageMargins * margins, GLAY_LayoutResult ** out, GLAY_Unit * room, bool * clamped, GLAY_Error * error);
+/** The sizes of the footnote area `box` in a page area `width` by `height` (page_margin.c); and the area itself in `builder`, the page's, at the foot of its page
+    area, which is at `area`. */
+GLAY_Result glay__page_notes_room(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_Box * box, GLAY_Unit width, GLAY_Unit height,
+    GLAY_NotesArea * out, bool * clamped, GLAY_Error * error);
+GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * builder,
+    bool * clamped, GLAY_Error * error);
+void glay__page_notes_free(GLAY_Context * c, GLAY_PageRecord * record);
+/** The document's part on this page (page.c), in a page area `width` by `height`: from `from`, NULL for its start. `spread`: a spread ends with it; `followed`:
+    pages follow though it ends here. */
+GLAY_Result glay__page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height, bool spread, bool followed, const GLAY_BreakToken * from,
+    GLAY_LayoutResult ** out, GLAY_Error * error);
 
 /** Free what `margins` still holds; and what `record` does. */
 void glay__page_margins_free(GLAY_Context * c, GLAY_PageMargins * margins);

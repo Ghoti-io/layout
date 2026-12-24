@@ -135,6 +135,9 @@ typedef struct ViewAsk {
 typedef struct GLAY_PageName GLAY_PageName; /* page_strings.c */
 typedef struct GLAY_PageRef GLAY_PageRef;   /* page_refs.c */
 
+/** How a footnote is placed in the footnote area. */
+typedef enum GLAY_NoteDisplay { GLAY_NOTE_NONE = 0, GLAY_NOTE_BLOCK, GLAY_NOTE_INLINE } GLAY_NoteDisplay;
+
 struct GLAY_Context {
   const GLAY_StyledTree * tree;
   const GMARK_CSS_Registry * registry;
@@ -231,6 +234,7 @@ struct GLAY_Context {
      are being made for a margin box, NULL for none. */
   GLAY_PageName * page_names;
   size_t page_name_count, page_name_cap;
+  size_t page_name_moved; /* those that are not strings */
   const GLAY_Box * page_name_first;
   GLAY_Counters * name_counters;
   /* What the cross-references lead to, by element, with what they show (page_refs.c); and once the last page is laid out, whether one showed what is
@@ -240,9 +244,13 @@ struct GLAY_Context {
   size_t * ref_at; /* a table by element of `ref_slots`, a power of 2: 1 + the index in `refs` */
   size_t ref_slots;
   bool refs_off, refs_told;
-  bool running;
+  bool running;     /* (or a footnote) */
   bool paged_boxes; /* the boxes were made for pages */
   GLAY_Node running_node;
+  /* While that is a footnote (page_notes.c), the way it is shown; and by element, sorted, what the `footnote` counter is before each footnote that a page begins to count again. */
+  GLAY_NoteDisplay running_note;
+  struct GLAY_NoteStart * note_starts;
+  size_t note_start_count;
   /* The positioned boxes that begin on an earlier page than the one that found them: those the pages being laid out are told of, and those that
      these found; and page 1 of these, how old the document was, and the version of its style (page.c, "what the pages before told"). */
   GLAY_PlacedBoxes * page_told, * page_found;
@@ -415,6 +423,7 @@ typedef struct Made {
   bool frameset;   /* an HTML frameset's (glay__gen_frameset_boxes()) */
   bool columns;    /* a multi-column container: its content goes into a box of its own in it (glay__gen_columns_box()) */
   bool running;    /* a running element of a document in pages: no box where it is */
+  bool footnote;   /* a footnote of one: no box where it is but its ::footnote-call's */
 } Made;
 
 /** One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -980,8 +989,26 @@ const GMARK_CSS_Value * glay__page_running(const GLAY_Context * c, const GMARK_C
     its named strings, or the running element it is, are noted. */
 GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t depth, GLAY_Node n, const Made * made, GLAY_Error * error);
 void glay__page_names_free(GLAY_Context * c);
-/** The boxes of running element `n` in `in`, a margin box's, with the counters of `page_counters` (context.c). */
-GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY_Error * error);
+/** Footnote `n`, of which `made` says so, is met as glay__page_names_meet() has it, or in the boxes of the footnote it is in: its call is made in its place, and what
+    the rest of it does to the counters is done. */
+GLAY_Result glay__page_note_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error);
+/** Whether an element of the style `style`, whose `float` is `footnote`, is one that can be shown. */
+bool glay__page_note_able(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
+/** The next element the context's counters are given is `n`: where that is the footnote whose boxes are being made, glay__counters_footnote(). */
+void glay__page_note_counts(GLAY_Context * c, GLAY_Node n);
+/** The last page is laid out: find where the pages begin the `footnote` counter again. */
+GLAY_Result glay__page_notes_paged(GLAY_Context * c, GLAY_Error * error);
+/** What the `footnote` counter is before the footnote `n`, where a page begins it again; NULL: what it was. */
+const int64_t * glay__page_note_start(const GLAY_Context * c, GLAY_Node n);
+/** An element whose boxes are made out of the document's; `note`: it is a footnote. */
+typedef struct GLAY_RunningIn {
+  GLAY_Node node;
+  GLAY_NoteDisplay note;
+} GLAY_RunningIn;
+/** The `i`th is about to be made: set `page_counters` up for it. */
+typedef GLAY_Result (*GLAY_RunningFn)(void * user, size_t i, GLAY_Error * error);
+/** The boxes of `count` elements in `in`, which is a margin box's or a footnote area's, with the counters of `page_counters` (context.c). */
+GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, const GLAY_RunningIn * list, size_t count, GLAY_RunningFn before, void * user, GLAY_Error * error);
 
 /* ---- page_refs.c ---- */
 

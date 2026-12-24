@@ -267,8 +267,8 @@ const char * glay__pseudo_selector(GLAY_Pseudo pseudo, size_t * length) {
   case GLAY_PSEUDO_COLUMN_SCROLL_MARKER: s = "::column::scroll-marker"; break;
   case GLAY_PSEUDO_DETAILS_CONTENT_COLUMN: s = "::details-content::column"; break;
   case GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER: s = "::details-content::column::scroll-marker"; break;
-  case GLAY_PSEUDO_FOOTNOTE_CALL:
-  case GLAY_PSEUDO_FOOTNOTE_MARKER: s = NULL; break; // markup has no selector for them
+  case GLAY_PSEUDO_FOOTNOTE_CALL: s = "::footnote-call"; break;
+  case GLAY_PSEUDO_FOOTNOTE_MARKER: s = "::footnote-marker"; break;
   case GLAY_PSEUDO_PAGE:
   case GLAY_PSEUDO_PAGE_TOP_LEFT_CORNER:
   case GLAY_PSEUDO_PAGE_TOP_LEFT:
@@ -308,10 +308,9 @@ static bool details_content(GLAY_Pseudo pseudo) {
       pseudo == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER;
 }
 
-// Whether no element has a style for `pseudo`: a footnote's parts, which markup has no selector for, and a page's boxes,
-// whose styles are not an element's.
+// Whether no element has a style for `pseudo`: a page's boxes, whose styles are not an element's.
 static bool never_styled(GLAY_Pseudo pseudo) {
-  return pseudo >= GLAY_PSEUDO_FOOTNOTE_CALL;
+  return pseudo >= GLAY_PSEUDO_PAGE;
 }
 
 // The default summary of a details, or its ::marker: markup styles it apart from any selector
@@ -1137,12 +1136,14 @@ static const char * margin_name(GLAY_Pseudo area) {
   case GLAY_PSEUDO_PAGE_LEFT_BOTTOM: return "left-bottom";
   case GLAY_PSEUDO_PAGE_LEFT_MIDDLE: return "left-middle";
   case GLAY_PSEUDO_PAGE_LEFT_TOP: return "left-top";
+  case GLAY_PSEUDO_PAGE_FOOTNOTES: return "footnote";
   default: return NULL;
   }
 }
 
 /* "User agents must behave as though the values in the following table were established by rules in the UA default style sheet" (CSS Paged
-   Media 3, table 2). */
+   Media 3, table 2). And of the footnote area "user agents may set a default max-height value" (CSS Generated Content for Paged Media 3, 2.5):
+   some of the text is on every page. */
 static const char * margin_defaults(const char * margin) {
   static const struct {
     const char * name, * css;
@@ -1163,6 +1164,7 @@ static const char * margin_defaults(const char * margin) {
       {"bottom-center", "text-align:center;vertical-align:middle"},
       {"bottom-right", "text-align:right;vertical-align:middle"},
       {"bottom-right-corner", "text-align:left;vertical-align:middle"},
+      {"footnote", "max-height:80%"},
   };
   for (size_t i = 0; i < sizeof table / sizeof *table; i++) {
     if (strcmp(table[i].name, margin) == 0) {
@@ -1211,6 +1213,7 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
     const char * margin, const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out, bool * found, GLAY_Error * error) {
   const GLAY_Allocator * al = a->allocator;
   const char * defaults = margin ? margin_defaults(margin) : NULL;
+  const bool always = margin && strcmp(margin, "footnote") == 0; /* (notes need no rule to be shown) */
   GMARK_CSS_Style_Entry * entries = NULL;
   char * text = NULL;
   size_t blocks = 0, bytes = 0;
@@ -1242,7 +1245,7 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
         at += length;
       }
     }
-    if (!blocks || fill) {
+    if ((!blocks && !always) || fill) {
       break;
     }
     bytes = at;
@@ -1254,7 +1257,7 @@ static GLAY_Result page_compute(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Set 
       return fail(error, GLAY_ERR_OOM, "Out of memory gathering the declarations of a page", NULL);
     }
   }
-  if (blocks || !margin) {
+  if (blocks || !margin || always) {
     GMARK_CSS_Style_Options options;
     memset(&options, 0, sizeof options); /* the entries alone: a page has no attributes, and no selector matches it */
     if (defaults) {
@@ -1331,7 +1334,7 @@ static GLAY_Result cb_page_style(void * user, const GMARK_CSS_Page_Context * pag
   GLAY_Result r;
   *out = NULL;
   if ((r = page_rules(a, &set, version, error)) != GLAY_OK || (area != GLAY_PSEUDO_PAGE && !margin)) {
-    return r; /* (markup has no rule for a footnote area) */
+    return r;
   }
   count = set ? gmark_css_atrule_set_page_collect(set, page, NULL, 0) : 0;
   if (count) {

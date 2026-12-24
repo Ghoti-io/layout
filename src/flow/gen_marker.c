@@ -343,6 +343,15 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
   if (r != GLAY_OK || !style) {
     return r;
   }
+  if (pseudo == GLAY_PSEUDO_FOOTNOTE_MARKER) {
+    /* "This pseudo-element behaves like a ::marker pseudo-element", but that "the default style should include list-style-position: inside", which is its own
+       and not its element's; and no list style gives it a content. */
+    originating = style;
+    if (glay__is_keyword(gmark_css_computed_root(style, c->props.content), "normal")) {
+      gmark_css_computed_free(style);
+      return GLAY_OK;
+    }
+  }
   if (!glay__marker_generates(&c->props, style, originating)) {
     gmark_css_computed_free(style);
     return GLAY_OK;

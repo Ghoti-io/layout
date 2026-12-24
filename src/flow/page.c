@@ -475,8 +475,7 @@ static GLAY_Result pages_find(GLAY_Context * c, const GLAY_LayoutResult * res, G
   return r != GLAY_OK ? r : glay__placed_join(c->a, &c->page_found, found, NULL, error);
 }
 
-/* The document's part on this page, in a page area `width` by `height`: from `from`, NULL for its start. `spread`: a spread ends with it. */
-static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height, bool spread, bool followed, const GLAY_BreakToken * from,
+GLAY_Result glay__page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY_Unit width, GLAY_Unit height, bool spread, bool followed, const GLAY_BreakToken * from,
     GLAY_LayoutResult ** out, GLAY_Error * error) {
   const GLAY_Box * icb = glay_box_tree_root(c->boxes);
   const bool lines = gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
@@ -513,7 +512,7 @@ static GLAY_Result page_area(GLAY_Context * c, const GLAY_Environment * env, GLA
     glay_layout_result_unref(first);
   }
   *out = res;
-  return r != GLAY_OK ? r : pages_find(c, res, error);
+  return r;
 }
 
 /* What the page's own answer depends on besides the document: the caller's size, and the environment. */
@@ -539,7 +538,8 @@ static bool page_stands(const GLAY_Context * c, const GLAY_Paging * p, const GLA
   if (!was || was->size < sizeof *was || !was->result || p->in->number > c->page_box_count || !c->page_boxes[p->in->number - 1] ||
       glay_fragment_box(glay_layout_result_fragment(was->result)) != c->page_boxes[p->in->number - 1] ||
       memcmp(was->safe_inset, p->in->safe_inset, sizeof was->safe_inset) != 0 || was->styled != version || was->context.first != now->first ||
-      was->context.blank != now->blank || was->context.side != now->side || !glay_layout_result_admits(was->result, key)) {
+      was->context.blank != now->blank || was->context.side != now->side || !glay_layout_result_admits(was->result, key) ||
+      (p->in->number > 1 && c->page_records[p->in->number - 2].rest_count)) {
     return false;
   }
   for (int i = 0; i < 4; i++) {
@@ -609,7 +609,8 @@ static GLAY_Result page_done(GLAY_Context * c, const GLAY_Paging * p, GLAY_Error
   if (!p->next) {
     c->page_total_off = c->page_total_read && c->page_total != p->in->number;
     c->page_total = p->in->number;
-    return glay__page_refs_paged(c, error);
+    const GLAY_Result r = glay__page_notes_paged(c, error);
+    return r != GLAY_OK ? r : glay__page_refs_paged(c, error);
   }
   return GLAY_OK;
 }
@@ -652,7 +653,8 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   GLAY_Box * box = NULL;
   GLAY_PageMargins margins;
   uint64_t version = 0;
-  bool clamped = false;
+  GLAY_Unit room;
+  bool clamped = false, noted;
   GLAY_Result r;
   if (p->in->after && !glay__break_token_of(p->in->after, icb)) {
     return glay__gen_fail(error, GLAY_ERR_INVALID, "The break token is not of this document as it is now: start again from page 1", "after");
@@ -703,24 +705,29 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   }
   p->width = x.page;
   p->height = y.page;
+  memset(&margins, 0, sizeof margins);
   /* (On a page left blank is what is fixed to every page, if anything is.) */
-  if ((!p->context.blank || glay__break_token_holds(p->in->after)) &&
-      ((r = page_area(c, env, x.content, y.content, p->context.side == recto, false, p->in->after, &res, error)) != GLAY_OK ||
-          (r = glay__page_reach(&c->props, c->a, glay_layout_result_fragment(res), &reach, error)) != GLAY_OK)) {
+  if ((r = glay__page_notes_settle(c, env, style, x.content, y.content, p->context.side == recto, !p->context.blank || glay__break_token_holds(p->in->after),
+           &margins, &res, &room, &clamped, error)) != GLAY_OK ||
+      (res && ((r = pages_find(c, res, error)) != GLAY_OK || (r = glay__page_reach(&c->props, c->a, glay_layout_result_fragment(res), &reach, error)) != GLAY_OK))) {
     glay_layout_result_unref(res);
+    glay__page_margins_free(c, &margins);
     return r;
   }
-  c->page_records[p->in->number - 1].extent = glay_unit_to_px(gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL ? y.content : x.content);
+  noted = margins.noted_count || margins.now.rest_count || (p->in->number > 1 && c->page_records[p->in->number - 2].rest_count);
+  c->page_records[p->in->number - 1].extent = glay_unit_to_px(gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL ? room : x.content);
   c->page_records[p->in->number - 1].moved = reach.moved;
-  if (res && !p->context.blank && !glay_fragment_break_token(glay_layout_result_fragment(res)) && moved_past(c, p->in->number)) {
-    /* The document ends here and something moved is on the pages after, which the last one has to say. */
+  if (res && !p->context.blank && !glay_fragment_break_token(glay_layout_result_fragment(res)) && (margins.now.rest_count || moved_past(c, p->in->number))) {
+    /* The document ends here and something moved is on the pages after, or what is left of footnotes, which the last one has to say. */
+    margins.now.ended = true;
     glay_layout_result_unref(res);
     res = NULL;
-    if ((r = page_area(c, env, x.content, y.content, p->context.side == recto, true, p->in->after, &res, error)) != GLAY_OK) {
+    if ((r = glay__page_area(c, env, x.content, room, p->context.side == recto, true, p->in->after, &res, error)) != GLAY_OK || (r = pages_find(c, res, error)) != GLAY_OK) {
+      glay_layout_result_unref(res);
+      glay__page_margins_free(c, &margins);
       return r;
     }
   }
-  memset(&margins, 0, sizeof margins);
   memset(&all, 0, sizeof all);
   all.size.inline_size = x.page;
   all.size.block_size = y.page;
@@ -733,7 +740,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     p->next = p->context.blank ? NULL : glay_break_token_ref((GLAY_BreakToken *)glay__mutable(glay_fragment_break_token(on)));
     r = glay_fragment_builder_add_child(b, on, area, error);
   }
-  if (p->context.blank) {
+  if (p->context.blank || (r == GLAY_OK && !res)) { /* (footnotes may have the page to themselves) */
     p->next = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(p->in->after));
   }
   if (r == GLAY_OK) {
@@ -746,7 +753,8 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     border.size.block_size = glay_unit_sub(glay_unit_sub(y.page, y.start, &clamped), y.end, &clamped);
     glay__fragment_builder_set_bare(b, border);
     if ((r = glay__page_margins_make(c, res ? glay_layout_result_fragment(res) : NULL, style, &margins, error)) == GLAY_OK) {
-      r = glay__page_margins_lay(c, env, &margins, &x, &y, b, &clamped, error);
+      r = glay__page_notes_place(c, env, &margins, &content, b, &clamped, error);
+      r = r != GLAY_OK ? r : glay__page_margins_lay(c, env, &margins, &x, &y, b, &clamped, error);
     }
     glay_fragment_builder_set_clamped(b, clamped);
   }
@@ -790,8 +798,8 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   if (r == GLAY_OK && p->in->number == 1) {
     page_first(c, *out, p->made, version);
   }
-  if (c->page_told) {
-    p->made = 0; /* it does not stand: what it was told is of this layout */
+  if (c->page_told || noted) {
+    p->made = 0; /* it does not stand: what it was told is of this layout, and so are its footnotes */
   }
   return r;
 }

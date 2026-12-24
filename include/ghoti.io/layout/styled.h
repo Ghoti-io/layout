@@ -611,7 +611,7 @@ typedef struct GLAY_StyledTree {
    * width and height the caller of the layout gives pages, in CSS px: viewport units in these rules, and in what they inherit from the root, are of it, since
    * those of the document are of an area these rules decide (`viewport`). On
    * ::GLAY_OK `*out` is retained for layout, which releases it with gmark_css_computed_free(); a page context always has a
-   * style, and NULL is a margin box no rule names. `*version` is as for `style`. Asked only by a layout in pages, which is
+   * style, and so does a footnote area, which is asked for where a page has footnotes; NULL is a margin box no rule names. `*version` is as for `style`. Asked only by a layout in pages, which is
    * refused naming `page_style` without it.
    */
   GLAY_Result (*page_style)(void * user, const GMARK_CSS_Page_Context * page, GLAY_Pseudo area, const GLAY_Unit size[2],

@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 137 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 316 |
+| implemented | 318 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -416,8 +416,8 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `font-variation-settings` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-weight` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `font-width` | css-fonts | inline | 3 | - | implemented (not-a-length, not-a-length) | yes |  |
-| `footnote-display` | css-gcpm | layout | 7.Z5 | - | refused |  | paged media |
-| `footnote-policy` | css-gcpm | layout | 7.Z5 | - | refused |  | paged media |
+| `footnote-display` | css-gcpm | layout | 7.Z5 | - | implemented (not-a-length, not-a-length) |  | paged media |
+| `footnote-policy` | css-gcpm | layout | 7.Z5 | - | implemented (not-a-length, not-a-length) |  | paged media |
 | `forced-color-adjust` | css-color-adjust | paint | - | 5 |  |  |  |
 | `frame-sizing` | css-sizing-4 | layout | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `gap` | css-gaps | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |

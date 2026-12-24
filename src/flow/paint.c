@@ -504,9 +504,17 @@ int32_t glay__paint_z(const GLAY_FlowProps * props, const GLAY_Box * box, bool *
   return style ? z_value(gmark_css_computed_root(style, props->z_index), set) : 0;
 }
 
-/* Whether `box` is a page-margin box, which is in none of the document's boxes. (What it contains is of its pseudo-element too.) */
-static bool margin_box(const GLAY_Box * box) {
-  return box && !glay_box_parent(box) && glay__pseudo_page_margin(glay_box_pseudo(box));
+/* Whether `box` holds the footnotes of one page: the root of a tree of its own, that is in the fragment of a footnote area. */
+static bool notes_box(const Make * m, const GLAY_Box * box) {
+  return box && !glay_box_parent(box) && glay_box_anonymous(box) && box != m->env->root_box && !glay__box_flow_root(box) &&
+         glay_box_mode(box) != m->env->viewport_mode;
+}
+
+/* Whether `box` is a page-margin box, a page's footnote area or what is in that, which are in none of the document's boxes. (What it contains is of
+   its pseudo-element too.) */
+static bool margin_box(const Make * m, const GLAY_Box * box) {
+  return notes_box(m, box) ||
+         (box && !glay_box_parent(box) && (glay__pseudo_page_margin(glay_box_pseudo(box)) || glay__pseudo_page_notes(glay_box_pseudo(box))));
 }
 
 /* What `box`, the next of `scope` in tree order, is painted as, appended to the boxes. */
@@ -543,11 +551,11 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
   /* (What a table's style makes of it as a whole is its wrapper's, and not again its grid's. A column is a box that nothing is in but
      a background, shown in cells that are not its own: neither its `opacity` nor its `position` is of any effect, in both browsers.) */
   const GLAY_TableBoxPart part = glay__box_table(box)->part;
-  if (margin_box(box)) {
+  if (margin_box(m, box)) {
     /* "'z-index' always affects page-margin boxes as if they were positioned elements", and each is a stacking context (CSS Paged Media 3,
        "Page Backgrounds and Painting Order"). What else would make one does not apply. */
     bool has_z;
-    b->z = z_value(gmark_css_computed_root(style, env->props->z_index), &has_z);
+    b->z = z_value(gmark_css_computed_root(style, env->props->z_index), &has_z); /* (footnotes are after their area, whose style they have) */
     b->unit = UNIT_CONTEXT;
   }
   else if (b->styled && part != GLAY_TABLE_BOX_GRID && part != GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_COLUMN_GROUP) {
@@ -843,8 +851,13 @@ static bool read_document(Make * m) {
   }
   for (size_t i = 0; i < glay_fragment_child_count(m->list->root); i++) {
     const GLAY_Box * box = glay_fragment_box(glay_fragment_child(m->list->root, i));
-    if (margin_box(box) && !read_boxes(m, scope, box, NULL)) {
+    if (margin_box(m, box) && !read_boxes(m, scope, box, NULL)) {
       return false;
+    }
+    for (size_t k = 0; box && glay__pseudo_page_notes(glay_box_pseudo(box)) && k < glay_fragment_child_count(glay_fragment_child(m->list->root, i)); k++) {
+      if (!read_boxes(m, scope, glay_fragment_box(glay_fragment_child(glay_fragment_child(m->list->root, i), k)), NULL)) {
+        return false;
+      }
     }
   }
   return true;
@@ -1476,7 +1489,7 @@ static bool read_fragments(Make * m) {
     GLAY_PhysicalRect page;
     /* (What is fixed to a page and extends outside the page's area "will not print": CSS Positioned Layout 3, 2.1.) */
     size_t under = at.parent == NONE               ? 0
-                   : margin_box(box) || (at.unscrolled && !at.fixed) ? m->frags[at.parent].node
+                   : (margin_box(m, box) && !notes_box(m, box)) || (at.unscrolled && !at.fixed) ? m->frags[at.parent].node
                    : at.fixed                      ? (page_of(m, &page) ? m->frags[0].content : 0)
                                                    : m->frags[at.parent].content;
     if (at.within) { /* its containing block's fragment is before it in the same one: what is done to what is in that is done to it */
@@ -2737,7 +2750,7 @@ static bool walk_margins(Make * m, bool under) {
   size_t count = 0, cap = 0;
   bool ok = false;
   for (size_t i = 0; i < m->box_count; i++) {
-    if (margin_box(m->boxes[i].box) && (m->boxes[i].z < 0) == under && m->boxes[i].first_piece != NONE) {
+    if (margin_box(m, m->boxes[i].box) && (m->boxes[i].z < 0) == under && m->boxes[i].first_piece != NONE) {
       PUSH(m, Margin, list, count, cap, o);
       if (!o) {
         goto done;

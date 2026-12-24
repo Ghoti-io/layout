@@ -52,7 +52,7 @@ struct Printed {
 
 // `was`: the pages of the same document from before a change; `later`: how wide the pages after the first are, if not as that one; `safe`: the
 // inset the printer leaves blank at the top, and 1px, 2px and 3px less clockwise from there.
-Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0, double safe = 0, int passes = 8) {
+Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t most = 40, const Printed * was = nullptr, double later = 0, double safe = 0, int passes = 8, double second = 0) {
   GLAY_Environment env = viewport(480, 288);
   Printed out;
   while (out.pages.size() < most) {
@@ -62,7 +62,7 @@ Printed print(GLAY_Context * c, double width = 400, double height = 400, size_t 
     in.size = sizeof in;
     page.size = sizeof page;
     in.number = static_cast<uint32_t>(out.pages.size() + 1);
-    in.width = U(later > 0 && !out.pages.empty() ? later : width);
+    in.width = U(second > 0 && out.pages.size() == 1 ? second : later > 0 && !out.pages.empty() ? later : width);
     in.height = U(height);
     for (int i = 0; safe > 0 && i < 4; i++) {
       in.safe_inset[i] = U(safe - i);
@@ -1846,8 +1846,8 @@ TEST(Page, ContainersThatGoAndWhatGoesWithThem) {
   for (const Case & k : {
            Case{"@container c (width>1px){.i{display:contents}}@container i (width>1px){.q{height:50px}}", "a 2:0,50+30x20", "", 3},
            Case{".q{float:footnote}@container c (width>1px){.q{float:none}}", "a 2:0,50+30x20", "", 2},
-           Case{".q{float:footnote}@container c (width>1px){.q{height:30px}}", "", "float: footnote", 2},
-           Case{"@container c (width>1px){.q{float:footnote}}", "", "float: footnote", 2},
+           Case{".q{float:footnote}@container c (width>1px){.q{height:30px}}", "a 2:0,370+30x30", "", 2},
+           Case{"@container c (width>1px){.q{float:footnote}}", "a 2:0,380+30x20", "", 2},
        }) {
     Page p(far + q + "<div style='height:450px'></div>", sheet + k.sheet);
     Context cx(p);
@@ -2302,6 +2302,284 @@ TEST(Page, ACrossReferenceFollowsAChange) {
   EXPECT_EQ(text_in(glay_fragment_box(glay_layout_result_fragment(r))), "One 0OneTwo");
   glay_layout_result_unref(r);
   EXPECT_EQ(words(print(cx.c)), "[One 1] [One 1]");
+}
+
+// What the notes of each page say, each page's in brackets: the text of the boxes that are in its footnote area.
+std::string notes(const Printed & all) {
+  std::string out;
+  for (const GLAY_Page & p : all.pages) {
+    const GLAY_Fragment * page = glay_layout_result_fragment(p.result);
+    out += out.empty() ? "[" : " [";
+    for (size_t i = 0; i < glay_fragment_child_count(page); i++) {
+      const GLAY_Fragment * area = glay_fragment_child(page, i);
+      if (glay_fragment_box(area) && glay_box_pseudo(glay_fragment_box(area)) == GLAY_PSEUDO_PAGE_FOOTNOTES) {
+        for (size_t k = 0; k < glay_fragment_child_count(area); k++) {
+          out += (k ? "+" : "") + text_in(glay_fragment_box(glay_fragment_child(area, k)));
+        }
+      }
+    }
+    out += "]";
+  }
+  return out;
+}
+
+// CSS Generated Content for Paged Media 3, "Footnotes"; no browser has any of it. Pages of ten lines of ten letters.
+const char * const kNotes = "@page{size:100px;margin:0}html,body,p{margin:0}html{font:10px/10px Ahem;orphans:1;widows:1}i{float:footnote}";
+
+// "The bottom margin edge of the footnote area is positioned so that it touches the bottom of the page area", and "Footnote elements from a given page are placed in the
+// footnote area of that page in document order".
+TEST(Page, FootnotesAreAtTheFootOfThePageOfTheirCalls) {
+  struct Case {
+    const char * sheet, * body, * at, * text;
+  };
+  const char * const one = "<p id=a>X<i id=f>n</i></p>";
+  for (const Case & k : std::vector<Case>{
+           {"", one, "a 1:0,0+100x10 | f 1:0,90+100x10", "[1. n]"},
+           {"", "<p id=a>X<i id=f>n</i></p><p id=b>X<i id=g>o</i><i id=h>p</i></p>", "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:0,70+100x10 | g 1:0,80+100x10 | h 1:0,90+100x10", "[1. n2. o3. p]"},
+           {"@page{margin:10px;@footnote{border-top:2px solid;margin:5px 7px 3px 1px;padding:4px 0 0 2px}}", one, "a 1:10,10+80x10 | f 1:13,77+70x10", "[1. n]"},
+           {"@page{@footnote{height:30px}}", one, "a 1:0,0+100x10 | f 1:0,70+100x10", "[1. n]"},
+           {"@page{@footnote{min-height:30px;width:50px;margin-left:auto}}", one, "a 1:0,0+100x10 | f 1:50,70+50x10", "[1. n]"},
+           {"@page{@footnote{margin-left:20%;font-size:20px}}", one, "a 1:0,0+100x10 | f 1:20,90+80x10", "[1. n]"},
+           // Of each page its own, wherever the call is: in a cell, in columns, in a float, in what is positioned, in a list, in an inline box.
+           {"p+p{break-before:page}", "<p id=a>X<i id=f>n</i></p><p id=b>X<i id=g>o</i></p>", "a 1:0,0+100x10 | b 2:0,0+100x10 | f 1:0,90+100x10 | g 2:0,90+100x10", "[1. n] [2. o]"},
+           {"table{border-spacing:0}td{padding:0}", "<table><tr><td>X<i id=f>n</i><td>X<i id=g>o</i></table>", "f 1:0,80+100x10 | g 1:0,90+100x10", "[1. n2. o]"},
+           {"section{columns:2;column-gap:0;height:20px}", "<section>X<i id=f>n</i><br>X<br>X<i id=g>o</i></section>", "f 1:0,80+100x10 | g 1:0,90+100x10", "[1. n2. o]"},
+           {"b{float:right}u{position:absolute;bottom:0}", "<b>X<i id=f>n</i></b><u>X<i id=g>o</i></u><em>X<i id=h>p</i></em>", "f 1:0,70+100x10 | g 1:0,80+100x10 | h 1:0,90+100x10", "[1. n2. o3. p]"},
+           // With no call it is where that would be; and its call may be a block.
+           {"i::footnote-call{content:none}p+p{break-before:page}", "<p>X</p><p>X<i id=f>n</i></p>", "f 2:0,90+100x10", "[] [1. n]"},
+           {"i::footnote-call{display:block}p+p{break-before:page}", "<p>X</p><p>X<i id=f>n</i></p>", "f 2:0,90+100x10", "[] [1. n]"},
+           // One that is in another: its call is in that, and it comes after.
+           {"", "<p>X<i id=f>n<i id=g>o</i></i></p>", "f 1:0,80+100x10 | g 1:0,90+100x10", "[1. n22. o]"},
+           // Its counters and its strings are those of its place in the document.
+           {"i{counter-increment:c}i::before{content:counter(c)}p::before{content:counter(c)}", "<p>X<i id=f>n</i></p><p>X</p>", "f 1:0,90+100x10", "[1. 1n]"},
+           {"i::footnote-marker{content:none}", one, "a 1:0,0+100x10 | f 1:0,90+100x10", "[n]"},
+           // What is not one: it is where it was, as `float` is of no effect there; and in what is not a page there is none.
+           {"div{display:flex}", "<div><i id=f>n</i></div>", "f 1:0,0+10x10", "[]"},
+           {"i{position:absolute;top:30px}", "<div><i id=f>n</i></div>", "f 1:0,30+10x10", "[]"},
+           {"i{display:none}", one, "a 1:0,0+100x10", "[]"},
+       }) {
+    Page p(k.body, std::string(kNotes) + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    EXPECT_EQ(notes(all), k.text) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+  }
+}
+
+// "footnote-display": one under the other, one after the other, or so where two have room on a line.
+TEST(Page, FootnotesMayShareALine) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const three = "<p>X<i>n<b id=a></b></i><i>o<b id=b></b></i><i>pppp<b id=c></b></i></p>";
+  for (const Case & k : std::vector<Case>{
+           {"", three, "a 1:40,70+5x5 | b 1:40,80+5x5 | c 1:70,90+5x5"},
+           {"i{footnote-display:inline}", three, "a 1:40,80+5x5 | b 1:95,80+5x5 | c 1:70,90+5x5"},
+           {"@page{size:120px 100px}i{footnote-display:compact}", three, "a 1:40,80+5x5 | b 1:95,80+5x5 | c 1:70,90+5x5"},
+           {"@page{size:99px 100px}i{footnote-display:compact}", three, "a 1:40,70+5x5 | b 1:40,80+5x5 | c 1:70,90+5x5"},
+           {"@page{size:120px 100px}i{footnote-display:compact}", "<p>X<i>n<b id=a></b></i><i>o<b id=b></b><u style='display:block'>x</u></i></p>", "a 1:40,70+5x5 | b 1:40,80+5x5"},
+       }) {
+    Page p(k.body, std::string(kNotes) + "b{display:inline-block;width:5px;height:5px;vertical-align:top}" + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+  }
+}
+
+// How the page is shared: a footnote "must never be placed on a page before the footnote reference", and `footnote-policy` says what gives where it has no room on that page.
+TEST(Page, FootnotesAndTheTextShareThePage) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const last = "<div style='height:80px'></div><p id=a>X<i id=f></i></p>", * const two = "<div style='height:70px'></div><p id=a>X<br>X<i id=f></i></p>";
+  for (const Case & k : std::vector<Case>{
+           // It fits under its call, and takes the room of what comes after that.
+           {"i{height:20px}", "<div style='height:70px'></div><p id=a>X<i id=f></i></p><p id=b>X</p>", "a 1:0,70+100x10 | b 2:0,0+100x10 | f 1:0,80+100x20"},
+           // It does not: it goes on at the next page, or its line does, or its paragraph.
+           {"i{height:20px}", last, "a 1:0,80+100x10 | f 1:0,90+100x10 2:0,90+100x10"},
+           {"i{height:20px;footnote-policy:line}", last, "a 2:0,0+100x10 | f 2:0,80+100x20"},
+           {"i{height:20px;footnote-policy:line}", two, "a 1:0,70+100x19.98438 2:0,0+100x10 | f 2:0,80+100x20"},
+           {"i{height:20px;footnote-policy:block}", two, "a 2:0,0+100x20 | f 2:0,80+100x20"},
+           {"p{orphans:2}i{height:20px;footnote-policy:line}", two, "a 2:0,0+100x20 | f 2:0,80+100x20"},
+           // What cannot be divided goes with its line.
+           {"i{height:20px;break-inside:avoid}", last, "a 2:0,0+100x10 | f 2:0,80+100x20"},
+           // (But on the first line of a page it is the footnote that goes, to be divided where there is no other way.)
+           {"i{height:95px;break-inside:avoid}", "<p id=a>X<i id=f></i></p><p id=b style='height:85px'></p>", "a 1:0,0+100x10 | b 1:0,10+100x85 | f 2:0,5+100x95"},
+           // Where the page has a rest of the last one and text: the rest is first, and what follows it waits while it is not at its end.
+           {"@page{@footnote{max-height:20px}}i{height:50px}", "<p id=a>X<i id=f></i></p><p style='break-before:page'>X</p><p id=b>X<i id=g></i></p><p id=c style='break-before:page'>X</p>",
+               "a 1:0,0+100x10 | b 2:0,10+100x10 | c 3:0,0+100x10 | f 1:0,80+100x20 2:0,80+100x20 3:0,80+100x10 | g 3:0,90+100x10 4:0,60+100x40"},
+           // And where the text has no room beside it, it has the page to itself.
+           {"i{height:150px}", "<p id=a>X<i id=f></i></p><p id=b style='break-before:page;contain:size;height:40px'></p>", "a 1:0,0+100x10 | b 3:0,0+100x40 | f 1:0,20+100x80 2:0,30+100x70"},
+           // A row under a repeated header is the first of its page.
+           {"table{border-spacing:0}td{padding:0}i{height:95px;footnote-policy:line}",
+               "<table><thead><tr><td>X</thead><tr><td>X</td></tr><tr style='break-before:page'><td>X<i id=f></i></table>", "f 2:0,20+100x80 3:0,85+100x15"},
+           // One in another is on the page of that, though what comes after the call is on the next.
+           {"i{height:10px}b{display:inline-block;width:95px;height:10px;vertical-align:top}", "<div style='height:70px'></div><p id=a>X<i id=f><i id=g></i></i><b></b></p>", "a 1:0,70+100x10 2:0,0+100x10 | f 1:0,80+100x10 | g 1:0,90+100x10"},
+           // Of a line more there is no room; the area is as high as the lines that are there.
+           {"i{line-height:20px}b{display:inline-block;width:5px;height:5px;vertical-align:top}", "<div style='height:30px'></div><p id=a>X<i>x<br>y<b id=f></b><br>z</i></p>", "a 1:0,30+100x20 | f 1:10,80+5x5"},
+           // What is positioned does not go with a break: its footnote has the room there is.
+           {"u{position:absolute;bottom:0}i{height:20px}", "<p id=a>X<i id=f></i></p><u id=b>X<i id=g></i></u>", "a 1:0,0+100x10 | b 1:0,50+18.20312x10 | f 1:0,60+100x20 | g 1:0,80+100x20"},
+           // The area is no more than 80% of the page unless @footnote says so, but where there is nothing else on it.
+           {"i{height:150px}", "<p id=a>X<i id=f></i></p><p id=b>X</p>", "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:0,20+100x80 2:0,30+100x70"},
+           {"@page{@footnote{max-height:30px}}i{height:50px}", "<p id=a>X<i id=f></i></p><p id=b>X</p>", "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:0,70+100x30 2:0,80+100x20"},
+           {"@page{@footnote{max-height:none}}i{height:95px}", "<p id=a>X<i id=f></i></p>", "a 1:0,0+100x10 | f 1:0,10+100x90 2:0,95+100x5"},
+           // Two on a line and more than there is room for: what does not begin waits for the one before it.
+           {"i{height:60px}", "<p id=a>X<i id=f></i></p><p id=b>X<i id=g></i></p><p id=c>X</p>", "a 1:0,0+100x10 | b 1:0,10+100x10 | c 2:0,0+100x10 | f 1:0,20+100x60 | g 1:0,80+100x20 2:0,60+100x40"},
+           // A paragraph that is the first of the page stays, though its footnote is not to be divided.
+           {"i{height:95px;footnote-policy:block}", "<p id=a>X<i id=f></i></p><p id=b>X</p>", "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:0,20+100x80 2:0,85+100x15"},
+       }) {
+    Page p(k.body, std::string(kNotes) + "i{display:block}i::footnote-marker{content:none}" + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    EXPECT_TRUE(glay_context_pages_settled(cx.c)) << k.sheet << k.body;
+    const std::string said = notes(all); // (their boxes are good until the page is laid out again)
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+    EXPECT_EQ(notes(again), said) << k.sheet << k.body;
+  }
+}
+
+// "The footnote counter may be reset on each page": the value "should depend on the position of the footnote element in the document tree", so it runs on over what a page does not reset.
+TEST(Page, TheFootnoteCounterMayBeginAgainOnAPage) {
+  struct Case {
+    const char * sheet, * want;
+  };
+  const char * const body = "<p>X<i>a</i><i>b</i></p><p>X<i>c</i></p><p>X</p><p>X<i>d</i><i>e</i></p>";
+  for (const Case & k : std::vector<Case>{
+           {"", "[1. a2. b] [3. c] [] [4. d5. e]"},
+           {"@page{counter-reset:footnote}", "[1. a2. b] [1. c] [] [1. d2. e]"},
+           {"@page{counter-reset:footnote 4}", "[5. a6. b] [5. c] [] [5. d6. e]"},
+           {"@page:right{counter-reset:footnote}", "[1. a2. b] [3. c] [] [1. d2. e]"},
+           {"@page:first{counter-reset:other}@page:left{counter-set:footnote 9}", "[1. a2. b] [10. c] [] [10. d11. e]"},
+           {"i{counter-increment:footnote 2}", "[2. a4. b] [6. c] [] [8. d10. e]"},
+           {"i{counter-increment:none}", "[1. a2. b] [3. c] [] [4. d5. e]"},
+           {"html{counter-reset:footnote 10}", "[11. a12. b] [13. c] [] [14. d15. e]"},
+           {"i::footnote-marker{content:counter(footnote,lower-roman) counter(page) '/' counter(pages)}", "[i1/4aii1/4b] [iii2/4c] [] [iv4/4dv4/4e]"},
+           {"p:first-child i:first-child::footnote-marker{content:counter(pages)}", "[4a2. b] [3. c] [] [4. d5. e]"},
+       }) {
+    Page p(body, std::string(kNotes) + "p+p{break-before:page}" + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(notes(all), k.want) << k.sheet;
+    if (!*k.sheet) {
+      EXPECT_EQ(all.passes, 1); // nothing asked for the number of pages
+    }
+    EXPECT_TRUE(glay_context_pages_settled(cx.c)) << k.sheet;
+    // The call has the same number as its note.
+    EXPECT_NE(text_in(glay_fragment_box(glay_fragment_child(glay_layout_result_fragment(all.pages[0].result), 0))), "") << k.sheet;
+  }
+}
+
+// The box of a call may have others in it, as that of an image.
+TEST(Page, AFootnotesCallMayBeAnImage) {
+  Page p("<div style='height:80px'></div><p id=a>X<i id=f></i></p>",
+      std::string(kNotes) + "i{display:block;height:20px}i::footnote-marker{content:none}i::footnote-call{content:url(x.png) url(y.png)}", false, true);
+  GLAY_StyledTree with = *p.t();
+  with.viewport = nullptr;
+  with.image = [](void *, GLAY_Node, GLAY_Pseudo, const GMARK_CSS_Value *, bool * valid, GLAY_Replaced * out, GLAY_Error *) {
+    out->has_natural_width = out->has_natural_height = true;
+    out->natural_width = out->natural_height = U(5);
+    *valid = true;
+    return GLAY_OK;
+  };
+  p.tree = &with;
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(placed(p, all), "a 1:0,80+100x10 | f 1:0,90+100x10 2:0,90+100x10");
+}
+
+// They have no box in the document, and its pages are laid out again after a change of one.
+TEST(Page, FootnotesFollowAChange) {
+  Page p("<p id=a>X<i id=f style='height:10px'></i></p><p id=b style='break-before:page'>X</p>", std::string(kNotes) + "i{display:block}i::footnote-marker{content:none}", false, true);
+  GLAY_StyledTree bare = *p.t();
+  bare.viewport = nullptr;
+  p.tree = &bare;
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(placed(p, all), "a 1:0,0+100x10 | b 2:0,0+100x10 | f 1:0,90+100x10");
+  const auto change = [&](const char * style) {
+    ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#f"), nullptr, nullptr, "style", style, strlen(style)), GMARK_TREE_OK);
+    p.sync();
+    GLAY_Change one = {p.el("#f"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(cx.c, &one, 1, nullptr), GLAY_OK);
+  };
+  change("height:120px");
+  Printed more = print(cx.c, 400, 400, 40, &all);
+  EXPECT_EQ(placed(p, more), "a 1:0,0+100x10 | b 2:0,0+100x10 | f 1:0,20+100x80 2:0,60+100x40");
+  change("height:110px");
+  Printed less = print(cx.c, 400, 400, 40, &more);
+  EXPECT_EQ(placed(p, less), "a 1:0,0+100x10 | b 2:0,0+100x10 | f 1:0,20+100x80 2:0,70+100x30");
+  change("height:10px");
+  EXPECT_EQ(placed(p, print(cx.c, 400, 400, 40, &less)), "a 1:0,0+100x10 | b 2:0,0+100x10 | f 1:0,90+100x10");
+}
+
+// A page with footnotes is laid out again though nothing on it has changed: what goes on there is of the page before, and its number of pages of those after.
+TEST(Page, FootnotesOfAPageThatDidNotChange) {
+  // Page 2 has as much of the document at each width, and room for less of its footnote where it is narrow; page 3 has the rest, or none.
+  Page p("<p>X</p><p style='break-before:page'>X<i>x x x x x x x x x x x x x x x x x x x x x x x x x x x<b id=a></b></i></p><p style='break-before:page'>X</p>",
+      std::string(kNotes) + "@page{size:auto;@footnote{max-height:60px}}b{display:inline-block;width:5px;height:5px;vertical-align:top}", false, true);
+  Context cx(p);
+  Printed was = print(cx.c, 100, 100);
+  EXPECT_EQ(placed(p, was).substr(0, 4), "a 2:");
+  for (double width : {60., 100.}) {
+    Printed now = print(cx.c, 100, 100, 40, &was, 0, 0, 8, width);
+    Context fresh(p);
+    EXPECT_EQ(placed(p, now), placed(p, print(fresh.c, 100, 100, 40, nullptr, 0, 0, 8, width))) << width;
+    EXPECT_EQ(placed(p, now).substr(0, 4), width < 100 ? "a 3:" : "a 2:");
+    EXPECT_TRUE(now.pages.size() == 3 && now.pages[0].stands && !now.pages[2].stands) << width;
+    std::swap(was.pages, now.pages);
+  }
+
+  Page q("<p>X</p><p style='break-before:page'>X<i>n</i><i>m</i><i>o</i></p><div id=c style='break-before:page;height:20px'></div>", std::string(kNotes) + "i:first-child::footnote-marker{content:counter(pages)}", false, true);
+  GLAY_StyledTree bare = *q.t();
+  bare.viewport = nullptr;
+  q.tree = &bare;
+  Context cq(q);
+  Printed three = print(cq.c);
+  EXPECT_EQ(notes(three), "[] [3n2. m3. o] []");
+  const char * const style = "break-before:page;height:120px";
+  ASSERT_EQ(gmark_tree_element_set_attribute(q.el("#c"), nullptr, nullptr, "style", style, strlen(style)), GMARK_TREE_OK);
+  q.sync();
+  GLAY_Change change = {q.el("#c"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cq.c, &change, 1, nullptr), GLAY_OK);
+  EXPECT_EQ(notes(print(cq.c, 400, 400, 40, &three)), "[] [4n2. m3. o] [] []");
+}
+
+// There may be so many of them, with the running elements.
+TEST(Page, WhatIsTakenOutOfTheFlowIsLimited) {
+  Page p("<h1>A</h1><p>X<i>a</i><i>b</i></p>", std::string(kNotes) + "h1{position:running(h)}", false, true);
+  for (uint64_t most : {3u, 2u}) {
+    GLAY_Limits limits{};
+    limits.max_moved_boxes = most;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.tree = p.t();
+    o.registry = registry();
+    o.fonts = glay_test_fonts(true);
+    o.limits = &limits;
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    EXPECT_EQ(print(c).error.substr(0, 15), most == 3 ? "" : "max_moved_boxes");
+    glay_context_destroy(c);
+  }
+}
+
+// What is not built of them.
+TEST(Page, FootnotesThatAreRefused) {
+  for (const char * sheet : {"html{writing-mode:vertical-rl}", "i{float-reference:column}", "@page{@footnote{float:top}}", "@page{@footnote{position:absolute}}", "@page{@footnote{writing-mode:vertical-rl}}",
+           "@page{@footnote{width:min-content}}"}) {
+    Page p("<p>X<i>a</i></p>", std::string(kNotes) + sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_NE(all.error.find("footnote"), std::string::npos) << sheet << all.error;
+  }
 }
 
 TEST(Page, WhatIsNotBuiltIsRefused) {

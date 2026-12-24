@@ -682,7 +682,7 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
   } cases[] = {
       {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
       {"content:'';display:grid-lanes", "display: grid-lanes (grid lanes are not implemented) (out)"},
-      {"content:'';display:block;float:footnote", "float: footnote (7.Z5)"},
+      {"content:'';display:block;float:block-start", "float: a page float (7.Z4)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");
@@ -1435,7 +1435,7 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a></div>", "#a{display:list-item;list-style-type:none;list-style-image:url(a.png)}", "list-style-image: an image, with no image callback in the styled tree"},
       {"<span id=a>X</span><div>Y</div>", "#a{display:run-in}", nullptr},
       {"<div id=a></div>", "#a{float:left}", nullptr},
-      {"<div id=a></div>", "#a{float:footnote}", "float: footnote"},
+      {"<div id=a></div>", "#a{float:footnote}", nullptr},
       {"<div id=a></div>", "#a{width:min-content}", nullptr},
       {"<div id=a></div>", "#a{max-height:fit-content}", nullptr},
       {"<div id=a></div>", "#a{min-width:calc-size(max-content, size * 2)}", nullptr},

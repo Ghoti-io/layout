@@ -37,16 +37,6 @@
 
 #include <string.h>
 
-/* One pair of a `string-set`, or a running element. */
-struct GLAY_PageName {
-  GLAY_Node node;
-  GMARK_CSS_Computed_Style * style; /* the element's, a reference: `name` and `value` are in it */
-  const GMARK_CSS_Value * name;
-  const GMARK_CSS_Value * value;    /* its `<content-list>`; NULL: a running element */
-  size_t value_count;
-  GLAY_PagePlace place;
-};
-
 struct GLAY_PageText {
   GLAY_PageText * next;
   char text[];
@@ -60,11 +50,14 @@ void glay__page_names_free(GLAY_Context * c) {
   }
   c->a->free_fn(c->a->ctx, c->page_names);
   c->page_names = NULL;
-  c->page_name_count = c->page_name_cap = 0;
+  c->page_name_count = c->page_name_cap = c->page_name_moved = 0;
   c->running = false;
 }
 
 static GLAY_Result note(GLAY_Context * c, const GLAY_PageName * one, GLAY_Error * error) {
+  if (!one->value && c->page_name_moved++ >= c->limits.max_moved_boxes) {
+    return glay__gen_fail(error, GLAY_ERR_LIMIT, "More boxes are taken out of the flow of pages than the limit allows", "max_moved_boxes");
+  }
   if (c->page_name_count == c->page_name_cap) {
     const size_t cap = c->page_name_cap ? 2 * c->page_name_cap : 16;
     GLAY_PageName * grown = (GLAY_PageName *)c->a->realloc_fn(c->a->ctx, c->page_names, cap * sizeof *grown);
@@ -156,7 +149,7 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
     g.pseudo = pseudo;
     g.style = style;
     g.originating = of;
-    g.applies = d.kind != GLAY_DISPLAY_CONTENTS;
+    g.applies = d.kind != GLAY_DISPLAY_CONTENTS && !glay__pseudo_marker(pseudo);
     g.list_item = d.list_item;
     g.replaced = glay__content_replacement(&c->props, style) != NULL;
     g.refuse = nothing;
@@ -171,18 +164,32 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
 typedef struct Unseen {
   GLAY_Node node;
   GMARK_CSS_Computed_Style * style;
-  bool counts; /* it is in a running element, whose counters and quotes are the document's all the same */
+  bool counts; /* it is in a running element or a footnote, whose counters and quotes are the document's all the same */
   bool opened, contained;
+  bool items;  /* its children are items, which do not float */
 } Unseen;
 
 typedef struct UnseenWalk {
   Unseen * items;
   size_t count, cap;
   size_t contained; /* how many of them, and of what they are in, have style containment */
+  bool unnoted;     /* it is walked for its counters alone: it was noted before */
+  bool note;        /* it is a footnote, */
+  size_t name;      /* noted as this one, */
+  size_t depth;     /* whose call goes where the children of the walk's last frame of so many do */
 } UnseenWalk;
+
+/* Whether `float` of `style` makes a footnote of an element that nothing around it keeps from floating. */
+static bool floats_down(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  const GLAY_Position at = glay__position(&c->props, style);
+  return at != GLAY_POSITION_ABSOLUTE && at != GLAY_POSITION_FIXED && glay__is_keyword(gmark_css_computed_root(style, c->inl.p.float_), "footnote") &&
+         glay__page_note_able(c, style);
+}
 
 static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, bool counts, const GLAY_Box * around, GLAY_Error * error) {
   const bool top = !w->count;
+  const bool item = !top && w->items[w->count - 1].items;
+  bool footnote = top && w->note;
   GLAY_DisplayRead d;
   GLAY_Containment k;
   Unseen * one;
@@ -213,12 +220,16 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
     return r;
   }
   one->counts = counts && d.kind != GLAY_DISPLAY_NONE;
-  if (c->paging && one->counts && !top && d.kind != GLAY_DISPLAY_CONTENTS && glay__page_running(c, one->style)) {
+  one->items = d.kind == GLAY_DISPLAY_CONTENTS ? item : d.flex || d.grid || d.math;
+  footnote = footnote || (w->note && one->counts && !item && d.kind != GLAY_DISPLAY_CONTENTS && !glay__page_running(c, one->style) && floats_down(c, one->style));
+  if (c->paging && one->counts && !top && !w->unnoted && d.kind != GLAY_DISPLAY_CONTENTS && (footnote || glay__page_running(c, one->style))) {
     GLAY_PageName in;
     memset(&in, 0, sizeof in);
     in.node = n;
     in.style = one->style;
-    in.name = glay__page_running(c, one->style);
+    in.name = footnote ? NULL : glay__page_running(c, one->style);
+    in.footnote = footnote;
+    in.outer = footnote ? w->name + 1 : 0;
     in.place.at = glay__counters_now(c->counters) + 1;
     in.place.around = around;
     if ((r = note(c, &in, error)) != GLAY_OK) {
@@ -228,6 +239,9 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
   if (one->counts && d.kind != GLAY_DISPLAY_CONTENTS) {
     glay__containment_read(&c->props, one->style, &k);
     one->contained = k.style;
+    if (footnote) {
+      glay__counters_footnote(c->counters, glay__page_note_start(c, n));
+    }
     if ((k.style && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) ||
         (r = glay__counters_element(c->counters, &c->props, one->style, d.list_item, error)) != GLAY_OK) {
       return r;
@@ -238,11 +252,28 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
   else {
     at = glay__counters_tick(c->counters);
   }
-  glay__page_refs_meet(c, n, at, around, false);
-  if (!w->contained && (r = note_strings(c, n, one->style, at, around, false, error)) != GLAY_OK) {
-    return r;
+  if (!w->unnoted) {
+    glay__page_refs_meet(c, n, at, around, false);
+    if (!w->contained && (r = note_strings(c, n, one->style, at, around, false, error)) != GLAY_OK) {
+      return r;
+    }
   }
   w->contained += one->contained;
+  if (footnote && top) {
+    /* "a ::footnote-call pseudo-element is inserted in its place" */
+    if ((r = glay__gen_generated_for(c, w->depth, n, one->style, GLAY_PSEUDO_FOOTNOTE_CALL, false, error)) != GLAY_OK) {
+      return r;
+    }
+    if (!w->unnoted) {
+      c->page_names[w->name].place.box = c->made_box;
+    }
+  }
+  else if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_CALL, one->style, error)) != GLAY_OK) {
+    return r;
+  }
+  if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_MARKER, one->style, error)) != GLAY_OK) {
+    return r;
+  }
   return one->counts ? pseudo_counts(c, n, GLAY_PSEUDO_BEFORE, one->style, error) : GLAY_OK;
 }
 
@@ -259,15 +290,16 @@ static GLAY_Result unseen_leave(GLAY_Context * c, UnseenWalk * w, GLAY_Error * e
 }
 
 /* The subtree of `n`, which makes no box in the document: `counts` for a running element's, and not for what `display: none` leaves out. `contained`:
-   it is in an element with style containment. */
-static GLAY_Result unseen(GLAY_Context * c, GLAY_Node n, bool counts, bool contained, const GLAY_Box * around, GLAY_Error * error) {
+   it is in an element with style containment. `as`: what else there is to say of it, NULL for nothing. */
+static GLAY_Result unseen(GLAY_Context * c, GLAY_Node n, bool counts, bool contained, const UnseenWalk * as, const GLAY_Box * around, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
-  UnseenWalk w = {NULL, 0, 0, contained};
+  UnseenWalk w = as ? *as : (UnseenWalk){0};
+  w.contained = contained;
   GLAY_Node next = t->first_child(t->user, n);
   GLAY_Result r = unseen_enter(c, &w, n, counts, around, error);
   while (r == GLAY_OK && w.count) {
     if (next && t->kind(t->user, next) == GLAY_NODE_ELEMENT) {
-      if (c->paging && c->regions.on && glay__gen_region_find(&c->regions, next) &&
+      if (c->paging && !w.unnoted && c->regions.on && glay__gen_region_find(&c->regions, next) &&
           (r = glay__gen_refuse(c, next, GLAY_PSEUDO_NONE, "flow-into or flow-from in a running element, or in one with no box, of a document in pages", "7.Z2b", error)) != GLAY_OK) {
         break;
       }
@@ -324,12 +356,12 @@ GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t dep
     one.place.at = glay__counters_now(c->counters) + 1;
     one.place.around = around;
     if ((r = note(c, &one, error)) == GLAY_OK) {
-      r = unseen(c, n, true, contained, around, error);
+      r = unseen(c, n, true, contained, NULL, around, error);
     }
   }
   else if ((r = glay__read_display(&c->props, style, &d, error)) == GLAY_OK) {
     if (d.kind == GLAY_DISPLAY_NONE) {
-      r = unseen(c, n, false, contained, around, error);
+      r = unseen(c, n, false, contained, NULL, around, error);
     }
     else {
       at = glay__counters_tick(c->counters);
@@ -339,6 +371,36 @@ GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t dep
   }
   gmark_css_computed_free(style);
   return r;
+}
+
+GLAY_Result glay__page_note_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error) {
+  const Frame * in = c->frames;
+  const GLAY_Box * around = in[in[depth - 1].block].box;
+  UnseenWalk as = {0};
+  bool contained = false;
+  GLAY_Result r = GLAY_OK;
+  as.unnoted = c->running_node != NULL;
+  as.note = true;
+  as.name = c->page_name_count;
+  as.depth = depth;
+  for (size_t i = 0; i < depth && !contained; i++) {
+    contained = in[i].style_contain;
+  }
+  if (!as.unnoted) {
+    GLAY_PageName one;
+    uint64_t version;
+    memset(&one, 0, sizeof one);
+    if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &one.style, &version, error)) != GLAY_OK) {
+      return r;
+    }
+    one.node = n;
+    one.footnote = true;
+    one.place.at = glay__counters_now(c->counters) + 1;
+    one.place.around = around;
+    r = note(c, &one, error);
+    gmark_css_computed_free(one.style);
+  }
+  return r != GLAY_OK ? r : unseen(c, n, true, contained, &as, around, error);
 }
 
 /* ---- which page each is on ---- */
@@ -537,7 +599,20 @@ GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GL
   }
   for (size_t i = 0; i < c->page_name_count && !s.oom; i++) {
     GLAY_PageName * one = &c->page_names[i];
-    one->place.box = one->value ? glay__gen_map_get(&c->map, one->node) : NULL;
+    if (one->outer) {
+      one->place.page = c->page_names[one->outer - 1].place.page; /* its call is in that footnote, which begins there */
+      continue;
+    }
+    if (!one->footnote) {
+      one->place.box = one->value ? glay__gen_map_get(&c->map, one->node) : NULL;
+    }
+    if (one->footnote && one->place.box && glay_box_first_child(one->place.box)) {
+      /* It is where its call is seen, and nowhere else. */
+      if (!one->place.page || one->place.page >= number) {
+        one->place.page = shown_box(&s, one->place.box) ? number : one->place.page == number ? 0 : one->place.page;
+      }
+      continue;
+    }
     find_on(c, &s, &from, number, &one->place);
   }
   for (size_t i = 0; i < refs && !s.oom; i++) {
@@ -575,7 +650,7 @@ static const GLAY_PageName * in_effect(const GLAY_Context * c, const GMARK_CSS_V
   }
   for (size_t i = 0; i < c->page_name_count; i++) {
     const GLAY_PageName * one = &c->page_names[i];
-    if (!one->place.page || one->place.page > number || (one->value == NULL) != running || one->name->text.length != args[0]->text.length ||
+    if (one->footnote || !one->place.page || one->place.page > number || (one->value == NULL) != running || one->name->text.length != args[0]->text.length ||
         memcmp(one->name->text.data, args[0]->text.data, one->name->text.length) != 0) {
       continue;
     }

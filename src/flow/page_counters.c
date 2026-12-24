@@ -336,13 +336,15 @@ GLAY_Result glay__page_counters_string(GLAY_Context * c, uint64_t at, const GLAY
   return r != GLAY_OK ? r : seed(c->name_counters, all, error);
 }
 
-GLAY_Result glay__page_counters_running(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * shown, GLAY_PageCounters * all, GLAY_Error * error) {
+GLAY_Result glay__page_counters_running(GLAY_Context * c, uint64_t at, const GLAY_PageCounters * shown, const char * but, GLAY_PageCounters * all, GLAY_Error * error) {
   Into to = {c->a, all};
   GLAY_Result r = glay__counters_at(c->counters, at, NULL, 0, false, into, &to, error);
-  c->page_total_read = true; /* (what is in it may ask) */
+  c->page_total_read = c->page_total_read || !but; /* (what is in it may ask) */
   r = r != GLAY_OK ? r : push(c->a, all, "pages", 5, c->page_total, error);
   for (size_t i = 0; r == GLAY_OK && i < shown->count; i++) {
-    r = push(c->a, all, shown->items[i].name, shown->items[i].length, shown->items[i].value, error);
+    if (!but || strcmp(shown->items[i].name, but) != 0) {
+      r = push(c->a, all, shown->items[i].name, shown->items[i].length, shown->items[i].value, error);
+    }
   }
   glay__counters_begin(c->page_counters, c->tree, &c->langs);
   return r != GLAY_OK ? r : seed(c->page_counters, all, error);

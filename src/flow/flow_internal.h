@@ -89,7 +89,7 @@ typedef struct GLAY_FlowProps {
   bool line_grids; ///< A box that was generated has a `line-snap` or a `box-snap`: boxes are told what line grid they are in (line_grid.c).
   GMARK_CSS_Property_Id wrap_flow, wrap_through;
   GMARK_CSS_Property_Id flow_into, flow_from, region_fragment;
-  GMARK_CSS_Property_Id string_set, copy_into;
+  GMARK_CSS_Property_Id string_set, copy_into, footnote_display, footnote_policy, float_reference;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
@@ -809,11 +809,16 @@ static inline bool glay__pseudo_beside(GLAY_Pseudo pseudo) {
          (pseudo >= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START && pseudo <= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END);
 }
 
-/** Whether a pseudo-element is a ::marker: a list item's (an element, a details' slot or its default summary), or a list item ::before's or ::after's. */
+/** Whether a pseudo-element is a ::marker: a list item's (an element, a details' slot or its default summary), a list item ::before's or ::after's, or a footnote's. */
 static inline bool glay__pseudo_marker(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_MARKER || pseudo == GLAY_PSEUDO_BEFORE_MARKER || pseudo == GLAY_PSEUDO_AFTER_MARKER ||
-         pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_MARKER ||
+         pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_MARKER || pseudo == GLAY_PSEUDO_FOOTNOTE_MARKER ||
          pseudo == GLAY_PSEUDO_DETAILS_CONTENT_BEFORE_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_AFTER_MARKER;
+}
+
+/** Whether a pseudo-element is the footnote area of a page. */
+static inline bool glay__pseudo_page_notes(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_PAGE_FOOTNOTES;
 }
 
 /** Whether a pseudo-element is a page-margin box of a page. */
@@ -1241,6 +1246,12 @@ void glay__counters_close(GLAY_Counters * counters);
     closes, its counter-increment and counter-set and its descendants' act on counters of its own, while a counter() or
     counters() still reads the counters outside it ("not itself scoped"). */
 GLAY_Result glay__counters_contain(GLAY_Counters * counters, GLAY_Error * error);
+/** The element about to be given to glay__counters_element() is a footnote (CSS Generated Content for Paged Media 3, 2.2): `counter-increment` of
+    its style that does not name `footnote` has `footnote 1` too, and with `start` that counter is `*start` before it. */
+void glay__counters_footnote(GLAY_Counters * counters, const int64_t * start);
+/** The element about to be is the root of a document in pages, which has the `footnote` counter of all its footnotes: it is 0 there unless
+    the element's own `counter-reset` names it. */
+void glay__counters_footnotes(GLAY_Counters * counters);
 /** A pseudo-element of the element last opened, in tree order: its counter properties when they apply, then its content's
     text, recorded for its box. `*nonempty` says whether that text is anything (inline content). Refusals go to `g->refuse`. */
 GLAY_Result glay__counters_pseudo(GLAY_Counters * counters, const GLAY_FlowProps * props, const GLAY_GenContent * g,
@@ -1273,6 +1284,8 @@ GLAY_Result glay__counters_named(const GMARK_CSS_Value * value, GLAY_CounterValu
 /* The counters of a page and of its margin boxes (page_counters.c), in an instance of their own. */
 /** glay__counters_reset(), for counters that nothing but glay__counters_seed() makes `pages` one of: no property changes it. */
 void glay__counters_begin(GLAY_Counters * counters, const GLAY_StyledTree * tree, struct GLAY_LangTable * langs);
+/** Whether anything has read `pages` since then. */
+bool glay__counters_pages_read(const GLAY_Counters * counters);
 /** Before anything else: a counter there is, inside the ones seeded so far. */
 GLAY_Result glay__counters_seed(GLAY_Counters * counters, const char * name, size_t length, int64_t value, GLAY_Error * error);
 /** The counter properties of a page context: `page` is "incremented by 1 on every page of the document, unless the

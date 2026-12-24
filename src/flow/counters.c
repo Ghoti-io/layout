@@ -129,6 +129,9 @@ struct GLAY_Counters {
   uint64_t births;      /* counters instantiated since the reset */
   bool pages;           /* `pages` is the number of pages: nothing changes it (glay__counters_seed()) */
   bool implied;         /* `page 1` is among the increments (glay__counters_page()) */
+  bool pages_read; /* since glay__counters_begin(): something has asked for `pages` */
+  bool note, notes, renumbered; /* the next element is a footnote, or the root of a document that may have some; `note_start` is given */
+  int64_t note_start;
   char * names;         /* the names of the counters, once the walk is over: a style they were in may go */
   bool symbol_images;   /* the pseudo-element being generated reads a counter style that can make an image */
   /* The style-contained elements open (CSS Containment 2, 3.4): each one's depth, the births before its subtree (its own
@@ -251,6 +254,7 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   c->quote_depth = 0;
   c->births = 0;
   c->bound_count = 0;
+  c->note = c->notes = false;
   c->inst_count = c->op_count = c->scope_count = c->snap_count = c->piece_count = c->target_count = 0;
   c->unsure = false;
   if (c->again) {
@@ -428,6 +432,7 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
    counter() and counters() instantiate one "when not otherwise present"). */
 static GLAY_Result existing(GLAY_Counters * c, const char * name, size_t length, size_t * out, GLAY_Error * error) {
   size_t i = innermost(c, name, length);
+  c->pages_read = c->pages_read || (length == 5 && memcmp(name, "pages", 5) == 0);
   if (i != SIZE_MAX) {
     *out = c->scope[i].inst;
     return GLAY_OK;
@@ -548,6 +553,18 @@ GLAY_Result glay__counters_named(const GMARK_CSS_Value * v, GLAY_CounterValueFn 
   return r;
 }
 
+static const char kNotes[] = "footnote"; /* the counter of footnotes */
+
+void glay__counters_footnote(GLAY_Counters * c, const int64_t * start) {
+  c->note = true;
+  c->renumbered = start != NULL;
+  c->note_start = start ? *start : 0;
+}
+
+void glay__counters_footnotes(GLAY_Counters * c) {
+  c->notes = true;
+}
+
 /* Lists 3, 4: instantiate (counter-reset), increment (counter-increment, and a list item's implicit list-item, 4.5),
    set (counter-set), in that order. */
 static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
@@ -556,8 +573,11 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
   size_t count, inst;
   bool reversed, has_value, explicit_list_item = false;
   int64_t value;
+  const bool notes = c->notes, renumbered = c->note && c->renumbered;
+  bool note = c->note, resets_notes = false;
   GLAY_Result r;
   c->seq++;
+  c->note = c->notes = false;
   if ((r = items(gmark_css_computed_root(style, props->counter_reset), &list, &count, error)) != GLAY_OK) {
     return r;
   }
@@ -568,12 +588,19 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     if (is_total(c, name)) {
       continue;
     }
+    resets_notes = resets_notes || name_is(name->text.data, name->text.length, kNotes);
     /* A reversed counter without an integer has no starting value yet; any other defaults to 0. Of several items with
        the same name only the last is honoured (4.1): each replaces the one before, which the element itself created. */
     if ((r = instantiate(c, name->text.data, name->text.length, reversed, has_value || !reversed, value, &inst, error)) !=
         GLAY_OK) {
       return r;
     }
+  }
+  if (notes && !resets_notes && (r = instantiate(c, kNotes, sizeof kNotes - 1, false, true, 0, &inst, error)) != GLAY_OK) {
+    return r;
+  }
+  if (renumbered && ((r = scoped(c, kNotes, sizeof kNotes - 1, true, &inst, error)) != GLAY_OK || (r = op(c, inst, true, c->note_start, error)) != GLAY_OK)) {
+    return r;
   }
   if ((r = items(gmark_css_computed_root(style, props->counter_increment), &list, &count, error)) != GLAY_OK) {
     return r;
@@ -589,10 +616,15 @@ static GLAY_Result apply(GLAY_Counters * c, const GLAY_FlowProps * props, const 
       continue;
     }
     explicit_list_item = explicit_list_item || name_is(name->text.data, name->text.length, "list-item");
+    note = note && !name_is(name->text.data, name->text.length, kNotes);
     if ((r = scoped(c, name->text.data, name->text.length, !has_value || value != 0, &inst, error)) != GLAY_OK ||
         (r = op(c, inst, false, has_value ? value : 1, error)) != GLAY_OK) {
       return r;
     }
+  }
+  /* "The footnote counter is incremented" where an element becomes a footnote (CSS Generated Content for Paged Media 3, 2.2). */
+  if (note && ((r = scoped(c, kNotes, sizeof kNotes - 1, true, &inst, error)) != GLAY_OK || (r = op(c, inst, false, 1, error)) != GLAY_OK)) {
+    return r;
   }
   if (list_item && !explicit_list_item) {
     /* As if `list-item 1`, or `list-item -1` for a reversed counter, were appended to counter-increment. */
@@ -1663,6 +1695,11 @@ GLAY_Result glay__counters_text(GLAY_Counters * c, const GLAY_FlowProps * props,
 void glay__counters_begin(GLAY_Counters * c, const GLAY_StyledTree * tree, struct GLAY_LangTable * langs) {
   glay__counters_reset(c, tree, langs);
   c->pages = true;
+  c->pages_read = false;
+}
+
+bool glay__counters_pages_read(const GLAY_Counters * c) {
+  return c->pages_read;
 }
 
 GLAY_Result glay__counters_seed(GLAY_Counters * c, const char * name, size_t length, int64_t value, GLAY_Error * error) {

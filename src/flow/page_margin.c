@@ -59,10 +59,16 @@ void glay__page_record_free(GLAY_Context * c, GLAY_PageRecord * record) {
     }
   }
   glay__page_counters_free(c->a, &record->after);
+  glay__page_notes_free(c, record);
   memset(record, 0, sizeof *record);
 }
 
 void glay__page_margins_free(GLAY_Context * c, GLAY_PageMargins * margins) {
+  for (size_t i = 0; i < margins->noted_count; i++) {
+    glay_layout_result_unref(margins->noted[i]);
+  }
+  c->a->free_fn(c->a->ctx, margins->noted);
+  c->a->free_fn(c->a->ctx, margins->noted_at);
   glay__page_record_free(c, &margins->now);
   c->a->free_fn(c->a->ctx, margins->refusals);
   memset(margins, 0, sizeof *margins);
@@ -98,6 +104,19 @@ static void sum_box(uint64_t * sum, const GLAY_Box * top) {
       sum_of(sum, &image->content.version, sizeof image->content.version);
     }
   }
+}
+
+typedef struct RunningAt {
+  GLAY_Context * c;
+  uint64_t at;
+  const GLAY_PageCounters * shown;
+  GLAY_PageCounters * seen;
+} RunningAt;
+
+static GLAY_Result running_at(void * user, size_t i, GLAY_Error * error) {
+  const RunningAt * a = (const RunningAt *)user;
+  (void)i;
+  return glay__page_counters_running(a->c, a->at, a->shown, NULL, a->seen, error);
 }
 
 /* The tree of one margin box, whose style it takes over. */
@@ -158,10 +177,10 @@ static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Comput
   if (r == GLAY_OK && content && glay__content_function(content) == GLAY_CONTENT_FN_RUNNING && (running = glay__page_running_node(c, content, &was_at)) != NULL) {
     /* "places an element (which has been removed from the normal flow via running()) in a page margin box" (CSS Generated Content for Paged
        Media 3, 1.2.3): what a counter was at the element, and what it is on the page it is shown on. */
+    const GLAY_RunningIn one = {running, GLAY_NOTE_NONE};
+    RunningAt ask = {c, was_at, shown, &seen};
     *held = true;
-    if ((r = glay__page_counters_running(c, was_at, shown, &seen, error)) == GLAY_OK) {
-      r = glay__gen_running(c, in, running, error);
-    }
+    r = glay__gen_running(c, in, &one, 1, running_at, &ask, error);
     glay__page_counters_free(c->a, &seen);
     return r;
   }
@@ -729,5 +748,144 @@ GLAY_Result glay__page_margins_lay(GLAY_Context * c, const GLAY_Environment * en
   for (int i = 0; i < GLAY_PAGE_MARGIN_BOXES; i++) {
     glay_layout_result_unref(boxes[i].laid);
   }
+  return r;
+}
+
+/* ---- the footnote area ---- */
+
+/* The edges and the width of the area, a block-level box in the page area; its `position` is the text's: "The bottom margin edge of the footnote area is
+   positioned so that it touches the bottom of the page area". */
+static GLAY_Result notes_read(Lay * w, Box * b, const GLAY_LogicalRect * area) {
+  GLAY_Result r = read_box(w, b, area->offset.inline_offset, area->offset.block_offset, area->size.inline_size, area->size.block_size);
+  memset(&b->safety, 0, sizeof b->safety); /* (no edge of the sheet is beside it) */
+  b->axis[1].from = b->axis[1].start.value;
+  b->axis[1].to = b->axis[1].end.value;
+  for (int i = 0; r == GLAY_OK && i < 3; i++) {
+    GLAY_SizeValue sv;
+    if ((r = glay__read_size(b->style, glay__axis_property(&w->c->props, &kFlow, true, i), &sv, w->error)) == GLAY_OK && glay__size_is_intrinsic(sv.kind)) {
+      return glay__gen_refuse(w->c, w->c->tree->root(w->c->tree->user), GLAY_PSEUDO_PAGE_FOOTNOTES, "a footnote area as wide as its content", "7.Z5b", w->error);
+    }
+  }
+  return r;
+}
+
+/* The width where that is refused is that of the page area; and it is refused once, where the sizes are asked for. */
+static GLAY_Result notes_width(Lay * w, Box * b) {
+  for (int i = 0; i < 3; i++) {
+    GLAY_SizeValue sv;
+    GLAY_Result r = glay__read_size(b->style, glay__axis_property(&w->c->props, &kFlow, true, i), &sv, w->error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (glay__size_is_intrinsic(sv.kind)) {
+      Axis * x = &b->axis[0];
+      x->from = x->start.value;
+      x->to = x->end.value;
+      x->content = no_less(sub(w, sub(w, sub(w, x->room, x->from), x->to), x->edges), glay_unit_zero());
+      x->sized = true;
+      return GLAY_OK;
+    }
+  }
+  return fixed_axis(w, b, 0, false);
+}
+
+GLAY_Result glay__page_notes_room(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_Box * box, GLAY_Unit width, GLAY_Unit height,
+    GLAY_NotesArea * out, bool * clamped, GLAY_Error * error) {
+  Lay w = {c, env, margins, clamped, error};
+  GLAY_LogicalRect area;
+  GLAY_Unit * const sizes[3] = {&out->height, &out->least, &out->most};
+  bool is[3] = {false, false, false};
+  Box b;
+  GLAY_Result r;
+  memset(&area, 0, sizeof area);
+  memset(&b, 0, sizeof b);
+  memset(out, 0, sizeof *out);
+  area.size.inline_size = width;
+  area.size.block_size = height;
+  b.box = box;
+  if ((r = notes_read(&w, &b, &area)) != GLAY_OK || (r = notes_width(&w, &b)) != GLAY_OK) {
+    return r;
+  }
+  for (int i = 0; i < 3; i++) {
+    GLAY_SizeValue sv;
+    /* (Along its blocks a size that is of the content is what it has without one.) */
+    if ((r = glay__read_size(b.style, glay__axis_property(&c->props, &kFlow, false, i), &sv, error)) != GLAY_OK ||
+        (!glay__size_is_intrinsic(sv.kind) && (r = length(&w, &b, 1, i, &is[i], sizes[i])) != GLAY_OK)) {
+      return r;
+    }
+  }
+  out->given = is[0];
+  out->has_most = is[2];
+  out->least = is[1] ? out->least : glay_unit_zero();
+  if (out->given) {
+    out->height = is[2] ? glay_unit_min_of(out->height, out->most) : out->height;
+    out->height = no_less(out->height, out->least);
+  }
+  if (out->has_most) {
+    out->most = no_less(out->most, out->least);
+  }
+  out->width = b.axis[0].content;
+  out->outside = add(&w, add(&w, b.axis[1].from, b.axis[1].to), b.axis[1].edges);
+  return GLAY_OK;
+}
+
+GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page,
+    bool * clamped, GLAY_Error * error) {
+  Lay w = {c, env, margins, clamped, error};
+  GLAY_FragmentBuilder * builder = NULL;
+  GLAY_Fragment * f = NULL;
+  GLAY_LogicalRect content;
+  GLAY_LogicalOffset at;
+  GLAY_LogicalSize size;
+  Box b;
+  GLAY_Result r;
+  if (!margins->noted_count) {
+    return GLAY_OK;
+  }
+  memset(&b, 0, sizeof b);
+  b.box = glay_box_tree_root(margins->now.notes);
+  b.style = style_of(b.box);
+  if ((r = read_box(&w, &b, area->offset.inline_offset, area->offset.block_offset, area->size.inline_size, area->size.block_size)) != GLAY_OK) {
+    return r;
+  }
+  memset(&b.safety, 0, sizeof b.safety);
+  if ((r = notes_width(&w, &b)) != GLAY_OK) {
+    return r;
+  }
+  const Axis * h = &b.axis[0];
+  Axis * v = &b.axis[1];
+  v->from = v->start.value;
+  v->to = v->end.value;
+  v->content = margins->notes_height;
+  const GLAY_Unit used[4] = {[GMARK_CSS_SIDE_TOP] = v->from, [GMARK_CSS_SIDE_RIGHT] = h->to, [GMARK_CSS_SIDE_BOTTOM] = v->to, [GMARK_CSS_SIDE_LEFT] = h->from};
+  size.inline_size = add(&w, h->content, h->edges);
+  size.block_size = add(&w, v->content, v->edges);
+  content.offset.inline_offset = h->before;
+  content.offset.block_offset = v->before;
+  content.size.inline_size = h->content;
+  content.size.block_size = v->content;
+  r = glay_fragment_builder_create(c->a, b.box, &kFlow, &builder, error);
+  r = r != GLAY_OK ? r : glay_fragment_builder_set_size(builder, size, error);
+  r = r != GLAY_OK ? r : clip_to(&w, &b, size, builder);
+  for (size_t i = 0; r == GLAY_OK && i < margins->noted_count; i++) {
+    at = content.offset;
+    at.block_offset = add(&w, at.block_offset, margins->noted_at[i]);
+    r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(margins->noted[i])), at, error);
+  }
+  if (r != GLAY_OK) {
+    glay_fragment_builder_discard(builder);
+    return r;
+  }
+  glay__fragment_builder_set_content(builder, content);
+  glay__fragment_builder_set_padding(builder, b.padding);
+  if ((r = glay_fragment_builder_finish(builder, &f, error)) != GLAY_OK) {
+    return r;
+  }
+  at.inline_offset = add(&w, b.origin[0], h->from);
+  at.block_offset = sub(&w, sub(&w, add(&w, b.origin[1], area->size.block_size), v->to), size.block_size);
+  if ((r = glay_fragment_builder_add_child(page, f, at, error)) == GLAY_OK) {
+    glay__fragment_builder_set_child_margins(page, glay__fragment_builder_child_count(page) - 1, used);
+  }
+  glay_fragment_unref(f);
   return r;
 }

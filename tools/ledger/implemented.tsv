@@ -104,6 +104,8 @@ font-variant-position	not-a-length	not-a-length
 font-variation-settings	not-a-length	not-a-length
 font-weight	not-a-length	not-a-length
 font-width	not-a-length	not-a-length
+footnote-display	not-a-length	not-a-length
+footnote-policy	not-a-length	not-a-length
 frame-sizing	not-a-length	not-a-length
 grid-auto-columns	saturate	zero
 grid-auto-flow	not-a-length	not-a-length

@@ -470,8 +470,9 @@ typedef struct GLAY_PageInput {
 typedef struct GLAY_Page {
   size_t size;
   /** The page's result, one reference: its fragment is the page box's (::GLAY_PSEUDO_PAGE), and that one's children are the
-      page area, a fragment of what glay_context_layout() gives (none on a blank page), and the margin boxes that are generated, each
-      told by its box's pseudo-element. The boxes of margin boxes are good until the page of that number is laid out again. */
+      page area, a fragment of what glay_context_layout() gives (none on a blank page, or on one of
+      footnotes alone), the footnote area (::GLAY_PSEUDO_PAGE_FOOTNOTES) of a page with footnotes, and the margin boxes that are generated, each
+      told by its box's pseudo-element. The boxes of margin boxes and of footnotes are good until the page of that number is laid out again. */
   GLAY_LayoutResult * result;
   GLAY_BreakToken * next;    ///< Where the next page starts, one reference; NULL after the last page.
   GLAY_Unit width, height;   ///< The page box's size in device px, as its fragment's, before `page-orientation` turns it.

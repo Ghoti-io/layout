@@ -162,7 +162,7 @@ TEST(FloatBoxes, WhatDoesNotFloat) {
 // (CSS 2 9.5.2), not to an inline-level box or an item.
 TEST(FloatBoxes, RefusalsNameTheirSlice) {
   Check({
-      {"<div id=a><div id=f></div></div>", "#f{float:footnote}", "a(f)", {"float: footnote (7.Z5)"}},
+      {"<div id=a><div id=f></div></div>", "#f{float:footnote}", "a(f)", {}}, // (it is one in pages alone)
       {"<div id=a><div id=f></div></div>", "#f{float:block-start}", "a(f)", {"float: a page float (7.Z4)"}},
       {"<div id=a></div>", "html{float:left}", "a", {}},
       {"<div id=a><div id=b></div></div>", "#b{clear:both}", "a(b)", {}},

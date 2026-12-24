@@ -196,8 +196,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"float-defer", "7.Z4"},
       {"float-offset", "7.Z4"},
       {"float-reference", "7.Z4"},
-      {"footnote-display", "7.Z5"},
-      {"footnote-policy", "7.Z5"},
   };
   std::map<std::string, std::string> got;
   for (size_t i = 0; i < glay_property_ledger_count(); i++) {
