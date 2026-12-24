@@ -81,6 +81,7 @@ typedef struct RowRecord {
   const GLAY_Allocator * allocator;
   const GLAY_RowKind * kind;
   void * picture;
+  const GLAY_Box * box; /* whose: a container goes on in another box of the same element where its contents have other styles (region_tree.h) */
   GLAY_Unit content_inline;
   bool forces; /* something in an item asks for a break (asks_inside()) */
 } RowRecord;

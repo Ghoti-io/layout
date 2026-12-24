@@ -803,6 +803,30 @@ TEST(FragmentBoxes, FlexAndGridContainers) {
   EXPECT_EQ(Seen("<fieldset id=a style='display:-webkit-box;margin:0;padding:0;border:0'>" + three + "</fieldset>", sheet).of("a"), "0,0 100x20 A|B| 0,20 100x20 C|");
 }
 
+// A container that goes on in a box where its contents have other styles is laid out anew with those, and goes on at the same item.
+TEST(FragmentBoxes, ContainersInBoxesOfOtherStyles) {
+  const std::string sheet = "#a{width:100px;height:10px} #a::nth-fragment(2){line-height:5px} table{border-spacing:0} td{padding:0} .f{display:flex} .c{flex-direction:column} .g{display:grid}";
+  const std::string four = "<p>A</p><p>B</p><p>C</p><p>D</p>", cells = "<tr><td>A<tr><td>B<tr><td>C<tr><td>D";
+  const std::string want = "0,0 100x10 A| 0,10 100x10 B|C| 0,20 100x10 D|";
+  const auto of = [&](const std::string & body, const std::string & more = "") { return Seen("<div id=a>" + body + "</div>", sheet + more).of("a"); };
+  for (const std::string & body : std::vector<std::string>{"<div class=f><p>A<br>B<br>C<br>D</p></div>", "<div class='f c'>" + four + "</div>", "<div class=g>" + four + "</div>",
+           "<div class=g><p>A<br>B<br>C<br>D</p></div>", "<table>" + cells + "</table>", "<table><tr><td>A<br>B<br>C<br>D</table>",
+           "<table><tbody><tr><td><div class=f><div class=g>" + four + "</div></div></table>"}) {
+    EXPECT_EQ(of(body), want) << body;
+  }
+  // Every other box has the first's styles again.
+  EXPECT_EQ(of("<div class=g>" + four + "<p>E</p><p>F</p><p>G</p></div>", "#a::nth-fragment(4){line-height:5px}"),
+      "0,0 100x10 A| 0,10 100x10 B|C| 0,20 100x10 D| 0,30 100x10 E|F| 0,40 100x10 G|");
+  // Of a row that has begun the next box has what its item has left, and the row after it waits.
+  const std::string tall = "<div class=g style='align-items:start'><p>A<br>B<br>C<br>D</p><p>E</p></div>";
+  EXPECT_EQ(of(tall), "0,0 100x10 A| 0,10 100x10 B|C| 0,20 100x10 D| 0,30 100x10 E|");
+  // The lines of a container keep the items that have begun, and those after them are laid out as they are now.
+  const std::string wraps = "<div class=f style='flex-wrap:wrap'>" + four + "</div>", three = "#a{height:10px} .f p{width:30px} #a::nth-fragment(2){line-height:10px} ";
+  EXPECT_EQ(of(wraps, three), "0,0 100x10 A|B|C| 0,10 100x10 D|");
+  EXPECT_EQ(of(wraps, three + ".f p{width:50px} #a::nth-fragment(2) p{margin-left:10px}"), "0,0 100x10 A|B| 0,10 100x10 C| 0,20 100x10 D|");
+  EXPECT_EQ(of("<div class=f style='flex-wrap:wrap'><p>A<br>B</p><p>C</p></div>", ".f p{width:50px} #a::nth-fragment(2) p{margin-left:10px}"), "0,0 100x10 A|C| 0,10 100x10 B|");
+}
+
 // `auto-fill` has as many columns as it had in the first box, whatever the width: else an item would come twice, or never.
 TEST(FragmentBoxes, AutomaticColumnsStay) {
   const std::string four = "<p>A</p><p>B</p><p>C</p><p>D</p>", sheet = "#a{height:10px} .g{display:grid;grid-template-columns:repeat(auto-fill,50px)} ";
@@ -958,12 +982,14 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(in("#a::nth-fragment(2) h1{float:left}", "<h1></h1><p>a</p><p>b</p>"), other);
   EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<p>a</p><p><i>b</i></p>"), "") << "it is after what is taken";
   EXPECT_EQ(in("#a::nth-fragment(2){text-transform:uppercase}", "<p>a</p><p>b</p>"), "") << "a line that begins there";
-  const std::string kept = "a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles (7.Z1c);";
+  const std::string kept = "a positioned box that goes on in a fragment box whose contents have other styles (7.Z1c);";
   for (const char * display : {"flex", "grid", "table"}) {
     const std::string box = "<div style='display:" + std::string(display) + "'>";
-    EXPECT_EQ(in("", box + three + "</div>"), kept) << display;
+    EXPECT_EQ(in("", box + three + "</div>"), "") << display;
+    EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", box + "<p><i>x</i>a</p><p>b</p></div>"), "") << display;
     EXPECT_EQ(in("", "<p>a</p>" + box + "b</div>"), "") << display;
   }
+  EXPECT_EQ(in("#a::nth-fragment(2) td{float:left}", "<table><tr><td>a<tr><td>b</table>"), other) << "it has no cells there";
   EXPECT_EQ(in("", "<div style='position:relative'><div style='position:absolute'>" + three + "</div></div>"), kept);
   const std::string flows = "a named flow, a region or fragment boxes in fragment boxes whose contents have other styles (7.Z1c);";
   EXPECT_EQ(in("p{continue:fragments}", "<p>a</p><p>b</p>"), flows);

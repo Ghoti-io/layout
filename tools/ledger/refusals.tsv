@@ -5,7 +5,6 @@ a ::scroll-marker in a named flow	7.Z2b
 a box whose place in a wrapping context does not settle	7.Z9
 a column-span of some of the columns	7.M5
 a divided region that does not end where it did undivided	7.Z2b
-a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles	7.Z1c
 a footnote area as wide as its content	7.Z5b
 a footnote area of vertical text	7.Z5b
 a footnote area that is floated or positioned elsewhere	7.Z5b
@@ -16,6 +15,7 @@ a named flow, a region or fragment boxes in fragment boxes whose contents have o
 a position option of a fragment box that its contents inherit from	7.Z1c
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
+a positioned box that goes on in a fragment box whose contents have other styles	7.Z1c
 a positioned box that is aligned in a flex or grid container that breaks	7.B4n
 a positioned box that starts in a region before its containing block	7.Z2b
 a positioned child of a grid container whose fragment boxes contain it	7.Z1c

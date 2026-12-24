@@ -258,6 +258,7 @@ typedef struct GridLocal {
 /* A table laid out as if nothing broke it, shared by its fragments: immutable but for the count. */
 struct GridRecord {
   GCU_Atomic_Size refs;
+  const GLAY_Box * box; /* whose: a table goes on in another box of its element where its contents have other styles (region_tree.h) */
   GridLocal whole;
 };
 
@@ -2555,13 +2556,14 @@ static GLAY_Unit end_gap(GridLocal * l) {
 }
 
 /* What was found of the whole table becomes the record that its fragments share, beside that of the width before, `from`'s (NULL: none). */
-static GLAY_Result record_make(GridLocal * l, const GLAY_BreakToken * from, GLAY_Error * error) {
+static GLAY_Result record_make(GridLocal * l, const GLAY_Box * box, const GLAY_BreakToken * from, GLAY_Error * error) {
   const GridKept * was = from ? (const GridKept *)glay_break_token_record(from) : NULL;
   GridRecord * r = (GridRecord *)take(l->allocator, 1, sizeof *r);
   if (!r) {
     return fail(error, GLAY_ERR_OOM, "Out of memory breaking a table");
   }
   gcu_atomic_size_init(&r->refs, 1);
+  r->box = box;
   r->whole = *l;
   memset(&r->whole.brk, 0, sizeof r->whole.brk);
   memset(&r->whole.lines, 0, sizeof r->whole.lines);
@@ -2577,7 +2579,7 @@ static GLAY_Result record_make(GridLocal * l, const GLAY_BreakToken * from, GLAY
   gcu_atomic_size_init(&l->kept->refs, 1);
   l->kept->allocator = l->allocator;
   l->kept->records[0] = record_ref(r);
-  l->kept->records[1] = was ? record_ref(was->records[0]) : NULL;
+  l->kept->records[1] = was && was->records[0]->box == box ? record_ref(was->records[0]) : NULL;
   return GLAY_OK;
 }
 
@@ -2589,7 +2591,7 @@ static bool record_take(GLAY_ModeStep * step, GridLocal * l) {
   for (int i = 0; kept && i < 2 && kept->records[i]; i++) {
     const GridLocal * was = &kept->records[i]->whole;
     const GLAY_Size * given = was->orthogonal ? &space->fixed_block : &space->fixed_inline;
-    if (given->kind == GLAY_SIZE_DEFINITE &&
+    if (kept->records[i]->box == glay_step_box(step) && given->kind == GLAY_SIZE_DEFINITE &&
         !glay_unit_cmp(glay_unit_max_of(glay_unit_sub(given->value, was->edges, NULL), glay_unit_zero()), was->content)) {
       *l = *was;
       l->allocator = a;
@@ -3487,7 +3489,7 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
     }
     b->ended = glay_break_token_ended(from);
   }
-  if (!l->record && (r = record_make(l, from, error)) != GLAY_OK) {
+  if (!l->record && (r = record_make(l, glay_step_box(step), from, error)) != GLAY_OK) {
     return r;
   }
   b->on = true;

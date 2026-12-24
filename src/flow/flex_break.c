@@ -1949,7 +1949,7 @@ static GLAY_Result picture(GLAY_ModeStep * step, BlockLocal * l, const GLAY_RowK
   RowRecord * r = l->brk.from ? (RowRecord *)glay__mutable(glay_break_token_record(l->brk.from)) : NULL;
   void * made = NULL;
   GLAY_Result result;
-  if (r && !b->remaking && glay_unit_cmp(r->content_inline, l->content_inline) == 0) {
+  if (r && !b->remaking && r->box == l->box && glay_unit_cmp(r->content_inline, l->content_inline) == 0) {
     record_ref(r);
     b->record = r;
     return GLAY_OK;
@@ -1967,6 +1967,7 @@ static GLAY_Result picture(GLAY_ModeStep * step, BlockLocal * l, const GLAY_RowK
   r->kind = kind;
   r->picture = made;
   r->content_inline = l->content_inline;
+  r->box = l->box;
   b->record = r;
   for (size_t i = 0, n = kind->count(made); i < n && !r->forces; i++) {
     r->forces = asks_inside(l, facts_of(b, i).box);

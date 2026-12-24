@@ -8995,9 +8995,16 @@ collapse", CSS 2 §8.3.1), all have the principal writing mode, and the viewport
 over the margin boxes of all. What is propagated to the viewport and to the canvas is the
 first's, and all of them are painted over the one canvas before what is in any.
 
+*A container that goes on where its contents have other styles.* The token of a flex, grid
+or table container has where it goes on by the numbers of its rows and items, and a record of
+the whole container as the boxes before found it. In the other tree the record is made anew,
+as in a fragmentainer of another width (section 16), and the numbers are good if the items
+are the same, of a table the rows and cells. Their order and their rows then are the same
+too: `::nth-fragment()` takes the properties of `::first-letter` alone, and none of those
+sets either.
+
 *Refused by name:* where the contents have other styles in one fragment box than in
-another, a flex, grid or table container or a positioned box that goes on from one to
-the other, content that has other boxes or other text before the break, a named
+another, a positioned box that goes on from one to the other, content that has other boxes or other text before the break, a named
 flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root of a
 document laid out in a rectangle, which has no place for a second box, on scroll markers,
 their groups and scroll buttons, and on a root element that has such parts itself; a positioned child of a grid container

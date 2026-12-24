@@ -32,6 +32,7 @@
 #include "region_tree.h"
 
 #include "../core/box_internal.h"
+#include "../core/box_table.h"
 #include "../core/fragment_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -82,6 +83,38 @@ static bool property_same(const GLAY_Box * a, const GLAY_Box * b, GMARK_CSS_Prop
   return glay__gen_values_equal(gmark_css_computed_root(glay__block_style_of(a), id), gmark_css_computed_root(glay__block_style_of(b), id));
 }
 
+/* Whether containers `a` and `b` have the same items, or tables the same cells in the same rows: a place in the one, which its token has by
+   their numbers, is then one in the other. (No rule that `::nth-fragment()` is in sets the `order` of an item or the rows it is in.) */
+static bool items_same(const GLAY_Box * a, const GLAY_Box * b) {
+  const GLAY_Box * x = a, * y = b;
+  while (x) {
+    const GLAY_TableBoxPart part = glay__box_table(x)->part;
+    const bool down = x == a || part == GLAY_TABLE_BOX_ROW_GROUP || part == GLAY_TABLE_BOX_HEADER_GROUP || part == GLAY_TABLE_BOX_FOOTER_GROUP ||
+        part == GLAY_TABLE_BOX_ROW;
+    const GLAY_Box * u, * v;
+    if (x != a && (!alike(x, y) || part != glay__box_table(y)->part)) {
+      return false;
+    }
+    u = down ? glay_box_first_child(x) : NULL;
+    v = down ? glay_box_first_child(y) : NULL;
+    if (!u != !v) {
+      return false;
+    }
+    while (!u && x != a) {
+      u = glay_box_next_sibling(x);
+      v = glay_box_next_sibling(y);
+      if (!u != !v) {
+        return false;
+      }
+      x = glay_box_parent(x);
+      y = glay_box_parent(y);
+    }
+    x = u;
+    y = v;
+  }
+  return true;
+}
+
 /* Whether the lines of block containers `a` and `b` are of the same text, so that a place in the one's is a place in the other's. */
 static bool lines_same(const GLAY_Context * c, const GLAY_Box * a, const GLAY_Box * b) {
   const GMARK_CSS_Property_Id of[] = {c->inl.p.white_space_collapse, c->inl.p.text_wrap_mode, c->inl.p.unicode_bidi, c->inl.t.text_transform};
@@ -122,11 +155,11 @@ static const GLAY_Box * token_move(void * user, const GLAY_BreakToken * token, c
   const GLAY_Box * box = glay_break_token_box(token), * to = was ? same_place(box, was, now) : m->root;
   size_t size = 0;
   LinesBreakData all;
-  if (glay_break_token_record(token) || glay_break_token_held(token) || glay_break_token_positioned(token)) {
+  if (glay_break_token_held(token) || glay_break_token_positioned(token)) {
     m->why = GLAY_TOKEN_KEPT;
     return NULL;
   }
-  if (!to) {
+  if (!to || (glay_break_token_record(token) && !items_same(box, to))) {
     m->why = GLAY_TOKEN_OTHER;
     return NULL;
   }

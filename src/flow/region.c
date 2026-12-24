@@ -320,7 +320,7 @@ static GLAY_Result region_answer(const GLAY_RegionRecord * k, GLAY_ModeStep * st
                "contents with other boxes, or lines of other text, in a fragment box than in the one before it", "7.Z1c", error)) != GLAY_OK) ||
       (k->lost == GLAY_TOKEN_KEPT &&
           (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_box_parent(glay_step_box(step)),
-               "a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles", "7.Z1c", error)) != GLAY_OK) ||
+               "a positioned box that goes on in a fragment box whose contents have other styles", "7.Z1c", error)) != GLAY_OK) ||
       ((s->wrap && k->unsettled) &&
           (r = glay__block_refusal_keep(a, &refusals, &outputs.refusal_count, &cap, glay_step_box(step), "a box whose place in a wrapping context does not settle", "7.Z9",
                error)) != GLAY_OK) ||
