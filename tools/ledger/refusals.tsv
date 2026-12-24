@@ -23,7 +23,6 @@ a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b
 a region with an end in a fragmentainer, in a wrapping context	7.Z9
-a run-in before an element with fragment boxes	7.Z1b
 an absolutely positioned box that goes to the first region from a later one	7.Z2b
 an exclusion in a fragmentainer	7.B4
 an exclusion whose containing block is a part of a stack of elementary math	7.Z9

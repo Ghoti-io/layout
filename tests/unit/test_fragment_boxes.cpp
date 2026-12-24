@@ -425,6 +425,17 @@ TEST(FragmentBoxes, TextIsComparedByItself) {
   glay_context_destroy(c);
 }
 
+// A run-in goes into a block "that does not establish a new block formatting context" (CSS Display 3, 5), which a fragmentation container
+// does: it stays an inline box before the first of the boxes, in a line of its own.
+TEST(FragmentBoxes, ARunInStaysBeforeThem) {
+  const Seen r("<div id=r>R</div><div id=a style='width:50px;height:10px'>A<br>B</div><p id=z></p>", "#r{display:run-in}");
+  EXPECT_EQ(r.of("r"), "0,0 10x10 ");
+  EXPECT_EQ(r.of("a"), "0,10 50x10 A| 0,20 50x10 B|");
+  EXPECT_EQ(r.of("z"), "0,30 1280x0 ");
+  // One in it goes into a block that is in it, as elsewhere.
+  rows({{"width:50px;height:10px", "<div id=r>R</div><p>A</p><p>B</p>", "0,0 50x10 RA| 0,10 50x10 B|"}}, "#r{display:run-in}");
+}
+
 TEST(FragmentBoxes, WhatIsRefused) {
   const auto refused = [&](const std::string & css, const std::string & body = "<div id=a>a<i>b</i></div>") {
     const Seen r(body, css, false);

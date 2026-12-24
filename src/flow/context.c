@@ -3528,7 +3528,7 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
     return GLAY_OK;
   }
   if (made.run_in && (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_BEFORE) && !moved &&
-      f->kind == FRAME_BLOCK) {
+      (f->kind == FRAME_BLOCK || f->own_content)) {
     /* A run-in goes into the block box after it when there is one (CSS Display 3, 5): for a ::before, the element's
        first box-generating child, past white space that collapses, elements that make no box and run-ins. It waits
        with the run-in sequence for that box, where runin_emit() generates it; with none it is an inline box here. Its
@@ -3537,6 +3537,7 @@ GLAY_Result glay__gen_generated_for(GLAY_Context * c, size_t count, GLAY_Node or
     GLAY_Pseudo tp = GLAY_PSEUDO_NONE, fp = GLAY_PSEUDO_NONE;
     Kids k = frame_kids(f);
     gmark_css_computed_free(made.style);
+    k.all = f->own_content; /* (its element's box is none of these' parent) */
     kids_first(c, &k, &first, &fp);
     if ((r = following_block(c, fi, first, fp, &target, &tp, error)) != GLAY_OK) {
       return r;
@@ -3798,12 +3799,9 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
     return GLAY_OK;
   }
   if (f->fragment) {
-    if (c->runin_count && f->node == c->runin_target && f->pseudo == c->runin_target_pseudo &&
-        ((r = glay__gen_refuse(c, f->node, GLAY_PSEUDO_NONE, "a run-in before an element with fragment boxes", "7.Z1b", error)) != GLAY_OK ||
-            (r = runin_emit(c, count, error)) != GLAY_OK)) {
-      return r;
-    }
-    return GLAY_OK; /* what is in the boxes is in the element's flow, its pseudo-elements too (hollow_enter()) */
+    /* What is in the boxes is in the element's flow, its pseudo-elements too (hollow_enter()). No run-in sequence waits for one: a
+       fragmentation container establishes an independent formatting context (following_block()). */
+    return GLAY_OK;
   }
   /* The default summary's and the ::details-content's ::marker are pseudo-elements of their own (glay__gen_pseudo_of()). */
   if (f->list_item && glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER) != GLAY_PSEUDO_NONE &&
@@ -4285,7 +4283,7 @@ static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * 
   Kids k = frame_kids(&c->frames[fi]);
   GLAY_Result r;
   *deferred = false;
-  if (n == c->runin_emitting || c->frames[fi].kind != FRAME_BLOCK) {
+  if (n == c->runin_emitting || (c->frames[fi].kind != FRAME_BLOCK && !c->frames[fi].own_content)) {
     return GLAY_OK; /* being generated where it goes; or not a block container's child, where it is inline-level */
   }
   if (c->frames[fi].aside == FRAME_FLOW) {

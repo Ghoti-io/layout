@@ -8924,6 +8924,10 @@ more numbers in a row than `max_restarts` the rest has no box to go into, and is
 fragments of one box with its number. One with columns holds what those hold, "any content
 that would lead to the creation of overflow columns" going into the next box.
 
+**Run-ins.** A run-in does not join a block that establishes a formatting context (CSS
+Display 3), which a fragmentation container does: it stays an inline box in a line before
+the first box. One that is in the element's content joins the block after it there.
+
 **Styles that differ.** The content inherits from the box it is in, so where two boxes of one
 element give it other styles it is not one content. A box whose style changes nothing for what is
 in it is laid out; whether it does is asked of `style_with_parents`, for the text, the
@@ -8932,6 +8936,6 @@ pseudo-elements and the children. Any other is refused by name.
 *Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
 the subject of a selector; `continue: fragments` on flex and grid containers, on table
 cells and captions, on the root, pseudo-elements, fieldsets, legends, run-ins and in
-named flows; a fragment box that clamps its lines, or that is a query container or has
-position options; and a run-in before an element with fragment boxes. `continue:
-paginate` has no text: its section says only that it is to be written.
+named flows; and a fragment box that clamps its lines, or that is a query container or
+has position options. `continue: paginate` has no text: its section says only that it is
+to be written.
