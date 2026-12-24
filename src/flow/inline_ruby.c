@@ -1691,6 +1691,12 @@ static GLAY_Result ruby_oofs(Build * b, const GLAY_Box * root, const GLAY_Box * 
               break;
             }
           }
+          /* (Nor after one of these that is after it, before the object of a base that has no text.) */
+          for (size_t j = noted; j < b->oof_count; j++) {
+            if (b->oofs[j].at < at && glay__box_tree_order(k, b->oofs[j].box) < 0) {
+              at = b->oofs[j].at;
+            }
+          }
           if ((r = glay__inline_note_oof(b, k, cur, error)) != GLAY_OK) {
             return r;
           }
@@ -1732,6 +1738,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
   GLAY_RubyPlan plan;
   RubyAnn * anns = NULL;
   size_t * spans = NULL; /* each base's spans: [spans[2i], spans[2i + 1]) */
+  size_t * over = NULL;  /* how many annotations are over each base, in the same memory */
   RubyBox * where = NULL; /* each base's box, then each segment's base container's */
   size_t atom_from = 0;   /* the first of its atomic inlines among b->atoms */
   const size_t ann_from = b->ann_atom_count; /* how many of b->ann_atoms are of the rubies it is in */
@@ -1751,9 +1758,17 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
       (r = ruby_verdict(env, &plan, true, b->first ? anns : NULL, &v, error)) != GLAY_OK || !glay__inline_taken(v)) {
     goto done;
   }
-  if (!(spans = (size_t *)b->a->calloc_fn(b->a->ctx, 2 * plan.base_count + 2, sizeof *spans))) {
+  if (!(spans = (size_t *)b->a->calloc_fn(b->a->ctx, 3 * plan.base_count + 3, sizeof *spans))) {
     r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory laying out a ruby", NULL);
     goto done;
+  }
+  over = spans + 2 * plan.base_count + 2;
+  for (size_t i = 0; i < plan.annotation_count; i++) {
+    over[plan.annotations[i].base_first]++;
+    over[plan.annotations[i].base_last + 1]--;
+  }
+  for (size_t i = 1; i < plan.base_count; i++) {
+    over[i] += over[i - 1];
   }
   if (!(where = (RubyBox *)b->a->calloc_fn(b->a->ctx, plan.base_count + plan.segment_count + 1, sizeof *where))) {
     r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory laying out a ruby", NULL);
@@ -1843,8 +1858,9 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
         if (r != GLAY_OK) {
           goto done;
         }
-        /* An anonymous base of boxes that hold no text (`<ruby><b></b><rt>`): an empty one's object too. */
-        if (base->kind == GLAY_RUBY_BASE_ANON && b->count == spans[2 * i]) {
+        /* An anonymous base of boxes that hold no text (`<ruby><b></b><rt>`): an empty one's object too, for what is
+           over it to stand on. */
+        if (base->kind == GLAY_RUBY_BASE_ANON && b->count == spans[2 * i] && over[i]) {
           if ((r = glay__inline_add_span(b, "\xEF\xBF\xBC", 3, in == SIZE_MAX ? b->root_style : b->elems[in].style, in, error)) != GLAY_OK) {
             goto done;
           }

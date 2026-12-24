@@ -334,6 +334,35 @@ TEST(Ruby, AnAtomicInlineInAnAnnotationInALaterColumn) {
   }
 }
 
+// Floats round the bases of a ruby that have no text are met in the order of the tree, as its block container lays them
+// out; and a ruby with no text and no annotation makes no line.
+TEST(Ruby, FloatsAndBasesWithoutText) {
+  const std::string f = "<u></u>";
+  const std::string sheet = std::string(kBase) + " rb{display:ruby-base} u{float:left;width:10px;height:10px}";
+  for (const char * open : {"<b>", "<rb>", "<b><i>"}) {
+    const std::string close = std::string(open) == "<rb>" ? "</rb>" : std::string(open) == "<b>" ? "</b>" : "</i></b>";
+    for (const char * rt : {"", "<rt></rt>", "<rt>p</rt>"}) {
+      for (int where = 1; where < 16; where++) {
+        const std::string body = std::string("<div id=a><ruby>") + (where & 1 ? f : "") + open + (where & 2 ? f : "") + close + (where & 4 ? f : "") + rt +
+            (where & 8 ? f : "") + "</ruby></div>";
+        SCOPED_TRACE(body);
+        Page p(body, sheet);
+        Context cx(p, false);
+        Laid l;
+        ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+        EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+      }
+    }
+  }
+  for (const char * empty : {"<b></b>", "<b><i></i></b><b></b>"}) {
+    Page p(std::string("<div id=a><ruby>") + empty + "</ruby></div>", kBase);
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#a")).h, 0) << empty;
+  }
+}
+
 // Whatever two things are in a ruby, or in an annotation as a ruby nested in it, they are laid out: bases and annotations
 // without text have objects put among the rest, which moves what is after them and nothing before.
 TEST(Ruby, EveryPairOfThingsInARubyAndInAnAnnotation) {
