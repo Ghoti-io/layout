@@ -29,6 +29,7 @@ extern "C" {
 
 #include "../test_helpers.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -926,6 +927,48 @@ TEST(Paint, ABoxWithAnEffectIsPaintedFragmentByFragment) {
   // A block that breaks it is in the group of the part before it, also where that block is divided.
   EXPECT_EQ(one("<div><span id=o>O<div id=a></div>O</span></div>", "#o{opacity:.5}"), "[o bg-a bg-o text-o o] [o bg-o text-o o]");
   EXPECT_EQ(one(open + "<span id=o>O<div id=a></div>O</span></div></div>", "#o{opacity:.5}"), "[o bg-a bg-a bg-o text-o o] [o bg-o text-o o]");
+}
+
+// A positioned box that begins in the column before its containing block `p` has what is done to `p` done to it there, but for its clip, which is of
+// the fragments that `p` has (as Chromium has all of it); and nothing of `p` itself is there.
+TEST(Paint, APieceAheadOfItsContainingBlockIsInItsEffects) {
+  const std::string body = "<div style='columns:3;column-fill:auto;column-gap:0;height:100px;width:300px'><div style='height:120px'></div><div id=q><div id=p>"
+                           "<div id=f></div></div></div></div>";
+  const std::string sheet = "#p,#f,#q{background:red}#p{position:relative;height:50px}#f{position:absolute;top:-50px;width:20px;height:100px}";
+  const struct {
+    const char * more, * order, * chains;
+  } rows[] = {
+      {"", "bg-q (p bg-p p) (f bg-f bg-f f)", "0,70:scroll | 100,0:scroll"},
+      {"#p{overflow:clip}", "bg-q (p bg-p p) (f bg-f bg-f f)", "0,70:scroll | 100,0:scroll clip"},
+      {"#p{transform:rotate(3deg)}", "bg-q [p (f bg-f f) p] [p bg-p (f bg-f f) p]", "0,70:scroll transform | 100,0:scroll transform"},
+      {"#p{opacity:.5}", "bg-q [p (f bg-f f) p] [p bg-p (f bg-f f) p]", "0,70:scroll | 100,0:scroll"},
+      {"#q{opacity:.5}", "[q (p p) (f bg-f f) q] [q bg-q (p bg-p p) (f bg-f f) q]", "0,70:scroll | 100,0:scroll"},
+  };
+  for (const auto & k : rows) {
+    Page p(body.c_str(), std::string(kBase) + sheet + k.more);
+    Context cx(p);
+    Painted d;
+    ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"q", "p", "f"}));
+    std::string chains;
+    for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+      if (it->kind == GLAY_PAINT_DECORATIONS && d.name(it) == "f") {
+        chains += (chains.empty() ? "" : " | ") + std::to_string(std::lround(glay_unit_to_px(it->rect.x))) + "," + std::to_string(std::lround(glay_unit_to_px(it->rect.y))) + ":" + d.chain(it);
+      }
+    }
+    EXPECT_EQ(d.words(), k.order) << k.more;
+    EXPECT_EQ(chains, k.chains) << k.more;
+  }
+  // One that is in a positioned box, `a`, which begins in the third column, and begins in the first, where the box round that, `p`, is.
+  Page p("<div style='columns:3;column-fill:auto;column-gap:0;height:100px;width:300px'><div style='height:50px'></div><div id=p><div id=a><div id=f></div></div></div></div>",
+      std::string(kBase) + "#p{overflow:clip;overflow-clip-margin:300px;height:50px;position:relative}#a{position:absolute;top:150px}#f{background:red;position:absolute;top:-150px;width:20px;height:50px}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"f"}));
+  const GLAY_PaintItem * it = d.first("f", GLAY_PAINT_DECORATIONS);
+  ASSERT_NE(it, nullptr);
+  EXPECT_EQ(d.chain(it), "scroll clip");
+  EXPECT_EQ(glay_unit_to_px(it->rect.y), 50);
 }
 
 // Each group names its own fragment, and each place a header is shown over again has one.

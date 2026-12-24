@@ -287,7 +287,10 @@ typedef enum GLAY_FragmentPart {
   GLAY_FRAGMENT_CONTINUED, ///< One that goes on from an earlier one.
   /** The whole box over again, in a later fragmentainer: a table's repeated header or footer. (A fixed box that is on every page is told by
       GLAY_PaintItem::again.) It has no part in the box's size or its client rectangles, which are those of the box's other fragments. */
-  GLAY_FRAGMENT_REPEATED
+  GLAY_FRAGMENT_REPEATED,
+  /** Of no block size, in a fragmentainer that the box is not in: round a positioned box that begins there and is in it, which its effects are
+      on. Nothing else is in it, nothing of its own is painted, and it is none of the box's client rectangles. */
+  GLAY_FRAGMENT_AHEAD
 } GLAY_FragmentPart;
 
 /**
@@ -444,6 +447,13 @@ typedef struct GLAY_OutOfFlow {
   uint8_t flex_static[2];
   /** Where a break divides that container: from where to where of the rectangle, in the block axis of `static_flow`, this fragment has. */
   GLAY_Unit static_part[2];
+  /** The block size that fragment's box has in the fragments before it. */
+  GLAY_Unit static_consumed;
+  /** The container's block-end padding and border, where a later fragment finds how high the rectangle is. */
+  GLAY_Unit static_after;
+  /** It begins in a fragmentainer before its containing block does: what the fragmented flow, which places it, is told of that containing
+      block and the boxes it is in. NULL for any other. */
+  struct GLAY_Ahead * ahead;
 } GLAY_OutOfFlow;
 
 /**

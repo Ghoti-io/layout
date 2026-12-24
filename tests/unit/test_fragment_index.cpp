@@ -168,6 +168,22 @@ TEST(Fragment_index, ABoxThatWasDividedMayEndBeforeItsContent) {
   EXPECT_EQ(i.of("a"), "0/2 0+100/150 e, 1/2 100+50/150 s, 2/2 150+0/150 s e past");
 }
 
+// A positioned box that begins in the column before its containing block is in an empty fragment of that there, which is none of the block's.
+TEST(Fragment_index, AFragmentAheadOfItsBoxIsNoneOfIt) {
+  const Indexed i("<div style='height:120px'></div><div id=p style='position:relative;height:50px'><div id=f style='position:absolute;top:-50px;height:100px'></div></div>");
+  EXPECT_EQ(i.of("p"), "");
+  EXPECT_EQ(i.of("f"), "0/2 0+30/100 e, 1/2 30+70/100 s");
+  size_t ahead = 0;
+  for (const GLAY_Fragment * f : i.all) {
+    ahead += glay_fragment_part(f) == GLAY_FRAGMENT_AHEAD && glay_fragment_box(f) == i.box("p");
+  }
+  EXPECT_EQ(ahead, 1u);
+  // Nor of one that has several.
+  const Indexed two("<div style='height:120px'></div><div id=p style='position:relative;height:100px'><div id=f style='position:absolute;top:-50px;height:30px'></div></div>");
+  EXPECT_EQ(two.of("p"), "0/2 0+80/100 e, 1/2 80+20/100 s");
+  EXPECT_EQ(two.of("f"), "");
+}
+
 TEST(Fragment_index, ARepeatedHeaderIsWholeEachTime) {
   const std::string row = "<tr><td><div style='height:40px'></div></td></tr>";
   const Indexed i("<table id=t><thead id=h style='break-inside:avoid'><tr id=r><td id=d><div id=e style='height:20px'></div></td></tr></thead><tbody id=g>" + row + row + row + row +

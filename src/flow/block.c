@@ -2220,7 +2220,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
   r = glay_fragment_builder_finish(l->builder, &frag, error);
   l->builder = NULL;
   if (r != GLAY_OK) {
-    a->free_fn(a->ctx, escaped);
+    glay__oof_outputs_free(a, escaped, outputs.out_of_flow_count);
     return r;
   }
   outputs.refusals = l->refusals;
@@ -2236,7 +2236,7 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
     r = glay_layout_result_create(a, frag, &outputs, &deps, space, out, error);
   }
   glay_fragment_unref(frag);
-  a->free_fn(a->ctx, escaped);
+  glay__oof_outputs_free(a, escaped, outputs.out_of_flow_count);
   return r;
 }
 
@@ -2480,6 +2480,8 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
       e.flex_static[gmark_css_flow_axis(&l->flow, false) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1] |= sized || !goes_on ? GLAY_STATIC_PARTED : GLAY_STATIC_PARTED | GLAY_STATIC_OPEN;
       e.static_part[0] = part;
       e.static_part[1] = goes_on || past ? part_end : glay_unit_max();
+      e.static_after = glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped);
+      e.static_consumed = l->brk.from ? glay_break_token_consumed_block_size(l->brk.from) : glay_unit_zero();
     }
     if (l->brk.from) {
       const GLAY_Unit from = glay__positioned_content_start(l);
@@ -2697,6 +2699,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       basis.block_size.value = area.size.block_size;
       basis.block_size.kind = GLAY_SIZE_DEFINITE;
     }
+    const GLAY_Unit placed = moved.block_offset;
     if (!glay_box_anonymous(it.box)) {
       if ((r = glay__relative_offset(data->props, glay__block_style_of(it.box), &basis, &moved, &l->clamped, error)) != GLAY_OK) {
         return r;
@@ -2706,6 +2709,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     index = glay__fragment_builder_child_count(l->builder) - 1;
+    glay__fragment_builder_set_child_shift(l->builder, index, glay_unit_sub(moved.block_offset, placed, &l->clamped));
     if (parts && it.again) {
       glay__fragment_builder_set_child_again(l->builder, index);
     }

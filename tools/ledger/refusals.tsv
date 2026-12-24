@@ -14,8 +14,8 @@ a line clamp of a multi-column container	7.M4
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box out of columns in columns, contained by an inline box	7.M3
-a positioned box that is aligned in a flex or grid container that breaks	7.B4i
-a positioned box that starts in a fragmentainer before its containing block	7.B4i
+a positioned box that is aligned in a flex or grid container that breaks	7.B4n
+a positioned box that starts in a region before its containing block	7.Z2b
 a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b

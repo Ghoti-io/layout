@@ -453,6 +453,8 @@ typedef struct Child {
   bool clamped;    /* a float in a line-clamp container (glay__fragment_builder_set_child_clamped()) */
   bool again;      /* earlier pages show it too (glay__fragment_builder_set_child_again()) */
   GLAY_UsedEdges used; /* what the parent's layout used to place it (glay__fragment_child_used()) */
+  GLAY_Unit shift;     /* glay__fragment_builder_set_child_shift() */
+  const GLAY_Box * within; /* glay__fragment_builder_set_child_within() */
 } Child;
 
 /* A sticky mark, shared by the entries made of it (a list is copied into each ancestor's). */
@@ -704,6 +706,8 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   builder->children[builder->child_count].again = false;
   builder->children[builder->child_count].clamped = false;
   memset(&builder->children[builder->child_count].used, 0, sizeof(GLAY_UsedEdges));
+  builder->children[builder->child_count].shift = glay_unit_zero();
+  builder->children[builder->child_count].within = NULL;
   builder->child_count++;
   return GLAY_OK;
 }
@@ -1494,6 +1498,31 @@ void glay__fragment_builder_set_child_again(GLAY_FragmentBuilder * builder, size
   }
 }
 
+const GLAY_Box * glay__fragment_builder_holder(const GLAY_FragmentBuilder * builder, GLAY_LogicalSize * size) {
+  *size = builder->size;
+  return builder->box;
+}
+
+void glay__fragment_builder_set_child_shift(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit shift) {
+  if (index < builder->child_count) {
+    builder->children[index].shift = shift;
+  }
+}
+
+GLAY_Unit glay__fragment_builder_child_shift(const GLAY_FragmentBuilder * builder, size_t index) {
+  return index < builder->child_count ? builder->children[index].shift : glay_unit_zero();
+}
+
+void glay__fragment_builder_set_child_within(GLAY_FragmentBuilder * builder, size_t index, const GLAY_Box * box) {
+  if (index < builder->child_count) {
+    builder->children[index].within = box;
+  }
+}
+
+const GLAY_Box * glay__fragment_child_within(const GLAY_Fragment * fragment, size_t index) {
+  return index < fragment->child_count ? fragment->children[index].within : NULL;
+}
+
 bool glay__fragment_child_again(const GLAY_Fragment * fragment, size_t index) {
   return index < fragment->child_count && fragment->children[index].again;
 }
@@ -1687,7 +1716,7 @@ void glay_fragment_builder_set_clamped(GLAY_FragmentBuilder * builder, bool clam
 
 GLAY_Result glay_fragment_builder_set_part(GLAY_FragmentBuilder * builder, GLAY_FragmentPart part, GLAY_Unit consumed,
     GLAY_Error * error) {
-  if ((int)part < (int)GLAY_FRAGMENT_FIRST || (int)part > (int)GLAY_FRAGMENT_REPEATED || negative(consumed) ||
+  if ((int)part < (int)GLAY_FRAGMENT_FIRST || (int)part > (int)GLAY_FRAGMENT_AHEAD || negative(consumed) ||
       (part != GLAY_FRAGMENT_CONTINUED && glay_unit_cmp(consumed, glay_unit_zero()) != 0)) {
     fail(error, GLAY_ERR_INVALID, "A fragment's part is outside the enumeration, or its consumed size is negative or not a continued one's", "part");
     return GLAY_ERR_INVALID;
@@ -2583,6 +2612,9 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
   }
   if (n) {
     memcpy(r->out_of_flow, outputs->out_of_flow, n * sizeof(GLAY_OutOfFlow));
+    for (i = 0; i < n; i++) {
+      (void)glay__ahead_ref(r->out_of_flow[i].ahead);
+    }
   }
   r->outputs.out_of_flow = n ? r->out_of_flow : NULL;
   r->outputs.out_of_flow_count = n;
@@ -2616,6 +2648,9 @@ void glay_layout_result_unref(GLAY_LayoutResult * result) {
   glay_exclusions_unref(result->outputs.exclusions);
   glay_break_point_unref(result->outputs.best_break);
   glay__placed_unref(result->outputs.placed);
+  for (size_t i = 0; i < result->outputs.out_of_flow_count; i++) {
+    glay__ahead_unref(result->out_of_flow[i].ahead);
+  }
   key_drop(&result->key);
   result->allocator->free_fn(result->allocator->ctx, result->diagnostics);
   result->allocator->free_fn(result->allocator->ctx, result);

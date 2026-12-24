@@ -220,7 +220,7 @@ static GLAY_Result part_end(const GLAY_BlockModeData * data, GLAY_ModeStep * ste
     r = glay_layout_result_create(a, f, &outputs, &deps, glay_step_space(step), &res, error);
     glay_fragment_unref(f);
   }
-  a->free_fn(a->ctx, escaped);
+  glay__oof_outputs_free(a, escaped, outputs.out_of_flow_count);
   if (r == GLAY_OK) {
     GLAY_MathStackPart * in = p->parent == NONE ? NULL : &ps->parts[p->parent];
     r = put(data, l, p, res, in ? in->builder : l->builder, in ? &in->oof : &l->oof, start_of(ps, p->parent), error);

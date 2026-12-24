@@ -117,8 +117,22 @@ typedef struct GLAY_PositionedHeld {
   Later begun[];
 } Held;
 
+/* A list was made of copies of `items`, or is dropped: what they refer to, but for their tokens, has as many more or less. */
+static void ahead_ref(const Later * items, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    (void)glay__ahead_ref(items[i].entry.ahead);
+  }
+}
+
+static void ahead_unref(const Later * items, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    glay__ahead_unref(items[i].entry.ahead);
+  }
+}
+
 static void waiting_unref(Waiting * w) {
   if (w && gcu_atomic_size_fetch_sub(&w->refs, 1) == 1) {
+    ahead_unref(w->items, w->count);
     w->allocator->free_fn(w->allocator->ctx, w);
   }
 }
@@ -140,6 +154,7 @@ static Asking * asking_ref(Asking * k) {
 static void asking_unref(Asking * k) {
   while (k && gcu_atomic_size_fetch_sub(&k->refs, 1) == 1) {
     Asking * before = k->before;
+    ahead_unref(k->items, k->count);
     k->allocator->free_fn(k->allocator->ctx, k);
     k = before;
   }
@@ -155,6 +170,7 @@ static void held_unref(void * held) {
     for (size_t i = 0; i < h->count; i++) {
       glay_break_token_unref(h->begun[i].token);
     }
+    ahead_unref(h->begun, h->count);
     waiting_unref(h->waiting);
     asking_unref(h->asking);
     asking_unref(h->every);
@@ -280,6 +296,7 @@ bool glay__placed_equal(const GLAY_PlacedBoxes * a, const GLAY_PlacedBoxes * b) 
       const Later * m = &x->boxes->items[k], * n = &y->boxes->items[k];
       const GLAY_LogicalRect * u = &m->entry.cb, * v = &n->entry.cb;
       if (m->entry.box != n->entry.box || glay_unit_cmp(m->at, n->at) != 0 || m->entry.cb_box != n->entry.cb_box ||
+          !glay__ahead_equal(m->entry.ahead, n->entry.ahead) ||
           glay_unit_cmp(u->offset.inline_offset, v->offset.inline_offset) != 0 || glay_unit_cmp(u->offset.block_offset, v->offset.block_offset) != 0 ||
           glay_unit_cmp(u->size.inline_size, v->size.inline_size) != 0 || glay_unit_cmp(u->size.block_size, v->size.block_size) != 0 ||
           glay_unit_cmp(m->entry.rect.offset.inline_offset, n->entry.rect.offset.inline_offset) != 0 ||
@@ -338,6 +355,7 @@ static GLAY_Result boxes_join(const GLAY_Allocator * a, const Waiting * x, const
     }
   }
   w->count = n;
+  ahead_ref(w->items, n);
   qsort(w->items, n, sizeof(Later), by_place);
   *out = w;
   return GLAY_OK;
@@ -564,11 +582,50 @@ static void skip(GLAY_Oof ** by, size_t n, const Later * x) {
   }
 }
 
+/* Whether the box is what the fragments of a fragmented flow are of: columns, or the document's pages. */
+static bool is_flow(const BlockLocal * l) {
+  return l->brk.icb || glay__multicol_around(glay__mutable(l->box)) != l->box;
+}
+
+/* Those that begin before their containing blocks are this box's to place, where it is the fragmented flow: as if an inline box contained them. */
+static GLAY_Result take_ahead(BlockLocal * l, GLAY_Error * error) {
+  for (size_t i = l->brk.oofs_known; is_flow(l) && i < l->oof.count; i++) {
+    GLAY_Oof * e = &l->oof.items[i];
+    GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
+    GLAY_Unit shift = glay_unit_zero();
+    GLAY_Result r;
+    if (!e->ahead || e->done || e->inline_cb) {
+      continue;
+    }
+    if (e->child != SIZE_MAX) {
+      (void)glay__fragment_builder_child(l->builder, e->child, &at);
+      shift = glay__fragment_builder_child_shift(l->builder, e->child);
+    }
+    if ((r = glay__oof_static_rect(e, l->builder, &e->rect, &l->clamped, error)) != GLAY_OK ||
+        (r = glay__ahead_from(l->allocator, at, shift, NULL, l->size, &e->ahead, &l->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    e->rect.offset.block_offset = glay_unit_sub(e->rect.offset.block_offset, shift, &l->clamped);
+    e->child = SIZE_MAX;
+    e->inline_cb = e->cb_set = true;
+    e->cb_open = false;
+    e->cb_box = e->ahead->cb_box;
+    e->cb = e->ahead->cb;
+    e->cb_flow = e->ahead->cb_flow;
+    e->cb_moved = e->ahead->moved;
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__positioned_known(BlockLocal * l, GLAY_Error * error) {
   const Held * h = held_before(l);
   const Waiting * w = l->brk.given ? l->brk.given->boxes : NULL;
   const size_t n = l->oof.count - l->brk.oofs_known;
   GLAY_Oof ** by;
+  const GLAY_Result r = take_ahead(l, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
   if (!n || (!w && !(h && h->every))) {
     l->brk.oofs_known = l->oof.count;
     return GLAY_OK;
@@ -668,6 +725,7 @@ void glay__positioned_free(const GLAY_Allocator * a, BlockLocal * l) {
   for (size_t i = 0; i < b->later_count; i++) {
     glay_break_token_unref(((Later *)b->later)[i].token);
   }
+  ahead_unref((const Later *)b->later, b->later_count);
   a->free_fn(a->ctx, b->later);
   glay_break_point_unref(b->positioned_stop);
   b->later = NULL;
@@ -719,6 +777,7 @@ static GLAY_Result keep(BlockLocal * l, const GLAY_Oof * e, const GLAY_LogicalRe
   x = &((Later *)b->later)[b->later_count++];
   memset(x, 0, sizeof *x);
   x->entry = *e;
+  (void)glay__ahead_ref(x->entry.ahead);
   x->entry.rect = *position;
   x->entry.rect.offset.block_offset = glay_unit_add(position->offset.block_offset, up, &l->clamped);
   x->entry.cb.offset.block_offset = glay_unit_add(e->cb.offset.block_offset, up, &l->clamped);
@@ -818,7 +877,8 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
       glay_step_layout(step, e->box, space);
       return GLAY_OK;
     }
-    /* Nothing of it is in another; but with less room than this it is asked again. */
+    /* Nothing of it is in another; but with less room than this it is asked again, and anywhere else where it begins before its container. */
+    b->exact = b->exact || glay_unit_cmp(rect->offset.block_offset, zero) < 0;
     if (res) {
       const GLAY_LogicalRect over = glay_fragment_overflow(glay_layout_result_fragment(res));
       const GLAY_Unit reach = glay_unit_max_of(rect->size.block_size, glay_unit_add(over.offset.block_offset, over.size.block_size, &l->clamped));
@@ -854,9 +914,14 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
       *fate = GLAY_OOF_LATER;
       return keep(l, e, position, rect->offset.block_offset, NULL, known ? BACK : ASKS, error);
     }
-    if (!b->from && !e->begun && b->within.later && glay_unit_cmp(top, zero) < 0 &&
-        (r = glay__block_refusal_add(l->allocator, l, e->box, "a positioned box that starts in a fragmentainer before its containing block", "7.B4i", error)) != GLAY_OK) {
-      return r;
+    if (!b->from && !e->begun && b->within.later && glay_unit_cmp(top, zero) < 0) {
+      if (b->within.kind != GLAY_FRAGMENTATION_REGION) {
+        *fate = GLAY_OOF_AHEAD;
+        return GLAY_OK;
+      }
+      if ((r = glay__block_refusal_add(l->allocator, l, e->box, "a positioned box that starts in a region before its containing block", "7.Z2b", error)) != GLAY_OK) {
+        return r;
+      }
     }
     if (clips_here(l) && !e->from) {
       return GLAY_OK; /* what is past its end is not shown, so nothing is divided for it (Chromium) */
@@ -976,6 +1041,7 @@ static GLAY_Result waiting_make(BlockLocal * l, Waiting ** out, size_t * from, G
       k--;
     }
   }
+  ahead_ref(w->items, w->count);
   *out = w;
   return GLAY_OK;
 }
@@ -997,6 +1063,7 @@ static GLAY_Result asking_make(BlockLocal * l, Asking * before, int state, Askin
   k->allocator = l->allocator;
   k->before = asking_ref(before);
   k->count = pick(l, state, k->items);
+  ahead_ref(k->items, k->count);
   *out = k;
   return GLAY_OK;
 }
@@ -1019,14 +1086,15 @@ static GLAY_Result placed_make(BlockLocal * l, GLAY_AnchorsBefore * anchors, GLA
     glay__placed_unref(p);
     return lists_oom(error);
   }
+  (void)pick(l, BACK, p->items[0].boxes->items);
+  (void)pick(l, RECALL, p->items[0].boxes->items + back);
+  ahead_ref(p->items[0].boxes->items, found);
   p->count = 1;
   p->items[0].box = l->box;
   p->items[0].anchors = glay__anchors_ref(anchors);
   p->items[0].rows = glay__grid_rows_ref(l->brk.grid_rows);
   p->items[0].before = l->brk.was.fragments;
   p->items[0].tall = l->brk.icb ? glay_unit_from_raw(l->brk.was.tall, NULL) : l->solve.cb.size.block_size; /* the whole, as glay__positioned_solve() has it */
-  (void)pick(l, BACK, p->items[0].boxes->items);
-  (void)pick(l, RECALL, p->items[0].boxes->items + back);
   qsort(p->items[0].boxes->items, found, sizeof(Later), by_place);
   r = glay__placed_join(a, &l->placed_boxes, p, NULL, error);
   glay__placed_unref(p);
@@ -1068,6 +1136,7 @@ static GLAY_Result hold(GLAY_ModeStep * step, BlockLocal * l, GLAY_AnchorsBefore
       if (later[i].state == GOES_ON) {
         h->begun[n++] = later[i];
         later[i].token = NULL; /* its reference moves */
+        (void)glay__ahead_ref(later[i].entry.ahead);
       }
     }
     h->count = n;

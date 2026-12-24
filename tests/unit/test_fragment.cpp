@@ -429,7 +429,7 @@ TEST(Fragment, SaysWhichOfItsBoxsFragmentsItIs) {
   EXPECT_EQ(Raw(glay_fragment_consumed_block_size(f)), 0);
   glay_fragment_unref(f);
   ASSERT_EQ(glay_fragment_builder_create(nullptr, Box(0), &flow, &b, nullptr), GLAY_OK);
-  EXPECT_EQ(glay_fragment_builder_set_part(b, (GLAY_FragmentPart)3, U(0), &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_fragment_builder_set_part(b, (GLAY_FragmentPart)4, U(0), &e), GLAY_ERR_INVALID);
   EXPECT_EQ(glay_fragment_builder_set_part(b, GLAY_FRAGMENT_REPEATED, U(1), &e), GLAY_ERR_INVALID);
   EXPECT_EQ(glay_fragment_builder_set_part(b, GLAY_FRAGMENT_CONTINUED, U(-1), &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "part");

@@ -35,6 +35,7 @@
 #include "wrap.h"
 #include "grid.h"
 #include "inline_internal.h"
+#include "placed.h"
 
 #include "../core/box_internal.h"
 #include "../core/box_math.h"
@@ -58,11 +59,15 @@ GLAY_Result glay__oof_add(const GLAY_Allocator * a, GLAY_OofList * list, const G
     list->items = items;
     list->cap = cap;
   }
-  list->items[list->count++] = *entry;
+  list->items[list->count] = *entry;
+  (void)glay__ahead_ref(list->items[list->count++].ahead);
   return GLAY_OK;
 }
 
 void glay__oof_free(const GLAY_Allocator * a, GLAY_OofList * list) {
+  for (size_t i = 0; i < list->count; i++) {
+    glay__ahead_unref(list->items[i].ahead);
+  }
   if (list->items) {
     a->free_fn(a->ctx, list->items);
   }
@@ -138,8 +143,17 @@ GLAY_Result glay__oof_take(const GLAY_Allocator * a, GLAY_OofList * list, const 
     e.static_flow = in->static_flow;
     memcpy(e.flex_static, in->flex_static, sizeof e.flex_static);
     memcpy(e.static_part, in->static_part, sizeof e.static_part);
+    e.static_consumed = in->static_consumed;
+    e.static_after = in->static_after;
     e.child = child;
-    if ((r = glay__oof_add(a, list, &e, error)) != GLAY_OK) {
+    e.ahead = glay__ahead_ref(in->ahead);
+    if (e.ahead && (r = glay__ahead_into(a, f, flow, &e.ahead, clamped, error)) != GLAY_OK) {
+      glay__ahead_unref(e.ahead);
+      return r;
+    }
+    r = glay__oof_add(a, list, &e, error);
+    glay__ahead_unref(e.ahead);
+    if (r != GLAY_OK) {
       return r;
     }
   }
@@ -192,15 +206,39 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     made[k].static_flow = e->static_flow;
     memcpy(made[k].flex_static, e->flex_static, sizeof made[k].flex_static);
     memcpy(made[k].static_part, e->static_part, sizeof made[k].static_part);
+    made[k].static_consumed = e->static_consumed;
+    made[k].static_after = e->static_after;
     if ((r = glay__oof_static_rect(e, builder, &made[k].static_rect, clamped, error)) != GLAY_OK) {
-      a->free_fn(a->ctx, made);
+      glay__oof_outputs_free(a, made, n);
       return r;
+    }
+    if (e->ahead) {
+      GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()};
+      const GLAY_Unit shift = e->child == SIZE_MAX ? glay_unit_zero() : glay__fragment_builder_child_shift(builder, e->child);
+      if (e->child != SIZE_MAX) {
+        (void)glay__fragment_builder_child(builder, e->child, &at);
+      }
+      made[k].static_rect.offset.block_offset = glay_unit_sub(made[k].static_rect.offset.block_offset, shift, clamped);
+      GLAY_LogicalSize size;
+      const GLAY_Box * holder = glay__fragment_builder_holder(builder, &size);
+      made[k].ahead = glay__ahead_ref(e->ahead);
+      if ((r = glay__ahead_from(a, at, shift, holder, size, &made[k].ahead, clamped, error)) != GLAY_OK) {
+        glay__oof_outputs_free(a, made, n);
+        return r;
+      }
     }
     k++;
   }
   *out = made;
   *count = n;
   return GLAY_OK;
+}
+
+void glay__oof_outputs_free(const GLAY_Allocator * a, GLAY_OutOfFlow * made, size_t count) {
+  for (size_t i = 0; made && i < count; i++) {
+    glay__ahead_unref(made[i].ahead);
+  }
+  a->free_fn(a->ctx, made);
 }
 
 /* Whether `v`, a `will-change` value, names one of the `count` properties of `names`. */
@@ -784,7 +822,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
       }
       if ((e->flex_static[a] & GLAY_STATIC_OPEN) && !(e->flex_static[a] & GLAY_STATIC_SIDE) && !(in_grid && glay_box_parent(e->box) == s->holder_box) &&
           g->statically[a] != (g->static_start_low[a] ? SIDE_LOW : SIDE_HIGH) &&
-          (r = s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4i", error)) != GLAY_OK) {
+          (r = s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4n", error)) != GLAY_OK) {
         return r; /* (how high the grid is, is found in a later fragment; the grid itself waits for that) */
       }
       if (g->statically[a] == SIDE_LOW) {
@@ -1213,19 +1251,275 @@ static GLAY_Result part_box(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_
   return GLAY_OK;
 }
 
-/* Refuse a box whose static position, aligned in a container that a break divides, is in another fragmentainer than the one it was found
-   in, where what contains it is around the fragmentainers: only their container could say where that is. */
-static GLAY_Result aligned_elsewhere(GLAY_OofSolve * s, const GLAY_Oof * e, const Geometry * g, const GLAY_Unit size[2], const GLAY_Unit at[2],
-    GLAY_Unit margins[2][2], GLAY_Error * error) {
+/* A fragment, and where it is in the holder. */
+typedef struct Found {
+  const GLAY_Fragment * f;
+  GLAY_Unit at[2];
+} Found;
+
+typedef struct FoundList {
+  Found * items;
+  size_t count, cap;
+} FoundList;
+
+static GLAY_Result found_add(const GLAY_Allocator * a, FoundList * l, const GLAY_Box * box, const GLAY_Fragment * f, const GMARK_CSS_Flow * flow, GLAY_Unit width,
+    GLAY_Unit height, GLAY_LogicalOffset offset, const GLAY_Unit from[2], bool * clamped, GLAY_Error * error) {
+  const GLAY_Box * b = box, * of = glay_fragment_box(f);
+  const GLAY_LogicalRect r = {offset, glay_fragment_size_in(f, flow)};
+  GLAY_PhysicalRect p;
+  while (b && b != of) {
+    b = glay_box_parent(b);
+  }
+  if (!b || glay_fragment_part(f) == GLAY_FRAGMENT_AHEAD || glay_fragment_part(f) == GLAY_FRAGMENT_REPEATED) {
+    return GLAY_OK;
+  }
+  if (l->count == l->cap) {
+    const size_t cap = l->cap ? l->cap * 2 : 16;
+    Found * items = cap > SIZE_MAX / sizeof *items ? NULL : (Found *)a->malloc_fn(a->ctx, cap * sizeof *items);
+    if (!items) {
+      if (error) {
+        error->node = NULL;
+        error->field = NULL;
+        error->message = "Out of memory finding a box's fragments";
+      }
+      return GLAY_ERR_OOM;
+    }
+    if (l->count) {
+      memcpy(items, l->items, l->count * sizeof *items);
+      a->free_fn(a->ctx, l->items);
+    }
+    l->items = items;
+    l->cap = cap;
+  }
+  if (glay_logical_to_physical(flow, width, height, &r, &p, clamped) != GLAY_OK) {
+    return GLAY_ERR_INTERNAL;
+  }
+  l->items[l->count++] = (Found){f, {glay_unit_add(from[0], p.x, clamped), glay_unit_add(from[1], p.y, clamped)}};
+  return GLAY_OK;
+}
+
+/* The fragments of `box` in `builder`, in order. The caller frees `l->items`. */
+static GLAY_Result fragments_of(GLAY_OofSolve * s, const GLAY_Allocator * a, const GLAY_FragmentBuilder * builder, const GLAY_Box * box, FoundList * l, GLAY_Error * error) {
+  const bool horizontal = inline_axis(&s->flow) == 0;
+  const GLAY_Unit zero[2] = {glay_unit_zero(), glay_unit_zero()};
+  size_t own = 0;
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; r == GLAY_OK && i < glay__fragment_builder_child_count(builder); i++) {
+    GLAY_LogicalOffset at;
+    const GLAY_Fragment * f = glay__fragment_builder_child(builder, i, &at);
+    r = found_add(a, l, box, f, &s->flow, horizontal ? s->holder.inline_size : s->holder.block_size, horizontal ? s->holder.block_size : s->holder.inline_size, at,
+        zero, s->clamped, error);
+  }
+  for (size_t i = 0; r == GLAY_OK && i < l->count; i++) {
+    const Found in = l->items[i];
+    const GMARK_CSS_Flow * flow = glay_fragment_flow(in.f);
+    const GLAY_LogicalSize size = glay_fragment_size(in.f);
+    const bool along = glay_flow_inline_is_horizontal(flow);
+    if (glay_fragment_box(in.f) == box) {
+      l->items[own++] = in;
+      continue;
+    }
+    for (size_t k = 0; r == GLAY_OK && k < glay_fragment_child_count(in.f); k++) {
+      r = found_add(a, l, box, glay_fragment_child(in.f, k), flow, along ? size.inline_size : size.block_size, along ? size.block_size : size.inline_size,
+          glay_fragment_child_offset(in.f, k), in.at, s->clamped, error);
+    }
+  }
+  l->count = own;
+  return r;
+}
+
+/* Where the box of `f` would start in axis `a`, its block axis, if it were whole, and where it is in the other. */
+static void whole_start(const GLAY_OofSolve * s, const Found * f, int a, bool start_low, GLAY_Unit to[2]) {
+  const GLAY_LogicalSize z = glay_fragment_size_in(f->f, &s->flow);
+  const GLAY_Unit consumed = glay_fragment_consumed_block_size(f->f), high = a == inline_axis(&s->flow) ? z.inline_size : z.block_size;
+  to[0] = f->at[0];
+  to[1] = f->at[1];
+  to[a] = start_low ? glay_unit_sub(to[a], consumed, s->clamped) : glay_unit_add(glay_unit_add(to[a], high, s->clamped), consumed, s->clamped);
+}
+
+/* Where the container of `e` would start in axis `a` if it were whole, by the fragment that `e` was found in; false where that is not in `l`. */
+static bool found_start(const GLAY_OofSolve * s, const FoundList * l, const GLAY_Oof * e, int a, bool start_low, GLAY_Unit to[2]) {
+  for (size_t i = 0; i < l->count; i++) {
+    if (glay_unit_cmp(glay_fragment_consumed_block_size(l->items[i].f), e->static_consumed) == 0) {
+      whole_start(s, &l->items[i], a, start_low, to);
+      return true;
+    }
+  }
+  return false;
+}
+
+/* The rectangle that `e` is aligned in is as high as its container was found to be, where all the fragments of that are in `builder`. */
+static GLAY_Result close_open(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_FragmentBuilder * builder, GLAY_Oof * e, GLAY_Error * error) {
+  const int a = 1 - inline_axis(&s->flow);
+  const bool low = glay__start_is_low(&e->static_flow, a);
+  FoundList l = {NULL, 0, 0};
+  GLAY_Unit start[2];
+  GLAY_Result r;
+  if (s->part || !(e->flex_static[a] & GLAY_STATIC_OPEN)) {
+    return GLAY_OK;
+  }
+  r = fragments_of(s, glay_step_allocator(step), builder, glay_box_parent(e->box), &l, error);
+  const GLAY_Fragment * last = r == GLAY_OK && l.count ? l.items[l.count - 1].f : NULL;
+  const GLAY_BreakToken * t = last ? glay_fragment_break_token(last) : NULL;
+  if (last && (!t || glay_break_token_ended(t)) && found_start(s, &l, e, a, low, start)) {
+    GLAY_LogicalRect at;
+    if ((r = glay__oof_static_rect(e, builder, &at, s->clamped, error)) == GLAY_OK) {
+      const bool horizontal = a == 1;
+      const GLAY_Unit was = at.size.block_size;
+      const GLAY_Unit all = glay_unit_add(glay_fragment_consumed_block_size(last), glay_fragment_size_in(last, &s->flow).block_size, s->clamped);
+      GLAY_PhysicalRect p;
+      r = glay_logical_to_physical(&s->flow, horizontal ? s->holder.inline_size : s->holder.block_size, horizontal ? s->holder.block_size : s->holder.inline_size,
+          &at, &p, s->clamped);
+      const GLAY_Unit from = a ? p.y : p.x;
+      const GLAY_Unit above = low ? glay_unit_sub(from, start[a], s->clamped) : glay_unit_sub(start[a], glay_unit_add(from, was, s->clamped), s->clamped);
+      e->rect.size.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(all, above, s->clamped), e->static_after, s->clamped), glay_unit_zero());
+      if (low != glay__start_is_low(&s->flow, a)) {
+        e->rect.offset.block_offset = glay_unit_sub(glay_unit_add(e->rect.offset.block_offset, was, s->clamped), e->rect.size.block_size, s->clamped);
+      }
+      e->flex_static[a] &= (uint8_t)~GLAY_STATIC_OPEN;
+    }
+  }
+  if (l.items) {
+    glay_step_allocator(step)->free_fn(glay_step_allocator(step)->ctx, l.items);
+  }
+  return r;
+}
+
+/* A box whose static position, aligned in a container that a break divides, is in another fragmentainer than the one it was found in, where what
+   contains it is around the fragmentainers: move it to there. It is where the edge or the point that it is aligned by is, and hangs from that, as
+   in Chromium. (Firefox aligns it in the container's first fragment.) */
+static GLAY_Result aligned_elsewhere(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_FragmentBuilder * builder, const GLAY_Oof * e, const Geometry * g,
+    const GLAY_Unit size[2], GLAY_Unit at[2], GLAY_Unit margins[2][2], GLAY_Error * error) {
   for (int a = 0; a < 2 && !s->part; a++) {
     if (!(e->flex_static[a] & GLAY_STATIC_PARTED) || g->set_low[a] || g->set_high[a]) {
       continue;
     }
-    const GLAY_Unit from = g->static_start_low[a] ? glay_unit_sub(glay_unit_sub(at[a], margins[a][0], s->clamped), g->static_low[a], s->clamped)
-        : glay_unit_sub(glay_unit_add(g->static_low[a], g->static_size[a], s->clamped),
-              glay_unit_add(glay_unit_add(at[a], size[a], s->clamped), margins[a][1], s->clamped), s->clamped);
-    if (glay_unit_cmp(from, e->static_part[0]) < 0 || glay_unit_cmp(from, e->static_part[1]) >= 0) {
-      return s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4i", error);
+    const bool safe = g->safe_static[a] &&
+        glay_unit_cmp(glay_unit_add(glay_unit_add(size[a], margins[a][0], s->clamped), margins[a][1], s->clamped), g->static_size[a]) > 0;
+    const bool low = safe ? g->static_start_low[a] : g->statically[a] == SIDE_LOW;
+    const GLAY_Unit high = glay_unit_add(g->static_low[a], g->static_size[a], s->clamped);
+    const GLAY_Unit edge = low ? g->static_low[a] : safe || g->statically[a] == SIDE_HIGH ? high : g->center[a];
+    const GLAY_Unit from = g->static_start_low[a] ? glay_unit_sub(edge, g->static_low[a], s->clamped) : glay_unit_sub(high, edge, s->clamped);
+    if ((glay_unit_cmp(from, e->static_part[0]) > 0 || glay_unit_cmp(from, glay_unit_zero()) <= 0) && glay_unit_cmp(from, e->static_part[1]) <= 0) {
+      continue;
+    }
+    /* Where the container would start if it were whole, by the fragment the box was found in, and by the one the edge is in, which is that
+       before a break for an edge at the break. */
+    FoundList l = {NULL, 0, 0};
+    GLAY_Unit start[2][2];
+    bool known = false;
+    GLAY_Result r = fragments_of(s, glay_step_allocator(step), builder, glay_box_parent(e->box), &l, error);
+    GLAY_Unit above = glay_unit_zero(); /* the container's block-start border and padding */
+    known = r == GLAY_OK && found_start(s, &l, e, a, g->static_start_low[a], start[0]);
+    above = !known                   ? above
+        : g->static_start_low[a] ? glay_unit_sub(g->static_low[a], start[0][a], s->clamped)
+                                 : glay_unit_sub(start[0][a], glay_unit_add(g->static_low[a], g->static_size[a], s->clamped), s->clamped);
+    for (size_t i = 0; known && i < l.count; i++) {
+      if (!i || glay_unit_cmp(glay_fragment_consumed_block_size(l.items[i].f), glay_unit_add(from, above, s->clamped)) < 0) {
+        whole_start(s, &l.items[i], a, g->static_start_low[a], start[1]);
+      }
+    }
+    if (l.items) {
+      glay_step_allocator(step)->free_fn(glay_step_allocator(step)->ctx, l.items);
+    }
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (!known) {
+      return s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4n", error);
+    }
+    for (int k = 0; k < 2; k++) {
+      at[k] = glay_unit_add(at[k], glay_unit_sub(start[1][k], start[0][k], s->clamped), s->clamped);
+    }
+  }
+  return GLAY_OK;
+}
+
+/* How many of the boxes that `e`, one that begins before its containing block, is in have no fragment here, from the innermost out. */
+static GLAY_Result levels_ahead(GLAY_OofSolve * s, const GLAY_Allocator * a, const GLAY_FragmentBuilder * builder, const GLAY_Oof * e, size_t * out, GLAY_Error * error) {
+  size_t have = 0;
+  GLAY_Result r = GLAY_OK;
+  for (*out = 0; r == GLAY_OK && !have && *out < e->ahead->count; *out += !have) {
+    FoundList l = {NULL, 0, 0};
+    r = fragments_of(s, a, builder, e->ahead->levels[*out].box, &l, error);
+    have = l.count;
+    if (l.items) {
+      a->free_fn(a->ctx, l.items);
+    }
+  }
+  return r;
+}
+
+/* The box begins before its containing block: put `*f`, its fragment at `*at`, in empty ones of the `count` innermost boxes it is in, which have none here,
+   so that what they do to what is in them is done to it (their transforms, about where it begins, and their groups). `*in` is where it is in the
+   outermost one, which is `*f` then, at `*at`. */
+static GLAY_Result put_ahead(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Oof * e, size_t count, const Geometry * g, const GLAY_Unit size[2], const GLAY_Unit at_whole[2],
+    GLAY_Unit margins[2][2], GLAY_Fragment ** f, GLAY_LogicalOffset * at, GLAY_LogicalOffset * in, GLAY_Error * error) {
+  const GLAY_Unit zero = glay_unit_zero(), start = glay_unit_sub(at->block_offset, e->cb_moved.block_offset, s->clamped);
+  const GLAY_LogicalOffset shown = *at;
+  const bool horizontal = inline_axis(&s->flow) == 0;
+  bool used = false;
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_AheadLevel * v = &e->ahead->levels[i];
+    const GLAY_LogicalOffset own = {v->rect.offset.inline_offset, glay_unit_add(start, v->down, s->clamped)};
+    const GLAY_LogicalOffset to = {glay_unit_sub(at->inline_offset, own.inline_offset, s->clamped), glay_unit_sub(at->block_offset, own.block_offset, s->clamped)};
+    const GLAY_LogicalSize high = {v->rect.size.inline_size, zero};
+    const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(v->box);
+    GLAY_FragmentBuilder * b = NULL;
+    GLAY_Fragment * made = NULL;
+    GLAY_Result r;
+    if (glay_box_anonymous(v->box) || !style || glay__box_table(v->box)->part != GLAY_TABLE_BOX_NONE) {
+      continue;
+    }
+    if ((r = glay_fragment_builder_create(glay_step_allocator(step), v->box, &s->flow, &b, error)) != GLAY_OK) {
+      return r;
+    }
+    if ((r = glay_fragment_builder_set_size(b, high, error)) == GLAY_OK && (r = glay_fragment_builder_set_part(b, GLAY_FRAGMENT_AHEAD, zero, error)) == GLAY_OK &&
+        (r = glay_fragment_builder_add_child(b, *f, to, error)) == GLAY_OK) {
+      GLAY_FragmentTransform m;
+      GLAY_FragmentMotion motion;
+      const GLAY_PhysicalRect all = {zero, zero, horizontal ? high.inline_size : zero, horizontal ? zero : high.inline_size};
+      if (!used) {
+        record_used(s, g, size, at_whole, margins, b, 0);
+        used = true;
+      }
+      glay__fragment_builder_set_preserve_3d(b, gmark_css_computed_used_preserve_3d(style, false));
+      if (glay__perspective_matrix(s->props, style, all.width, all.height, &all, m.m, s->clamped, error, &r)) {
+        r = glay_fragment_builder_set_perspective(b, &m, error);
+      }
+      if (r == GLAY_OK && glay__transform_any(s->props, style) &&
+          (r = glay__transform_matrix(s->props, style, all.width, all.height, &all, m.m, glay__motion_any(s->props, style) ? &motion : NULL, s->clamped, error)) == GLAY_OK &&
+          !glay__motion_any(s->props, style)) {
+        r = glay_fragment_builder_set_transform(b, &m, error);
+      }
+    }
+    if (r != GLAY_OK) {
+      glay_fragment_builder_discard(b);
+      return r;
+    }
+    if ((r = glay_fragment_builder_finish(b, &made, error)) != GLAY_OK) {
+      return r;
+    }
+    glay_fragment_unref(*f);
+    *f = made;
+    *at = own;
+  }
+  in->inline_offset = glay_unit_sub(shown.inline_offset, at->inline_offset, s->clamped);
+  in->block_offset = glay_unit_sub(shown.block_offset, at->block_offset, s->clamped);
+  return GLAY_OK;
+}
+
+/* What a box at `in` in a child of the holder let through, `list` from `had` on, is to be from the corner of that child. */
+static GLAY_Result take_ahead(GLAY_OofSolve * s, const GLAY_Allocator * a, GLAY_OofList * list, size_t had, GLAY_LogicalOffset in, GLAY_Error * error) {
+  for (size_t i = had; i < list->count; i++) {
+    GLAY_Oof * e = &list->items[i];
+    e->rect.offset.inline_offset = glay_unit_add(e->rect.offset.inline_offset, in.inline_offset, s->clamped);
+    e->rect.offset.block_offset = glay_unit_add(e->rect.offset.block_offset, in.block_offset, s->clamped);
+    if (e->ahead) {
+      GLAY_Result r = glay__ahead_from(a, in, glay_unit_zero(), NULL, (GLAY_LogicalSize){glay_unit_zero(), glay_unit_zero()}, &e->ahead, s->clamped, error);
+      if (r != GLAY_OK) {
+        return r;
+      }
     }
   }
   return GLAY_OK;
@@ -1241,8 +1535,14 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   GLAY_Unit height = horizontal ? s->holder.block_size : s->holder.inline_size;
   GLAY_PhysicalRect p;
   GLAY_LogicalRect rect;
-  size_t index;
+  GLAY_LogicalOffset in = {glay_unit_zero(), glay_unit_zero()};
+  GLAY_Fragment * piece;
+  size_t index, ahead = 0;
+  bool wrapped;
   GLAY_Result r;
+  if (list->items[s->next].ahead && (r = levels_ahead(s, glay_step_allocator(step), builder, &list->items[s->next], &ahead, error)) != GLAY_OK) {
+    return r;
+  }
   p.x = at[0];
   p.y = at[1];
   p.width = size[0];
@@ -1263,21 +1563,29 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   }
   index = glay__fragment_builder_child_count(builder);
   if (s->motion && glay__motion_any(s->props, g->style)) {
-    GLAY_Fragment * moved = NULL;
     if ((r = glay__fragment_place(f, glay_unit_to_px(p.x), glay_unit_to_px(p.y),
-             glay__motion_through, glay__motion_place, s->motion, &moved, error)) != GLAY_OK) {
+             glay__motion_through, glay__motion_place, s->motion, &piece, error)) != GLAY_OK) {
       return r;
     }
-    r = glay_fragment_builder_add_child(builder, moved, rect.offset, error);
-    glay_fragment_unref(moved);
   }
   else {
-    r = glay_fragment_builder_add_child(builder, (GLAY_Fragment *)glay__mutable(f), rect.offset, error);
+    piece = glay_fragment_ref((GLAY_Fragment *)glay__mutable(f));
+  }
+  f = piece;
+  r = ahead ? put_ahead(s, step, &list->items[s->next], ahead, g, size, at, margins, &piece, &rect.offset, &in, error) : GLAY_OK;
+  wrapped = piece != f;
+  f = glay_layout_result_fragment(res);
+  r = r == GLAY_OK ? glay_fragment_builder_add_child(builder, piece, rect.offset, error) : r;
+  glay_fragment_unref(piece);
+  if (r == GLAY_OK && list->items[s->next].ahead) {
+    const GLAY_Ahead * k = list->items[s->next].ahead;
+    glay__fragment_builder_set_child_shift(builder, index, list->items[s->next].cb_moved.block_offset);
+    glay__fragment_builder_set_child_within(builder, index, ahead < k->count ? k->levels[ahead].box : NULL);
   }
   if (r == GLAY_OK && glay_fragment_part(f) == GLAY_FRAGMENT_FIRST && (list->items[s->next].begun || list->items[s->next].every == GLAY_EVERY_HELD)) {
     glay__fragment_builder_set_child_again(builder, index);
   }
-  if (r == GLAY_OK) {
+  if (r == GLAY_OK && !wrapped) {
     record_used(s, g, size, at, margins, builder, index);
   }
   if (r == GLAY_OK && list->items[s->next].inline_cb && list->items[s->next].sticky) {
@@ -1294,7 +1602,8 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   }
   {
     const size_t had = list->count;
-    if ((r = glay__oof_take(glay_step_allocator(step), list, res, &s->flow, index, s->clamped, error)) != GLAY_OK) {
+    if ((r = glay__oof_take(glay_step_allocator(step), list, res, &s->flow, index, s->clamped, error)) != GLAY_OK ||
+        (wrapped && (r = take_ahead(s, glay_step_allocator(step), list, had, in, error)) != GLAY_OK)) {
       return r;
     }
     return list->count > had && s->escaped ? s->escaped(s->user, error) : GLAY_OK;
@@ -1388,6 +1697,10 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       continue;
     }
     position = glay__box_position(s->props, box);
+    if (list->items[s->next].ahead && !list->items[s->next].inline_cb) {
+      s->next++; /* the fragmented flow this is in places it */
+      continue;
+    }
     if (!list->items[s->next].inline_cb && !(position == GLAY_POSITION_FIXED ? s->fixed : s->absolute)) {
       s->next++; /* its containing block is further up */
       continue;
@@ -1408,6 +1721,9 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
       s->edges = glay__measure_result_table_edges(res);
       s->sized = true;
       *s->clamped = *s->clamped || glay_measure_result_clamped(res);
+    }
+    if (!s->asked && (r = close_open(s, step, builder, &list->items[s->next], error)) != GLAY_OK) {
+      return r;
     }
     if (s->begun != s->next + 1 && (r = glay__fallback_begin(s, &list->items[s->next], builder, error)) != GLAY_OK) {
       return r;
@@ -1478,9 +1794,24 @@ GLAY_Result glay__oof_run(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragment
           return GLAY_OK;
         }
       }
+      if (fate == GLAY_OOF_AHEAD) {
+        GLAY_Oof * e = &list->items[s->next];
+        GLAY_LogicalRect from;
+        if ((r = glay__oof_static_rect(e, builder, &from, s->clamped, error)) != GLAY_OK ||
+            (r = glay__ahead_begin(glay_step_allocator(step), e, s->holder_box, &s->cb, &s->flow, &e->ahead, error)) != GLAY_OK) {
+          return r;
+        }
+        e->rect = from;
+        e->child = SIZE_MAX;
+        e->inline_cb = e->cb_set = false;
+        s->asked = 0;
+        s->sized = false;
+        s->next++;
+        continue;
+      }
       list->items[s->next].done = true;
       glay__fallback_commit(s, &list->items[s->next], fits, g.lost);
-      if ((r = aligned_elsewhere(s, &list->items[s->next], &g, size, at, margins, error)) != GLAY_OK) {
+      if ((r = aligned_elsewhere(s, step, builder, &list->items[s->next], &g, size, at, margins, error)) != GLAY_OK) {
         return r;
       }
       if (fate == GLAY_OOF_HERE && (r = place_box(s, step, builder, list, &g, res, size, at, margins, error)) != GLAY_OK) {

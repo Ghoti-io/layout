@@ -164,7 +164,7 @@ static bool room_for(const GLAY_Allocator * a, void * array, size_t count, size_
 
 /* Whether a fragment says that its box has others: one says so of an only one too, where what is after it was not laid out. */
 static bool noted(const GLAY_Fragment * f) {
-  return glay_fragment_box(f) && (glay_fragment_part(f) != GLAY_FRAGMENT_FIRST || glay_fragment_break_token(f));
+  return glay_fragment_box(f) && glay_fragment_part(f) != GLAY_FRAGMENT_AHEAD && (glay_fragment_part(f) != GLAY_FRAGMENT_FIRST || glay_fragment_break_token(f));
 }
 
 /* Take the next fragment off the list, and put its children that are shown on it, the first of them on top. */
@@ -242,7 +242,7 @@ static bool find_fragments(GLAY_FragmentIndex * x, Walk * w) {
       return false;
     }
     const GLAY_Box * box = glay_fragment_box(v.f);
-    const size_t of = box ? map_get(&x->box_map, box) : NONE;
+    const size_t of = box && glay_fragment_part(v.f) != GLAY_FRAGMENT_AHEAD ? map_get(&x->box_map, box) : NONE;
     if (of == NONE) {
       continue;
     }

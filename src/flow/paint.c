@@ -1104,7 +1104,7 @@ static bool chain(Make * m, size_t i, size_t under) {
     n->rect = rect_of(f->x, f->y, f->width, f->height);
     n->flattens = flat;
   }
-  if (f->box != NONE && m->boxes[f->box].clips) {
+  if (f->box != NONE && m->boxes[f->box].clips && glay_fragment_part(fr) != GLAY_FRAGMENT_AHEAD) {
     BoxInfo * b = &m->boxes[f->box];
     GLAY_PhysicalRect r;
     const size_t space = node;
@@ -1221,6 +1221,7 @@ typedef struct Pending {
   bool again;      /* glay__fragment_child_again() */
   size_t page;
   bool cut;        /* something round it, on its page, clips it */
+  const GLAY_Box * within; /* glay__fragment_child_within() */
 } Pending;
 
 /* The chain of a float in a line-clamp container, whose parent is fragment `p`: CSS Overflow 4 clips it to the container's
@@ -1361,7 +1362,7 @@ static bool read_fragments(Make * m) {
   if (!s) {
     return false;
   }
-  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false, false, m->page, false};
+  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false, false, m->page, false, NULL};
   while (depth) {
     Pending at = stack[--depth];
     size_t i = m->frag_count;
@@ -1414,7 +1415,7 @@ static bool read_fragments(Make * m) {
     if (f->box != NONE && own_fragment(m, i)) {
       m->boxes[f->box].own++;
     }
-    if (f->box != NONE && !m->boxes[f->box].first_frag) {
+    if (f->box != NONE && !m->boxes[f->box].first_frag && glay_fragment_part(at.f) != GLAY_FRAGMENT_AHEAD) {
       m->boxes[f->box].first_frag = i + 1;
     }
     GLAY_PhysicalRect page;
@@ -1423,6 +1424,12 @@ static bool read_fragments(Make * m) {
                    : margin_box(box) || (at.unscrolled && !at.fixed) ? m->frags[at.parent].node
                    : at.fixed                      ? (page_of(m, &page) ? m->frags[0].content : 0)
                                                    : m->frags[at.parent].content;
+    if (at.within) { /* its containing block's fragment is before it in the same one: what is done to what is in that is done to it */
+      size_t p = i;
+      while (--p > at.parent && glay_fragment_box(m->frags[p].f) != at.within) {
+      }
+      under = p > at.parent ? m->frags[p].content : under;
+    }
     if (at.clamped && !clamp_chain(m, at.parent, &under)) {
       goto done;
     }
@@ -1460,7 +1467,7 @@ static bool read_fragments(Make * m) {
       }
       *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k),
           glay_fragment_child_unscrolled(at.f, k), glay__fragment_child_clamped(at.f, k),
-          glay__fragment_child_again(at.f, k), at.page, cut};
+          glay__fragment_child_again(at.f, k), at.page, cut, glay__fragment_child_within(at.f, k)};
     }
     for (size_t k = i ? 0 : m->sheet_count; k-- > 0;) {
       const Sheet * on = &m->sheets[k];
@@ -1468,7 +1475,7 @@ static bool read_fragments(Make * m) {
       if (!s) {
         goto done;
       }
-      *s = (Pending){on->area, 0, on->x, on->y, false, NULL, false, false, false, on->page, false};
+      *s = (Pending){on->area, 0, on->x, on->y, false, NULL, false, false, false, on->page, false, NULL};
     }
   }
   ok = true;
@@ -1737,6 +1744,9 @@ static bool box_entries(Make * m, size_t i) {
   const PFrag * f = &m->frags[i];
   const PFrag * parent = &m->frags[f->parent];
   size_t self = f->box;
+  if (glay_fragment_part(f->f) == GLAY_FRAGMENT_AHEAD) {
+    return true;
+  }
   size_t above = info_above(m, self); /* (it may move the boxes) */
   const BoxInfo * b = &m->boxes[self];
   size_t host = above != NONE ? m->boxes[above].owner : b->owner;

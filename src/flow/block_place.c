@@ -1453,7 +1453,7 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     GLAY_Edges padding, border;
     InlineCB cb;
     GLAY_Unit low, size, height;
-    if (e->done || e->cb_set || (e->inline_cb && !e->cb_open) ||
+    if (e->done || e->cb_set || e->ahead || (e->inline_cb && !e->cb_open) ||
         !(inline_box = inline_cb_of(data, e->box, owner,
               glay__position(data->props, glay__block_style_of(e->box)) == GLAY_POSITION_FIXED))) {
       continue;
@@ -2426,9 +2426,11 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
         return r;
       }
     }
-    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK ||
-        (r = glay__block_record_used(l, glay__fragment_builder_child_count(l->builder) - 1, trimmed, o->collapsed_through, error)) !=
-            GLAY_OK ||
+    if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), moved, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__fragment_builder_set_child_shift(l->builder, glay__fragment_builder_child_count(l->builder) - 1, glay_unit_sub(moved.block_offset, at.block_offset, &l->clamped));
+    if ((r = glay__block_record_used(l, glay__fragment_builder_child_count(l->builder) - 1, trimmed, o->collapsed_through, error)) != GLAY_OK ||
         (r = mark_split_sticky(l, glay__fragment_builder_child_count(l->builder) - 1, error)) != GLAY_OK ||
         (!glay_box_anonymous(l->child) && !grid &&
             (r = glay__mark_sticky(l->data->props, l->allocator, glay__block_style_of(l->child), &l->flow, l->content_inline, false, l->builder,

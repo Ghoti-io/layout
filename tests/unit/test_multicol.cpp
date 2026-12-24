@@ -105,7 +105,7 @@ std::string of(const Page & p, const GLAY_LayoutResult * r, const std::string & 
     const At at = todo.back();
     todo.pop_back();
     const GLAY_Box * box = glay_fragment_box(at.f);
-    if (box && node && glay_box_node(box) == node && !(id == "m" && !out.empty())) { // (the columns are boxes of the element too)
+    if (box && node && glay_box_node(box) == node && glay_fragment_part(at.f) != GLAY_FRAGMENT_AHEAD && !(id == "m" && !out.empty())) { // (the columns are boxes of the element too)
       const GLAY_LogicalSize s = glay_fragment_size(at.f);
       out += (out.empty() ? "" : " ") + px(at.x) + "," + px(at.y) + " " + px(glay_unit_to_raw(s.inline_size)) + "x" + px(glay_unit_to_raw(s.block_size));
     }
@@ -709,6 +709,451 @@ TEST(Multicol, BalancedColumnsHoldWhatIsPositionedInThem) {
   }
 }
 
+// A positioned box that begins above the first fragment of its containing block is as far up the flow: in the column before, where there is one, and
+// it goes on from there. As Chromium has it; Firefox leaves all of it in the containing block's own column, above that.
+TEST(Multicol, WhatIsPositionedAboveItsContainerIsInTheColumnBefore) {
+  const struct {
+    const char * name, * style, * inner, * want;
+  } rows[] = {
+      {"30 at -50, p at 20 of column 2", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30"},
+      {"30 at -30", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-30px;'></div></div>",
+          "p 100,20 100x50 | f 0,90 20x10 100,0 20x20"},
+      {"30 at -20", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-20px;'></div></div>",
+          "p 100,20 100x50 | f 100,0 20x30"},
+      {"100 at -50", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":100px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30 100,0 20x70"},
+      {"monolith of 60 at -50", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":60px;position:absolute;width:20px;top:-50px;contain:size'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x60"},
+      {"300 at -50", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":300px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30 100,0 20x100 200,0 20x100 300,0 20x70"},
+      {"p at the top of column 2", "",
+          "<div id=z style='height:100px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,0 100x50 | f 0,50 20x30"},
+      {"p goes to column 2, 40 left", "",
+          "<div id=z style='height:60px;'></div><div id=p style='position:relative;contain:size;height:50px'><div id=f st"
+          "yle='height:30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,0 100x50 | f 100,-50 20x30"},
+      {"p goes to column 2 by its monolith", "",
+          "<div id=z style='height:60px;'></div><div id=p style='height:auto;position:relative;'><div id=f style='height:"
+          "30px;position:absolute;width:20px;top:-50px;'></div><div id=a style='contain:size;height:50px;'></div></div>",
+          "p 100,0 100x50 | f 0,50 20x30"},
+      {"forced break before p", "",
+          "<div id=z style='height:60px;'></div><div id=p style='height:50px;position:relative;break-before:column'><div "
+          "id=f style='height:30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,0 100x50 | f 0,50 20x30"},
+      {"150 above", "",
+          "<div id=z style='height:220px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-150px;'></div></div>",
+          "p 200,20 100x50 | f 0,70 20x30"},
+      {"above the first column", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-250px;'></div></div>",
+          "p 100,20 100x50 | f 0,-130 20x30"},
+      {"300 from above the first column", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":300px;position:absolute;width:20px;top:-250px;'></div></div>",
+          "p 100,20 100x50 | f 0,-130 20x230 100,0 20x70"},
+      {"p moved by relative 30, 10", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;top:30px;left:10px'><div "
+          "id=f style='height:30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 110,50 100x50 | f 10,100 20x30"},
+      {"a relative box round p moved by 30", "",
+          "<div id=z style='height:120px;'></div><div id=q style='height:auto;position:relative;top:30px;left:10px'><div "
+          "style='padding-left:7px'><div id=p style='height:50px;position:relative;'><div id=f style='height:100px;positi"
+          "on:absolute;width:20px;top:-50px;'></div></div></div></div>",
+          "p 117,50 93x50 | f 17,100 20x30 117,30 20x70"},
+      {"p clips", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;overflow:clip'><div id=f "
+          "style='height:100px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30 100,0 20x70"},
+      {"p scrolls", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;overflow:hidden'><div id="
+          "f style='height:100px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,20 100x50 | f 100,-30 20x100"},
+      {"in a box in p that clips", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=q style='height"
+          ":40px;overflow:hidden'><div id=f style='height:100px;position:absolute;width:20px;top:-50px;'></div></div></di"
+          "v>",
+          "p 100,20 100x50 | f 0,70 20x30 100,0 20x70"},
+      {"bottom 100% and 10", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":60px;position:absolute;width:20px;bottom:60px'></div></div>",
+          "p 100,20 100x50 | f 0,50 20x50 100,0 20x10"},
+      {"height 100% of p that goes on", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:150px;position:relative;'><div id=f style='heigh"
+          "t:100%;position:absolute;width:20px;top:-50px'></div></div>",
+          "p 100,20 100x80 200,0 100x70 | f 0,70 20x30 100,0 20x100 200,0 20x20"},
+      {"positioned in a positioned one", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=g style='height"
+          ":auto;position:absolute;width:20px;top:0px;'><div id=f style='height:100px;position:absolute;width:20px;top:-5"
+          "0px;'></div><div id=h style='height:10px;'></div></div></div>",
+          "p 100,20 100x50 | g 100,20 20x10 | f 0,70 20x30 100,0 20x70 | h 100,20 20x10"},
+      {"the page 025", "",
+          "<div id=p style='height:auto;position:relative;'><div id=g style='height:auto;position:absolute;width:20px;top"
+          ":200px;'><div id=f style='height:200px;position:absolute;width:20px;top:-200px;'></div></div></div>",
+          "g 200,0 20x0 | f 0,0 20x100 100,0 20x100"},
+      {"p an inline box", "",
+          "<div id=z style='height:120px;'></div><div>X<span id=p style='position:relative'>X<div id=f style='height:30px"
+          ";position:absolute;width:20px;top:-50px;'></div></span></div>",
+          "p 120,20 20x20 | f 0,70 20x30"},
+      {"p in a flex container", "",
+          "<div id=z style='height:120px;'></div><div id=q style='height:auto;display:flex'><div id=p style='height:50px;"
+          "position:relative;width:50px'><div id=f style='height:100px;position:absolute;width:20px;top:-50px;'></div></d"
+          "iv></div>",
+          "p 100,20 50x50 | f 0,70 20x30 100,0 20x70"},
+      {"p in a cell", "",
+          "<div id=z style='height:120px;'></div><table id=q cellspacing=0 cellpadding=0><tr><td><div id=p style='height:"
+          "50px;position:relative;width:50px'><div id=f style='height:100px;position:absolute;width:20px;top:-50px;'></di"
+          "v></div></table>",
+          "p 100,20 50x50 | f 0,70 20x30 100,0 20x70"},
+      {"two in p", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-50px;'></div><div id=g style='height:40px;position:absolute;width:20px"
+          ";top:-40px;left:30px'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30 | g 30,80 20x20 130,0 20x20"},
+      {"a fixed one in a transformed p", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;transform:translate(0)'><"
+          "div id=f style='position:fixed;width:20px;height:30px;top:-50px'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30"},
+      {"p at 20 of column 2, border and padding", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;border:5px solid;padding:"
+          "7px'><div id=f style='height:30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,20 100x74 | f 12,75 20x25 112,0 20x5"},
+      {"its margin", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:0px;margin-top:-50px'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30"},
+      {"balanced", "height:auto;column-fill:balance;columns:2;width:200px",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,35 100x50 | f 0,70 20x15 100,0 20x15"},
+      {"static, a negative margin of its own", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;margin-top:-50px'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30"},
+      {"a fixed one in it", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='position:absolute;top:-50px;left:10px;"
+          "width:20px;height:40px;padding:3px'><div id=g style='position:fixed;width:5px;height:7px'></div></div></div>",
+          "p 100,20 100x50 | f 10,70 26x30 110,0 26x16 | g 13,73 5x7"},
+      {"a fixed one in it, p with opacity", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;opacity:.5'><div id=f style='position:absolute;top:-50px;left:10px;"
+          "width:20px;height:40px;padding:3px'><div id=g style='position:fixed;width:5px;height:7px'></div></div></div>",
+          "p 100,20 100x50 | f 10,70 26x30 110,0 26x16 | g 13,73 5x7"},
+      {"static, p moved by 30, 10", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;top:30px;left:10px'><div "
+          "id=f style='height:30px;position:absolute;width:20px;margin-top:-50px;'></div></div>",
+          "p 110,50 100x50 | f 10,100 20x30"},
+      {"static, a box between is moved", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=q style='height"
+          ":40px;transform:none;position:relative;top:30px;left:10px'><div id=y style='height:40px;'><div id=f style='hei"
+          "ght:30px;position:absolute;width:20px;margin-top:-50px;'></div></div></div></div>",
+          "p 100,20 100x50 | f 10,100 20x30"},
+      {"static, a box in p, p in a moved one", "",
+          "<div id=z style='height:120px;'></div><div id=q style='height:auto;position:relative;top:30px;left:10px'><div "
+          "id=p style='height:50px;position:relative;'><div id=y style='height:40px;'><div id=f style='height:30px;positi"
+          "on:absolute;width:20px;margin-top:-50px;'></div></div></div></div>",
+          "p 110,50 100x50 | f 10,100 20x30"},
+      {"p in a cell, balanced", "height:auto;column-fill:balance;columns:2;width:200px",
+          "<div id=z style='height:120px;'></div><table cellspacing=0 cellpadding=0><tr><td><div id=p style='height:50px;"
+          "position:relative;width:50px'><div id=f style='height:30px;position:absolute;width:20px;top:-50px;'></div></di"
+          "v></table>",
+          "p 100,35 50x50 | f 0,70 20x15 100,0 20x15"},
+      {"p in a cell, balanced, 60 before", "height:auto;column-fill:balance;columns:2;width:200px",
+          "<div id=z style='height:60px;'></div><table cellspacing=0 cellpadding=0><tr><td><div id=p style='height:50px;p"
+          "osition:relative;width:50px'><div id=f style='height:30px;position:absolute;width:20px;top:-50px;'></div></div"
+          "></table>",
+          "p 100,5 50x50 | f 0,10 20x30"},
+      {"p in a cell in the second of two rows", "",
+          "<div id=z style='height:120px;'></div><table cellspacing=0 cellpadding=0><tr><td><div style='height:10px'></di"
+          "v><tr><td><div id=p style='height:50px;position:relative;width:50px'><div id=f style='height:100px;position:ab"
+          "solute;width:20px;top:-50px;'></div></div></table>",
+          "p 100,30 50x50 | f 0,80 20x20 100,0 20x80"},
+      {"right to left", "direction:rtl",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;'><div id=f style='height"
+          ":30px;position:absolute;width:20px;top:-50px;'></div></div>",
+          "p 100,20 100x50 | f 0,70 20x30"},
+      {"p after a negative margin", "",
+          "<div id=z style='height:120px;'></div><div id=p style='height:50px;position:relative;margin-top:-30px'><div id"
+          "=f style='height:30px;position:absolute;width:20px;top:-20px;'></div></div>",
+          "p 100,-10 100x50 | f 0,70 20x30"},
+  };
+  for (const auto & k : rows) {
+    const Page p(cols(std::string("columns:6;column-fill:auto;column-gap:0;width:600px;height:100px;orphans:1;widows:1;") + k.style, k.inner),
+        kBase + "div{min-width:0}");
+    const RecycledContext cx(p);
+    const Laid l(cx, viewport());
+    ASSERT_EQ(l.result, GLAY_OK) << k.name << " " << l.field;
+    std::string got;
+    std::istringstream like(k.want);
+    for (std::string word; like >> word;) {
+      if (std::isalpha(static_cast<unsigned char>(word[0]))) {
+        got += (got.empty() ? "" : " | ") + word + " " + of(p, l.r, word);
+      }
+    }
+    EXPECT_EQ(got, k.want) << k.name;
+    EXPECT_EQ(glay_layout_result_outputs(l.r)->refusal_count, 0U) << k.name;
+  }
+}
+
+// A box that a flex or grid container aligns, contained by a box round the columns that the container goes on in: it is in the column that has the edge
+// or the point it is aligned by, and hangs from that. As in Chromium, but where that is in the second column and no more than a column's height into the
+// container: there a box that a grid aligns, or that a flex container centers, stays in the first, below its end. Firefox aligns it in the first alone.
+TEST(Multicol, AnAlignedPositionIsInTheColumnThatHasIt) {
+  const struct {
+    const char * name, * body, * want;
+  } rows[] = {
+      {"column flex, center",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:flex;flex-direction:column;ju"
+          "stify-content:center;'><div id=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 100,75 20x50"},
+      {"column flex, end",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:flex;flex-direction:column;ju"
+          "stify-content:flex-end;'><div id=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 300,50 20x50"},
+      {"row flex, center",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:flex;align-items:center;'><di"
+          "v id=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 100,75 20x50"},
+      {"row flex, end",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:flex;align-items:end;'><div i"
+          "d=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 300,50 20x50"},
+      {"column flex, end, padding under it",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:flex;flex-direction:column;ju"
+          "stify-content:flex-end;box-sizing:border-box;padding-bottom:60px;border-bottom:20px solid'><div id=f style='po"
+          "sition:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 300,-30 20x50"},
+      {"column flex, center, padding under it",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:flex;flex-direction:column;ju"
+          "stify-content:center;box-sizing:border-box;padding-bottom:60px;border-bottom:20px solid'><div id=f style='posi"
+          "tion:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 100,35 20x50"},
+      {"grid, end, padding under it",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:grid;align-items:end;box-sizi"
+          "ng:border-box;padding-bottom:60px;border-bottom:20px solid'><div id=f style='position:absolute;width:20px;heig"
+          "ht:50px;'></div></div></div>",
+          "f 300,-30 20x50"},
+      {"grid, center",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:grid;align-items:center;'><di"
+          "v id=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 100,75 20x50"},
+      {"grid, end",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:grid;align-items:end;'><div i"
+          "d=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 300,50 20x50"},
+      {"grid, start",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:grid;align-items:start;'><div"
+          " id=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 0,0 20x50"},
+      {"grid, end, 150 high",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:grid;align-items:end;'><div i"
+          "d=f style='position:absolute;width:20px;height:150px;'></div></div></div>",
+          "f 300,-50 20x150"},
+      {"grid, center, 100 high",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:grid;align-items:center;'><di"
+          "v id=f style='position:absolute;width:20px;height:100px;'></div></div></div>",
+          "f 100,50 20x100"},
+      {"grid 380, center: over a break",
+          "<div class=m style='position:relative'><div id=g style='height:380px;display:grid;align-items:center;'><di"
+          "v id=f style='position:absolute;width:20px;height:100px;'></div></div></div>",
+          "f 100,40 20x100"},
+      {"after 30",
+          "<div class=m style='position:relative'><div style='height:30px'></div><div id=g style='height:400px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:50p"
+          "x;'></div></div></div>",
+          "f 200,5 20x50"},
+      {"padding and border",
+          "<div class=m style='position:relative'><div id=g style='height:300px;display:flex;flex-direction:column;ju"
+          "stify-content:center;padding:20px 0 0 7px;border:solid 5px'><div id=f style='position:absolute;width:20px;heig"
+          "ht:50px;'></div></div></div>",
+          "f 112,50 20x50"},
+      {"padding, near the start",
+          "<div class=m style='position:relative'><div id=g style='height:60px;display:flex;flex-direction:column;jus"
+          "tify-content:center;padding-top:80px'><div id=f style='position:absolute;width:20px;height:50px;'></div></div>"
+          "</div>",
+          "f 100,-15 20x50"},
+      {"higher than the container",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:40px;display"
+          ":flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:120p"
+          "x;'></div></div></div>",
+          "f 100,-50 20x120"},
+      {"its margins",
+          "<div class=m style='position:relative'><div id=g style='height:400px;display:grid;align-items:end;'><div i"
+          "d=f style='position:absolute;width:20px;height:50px;margin:10px 0 30px'></div></div></div>",
+          "f 300,20 20x50"},
+      {"in a box in the columns",
+          "<div class=m style='position:relative'><div style='padding:10px'><div id=g style='height:400px;display:gri"
+          "d;align-items:end;'><div id=f style='position:absolute;width:20px;height:50px;'></div></div></div></div>",
+          "f 410,-40 20x50"},
+      {"goes on past the columns",
+          "<div class=m style='position:relative'><div id=g style='height:800px;display:grid;align-items:end;'><div i"
+          "d=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 700,50 20x50"},
+      {"right to left",
+          "<div class=m style='position:relative;direction:rtl'><div id=g style='height:400px;display:flex;flex-direc"
+          "tion:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:50px;'></div></div><"
+          "/div>",
+          "f 100,75 20x50"},
+      {"grid of its rows, end",
+          "<div class=m style='position:relative'><div id=g style='display:grid;align-items:end;grid-template-rows:80"
+          "px 80px 80px'><div id=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 200,-10 20x50"},
+      {"column flex of its items, end",
+          "<div class=m style='position:relative'><div id=g style='display:flex;flex-direction:column;justify-content"
+          ":flex-end;'><div id=f style='position:absolute;width:20px;height:50px;'></div><div style='height:80px'></div><"
+          "div style='height:80px'></div><div style='height:80px'></div></div></div>",
+          "f 200,-10 20x50"},
+      {"grid of its rows, end, padding under it",
+          "<div class=m style='position:relative'><div id=g style='grid-template-rows:80px 80px 80px;display:grid;align-items:end;box-sizing:border-box;"
+          "padding-bottom:30px;border-bottom:10px solid'><div id=f style='position:absolute;width:20px;height:50px;'></div></div></div>",
+          "f 200,-10 20x50"},
+      {"z 90, h 40, center",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:40px;display"
+          ":flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10px"
+          ";'></div></div></div>",
+          "f 100,5 20x10"},
+      {"z 60, h 100, center",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:100px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,5 20x10"},
+      {"z 60, h 160, center",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:160px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,35 20x10"},
+      {"z 60, h 220, center",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:220px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,65 20x10"},
+      {"z 30, h 160, center",
+          "<div class=m style='position:relative'><div style='height:30px'></div><div id=g style='height:160px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,5 20x10"},
+      {"z 30, h 240, center",
+          "<div class=m style='position:relative'><div style='height:30px'></div><div id=g style='height:240px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,45 20x10"},
+      {"z 30, h 300, center",
+          "<div class=m style='position:relative'><div style='height:30px'></div><div id=g style='height:300px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,75 20x10"},
+      {"z 90, h 180, center",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:180px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,75 20x10"},
+      {"z 90, h 198, center",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:198px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,84 20x10"},
+      {"z 90, h 204, center",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:204px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,87 20x10"},
+      {"z 90, h 220, center",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:220px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 100,95 20x10"},
+      {"z 90, h 260, center",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:260px;displa"
+          "y:flex;flex-direction:column;justify-content:center;'><div id=f style='position:absolute;width:20px;height:10p"
+          "x;'></div></div></div>",
+          "f 200,15 20x10"},
+      {"z 90, h 40, end",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:40px;display"
+          ":flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,20 20x10"},
+      {"z 60, h 90, end",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:90px;display"
+          ":flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,40 20x10"},
+      {"z 60, h 110, end",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:110px;displa"
+          "y:flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,60 20x10"},
+      {"z 30, h 80, end",
+          "<div class=m style='position:relative'><div style='height:30px'></div><div id=g style='height:80px;display"
+          ":flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,0 20x10"},
+      {"z 30, h 120, end",
+          "<div class=m style='position:relative'><div style='height:30px'></div><div id=g style='height:120px;displa"
+          "y:flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,40 20x10"},
+      {"z 90, h 108, end",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:108px;displa"
+          "y:flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,88 20x10"},
+      {"z 90, h 112, end",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:112px;displa"
+          "y:flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 200,-8 20x10"},
+      {"z 90, h 210, end",
+          "<div class=m style='position:relative'><div style='height:90px'></div><div id=g style='height:210px;displa"
+          "y:flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 200,90 20x10"},
+      {"z 60, h 10, end",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:10px;display"
+          ":flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 0,60 20x10"},
+      {"z 60, h 90, grid, end",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:90px;display"
+          ":grid;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,40 20x10"},
+      {"z 60, h 160, grid, center",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='height:160px;displa"
+          "y:grid;align-items:center;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,35 20x10"},
+      {"z 60, rows of 45 and 45, grid, end",
+          "<div class=m style='position:relative'><div style='height:60px'></div><div id=g style='display:grid;align-"
+          "items:end;grid-template-rows:45px 45px'><div id=f style='position:absolute;width:20px;height:10px;'></div></di"
+          "v></div>",
+          "f 100,40 20x10"},
+      {"z 60, h 90, end, contained in the columns",
+          "<div class=m style=''><div style='position:relative'><div style='height:60px'></div><div id=g style='heigh"
+          "t:90px;display:flex;align-items:end;'><div id=f style='position:absolute;width:20px;height:10px;'></div></div>"
+          "</div></div>",
+          "f 100,40 20x10"},
+      {"padding 80, h 60, end",
+          "<div class=m style='position:relative'><div id=g style='height:60px;display:flex;align-items:end;padding-t"
+          "op:80px'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,30 20x10"},
+      {"padding 80, h 110, end",
+          "<div class=m style='position:relative'><div id=g style='height:110px;display:flex;align-items:end;padding-"
+          "top:80px'><div id=f style='position:absolute;width:20px;height:10px;'></div></div></div>",
+          "f 100,80 20x10"},
+  };
+  for (const auto & k : rows) { // (places are from the inline start)
+    const Page p(k.body, kBase + "div{min-width:0}.m{columns:6;column-fill:auto;width:600px;height:100px}");
+    const RecycledContext cx(p);
+    const Laid l(cx, viewport());
+    ASSERT_EQ(l.result, GLAY_OK) << k.name << " " << l.field;
+    EXPECT_EQ("f " + of(p, l.r, "f"), k.want) << k.name;
+    EXPECT_EQ(glay_layout_result_outputs(l.r)->refusal_count, 0U) << k.name;
+  }
+}
+
 // What no break divides in a positioned box: columns are as high as lets it end where it is, or, in one that breaks, begin the next column. As
 // Chromium has them. Firefox differs in the first (300px), "in the second of three" (120px) and "its container goes on" (130px, `f` whole).
 TEST(Multicol, BalancedColumnsHoldWhatNoBreakDividesInAPositionedBox) {
@@ -966,8 +1411,13 @@ TEST(Multicol, TheMarkerIsBesideTheColumns) {
 }
 
 TEST(Multicol, AFailedAllocationIsReportedAndLeavesNothing) {
-  for (const char * fill : {"auto", "balance"}) {
-    const Page p(cols(std::string("columns:60px;column-gap:10px;justify-content:center;column-rule:2px solid;column-fill:") + fill, high(50) + "XX XX<div id=a style='break-before:column'>XX XX XX</div>" + high(70, "b")), kBase);
+  const std::string flow = high(50) + "XX XX<div id=a style='break-before:column'>XX XX XX</div>" + high(70, "b");
+  // Boxes that begin before what contains them, and one that is aligned in a later column.
+  const std::string placed = high(120) + "<div style='opacity:.5;position:relative;height:50px'><div style='position:absolute;top:-50px;width:20px;height:100px'><i style='position:absolute;"
+                             "top:-50px;height:20px;width:9px'></i></div></div><div style='display:grid;align-items:end'><b style='position:absolute;height:20px;width:9px'></b>" + high(150) + "</div>";
+  const std::string at = "columns:60px;column-gap:10px;justify-content:center;column-rule:2px solid;";
+  for (const auto & [style, inner] : {std::pair(at + "column-fill:auto", flow), std::pair(at + "column-fill:balance", flow), std::pair(at + "column-fill:auto;height:100px;position:relative", placed)}) {
+    const Page p(cols(style, inner), kBase);
     std::string want;
     size_t total = 0;
     {
@@ -1160,8 +1610,8 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
           "fragmentation of a multi-column container (7.M3)"},
       {"columns:2;height:20px", "<ruby>X<rt><b style='display:inline-block'>X<i style='position:absolute'>X</i></b></rt></ruby><br>X<br>X<br>X",
           "a positioned box in a ruby annotation that breaks (7.B4b)"},
-      {"columns:2;height:100px;position:relative", "<div style='display:flex;flex-direction:column;justify-content:center;height:300px'><div style='position:absolute;height:50px;width:5px'></div></div>",
-          "a positioned box that is aligned in a flex or grid container that breaks (7.B4i)"},
+      {"columns:2;height:100px", "<div style='position:relative'><div style='display:grid;align-items:end;grid-template-rows:80px 80px'><div style='position:absolute;height:50px;width:5px'></div></div></div>",
+          "a positioned box that is aligned in a flex or grid container that breaks (7.B4n)"},
       {"columns:2;height:100px", "<span style='filter:blur(0)'><div class=m style='columns:2;width:auto'><i style='position:fixed;top:0;height:20px;width:5px'></i></div></span>",
           "a positioned box out of columns in columns, contained by an inline box (7.M3)"},
       {"columns:3;height:100px", "<div style='overflow:clip;height:120px'><div style='height:250px'></div></div>",

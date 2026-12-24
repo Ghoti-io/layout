@@ -384,7 +384,7 @@ fail:
   }
   glay_break_point_unref(point);
   a->free_fn(a->ctx, refusals);
-  a->free_fn(a->ctx, leaving);
+  glay__oof_outputs_free(a, leaving, outputs.out_of_flow_count);
   return r;
 }
 

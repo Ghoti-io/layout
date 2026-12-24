@@ -41,6 +41,10 @@ extern "C" {
 GLAY_PlacedBoxes * glay__placed_ref(GLAY_PlacedBoxes * placed);
 void glay__placed_unref(GLAY_PlacedBoxes * placed);
 
+/** What is known of the containing block of a positioned box that begins in a fragmentainer before it does (positioned_ahead.c). */
+struct GLAY_Ahead * glay__ahead_ref(struct GLAY_Ahead * ahead);
+void glay__ahead_unref(struct GLAY_Ahead * ahead);
+
 /** Whether both say the same of the same boxes; NULL is of none. */
 bool glay__placed_equal(const GLAY_PlacedBoxes * a, const GLAY_PlacedBoxes * b);
 

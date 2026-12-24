@@ -1173,6 +1173,17 @@ TEST(Page, APositionedBoxIsWhereItsContainingBlockHasIt) {
   EXPECT_EQ(placed(p, same), placed(p, all));
 }
 
+// One that begins above its containing block's first page's area is on the page before, and goes on from there.
+TEST(Page, APositionedBoxAboveItsContainingBlockIsOnThePageBefore) {
+  Page p("<div style='height:20px'></div><div style='position:relative;height:50px;break-before:page'><div id=i style='position:absolute;top:-30px;width:50px;height:40px'></div></div>" + block("k"));
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(placed(p, all), "i 1:0,370+50x30 2:0,0+50x10 | k 2:0,50+400x20");
+  Printed same = print(cx.c, 400, 400, 40, &all);
+  EXPECT_EQ(placed(p, same), placed(p, all));
+}
+
 // One in an atomic inline breaks at its containing block's pages, not with the inline that holds it, which no page divides.
 TEST(Page, APositionedBoxInAnAtomicInlineHasPageNames) {
   const std::string head = "<div style='position:relative'><b style='display:inline-block'>X<i style='position:absolute;top:0;width:50px'>", tail = "</i></b></div>";
@@ -2078,9 +2089,7 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
   struct Case {
     const char * body, * sheet, * want;
   };
-  for (const Case & k : {Case{"<div style='height:20px'></div><div style='position:relative;height:50px;break-before:page'><div style='position:absolute;top:-30px'>X</div></div>", "",
-               "a positioned box that starts in a fragmentainer before its containing block"},
-           Case{"<div style='height:320px'></div><div class=c><div class=q></div></div>",
+  for (const Case & k : {Case{"<div style='height:320px'></div><div class=c><div class=q></div></div>",
                "@page{size:400px;margin:0}@page :first{margin-right:100px}.c{container-type:inline-size}.q{height:100px;break-inside:avoid;contain:size}@container (width>350px){.q{height:50px}}",
                "a query that moves its container to a page that answers it otherwise (a layout cycle)"},
            // The same between pages 2 and 3.

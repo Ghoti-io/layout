@@ -274,7 +274,7 @@ static GLAY_Result visit(GLAY_CSSOM * o, GLAY_CSSOMSnapshot * s, const GLAY_Cont
   child->scroller = glay_fragment_child_unscrolled(frame->f, i) ? frame->outer : frame->scroller;
   child->outer = child->scroller;
   child->fixed = frame->fixed || glay_fragment_child_fixed(frame->f, i);
-  if (element_box(view, box)) {
+  if (element_box(view, box) && glay_fragment_part(f) != GLAY_FRAGMENT_AHEAD) {
     const GLAY_CSSOMEntry * had = glay__cssom_entry(s, glay_box_node(box), (int)glay_box_pseudo(box));
     if (had) {
       e = &s->entries[had - s->entries];

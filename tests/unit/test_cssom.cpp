@@ -303,6 +303,11 @@ TEST(Cssom, ADividedBoxIsAsLargeAsItsFragments) {
       {"float:left;width:20px;height:60px;margin:9px 0 7px;contain:size", some, "margin-top", "9px"},
       {"", "<table id=q style='border-spacing:0;margin:9px 0 7px'><tr><td><p></p><tr><td><p></p></table>", "margin-top", "9px"},
       {"", "<table id=q style='border-spacing:0;margin:9px 0 7px'><tr><td><p></p><tr><td><p></p></table>", "margin-bottom", "7px"},
+      // What is in it begins in the column before it.
+      {"height:20px;position:relative;border:3px solid", "<p></p><div id=q><div style='position:absolute;top:-100px;height:80px;width:9px'></div></div>", "transform-origin", "50px 13px"},
+      {"height:20px;position:relative;border:3px solid", "<p></p><div id=q><div style='position:absolute;top:-100px;height:80px;width:9px'></div></div>", "height", "20px"},
+      {"height:50px;position:relative", "<p></p><div id=o><div id=q style='position:absolute;top:-100px;height:80px;width:9px'></div></div>", "height", "80px"},
+      {"height:50px;position:relative", "<p></p><div id=o><div id=q style='position:absolute;top:-100px;height:80px;width:9px'></div></div>", "top", "-100px"},
   };
   for (const auto & k : rows) {
     Doc d("<div id=m><div style='height:50px'></div>" + k.body + "</div>",

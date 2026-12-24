@@ -206,6 +206,14 @@ bool glay__fragment_child_clamped(const GLAY_Fragment * fragment, size_t index);
    each page has the whole of it (GLAY_PaintItem::again). Every place where such a child goes on has to. */
 void glay__fragment_builder_set_child_again(GLAY_FragmentBuilder * builder, size_t index);
 bool glay__fragment_child_again(const GLAY_Fragment * fragment, size_t index);
+/* The box the builder makes a fragment of, NULL for none, and its size so far. */
+const GLAY_Box * glay__fragment_builder_holder(const GLAY_FragmentBuilder * builder, GLAY_LogicalSize * size);
+/* How far relative positioning moves child `index` in the block axis, which is after the flow is broken; zero where it is not said. */
+void glay__fragment_builder_set_child_shift(GLAY_FragmentBuilder * builder, size_t index, GLAY_Unit shift);
+GLAY_Unit glay__fragment_builder_child_shift(const GLAY_FragmentBuilder * builder, size_t index);
+/* Child `index` is painted as if it were in the fragment of `box` in the same fragmentainer: its containing block's, which it began before. */
+void glay__fragment_builder_set_child_within(GLAY_FragmentBuilder * builder, size_t index, const GLAY_Box * box);
+const GLAY_Box * glay__fragment_child_within(const GLAY_Fragment * fragment, size_t index);
 void glay__fragment_builder_set_clamp_edge(GLAY_FragmentBuilder * builder, GLAY_Unit edge);
 bool glay__fragment_clamp_edge(const GLAY_Fragment * fragment, GLAY_Unit * edge);
 void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const GLAY_FragmentFieldset * fieldset);

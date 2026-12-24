@@ -32,6 +32,7 @@
 #ifndef GHOTI_IO_GLAY_FLOW_INTERNAL_H
 #define GHOTI_IO_GLAY_FLOW_INTERNAL_H
 
+#include <ghoti.io/cutil/atomic.h>
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/error.h>
 #include <ghoti.io/layout/fragment.h>
@@ -1272,7 +1273,43 @@ typedef struct GLAY_Oof {
       place of its `justify-self` and `align-self` (CSS Flexbox 1, 4.1): 0 none, else GLAY_STATIC_*. */
   uint8_t flex_static[2];
   GLAY_Unit static_part[2]; ///< With GLAY_STATIC_PARTED: from where to where of the rectangle the fragment it was found in has.
+  GLAY_Unit static_consumed; ///< And the block size that fragment's box has before it.
+  GLAY_Unit static_after;    ///< With GLAY_STATIC_OPEN: that box's block-end padding and border.
+  struct GLAY_Ahead * ahead; ///< It begins before its containing block does, and is on its way to the fragmented flow, or there. A reference.
 } GLAY_Oof;
+
+/** One of the boxes from the containing block of such a box to the fragmented flow: `rect` where it is shown in the holder (its place and size in the
+    block axis say nothing), and `down` how far relative positioning moves it in the block axis, with those it is in. */
+typedef struct GLAY_AheadLevel {
+  const GLAY_Box * box;
+  GLAY_LogicalRect rect;
+  GLAY_Unit down;
+} GLAY_AheadLevel;
+
+/** GLAY_Oof::ahead. Each holder makes one of its own from the last. */
+typedef struct GLAY_Ahead {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  const GLAY_Box * cb_box;
+  GLAY_LogicalRect cb;       ///< The whole containing block, in the holder, before relative positioning moves it in the block axis;
+  GLAY_LogicalOffset moved;  ///< and how far that is, and in the inline axis how far it moves an inline box that is the containing block.
+  GMARK_CSS_Flow cb_flow;
+  size_t count;
+  GLAY_AheadLevel * levels;  ///< In the same block. The first is the box that has the containing block in it, or is it.
+} GLAY_Ahead;
+
+/** One of entry `e`, whose containing block is `cb` where it is not an inline box. */
+GLAY_Result glay__ahead_begin(const GLAY_Allocator * a, const GLAY_Oof * e, const GLAY_Box * box, const GLAY_LogicalRect * cb, const GMARK_CSS_Flow * flow,
+    GLAY_Ahead ** out, GLAY_Error * error);
+/** `*ahead` as the parent of `f` has it, whose flow is `flow`, from the corner of `f`. */
+GLAY_Result glay__ahead_into(const GLAY_Allocator * a, const GLAY_Fragment * f, const GMARK_CSS_Flow * flow, GLAY_Ahead ** ahead, bool * clamped, GLAY_Error * error);
+/** `*ahead` from the corner of the holder, where what it is from is at `at`, `shift` of that by relative positioning; and in `box`, where it is not
+    NULL, the holder, of `size`. */
+GLAY_Result glay__ahead_from(const GLAY_Allocator * a, GLAY_LogicalOffset at, GLAY_Unit shift, const GLAY_Box * box, GLAY_LogicalSize size, GLAY_Ahead ** ahead,
+    bool * clamped, GLAY_Error * error);
+bool glay__ahead_equal(const GLAY_Ahead * a, const GLAY_Ahead * b);
+/** Release what glay__oof_outputs() made. */
+void glay__oof_outputs_free(const GLAY_Allocator * a, GLAY_OutOfFlow * made, size_t count);
 
 /** The page before has told of it, or an earlier layout of the pages; or neither. */
 enum { GLAY_EVERY_FOUND, GLAY_EVERY_HELD, GLAY_EVERY_TOLD };
@@ -1326,7 +1363,8 @@ typedef GLAY_Result (*GLAY_OofWrapFn)(void * user, const GLAY_Box * box, const G
 typedef enum GLAY_OofFate {
   GLAY_OOF_HERE,  ///< It is placed as it is laid out.
   GLAY_OOF_ASKED, ///< It is asked for again, in the fragmentainer.
-  GLAY_OOF_LATER  ///< It is in none of this fragment, and kept for a later one.
+  GLAY_OOF_LATER, ///< It is in none of this fragment, and kept for a later one.
+  GLAY_OOF_AHEAD  ///< It begins in a fragmentainer before the containing block's first: the fragmented flow places it.
 } GLAY_OofFate;
 /** Of entry `e`, laid out to `res` in the space `space`, in no fragmentainer or, with `parted`, in one. `rect` is its border box in the
     holder, which this may move; `reads` says that its place or size depends on how high the whole containing block is. */
