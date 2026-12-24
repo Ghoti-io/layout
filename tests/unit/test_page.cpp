@@ -2865,6 +2865,43 @@ TEST(Page, ColumnsGoOnOnTheNextPage) {
   }
 }
 
+// What has no version to compare, a style made from given parents or the shape a URL names, is asked again at page 1 and not between the pages, whose tokens are of its boxes.
+TEST(Page, PagesGoOnWhereBoxesHaveNoVersion) {
+  for (const char * sheet : {"p::first-line{color:red}", "p::first-line{text-transform:uppercase}", "u{offset-path:url(#r)}"}) {
+    Page p("<svg width=0 height=0 style='display:block'><rect id=r x=30 y=0 width=50 height=20 /></svg><p>X<b>X</b></p><div id=c><u id=a></u></div><p id=b style='break-before:page'>X<b>X</b></p>",
+        std::string("@page{margin:0}p{margin:0;font:20px/20px Ahem}u{display:block;width:10px;height:10px;offset-anchor:0 0;offset-rotate:0deg}") + sheet);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << sheet;
+    EXPECT_EQ(all.pages.size(), 2u) << sheet;
+    EXPECT_EQ(placed(p, print(cx.c)), placed(p, all)) << sheet;
+  }
+  // A shape that changes is seen by the next printing, though nothing told of it.
+  Page p("<svg width=0 height=0 style='display:block'><path id=r d='M 20 30 L 100 30'/></svg><u></u><p style='break-before:page'>X</p>", "u{display:block;width:10px;height:10px;offset-path:url(#r)}");
+  Context cx(p);
+  auto moved = [&]() {
+    const Printed all = print(cx.c);
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(all.pages.at(0).result)};
+    std::string out;
+    while (!todo.empty()) {
+      const GLAY_Fragment * f = todo.back();
+      const GLAY_FragmentTransform * t = glay_fragment_transform(f);
+      todo.pop_back();
+      out += t ? num(t->m[12]) + "," + num(t->m[13]) : "";
+      for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+        todo.push_back(glay_fragment_child(f, i));
+      }
+    }
+    return out;
+  };
+  const std::string was = moved();
+  EXPECT_NE(was, "");
+  EXPECT_EQ(moved(), was);
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#r"), nullptr, nullptr, "d", "M 70 30 L 100 30", 16), GMARK_TREE_OK);
+  p.sync();
+  EXPECT_NE(moved(), was);
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

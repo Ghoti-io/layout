@@ -5762,11 +5762,13 @@ static GLAY_Result build_settled(GLAY_Context * c, GLAY_Error * error) {
 /* The boxes, current with the tree: the restyled elements restyled, or the box tree generated again. With container
    queries a generation reads every style again, so the report of reads starts again before it. */
 static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
+  /* A page after the first goes on from a place in these boxes: what has no version to compare is asked again at the next page 1. (A change that was told of ends the token.) */
+  const bool goes_on = c->paging && c->paging->in->number > 1;
   GLAY_Result r;
   if ((c->running || c->ref_count) && c->boxes && c->paged_boxes != (c->paging != NULL)) {
     c->rebuild = true; /* a running element is in the flow of a layout that is not in pages, and no reference has a page there */
   }
-  if (c->parented) {
+  if (c->parented && !goes_on) {
     c->rebuild = true; /* its styles made from given parents have no version to compare (style_with_parents) */
   }
   if (!c->rebuild && c->boxes && top_changed(c)) {
@@ -5807,11 +5809,11 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
        it has and what its size containment takes (containment_check()): the view source answers otherwise now. */
     c->rebuild = true;
   }
-  if (c->boxes && c->inl.url_shape_read) {
+  if (c->boxes && c->inl.url_shape_read && !goes_on) {
     /* A shape's geometry has no version of its own, so a box placed on an `offset-path: url()` is made again. */
     c->rebuild = true;
   }
-  c->inl.url_shape_read = false;
+  c->inl.url_shape_read = c->inl.url_shape_read && goes_on;
   if (!c->rebuild && c->boxes && c->inl.feature_values_read) {
     /* So does text set with the alternates a family's @font-feature-values names (inline.c, alternates_of()): the
        paragraphs kept with the boxes hold the features it selected. */
