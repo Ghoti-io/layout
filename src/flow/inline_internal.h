@@ -587,7 +587,12 @@ typedef struct GLAY_LinesData {
   uint32_t set_byte, set_lines, set_hyphens, set_after_break;
   uint32_t fit[2];          ///< The bits of what `text-fit` keeps for all the lines (Room::fit); 0: nothing.
   int32_t shown;            ///< The line at `byte` is higher than a page, and is shown in slices: how much of it earlier pages have.
+  uint32_t at_byte;         ///< Where `byte` is in the text of `at`,
+  const GLAY_Box * at;      ///< the box whose text or object it is in; NULL: in none, or at the text's end.
 } GLAY_LinesData;
+
+/** GLAY_LinesData::byte of lines that go on in the boxes of another tree (region_tree.h): it is known once their text is, by `at`. */
+#define GLAY_LINES_MOVED UINT32_MAX
 
 /** The fragmentainer the lines of a block container are laid in, and what they did there (inline_break.c). */
 typedef struct GLAY_LineBreaks {

@@ -1267,6 +1267,7 @@ typedef struct Trim {
 typedef struct LineBreaking {
   const GLAY_Allocator * a;
   GLAY_LineBreaks * io;
+  GLAY_LinesData moved; /* `io->from` with its byte found, where that was GLAY_LINES_MOVED */
   LineStop stop;
   size_t orphans, widows;
   size_t beside;         /* the first lines, beside an initial letter */

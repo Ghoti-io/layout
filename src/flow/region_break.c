@@ -140,7 +140,7 @@ GLAY_Result glay__region_same_place(const GLAY_Allocator * a, const GLAY_BreakTo
     const bool lined = lines_of(at.a, &x);
     if (glay_break_token_box(at.a) != glay_break_token_box(at.b) || n != glay_break_token_child_count(at.b) ||
         glay_break_token_before(at.a) != glay_break_token_before(at.b) || glay_break_token_finished(at.a) != glay_break_token_finished(at.b) ||
-        lined != lines_of(at.b, &y) || (lined && x.byte != y.byte) || rows_order(at.a, at.b) ||
+        lined != lines_of(at.b, &y) || (lined && (x.byte != y.byte || (x.byte == GLAY_LINES_MOVED && (x.at != y.at || x.at_byte != y.at_byte)))) || rows_order(at.a, at.b) ||
         !glay__positioned_same(at.a, at.b, &begun)) {
       break;
     }

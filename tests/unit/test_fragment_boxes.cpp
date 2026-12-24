@@ -827,6 +827,36 @@ TEST(FragmentBoxes, ContainersInBoxesOfOtherStyles) {
   EXPECT_EQ(of("<div class=f style='flex-wrap:wrap'><p>A<br>B</p><p>C</p></div>", ".f p{width:50px} #a::nth-fragment(2) p{margin-left:10px}"), "0,0 100x10 A|C| 0,10 100x10 B|");
 }
 
+// Where a box begins is a place in the source, so that boxes or text before it may be others in the styles of the next one.
+TEST(FragmentBoxes, OtherBoxesBeforeTheBreak) {
+  const std::string sheet = "#a{width:30px;height:10px} ";
+  const auto of = [&](const std::string & body, const std::string & more) { return Seen("<div id=a>" + body + "</div>", sheet + more).of("a"); };
+  const std::string three = "0,0 30x10 a| 0,10 30x10 b| 0,20 30x10 c|";
+  EXPECT_EQ(of("a b c d e f", "#a::nth-fragment(2){white-space:pre}"), "0,0 30x10 a b| 0,10 30x10 c d e f|");
+  EXPECT_EQ(of("a b c d e f", "#a::nth-fragment(1){white-space:pre;font-size:5px}"), "0,0 30x10 a b c d e f|");
+  EXPECT_EQ(of("a<br>b<br>c", "#a::nth-fragment(2){text-transform:uppercase;direction:rtl}"), three);
+  // An inline box, or a block, that floats in one of them alone is over in both.
+  const std::string inl = "<i>x</i>a<br>b<br>c", blocks = "<section>x</section><p>a</p><p>b</p><p>c</p>";
+  EXPECT_EQ(of(inl, "#a::nth-fragment(2) i{float:left}"), "0,0 30x10 xa| 0,10 30x10 b| 0,20 30x10 c|");
+  EXPECT_EQ(of(inl, "#a::nth-fragment(1) i{float:left}"), "0,0 30x10 x|a| 0,10 30x10 b| 0,20 30x10 c|");
+  EXPECT_EQ(of(blocks, "#a::nth-fragment(2) section{float:left}"), "0,0 30x10 x| 0,10 30x10 a| 0,20 30x10 b| 0,30 30x10 c|");
+  EXPECT_EQ(of(blocks, "#a::nth-fragment(1) section{float:left}"), "0,0 30x10 x|a| 0,10 30x10 b| 0,20 30x10 c|");
+  // One that floats after the place does so there: the first box has no room for the line of its text.
+  for (const char * const css : {"#a::nth-fragment(2) i{float:left}", "i{float:left}"}) {
+    EXPECT_EQ(of("a<br><i>x</i>b<br>c", css), "0,0 30x10 a| 0,10 30x10 b|x| 0,20 30x10 c|") << css;
+  }
+  // Lines beside a block that floats in one of them, before and after it.
+  EXPECT_EQ(of("<section>x</section>a<br>b<br>c", "#a::nth-fragment(2) section{float:left}"), "0,0 30x10 x| 0,10 30x10 a| 0,20 30x10 b| 0,30 30x10 c|");
+  for (const char * const css : {"#a::nth-fragment(2) section{float:left}", "section{float:left}"}) {
+    EXPECT_EQ(of("a<br>b<section>x</section>c", css), "0,0 30x10 a| 0,10 30x10 bc|x|") << css;
+  }
+  // White space between blocks that only `white-space: pre` has a line for is before the next block, and is nothing in the box after it.
+  EXPECT_EQ(of("<p>a</p> <p>b</p> <p>c</p>", "#a::nth-fragment(2){white-space:pre}"), three);
+  // The place in a text whose boxes are others, after an atomic inline and at one.
+  EXPECT_EQ(of("<i>x</i>a <b>q</b> cc d", "b{display:inline-block} #a::nth-fragment(2) i{float:left} #a{width:40px}"), "0,0 40x10 xa |q| 0,10 40x10 cc d|");
+  EXPECT_EQ(of("<i>x</i>aa <b>q</b> d", "b{display:inline-block} #a::nth-fragment(2) i{float:left}"), "0,0 30x10 xaa| 0,10 30x10  d|q|");
+}
+
 // `auto-fill` has as many columns as it had in the first box, whatever the width: else an item would come twice, or never.
 TEST(FragmentBoxes, AutomaticColumnsStay) {
   const std::string four = "<p>A</p><p>B</p><p>C</p><p>D</p>", sheet = "#a{height:10px} .g{display:grid;grid-template-columns:repeat(auto-fill,50px)} ";
@@ -975,11 +1005,11 @@ TEST(FragmentBoxes, WhatIsRefused) {
   const auto in = [&](const std::string & css, const std::string & body) { return refused(high + css, "<div id=a>" + body + "</div>"); };
   EXPECT_EQ(in("", three), "");
   const std::string other = "contents with other boxes, or lines of other text, in a fragment box than in the one before it (7.Z1c);";
-  EXPECT_EQ(in("#a::nth-fragment(2){white-space:pre}", three), other);
-  EXPECT_EQ(in("#a::nth-fragment(2){text-transform:uppercase}", three), other);
-  EXPECT_EQ(in("#a::nth-fragment(2){direction:rtl}", three), other);
-  EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<i>x</i>" + three), other);
-  EXPECT_EQ(in("#a::nth-fragment(2) h1{float:left}", "<h1></h1><p>a</p><p>b</p>"), other);
+  EXPECT_EQ(in("#a::nth-fragment(2){white-space:pre;text-transform:uppercase;direction:rtl}", three), "");
+  EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<i>x</i>" + three), "");
+  EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<i>" + three + "</i>"), other) << "the lines go on in what floats there";
+  EXPECT_EQ(in("#a::nth-fragment(2) p{float:left}", "<p>" + three + "</p>"), other) << "and so does the block";
+  EXPECT_EQ(in("#a::nth-fragment(2) h1{float:left}", "x<h1></h1>" + three), other) << "its lines are the container's there";
   EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<p>a</p><p><i>b</i></p>"), "") << "it is after what is taken";
   EXPECT_EQ(in("#a::nth-fragment(2){text-transform:uppercase}", "<p>a</p><p>b</p>"), "") << "a line that begins there";
   const std::string kept = "a positioned box that goes on in a fragment box whose contents have other styles (7.Z1c);";

@@ -8946,9 +8946,12 @@ equal styles in both, which is asked of `style_in_fragments`. What makes the con
 `glay__gen_style()` for styles, which knows what it is in (`gen_within.h`).
 
 Where the flow goes on in other boxes of the content, its break token is made again of those
-(`region_tree.c`): the same child after the same children, and in lines the same place in the same
-text. The counters stand where they stood before the content each time it is walked, and after it
-as the first time left them.
+(`region_tree.c`). It is the same place in the source: the same child, whatever is before it,
+and in lines the same byte of the same text, which a token names by the text's box and the
+place in it. So a rule may float a box that is over, and `white-space` and `text-transform`
+may make another text of what is before the place. What floats before it in the new boxes is
+taken for placed. The counters stand where they stood before the content each time it is
+walked, and after it as the first time left them.
 
 **In a table.** The boxes of a cell are cells of its row, each with the cell's spans and in
 a column of its own, and those of a caption are captions. The height of a cell is only the
@@ -9004,8 +9007,8 @@ too: `::nth-fragment()` takes the properties of `::first-letter` alone, and none
 sets either.
 
 *Refused by name:* where the contents have other styles in one fragment box than in
-another, a positioned box that goes on from one to the other, content that has other boxes or other text before the break, a named
-flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root of a
+another, a positioned box that goes on from one to the other, content that a break is in and that floats, or is in
+an anonymous block, in one of them alone, a named flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root of a
 document laid out in a rectangle, which has no place for a second box, on scroll markers,
 their groups and scroll buttons, and on a root element that has such parts itself; a positioned child of a grid container
 whose fragment boxes contain it, which its lines would place; and a position option of a

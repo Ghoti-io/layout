@@ -30,6 +30,7 @@
 #include <ghoti.io/layout-inline/layout.h>
 
 #include "break_internal.h"
+#include "../core/box_internal.h"
 #include "inline_internal.h"
 #include "paragraph_internal.h"
 
@@ -115,6 +116,49 @@ static void set_follow(const LineBreaking * k, Room * room, size_t from) {
   room->end_count = k->set_count - lo;
 }
 
+/* The box that a span's text or object is of; NULL: none is. */
+static const GLAY_Box * span_box(const Build * b, const SpanInfo * s) {
+  if (s->atom != SIZE_MAX) {
+    /* (On the first line it can be the twin that comes after the box itself.) */
+    const GLAY_Box * box = b->atoms[s->atom].box;
+    return s->atom && glay__box_line_twin(b->atoms[s->atom - 1].box) == box ? b->atoms[s->atom - 1].box : box;
+  }
+  return s->own || s->mark ? NULL : s->box;
+}
+
+/* Say in which box's text `to->byte` is. */
+static void place_say(const Build * b, GLAY_LinesData * to) {
+  size_t lo = 0, hi = b->count, first;
+  to->at = NULL;
+  to->at_byte = 0;
+  while (lo < hi) {
+    const size_t mid = lo + (hi - lo) / 2;
+    if (b->info[mid].end <= to->byte) {
+      lo = mid + 1;
+    }
+    else {
+      hi = mid;
+    }
+  }
+  if (lo == b->count || !(to->at = span_box(b, &b->info[lo]))) {
+    return;
+  }
+  for (first = lo; first && span_box(b, &b->info[first - 1]) == to->at; first--) {
+  }
+  to->at_byte = to->byte - (uint32_t)b->info[first].start;
+}
+
+/* And find that place. */
+static bool place_find(const Build * b, GLAY_LinesData * from) {
+  for (size_t i = 0; from->at && i < b->count; i++) {
+    if (span_box(b, &b->info[i]) == from->at) {
+      from->byte = (uint32_t)b->info[i].start + from->at_byte;
+      return from->byte < b->length;
+    }
+  }
+  return false;
+}
+
 GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, Para * p, Room * room, GLAY_Unit content_inline,
     const ClampCount * clamp, bool whole, const GLAY_Allocator * a, GLAY_Error * error) {
   const GLAY_LinesData * from = io->from;
@@ -133,6 +177,13 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
     k->clamp = *clamp;
   }
   io->broke = io->few_widows = false;
+  if (from && from->byte == GLAY_LINES_MOVED) {
+    k->moved = *from;
+    if (!place_find(&p->b, &k->moved)) {
+      return glay__inline_fail(error, GLAY_ERR_INTERNAL, "Lines go on in a box that their text does not have", NULL);
+    }
+    io->from = from = &k->moved;
+  }
   if (from) {
     if (from->byte > p->b.length || (from->byte == p->b.length && !from->clear) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear && !from->shown)) {
       return glay__inline_fail(error, GLAY_ERR_INVALID, "The break token is of another text", NULL);
@@ -568,6 +619,7 @@ GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const
   }
   memcpy(io->to.fit, &room->fit, sizeof io->to.fit);
   io->to.byte = (uint32_t)lay->next_byte;
+  place_say(&p->b, &io->to);
   io->to.lines = (uint32_t)(room->lines_before + k->stay);
   io->to.hyphens = (uint32_t)run;
   io->to.after_break = lay->lines[last - 1].last;
