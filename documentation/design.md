@@ -4065,8 +4065,8 @@ resolution, whether its orientation data turns it a quarter, whether it is a
 devolvable widget, and an embedded document's internal layout size. Layout
 applies the properties to it itself, so that a change of them is a style change
 and not a new measurement: `image-orientation: from-image`, the initial value,
-swaps the natural width and height of a quarter-turned image, `none` does not,
-and the deprecated angle turns it by the nearest quarter turns;
+swaps the natural width and height of a quarter-turned image, and `none` does
+not (markup takes no angle and no `flip`, as no browser does);
 `image-resolution` scales a raster image's natural size by its resolution
 (`from-image` the image's own, else the one given, else 1dppx, the initial
 value), and `snap` rounds that resolution to the nearest one that maps an image

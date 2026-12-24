@@ -399,34 +399,9 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
   out->has_ratio = c->has_natural_ratio && glay__ratio_from(c->ratio_width, c->ratio_height, &out->ratio);
   {
     /* CSS Images 3, 5.1 `image-orientation`: `from-image` (the initial value) turns the image by its own orientation
-       data; `none` does not. The deprecated `<angle>` (CSS Images 3, appendix) turns it by the nearest quarter turns. */
+       data; `none` does not. (Markup takes no other value: no browser has the angles that section still lists.) */
     const GMARK_CSS_Value * v = value_of(style, props->image_orientation);
-    if (!v || glay__is_keyword(v, "from-image")) {
-      swap = c->orientation_swaps;
-    }
-    else {
-      /* An angle, alone or before `flip` (which mirrors and does not change the size); markup's canonical angle unit is
-         the degree. */
-      const GMARK_CSS_Value * angle = NULL;
-      double deg = 0;
-      const GMARK_CSS_Value * parts[PARTS_MAX];
-      size_t n = parts_of(v, parts, 0, PARTS_MAX);
-      for (size_t i = 0; i < n; i++) {
-        const GMARK_CSS_Value * k = parts[i];
-        if (k->kind == GMARK_CSS_VAL_DIMENSION) {
-          angle = k;
-        }
-      }
-      if (angle && gmark_css_unit_to_canonical(angle->unit, angle->number, &deg) && __builtin_isfinite(deg) && deg < 1e9 && deg > -1e9) {
-        /* The nearest quarter turn, a half rounded up: floor(deg / 90 + 1/2), without libm (the library links none). */
-        double t = deg / 90.0 + 0.5;
-        int32_t q = (int32_t)t;
-        if ((double)q > t) {
-          q--;
-        }
-        swap = (q % 2) != 0;
-      }
-    }
+    swap = c->orientation_swaps && (!v || glay__is_keyword(v, "from-image"));
   }
   if (swap) {
     GLAY_Unit t = out->w;
