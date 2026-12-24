@@ -51,7 +51,7 @@ void glay__page_names_free(GLAY_Context * c) {
   }
   c->a->free_fn(c->a->ctx, c->page_names);
   c->page_names = NULL;
-  c->page_name_count = c->page_name_cap = c->page_name_moved = 0;
+  c->page_name_count = c->page_name_cap = c->page_name_moved = c->running_pseudos = 0;
   c->running = false;
   for (size_t i = 0; i < c->said_count; i++) {
     gmark_css_computed_free(c->said[i]->style);
@@ -126,6 +126,7 @@ static GLAY_Result note(GLAY_Context * c, const GLAY_PageName * one, GLAY_Error 
     c->page_names = grown;
     c->page_name_cap = cap;
   }
+  c->running_pseudos += one->pseudo != GLAY_PSEUDO_NONE;
   c->page_names[c->page_name_count] = *one;
   c->page_names[c->page_name_count++].style = gmark_css_computed_retain(one->style);
   return GLAY_OK;
@@ -182,6 +183,10 @@ const GMARK_CSS_Value * glay__page_running(const GLAY_Context * c, const GMARK_C
   return v && v->kind == GMARK_CSS_VAL_CUSTOM_IDENT ? v : NULL;
 }
 
+bool glay__page_runs(GLAY_Pseudo pseudo) {
+  return pseudo == GLAY_PSEUDO_NONE || pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER || pseudo == GLAY_PSEUDO_FOOTNOTE_CALL;
+}
+
 static GLAY_Result nothing(void * user, GLAY_Node node, GLAY_Pseudo pseudo, const char * feature, const char * step, GLAY_Error * error) {
   (void)user, (void)node, (void)pseudo, (void)feature, (void)step, (void)error;
   return GLAY_OK;
@@ -207,8 +212,9 @@ static GLAY_Result marker_image(void * user, const GMARK_CSS_Value * image, bool
   return in->c->tree->image(in->c->tree->user, in->said->node, in->said->pseudo, image, made, &m, error);
 }
 
-/* What a pseudo-element of an element that is in no box does to the counters and the quote depth; `say`: its text is kept. */
-static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, bool say, GLAY_Error * error) {
+/* What a pseudo-element of an element that is in no box does to the counters and the quote depth. `met`: for the first time, in the block container
+   `around`, so its text is kept, and it is noted where it is a running element of its own. */
+static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, bool met, const GLAY_Box * around, GLAY_Error * error) {
   GMARK_CSS_Computed_Style * style = NULL;
   GLAY_DisplayRead d;
   uint64_t version;
@@ -229,7 +235,18 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
     g.replaced = glay__content_replacement(&c->props, style) != NULL;
     g.refuse = nothing;
     g.named = no_text;
-    if (say && !g.replaced && (r = glay__page_say(c, n, pseudo, style, of, &g.said, error)) == GLAY_OK && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_IMAGE)) {
+    if (met && c->paging && g.applies && glay__page_runs(pseudo) && glay__page_running(c, style)) {
+      GLAY_PageName one;
+      memset(&one, 0, sizeof one);
+      one.node = n;
+      one.pseudo = pseudo;
+      one.style = style;
+      one.name = glay__page_running(c, style);
+      one.place.at = glay__counters_now(c->counters) + 1;
+      one.place.around = around;
+      r = note(c, &one, error);
+    }
+    if (r == GLAY_OK && met && !g.replaced && pseudo != GLAY_PSEUDO_FOOTNOTE_CALL && pseudo != GLAY_PSEUDO_FOOTNOTE_MARKER && (r = glay__page_say(c, n, pseudo, style, of, &g.said, error)) == GLAY_OK && glay_styled_tree_has(c->tree, GLAY_STYLED_CB_IMAGE)) {
       in.c = c;
       in.said = g.said;
       g.image = marker_image;
@@ -239,6 +256,10 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
   }
   gmark_css_computed_free(style);
   return r;
+}
+
+GLAY_Result glay__page_pseudo_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, GLAY_Error * error) {
+  return pseudo_counts(c, n, pseudo, of, true, c->frames[c->frames[depth - 1].block].box, error);
 }
 
 /* One element of a subtree that makes no box in the document. */
@@ -349,21 +370,21 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
       c->page_names[w->name].place.box = c->made_box;
     }
   }
-  else if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_CALL, one->style, false, error)) != GLAY_OK) {
+  else if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_CALL, one->style, !w->unnoted, around, error)) != GLAY_OK) {
     return r;
   }
-  if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_MARKER, one->style, false, error)) != GLAY_OK) {
+  if (footnote && (r = pseudo_counts(c, n, GLAY_PSEUDO_FOOTNOTE_MARKER, one->style, false, around, error)) != GLAY_OK) {
     return r;
   }
-  if (one->opened && d.list_item && (r = pseudo_counts(c, n, GLAY_PSEUDO_MARKER, one->style, !w->unnoted, error)) != GLAY_OK) {
+  if (one->opened && d.list_item && (r = pseudo_counts(c, n, GLAY_PSEUDO_MARKER, one->style, !w->unnoted, around, error)) != GLAY_OK) {
     return r;
   }
-  return one->counts ? pseudo_counts(c, n, GLAY_PSEUDO_BEFORE, one->style, !w->unnoted, error) : GLAY_OK;
+  return one->counts ? pseudo_counts(c, n, GLAY_PSEUDO_BEFORE, one->style, !w->unnoted, around, error) : GLAY_OK;
 }
 
-static GLAY_Result unseen_leave(GLAY_Context * c, UnseenWalk * w, GLAY_Error * error) {
+static GLAY_Result unseen_leave(GLAY_Context * c, UnseenWalk * w, const GLAY_Box * around, GLAY_Error * error) {
   Unseen * one = &w->items[w->count - 1];
-  GLAY_Result r = one->counts ? pseudo_counts(c, one->node, GLAY_PSEUDO_AFTER, one->style, !w->unnoted, error) : GLAY_OK;
+  GLAY_Result r = one->counts ? pseudo_counts(c, one->node, GLAY_PSEUDO_AFTER, one->style, !w->unnoted, around, error) : GLAY_OK;
   if (one->opened) {
     glay__counters_close(c->counters);
   }
@@ -395,7 +416,7 @@ static GLAY_Result unseen(GLAY_Context * c, GLAY_Node n, bool counts, bool conta
     }
     else {
       const GLAY_Node left = w.items[w.count - 1].node;
-      r = unseen_leave(c, &w, error);
+      r = unseen_leave(c, &w, around, error);
       next = w.count ? t->next_sibling(t->user, left) : NULL;
     }
   }
@@ -715,7 +736,7 @@ GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GL
 
 /* "If the element is the first element on the page". */
 static bool begins_page(const GLAY_Context * c, const GLAY_PageName * one) {
-  const GLAY_Box * box = glay__gen_map_get(&c->map, one->node), * first = c->page_name_first;
+  const GLAY_Box * box = one->pseudo == GLAY_PSEUDO_NONE ? glay__gen_map_get(&c->map, one->node) : NULL, * first = c->page_name_first;
   if (!first) {
     return true;
   }
@@ -758,10 +779,15 @@ static const GLAY_PageName * in_effect(const GLAY_Context * c, const GMARK_CSS_V
   return first ? first : entry;
 }
 
-GLAY_Node glay__page_running_node(const GLAY_Context * c, const GMARK_CSS_Value * function, uint64_t * at) {
+bool glay__page_running_in(const GLAY_Context * c, const GMARK_CSS_Value * function, GLAY_RunningIn * out, uint64_t * at) {
   const GLAY_PageName * one = in_effect(c, function, true);
-  *at = one ? one->place.at - 1 : 0;
-  return one ? one->node : NULL;
+  if (one) {
+    out->node = one->node;
+    out->pseudo = one->pseudo;
+    out->note = GLAY_NOTE_NONE;
+    *at = one->place.at - 1;
+  }
+  return one != NULL;
 }
 
 /* ---- the text of a named string ---- */

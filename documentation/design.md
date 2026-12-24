@@ -586,7 +586,8 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.M3, 7.M4 | `column-span`, nested columns; `column-height`, `column-wrap`, `::column` |
 | 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what goes past its page; positioned and fixed boxes in pages |
 | 7.P3, 7.P4 | named strings and running elements; cross-references |
-| 7.P3b | `copy-into`; `string()` outside a margin box; a running root or pseudo-element |
+| 7.P3b | `string()` outside a margin box; a running root or pseudo-element |
+| 7.P3c | `copy-into`; `running()` on a `::backdrop`, a part of a `details` element or a scroll control |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
 | 7.Z3, 7.Z4, 7.Z5 | `wrap-flow` and `wrap-through`; page floats; footnotes |
@@ -8288,9 +8289,10 @@ defines by page ("the value of the first assignment on the page") leave no room 
 
 A running element makes no box where it is, but its counters count there, as the text has a footnote's do. `element()` makes its boxes in the margin box, for
 each page, with the counters as they were at the element and those of the page in them: a header can show `counter(page)`. In a layout that is not in
-pages it stays in the flow, since there is nowhere else to show it.
+pages it stays in the flow, since there is nowhere else to show it. A `::before`, an `::after` or a `::footnote-call` is a running element as an element is,
+and so is the root, which leaves the page area empty. A `::marker` has no `position`. `running()` on a `::backdrop`, a part of a `details` element or a scroll control is refused.
 
-`copy-into` is refused. Its draft (CSS Generated Content for Paged Media 4, "Not Ready") has `content` take the bare name of a copy without saying so in
+`copy-into` is refused (7.P3c). Its draft (CSS Generated Content for Paged Media 4, "Not Ready") has `content` take the bare name of a copy without saying so in
 the grammar of `content`, and without its page selectors (`:first-of-page`), which style an element by the page it is on, a name holds the copies of the whole
 document.
 

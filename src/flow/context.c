@@ -2066,13 +2066,13 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
     display.run_in = false;
   }
-  if (display.kind != GLAY_DISPLAY_CONTENTS && !(n == c->running_node && pseudo == GLAY_PSEUDO_NONE) && glay__page_running(c, style)) {
+  if (display.kind != GLAY_DISPLAY_CONTENTS && !(n == c->running_node && pseudo == c->running_pseudo) && !glay__pseudo_marker(pseudo) && glay__page_running(c, style)) {
     /* "removes the element (and associated ::before and ::after pseudo-elements) from the normal flow, and makes it available to place in a page
        margin box" (CSS Generated Content for Paged Media 3, 1.2.1). In a layout that is not in pages there is no such box, and it stays where it
        is: both pinned browsers, which know no `running()`, show it there. */
     c->running = true;
-    if (c->paging && (pseudo != GLAY_PSEUDO_NONE || is_root)) {
-      if ((r = glay__gen_refuse(c, n, pseudo, "position: running() on the root or on a pseudo-element", "7.P3b", error)) != GLAY_OK) {
+    if (c->paging && !glay__page_runs(pseudo)) {
+      if ((r = glay__gen_refuse(c, n, pseudo, "position: running() on a ::backdrop, a part of a details element or a scroll control", "7.P3c", error)) != GLAY_OK) {
         goto done;
       }
     }
@@ -2082,7 +2082,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
   }
   if (c->paging && !glay__is_keyword(gmark_css_computed_root(style, c->props.copy_into), "none") &&
-      (r = glay__gen_refuse(c, n, pseudo, "copy-into", "7.P3b", error)) != GLAY_OK) {
+      (r = glay__gen_refuse(c, n, pseudo, "copy-into", "7.P3c", error)) != GLAY_OK) {
     goto done;
   }
   embedded_root = c->embedded && is_root && pseudo == GLAY_PSEUDO_NONE;
@@ -3523,6 +3523,9 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   }
   if ((r = glay__gen_element(c, origin, pseudo, &pf, false, GLAY_FILL_NONE, &place, &made, error)) != GLAY_OK) {
     return r;
+  }
+  if (made.running) {
+    return c->running_node ? GLAY_OK : glay__page_pseudo_meet(c, count, origin, pseudo, origin_style, error);
   }
   /* Its text is kept where glay__page_text() would not find it in the box of its element. */
   say = (c->paging || c->ref_count) && !c->running_node && (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER) &&
@@ -5482,16 +5485,27 @@ static GLAY_Result walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, c
   return GLAY_OK;
 }
 
-/* The boxes of element `n` in frame 0, whose counters begin as the context's have been set. */
-static GLAY_Result running_one(GLAY_Context * c, GLAY_Node n, GLAY_NoteDisplay note, GLAY_Error * error) {
+/* The boxes of element `n`, or of its pseudo-element, in frame 0, whose counters begin as the context's have been set. */
+static GLAY_Result running_one(GLAY_Context * c, const GLAY_RunningIn * one, GLAY_Error * error) {
+  const GLAY_Node n = one->node;
   size_t count = 1;
   GLAY_Result r;
   c->running_node = n;
-  c->running_note = note;
+  c->running_pseudo = one->pseudo;
+  c->running_note = one->note;
   c->runin_count = 0;
   c->runin_target = NULL;
   c->runin_target_pseudo = GLAY_PSEUDO_NONE;
   c->runin_emitting = n; /* a run-in goes into no box after it */
+  if (one->pseudo != GLAY_PSEUDO_NONE) {
+    GMARK_CSS_Computed_Style * style = NULL;
+    uint64_t version;
+    if ((r = c->tree->style(c->tree->user, n, GLAY_PSEUDO_NONE, &style, &version, error)) == GLAY_OK) {
+      r = style ? glay__gen_generated_for(c, 1, n, style, one->pseudo, true, error) : glay__gen_fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
+      gmark_css_computed_free(style);
+    }
+    return r != GLAY_OK ? r : glay__counters_finish(c->counters, glay__gen_counter_images, c, error);
+  }
   return (r = walk_loop(c, &count, 1, n, GLAY_PSEUDO_NONE, error)) != GLAY_OK || (r = glay__gen_table_end(c, 0, error)) != GLAY_OK
              ? r
              : glay__counters_finish(c->counters, glay__gen_counter_images, c, error);
@@ -5529,9 +5543,10 @@ GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, const GLAY_Runnin
       r = list[i].note == GLAY_NOTE_INLINE && list[i - 1].note == GLAY_NOTE_INLINE
               ? text_given(c, 0, fr.node, fr.style, " ", 1, glay_box_style_version(in), error) : GLAY_OK;
     }
-    r = r != GLAY_OK ? r : running_one(c, list[i].node, list[i].note, error);
+    r = r != GLAY_OK ? r : running_one(c, &list[i], error);
     c->runin_emitting = NULL;
     c->running_node = NULL;
+    c->running_pseudo = GLAY_PSEUDO_NONE;
     c->running_note = GLAY_NOTE_NONE;
     c->regions.on = regions;
     c->counters = counters;
@@ -5885,7 +5900,14 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     }
     r = principal_take(c, root, s, error);
     gmark_css_computed_free(s);
-    return r;
+    if (r != GLAY_OK || !c->paging) {
+      return r;
+    }
+    /* It may be a running element, and what sets a named string need not have a box. */
+    glay__counters_reset(c->counters, t, &c->langs);
+    glay__counters_footnotes(c->counters);
+    r = glay__page_names_meet(c, NULL, 0, root, &made, error);
+    return r != GLAY_OK ? r : glay__counters_finish(c->counters, glay__gen_counter_images, c, error);
   }
   if ((r = principal_take(c, root, made.style, error)) != GLAY_OK) {
     gmark_css_computed_free(made.style);

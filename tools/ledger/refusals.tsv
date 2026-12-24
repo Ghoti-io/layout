@@ -39,7 +39,7 @@ contents with other boxes, or lines of other text, in a fragment box than in the
 continue: fragments on a scroll marker, a marker group or a scroll button	7.Z1c
 continue: fragments on the root of a document laid out in a rectangle	7.Z1c
 continue: paginate	7.Z1
-copy-into	7.P3b
+copy-into	7.P3c
 display: run-in at the top of a named flow	7.Z2b
 float: a page float	7.Z4
 float: footnote in a document of vertical text, or with float-reference: column	7.Z5b
@@ -55,7 +55,7 @@ line-grid: a region with an end in a fragmentainer	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 offset-path on a frameset or a frame	7.T9
 position options or the top layer in fragment boxes whose contents have other styles	7.Z1c
-position: running() on the root or on a pseudo-element	7.P3b
+position: running() on a ::backdrop, a part of a details element or a scroll control	7.P3c
 regions in pages	7.Z2b
 scroll buttons or a marker group of a root element that is a multi-column container	7.M5
 scroll buttons or a marker group of a root element that is a table	7.T9

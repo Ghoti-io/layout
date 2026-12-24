@@ -86,7 +86,9 @@ static void sum_box(uint64_t * sum, const GLAY_Box * top) {
     const char * text = glay_box_text(b, &n);
     const GLAY_BoxReplaced * image = glay__box_replaced(b);
     const GLAY_Node node = glay_box_node(b);
+    const GLAY_Pseudo of = glay_box_pseudo(b);
     sum_of(sum, &node, sizeof node);
+    sum_of(sum, &of, sizeof of);
     sum_of(sum, &n, sizeof n);
     if (text && n) {
       sum_of(sum, text, n);
@@ -119,7 +121,7 @@ static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Comput
   const GMARK_CSS_Value * content = gmark_css_computed_root(style, c->props.content);
   GLAY_PageText * texts = NULL;
   GLAY_PageStrings strings = {c, now, &texts};
-  GLAY_Node running = NULL;
+  GLAY_RunningIn running;
   uint64_t was_at = 0;
   GLAY_BoxInit init;
   GLAY_GenContent g;
@@ -167,12 +169,11 @@ static GLAY_Result make_one(GLAY_Context * c, GLAY_Pseudo area, GMARK_CSS_Comput
   while (content && content->kind == GMARK_CSS_VAL_LIST && content->child_count == 1) {
     content = &content->children[0];
   }
-  if (r == GLAY_OK && content && glay__content_function(content) == GLAY_CONTENT_FN_RUNNING && (running = glay__page_running_node(c, content, &was_at)) != NULL) {
+  if (r == GLAY_OK && content && glay__content_function(content) == GLAY_CONTENT_FN_RUNNING && glay__page_running_in(c, content, &running, &was_at)) {
     /* "places an element (which has been removed from the normal flow via running()) in a page margin box" (CSS Generated Content for Paged
        Media 3, 1.2.3): what a counter was at the element, and what it is on the page it is shown on. */
-    const GLAY_RunningIn one = {running, GLAY_NOTE_NONE};
     RunningAt ask = {c, was_at, shown, &seen};
-    r = glay__gen_running(c, in, &one, 1, running_at, &ask, error);
+    r = glay__gen_running(c, in, &running, 1, running_at, &ask, error);
     glay__page_counters_free(c->a, &seen);
     return r;
   }

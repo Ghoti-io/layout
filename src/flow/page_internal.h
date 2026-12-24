@@ -186,6 +186,7 @@ typedef struct GLAY_PagePlace {
 /** One pair of a `string-set`, a running element or a footnote. */
 struct GLAY_PageName {
   GLAY_Node node;
+  GLAY_Pseudo pseudo;                /**< A running element can be a pseudo-element of it. */
   GMARK_CSS_Computed_Style * style;  /**< The element's, a reference: `name` and `value` are in it. */
   const GMARK_CSS_Value * name;      /**< NULL for a footnote. */
   const GMARK_CSS_Value * value;     /**< Its `<content-list>`; NULL: none, but it is taken out of the flow. */
@@ -201,8 +202,9 @@ size_t glay__page_refs_places(GLAY_Context * c, size_t i, GLAY_PagePlace ** out)
 GLAY_Result glay__page_text(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * what, char ** out, size_t * length, GLAY_Error * error);
 /** Find which of the named strings the running elements and the targets of cross-references are on the page `c` is laying out; `on` is its page area, NULL for a blank page. */
 GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GLAY_Error * error);
-/** The running element that `function`, an element(), places on it, NULL for none, and the point of the document's counters before it. */
-GLAY_Node glay__page_running_node(const GLAY_Context * c, const GMARK_CSS_Value * function, uint64_t * at);
+struct GLAY_RunningIn;
+/** The running element that `function`, an element(), places on it, and the point of the document's counters before it; whether there is one. */
+bool glay__page_running_in(const GLAY_Context * c, const GMARK_CSS_Value * function, struct GLAY_RunningIn * out, uint64_t * at);
 /**
  * Set the context's `name_counters` up for the `<content-list>` of a named string set at `at`: the document's counters there, and what the document has
  * none of as the page context has it (`page`). `*all` as for glay__page_counters_margin().

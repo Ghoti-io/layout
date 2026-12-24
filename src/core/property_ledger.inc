@@ -299,7 +299,7 @@
 {"content", "css-content", GLAY_PROPERTY_LAYOUT, "3", "5", NULL, true, true, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "images in generated content are drawn"},
 {"content-visibility", "css-contain", GLAY_PROPERTY_LAYOUT, "3", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"continue", "css-overflow-4", GLAY_PROPERTY_LAYOUT, "3,7.R1,7.Z1", "5", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7.R1), and fragments gives it as many boxes as its content needs (7.Z1); paginate is refused by name (7.Z1); leaving out what a clamp point suppresses is layout-paint's"},
-{"copy-into", "css-gcpm-4", GLAY_PROPERTY_LAYOUT, "7.P3b", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "paged media"},
+{"copy-into", "css-gcpm-4", GLAY_PROPERTY_LAYOUT, "7.P3c", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "paged media"},
 {"corner", "css-borders", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"corner-block-end", "css-borders", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"corner-block-end-shape", "css-borders", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},

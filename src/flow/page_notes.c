@@ -327,7 +327,7 @@ static GLAY_Result compact(Notes * w, const size_t * names, GLAY_RunningIn * lis
     }
     if (now >= 0 && before >= 0 && space < 0) {
       /* What is between two of them: what both take together beside what each does. */
-      const GLAY_RunningIn two[2] = {{list[i - 1].node, GLAY_NOTE_INLINE}, {list[i].node, GLAY_NOTE_INLINE}};
+      const GLAY_RunningIn two[2] = {{list[i - 1].node, GLAY_NOTE_INLINE, GLAY_PSEUDO_NONE}, {list[i].node, GLAY_NOTE_INLINE, GLAY_PSEUDO_NONE}};
       GLAY_NoteGroup * pair = NULL;
       double both = 0;
       if ((r = group_boxes(w, &names[i - 1], two, 2, &pair)) == GLAY_OK) {

@@ -2141,6 +2141,18 @@ TEST(Page, NamedStringsAndRunningElements) {
            {"li{position:running(h);string-set:t content(marker)}li::marker{content:open-quote counter(list-item) 'm'}p::before{content:open-quote}p{string-set:t content(before)}@page{@top-left{content:string(t) ' ' string(t,last)}}",
                "<ol><li>A</li></ol><p></p>", "[\u201c1m \u2018]"},
            {"ol{list-style-type:decimal}ol{display:block}li{position:running(h);string-set:t content(marker)}ol{counter-reset:reversed(list-item)}@page{@top-left{content:string(t) ' ' string(t,last)}}", "<ol><li>A</li><li>B</li><li>C</li></ol><p></p>", "[3. 1.]"},
+           // A pseudo-element is one as an element is, with its counters and quotes counted where it is.
+           {"h1{counter-increment:c}h1::before{position:running(h);counter-increment:d;content:counter(c) '. ' counter(page) open-quote}h1::after{content:counter(d) close-quote}h1{string-set:t content(after)}@page{@top-left{content:element(h)}@top-center{content:string(t)}}",
+               "<h1>A</h1><h1 style='break-before:page'>B</h1>", "[1. 1\u201c][1\u201d] [2. 2\u201c][1\u201d]"},
+           {"h1::before{position:running(h);content:attr(id)}@page{@top-left{content:element(h)}@top-center{content:element(h,start)}@top-right{content:element(h,last)}}",
+               "<p>x</p><h1 id=a>A</h1><h1 id=b style='break-before:page'>B</h1><h1 id=c>C</h1>", "[a][][a] [b][b][c]"},
+           {"h1{position:running(h)}h1::after{position:running(k);content:'k'}div{display:contents}div::before{position:running(j);content:'j'}@page{@top-left{content:element(h)}@top-center{content:element(k)}@top-right{content:element(j)}}",
+               "<h1>A</h1><div>B</div>", "[A][k][j]"},
+           {"i{float:footnote}i::footnote-call{position:running(h);content:'c' counter(footnote)}@page{@top-left{content:element(h)}}", "<p>X<i>n</i></p>", "[c1]"},
+           {"p::before{position:running(h);display:flex;content:'f'}@page{@top-left{content:element(h)}}", "<p>X</p>", "[f]"},
+           // So is the root, which leaves an empty page; and a string can be set on one with no box.
+           {"html{position:running(h);counter-increment:c}body::after{content:counter(c) counter(page)}@page{@top-left{content:element(h)}}", "X<b>Y</b>", "[XY11]"},
+           {"html{display:none;string-set:t 'x' attr(id)}@page{@top-left{content:string(t)}}", "X", "[x]"},
            {"h1{position:running(h)}b{string-set:t content()}u{position:running(u)}@page{@top-left{content:element(h)}@top-center{content:string(t) element(u)}@top-right{content:string(t)}@bottom-left{content:element(u)}}",
                "<h1>A<b>B</b><u>C</u></h1><p></p>", "[AB][B][C]"},
            {"h1{position:running(h)}@page{@top-left{content:element(h)}}", "<h1>A<table><tr><td>B</table><div style='float:left'>C</div><span style='position:absolute'>D</span></h1><p></p>", "[ABCD]"},
@@ -2709,7 +2721,7 @@ TEST(Page, WhatIsNotBuiltIsRefused) {
                "@page{size:400px;margin:0}@page :left{margin-right:100px}.c{container-type:inline-size}.q{height:100px;break-inside:avoid;contain:size}@container (width>350px){.q{height:50px}}",
                "a query that moves its container to a page that answers it otherwise (a layout cycle)"},
            Case{"<div>X</div>", "div::before{content:string(x)}", "generated content"},
-           Case{"<div></div>", "div::before{content:'x';position:running(h)}", "position"},
+           Case{"<details open>X</details>", "details::details-content{position:running(h)}", "position"},
            Case{"<div></div>", "div{copy-into:h element}", "copy-into"},
            Case{"<div></div>", "div::before{content:'x';copy-into:h element}", "copy-into"},
            Case{"<div style='flow-into:x'>X</div><div style='flow-from:x'></div>", "", "regions in pages"}}) {
@@ -2734,7 +2746,7 @@ TEST(Page, EveryAllocationMayFail) {
         positioned ? "<div style='position:fixed;top:0'>X</div>" + block("i", "", "450px") + "<div style='position:absolute;top:10px'>Y<i style='position:absolute;top:500px'>Z</i></div>" :
                         block("i") + block("j", "page:a;break-before:right", "450px"), kind == 2 ? "@container (width>1px){.q{height:50px}}" :
         kind == 4 ? "a::after{content:target-counter('#x',page) target-text('#x',before)}h1::before{content:'x'}@page{@top-left{content:target-counters('#x',c,'.')}}" :
-        kind == 3 ? "h1{position:running(h);string-set:s content() counter(page)}h1::before{content:'x'}u{display:none;string-set:t 'v'}@page{@top-left{content:element(h)}@top-right{content:string(s) string(t)}}" : "@page a{size:20em 300px;margin:1em}");
+        kind == 3 ? "h1{position:running(h);string-set:s content() counter(page)}h1::before{content:'x'}p::before{content:'y';position:running(k)}u{display:none;string-set:t 'v'}@page{@top-left{content:element(h)}@top-right{content:string(s) string(t)}@bottom-left{content:element(k)}}" : "@page a{size:20em 300px;margin:1em}");
     size_t total = 0, quiet = 0;
     std::string whole;
     for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {

@@ -237,7 +237,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
      contents open or closed alike (`content-visibility` does not apply to `display: contents` or `none`). */
   {
     const GLAY_Box * first = glay_box_first_child(box);
-    bool had = false;
+    bool had = c->running_pseudos != 0; /* (one with no box may be this element's) */
     for (const GLAY_Box * k = first; k; k = glay_box_next_sibling(k)) {
       had = had || glay_box_pseudo(k) != GLAY_PSEUDO_NONE;
     }
@@ -264,7 +264,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
         return r;
       }
       gmark_css_computed_free(pm.style);
-      had = pm.makes_box || pm.contents || c->refusal_count != kept;
+      had = pm.makes_box || pm.contents || pm.running || c->refusal_count != kept;
     }
     /* Its ::scroll-marker, and a scroll container's ::scroll-marker-group and ::scroll-button()s, which are boxes of
        other boxes (CSS Overflow 5). */

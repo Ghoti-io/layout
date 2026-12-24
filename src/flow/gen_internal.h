@@ -258,6 +258,8 @@ struct GLAY_Context {
   bool running;     /* (or a footnote) */
   bool paged_boxes; /* the boxes were made for pages */
   GLAY_Node running_node;
+  GLAY_Pseudo running_pseudo; /* or its pseudo-element */
+  size_t running_pseudos;     /* how many of `page_names` are pseudo-elements */
   /* While that is a footnote (page_notes.c), the way it is shown; and by element, sorted, what the `footnote` counter is before each footnote that a page begins to count again. */
   GLAY_NoteDisplay running_note;
   struct GLAY_NoteStart * note_starts;
@@ -1009,6 +1011,10 @@ const GMARK_CSS_Value * glay__page_running(const GLAY_Context * c, const GMARK_C
     its named strings, or the running element it is, are noted. */
 GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t depth, GLAY_Node n, const Made * made, GLAY_Error * error);
 void glay__page_names_free(GLAY_Context * c);
+/** Whether `position: running()` takes such a pseudo-element out of the flow. */
+bool glay__page_runs(GLAY_Pseudo pseudo);
+/** A pseudo-element of `n`, whose style is `of`, that is a running element is met in the walk: it is noted, and what it does to the counters is done. */
+GLAY_Result glay__page_pseudo_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, GLAY_Error * error);
 /** Keep the text of a pseudo-element of `n`, of the style `style`, once the walk is over: `*out`. `of`: the element's style. */
 GLAY_Result glay__page_say(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Computed_Style * of, GLAY_PseudoText ** out,
     GLAY_Error * error);
@@ -1027,6 +1033,7 @@ const int64_t * glay__page_note_start(const GLAY_Context * c, GLAY_Node n);
 typedef struct GLAY_RunningIn {
   GLAY_Node node;
   GLAY_NoteDisplay note;
+  GLAY_Pseudo pseudo; /**< Its pseudo-element, and not itself; not of a footnote. */
 } GLAY_RunningIn;
 /** The `i`th is about to be made: set `page_counters` up for it. */
 typedef GLAY_Result (*GLAY_RunningFn)(void * user, size_t i, GLAY_Error * error);
