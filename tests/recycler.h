@@ -102,8 +102,9 @@ inline const GLAY_Allocator * recycled() {
 
 // A context whose memory is recycled().
 struct RecycledContext : Context {
-  explicit RecycledContext(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS)
-      : Context(p, strict, mode, glay_test_fonts(true), nullptr, false, 0, recycled()) {
+  // `promised`: GLAY_ContextOptions::restyles_reported and check_restyles.
+  explicit RecycledContext(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS, bool promised = false)
+      : Context(p, strict, mode, glay_test_fonts(true), nullptr, false, 0, recycled(), promised) {
   }
 };
 

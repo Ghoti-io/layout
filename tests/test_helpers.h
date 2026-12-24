@@ -298,8 +298,9 @@ struct Context {
   // patterns `hyphens: auto` uses, by language, or none.
   Context(const Page & p, bool strict = true, GLAY_DocumentMode mode = GLAY_DOCUMENT_NO_QUIRKS,
       const GLAY_Fonts * fonts = glay_test_fonts(true), const std::vector<GLAY_HyphenationPatterns> * hyphenation = nullptr, bool lay_out_skipped = false,
-      uint32_t math_extensions = 0, const GLAY_Allocator * allocator = nullptr) {
+      uint32_t math_extensions = 0, const GLAY_Allocator * allocator = nullptr, bool promised = false) {
     GLAY_ContextOptions o = glay_context_options_default();
+    o.restyles_reported = o.check_restyles = promised;
     o.allocator = allocator;
     o.lay_out_skipped_contents = lay_out_skipped;
     o.math_extensions = math_extensions;

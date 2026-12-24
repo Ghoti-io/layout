@@ -37,6 +37,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 extern "C" { // (box_internal.h has a flexible array member, which C++ has none of)
@@ -401,13 +402,45 @@ bool edit(std::mt19937 & rng, Page & p, Edit * made, std::vector<GLAY_Change> * 
   }
 }
 
+// The style versions of every element under `n`: its own, its ::before's and its ::after's.
+using Versions = std::map<const Node *, std::vector<uint64_t>>;
+void versions(Page & p, Node * n, Versions * out) {
+  if (is_text(n)) {
+    return;
+  }
+  for (GLAY_Pseudo pseudo : {GLAY_PSEUDO_NONE, GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER}) {
+    GMARK_CSS_Computed_Style * s = nullptr;
+    uint64_t v = 0;
+    EXPECT_EQ(p.t()->style(p.t()->user, n, pseudo, &s, &v, nullptr), GLAY_OK);
+    gmark_css_computed_free(s);
+    (*out)[n].push_back(v);
+  }
+  for (Node * k = gmark_tree_node_first_child(n); k; k = gmark_tree_node_next_sibling(k)) {
+    versions(p, k, out);
+  }
+}
+
+// What a caller that keeps GLAY_ContextOptions::restyles_reported reports besides the edit itself: every element whose style moved.
+void report_moved(Page & p, const Versions & before, std::vector<GLAY_Change> * changes) {
+  Versions after;
+  versions(p, p.el("body"), &after);
+  for (const auto & a : after) {
+    const auto b = before.find(a.first);
+    if (b != before.end() && b->second != a.second) {
+      changes->push_back({const_cast<Node *>(a.first), GLAY_CHANGE_STYLE});
+    }
+  }
+}
+
 } // namespace
 
 // Every edit, wherever it is made, lays out as from scratch. No edit generates more boxes than there are, for each time the tree is
 // generated.
-class RandomEdits : public ::testing::TestWithParam<unsigned> {};
+class RandomEdits : public ::testing::TestWithParam<std::tuple<unsigned, bool>> {};
 
 TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
+  const unsigned seed = std::get<0>(GetParam());
+  const bool promised = std::get<1>(GetParam()); // GLAY_ContextOptions::restyles_reported, checked
   size_t compared = 0, one_build = 0, changed[kKinds][kDepths] = {};
   // The population: edits that changed what is laid out, of each kind, and of the content at every depth. (Deep edits are rare: a series
   // that has not met enough of them goes on.)
@@ -433,20 +466,24 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     return all;
   };
   for (unsigned seq = 0; seq < 30 || (seq < 120 && !enough()); seq++) {
-    std::mt19937 rng(seq < 30 ? GetParam() * 30 + seq + 7001 : seq * 1000003u + GetParam());
+    std::mt19937 rng(seq < 30 ? seed * 30 + seq + 7001 : seq * 1000003u + seed);
     Page p("", kSheet);
     int left = 45;
     while (left > 0) {
       grow(rng, p, p.el("body"), int(kDepths) + 1, &left);
     }
     p.sync();
-    RecycledContext inc(p, false);
+    RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
     const GLAY_Environment env = viewport(300, 400, 1);
     Made last = lay(inc, env);
     for (int step = 0; step < 20; step++) {
       const std::string before = written(p.el("body"));
       std::vector<Edit> edits;
       std::vector<GLAY_Change> changes;
+      Versions styles;
+      if (promised) {
+        versions(p, p.el("body"), &styles);
+      }
       for (int n = rng() % 5 ? 1 : 3; n > 0; n--) {
         Edit e{};
         if (edit(rng, p, &e, &changes)) {
@@ -454,6 +491,9 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
         }
       }
       p.sync();
+      if (promised) {
+        report_moved(p, styles, &changes);
+      }
       ASSERT_EQ(glay_context_changed(inc.c, changes.data(), changes.size(), nullptr), GLAY_OK);
       inc.refused.features.clear();
       const GLAY_ContextStats was = glay_context_stats(inc.c);
@@ -493,7 +533,41 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Range(0u, 4u));
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 4u), ::testing::Bool()));
+
+// With the promise checked, a style that moved and was not reported fails the layout and names the element.
+TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
+  for (bool promised : {false, true}) {
+    Page p("<div id=a>X</div><div><i id=b>X</i></div>", kSheet);
+    RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
+    const GLAY_Environment env = viewport(300, 400, 1);
+    ASSERT_EQ(lay(inc, env).result, GLAY_OK);
+    set_class(p.el("#b"), "w");
+    set_class(p.el("#a"), "p");
+    p.sync();
+    const GLAY_Change one{p.el("#a"), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(inc.c, &one, 1, nullptr), GLAY_OK);
+    GLAY_LayoutResult * result = nullptr;
+    GLAY_Error error{};
+    const GLAY_Result r = glay_context_layout(inc.c, &env, &result, &error);
+    if (promised) {
+      EXPECT_EQ(r, GLAY_ERR_INVALID);
+      EXPECT_STREQ(error.field, "restyles_reported");
+      EXPECT_EQ(error.node, p.el("#b"));
+      // Reported, the same edit is laid out.
+      const GLAY_Change two{p.el("#b"), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(inc.c, &two, 1, nullptr), GLAY_OK);
+      const Made got = lay(inc, env);
+      Context scratch(p, false);
+      const Made want = lay(scratch, env);
+      EXPECT_TRUE(got == want) << apart(got, want);
+    }
+    else {
+      EXPECT_EQ(r, GLAY_OK);
+    }
+    glay_layout_result_unref(result);
+  }
+}
 
 // A break is no box that holds anything, though a tree can have elements in one: what is in it is not looked at, for whether the box around
 // holds blocks either.

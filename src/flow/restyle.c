@@ -119,6 +119,16 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
     *rebuild = true;
     return GLAY_OK;
   }
+  /* With the promise, an element above a changed one may be all that is reported. What is below a box kept in place is not
+     read again, and an element with no box has no version to compare: so an element with one below it is not kept. */
+  if (c->restyles_reported) {
+    for (GLAY_Node k = c->tree->first_child(c->tree->user, n); k; k = c->tree->next_sibling(c->tree->user, k)) {
+      if (c->tree->kind(c->tree->user, k) == GLAY_NODE_ELEMENT) {
+        *rebuild = true;
+        return GLAY_OK;
+      }
+    }
+  }
   /* (A multi-column container has an anonymous box in it too.) */
   for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
     if (glay_box_anonymous(k) || glay__inline_level(&c->inl, k)) {
@@ -393,6 +403,7 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
   for (size_t i = 0; i < count; i++) {
     uint32_t why = changes[i].reasons;
     if (why != GLAY_CHANGE_ENVIRONMENT && c->boxes) {
+      c->edited = true;
       glay__box_tree_set_outdated(c->boxes, true);
     }
     if (why == GLAY_CHANGE_STYLE) {

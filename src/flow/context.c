@@ -131,7 +131,7 @@ static bool scroll_pseudo(GLAY_Pseudo pseudo) {
 
 /* ---- a set of bits by node ---- */
 
-static void seen_clear(const GLAY_Allocator * a, Seen * m) {
+void glay__gen_seen_clear(const GLAY_Allocator * a, Seen * m) {
   a->free_fn(a->ctx, m->slots);
   memset(m, 0, sizeof *m);
 }
@@ -150,7 +150,7 @@ unsigned glay__gen_seen_get(const Seen * m, GLAY_Node node) {
   }
 }
 
-static bool seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsigned bits) {
+bool glay__gen_seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsigned bits) {
   size_t j;
   if ((m->count + 1) * 2 > m->cap) {
     size_t cap = m->cap ? m->cap * 2 : 16;
@@ -739,7 +739,7 @@ static void free_boxes(GLAY_Context * c) {
   glay__inline_first_lines_clear(&c->inl);
   glay__inline_kept_clear(&c->inl);
   c->refusal_count = 0;
-  seen_clear(c->a, &c->typo);
+  glay__gen_seen_clear(c->a, &c->typo);
   gmark_css_computed_free(c->fl_style);
   c->fl_style = NULL;
   glay__gen_table_clear(c);
@@ -962,6 +962,10 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->lay_out_skipped = options->size >= offsetof(GLAY_ContextOptions, lay_out_skipped_contents) +
                                             sizeof(options->lay_out_skipped_contents) &&
                        options->lay_out_skipped_contents;
+  c->restyles_reported = options->size >= offsetof(GLAY_ContextOptions, restyles_reported) + sizeof(options->restyles_reported) &&
+                         options->restyles_reported;
+  c->check_restyles = options->size >= offsetof(GLAY_ContextOptions, check_restyles) + sizeof(options->check_restyles) &&
+                      options->check_restyles;
   {
     const char * text = options->size >= offsetof(GLAY_ContextOptions, details_summary) + sizeof(options->details_summary) &&
                                 options->details_summary
@@ -987,7 +991,7 @@ void glay_context_destroy(GLAY_Context * c) {
   glay__gen_fragments_free(c->a, &c->fragments);
   glay__gen_fragments_free(c->a, &c->marks[0]);
   glay__gen_fragments_free(c->a, &c->marks[1]);
-  seen_clear(c->a, &c->typo);
+  glay__gen_seen_clear(c->a, &c->typo);
   glay__lang_table_free(&c->langs);
   glay__inline_env_free(&c->inl);
   glay_refusal_check_destroy(c->check);
@@ -3149,7 +3153,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
     return r;
   }
   if (glay__gen_sets_anything(s)) {
-    if (!seen_add(c->a, &c->typo, f->node, 1)) {
+    if (!glay__gen_seen_add(c->a, &c->typo, f->node, 1)) {
       gmark_css_computed_free(s);
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a ::first-line", NULL);
     }
@@ -3165,7 +3169,7 @@ static GLAY_Result block_pseudos(GLAY_Context * c, size_t fi, GLAY_Error * error
     return r;
   }
   if (glay__gen_sets_anything(s)) {
-    if (!seen_add(c->a, &c->typo, f->node, 2)) {
+    if (!glay__gen_seen_add(c->a, &c->typo, f->node, 2)) {
       gmark_css_computed_free(s);
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a ::first-letter", NULL);
     }
@@ -3787,7 +3791,7 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
     }
     into = w->root;
   }
-  if (scroll_pseudo(pseudo) && !seen_add(c->a, &c->typo, origin, 4)) {
+  if (scroll_pseudo(pseudo) && !glay__gen_seen_add(c->a, &c->typo, origin, 4)) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a scroll marker's element", NULL);
   }
   if (glay__pseudo_scroll_group(pseudo) && c->group_following) {
@@ -6077,6 +6081,12 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   if (!c->rebuild && c->boxes && top_changed(c)) {
     c->rebuild = true;
   }
+  if (c->check_restyles && c->restyles_reported && c->edited && c->boxes && !c->restyle_all && !c->parented && !c->cq_boxes &&
+      c->dpr == c->dpr_built && (r = glay__gen_restyles_check(c, error)) != GLAY_OK) {
+    return r; /* (nothing is taken: the next layout checks again) */
+  }
+  c->edited = false;
+  c->restyle_all = false;
   if (!c->rebuild && c->boxes) {
     bool rebuild = c->regions.own && c->restyled_count; /* (a fragment box has a style that is not its element's) */
     for (size_t i = 0; i < c->restyled_count && !rebuild; i++) {
@@ -6169,6 +6179,7 @@ static GLAY_Result set_units(GLAY_Context * c, const GLAY_Unit * size, GLAY_Erro
     if (version != c->units_version || (size != NULL) != c->in_page_units ||
         (size && (glay_unit_cmp(size[0], c->units[0]) != 0 || glay_unit_cmp(size[1], c->units[1]) != 0))) {
       c->rebuild = true;
+      c->restyle_all = true;
     }
     c->units_version = version;
   }
@@ -6477,7 +6488,7 @@ static bool cq_refuse_read(void * user, const GLAY_ContainerRead * read) {
   if (!read->element || !want) {
     return true;
   }
-  if (!seen_add(q->c->a, &q->seen, read->element, want)) {
+  if (!glay__gen_seen_add(q->c->a, &q->seen, read->element, want)) {
     q->status = glay__gen_fail(q->error, GLAY_ERR_OOM, "Out of memory keeping the refusals of container queries", NULL);
     return false;
   }
@@ -6522,7 +6533,7 @@ static GLAY_Result cq_refusals(GLAY_Context * c, const CQSnap * flip, GLAY_Error
            &q, error)) == GLAY_OK) {
     r = q.status;
   }
-  seen_clear(c->a, &q.seen);
+  glay__gen_seen_clear(c->a, &q.seen);
   if (r == GLAY_OK && c->strict && q.any) {
     r = fail_refused(error, q.first.node, q.first.feature);
   }

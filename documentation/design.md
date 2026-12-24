@@ -6009,6 +6009,17 @@ the next layout, and so at every layout while the boxes hold a style made from
 given parents (`style_with_parents`, §10), which has no version. A style a kept
 box holds stays valid when markup makes the document's compute context again
 (an `@property` rule changed): the style holds the context it was made with.
+A caller that can say what an edit restyles promises it
+(`GLAY_ContextOptions::restyles_reported`: every element whose computed style
+changed, or one above it). Nothing generates less for it yet: it is what a
+generation of only what an edit reaches will rest on, and so far its one effect
+is that a restyled element with an element below it takes no new style in place,
+since what is below a kept box is not read again. `check_restyles` asks the
+style version of every element box after an edit and fails the layout on one
+that moved unreported (`gen_list.c`); a `br`, a `wbr` or a text box that shares
+its parent's style has no version of its own, and an element with no box none at
+all.
+
 Inline content is generated again whole: a restyle of an
 inline box, of a box in an anonymous block, or of a block container with inline
 content rebuilds, because an inline box's style decides boxes that are not its

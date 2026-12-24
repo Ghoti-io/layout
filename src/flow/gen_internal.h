@@ -283,6 +283,9 @@ struct GLAY_Context {
   bool parented;
   GLAY_Node * restyled;
   size_t restyled_count, restyled_cap;
+  bool restyles_reported, check_restyles; /* GLAY_ContextOptions, the two of the names */
+  bool edited;      /* an edit was told since the last layout's check of the promise (gen_list.c) */
+  bool restyle_all; /* every style may be another than it was for a reason that is no edit's: nothing to check */
   /* The top layer at the last generation (the tree's top_layer), by node (top_read()). */
   struct TopElement * top;
   size_t top_count, top_cap;
@@ -602,6 +605,10 @@ typedef struct Scan {
 GLAY_Box * glay__gen_map_get(const Map * m, GLAY_Node node);
 
 unsigned glay__gen_seen_get(const Seen * m, GLAY_Node node);
+bool glay__gen_seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsigned bits);
+void glay__gen_seen_clear(const GLAY_Allocator * a, Seen * m);
+/** GLAY_ContextOptions::check_restyles: ::GLAY_ERR_INVALID where an element box's style version moved unreported (gen_list.c). */
+GLAY_Result glay__gen_restyles_check(GLAY_Context * c, GLAY_Error * error);
 
 static inline GLAY_Result glay__gen_fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
   glay__error_set(error, result, message, field);
