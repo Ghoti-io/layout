@@ -3148,8 +3148,9 @@ static GLAY_Result next_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
   const GLAY_Unit end = glay_unit_add(b->top, b->rest, &l->clamped);
   const GLAY_Unit needed = y + 1 == g->rows ? glay_unit_add(end, end_edges(l), &l->clamped) : end;
   const bool fits = glay_unit_cmp(end, left) <= 0;
-  if (preceded(l, y) && (glay_unit_cmp(b->top, left) >= 0 || (fits && glay_unit_cmp(needed, left) > 0))) {
-    /* No room for any of it, or none for the table's end edges, before which no break is. */
+  if (preceded(l, y) && glay_unit_cmp(needed, left) > 0 && (glay_unit_cmp(b->top, left) >= 0 || fits)) {
+    /* No room for any of it, or none for the table's end edges, before which no break is. (A row of no
+       height at the very end takes none.) */
     if (y <= b->least) {
       b->push = true;
       b->end = b->first;
@@ -3165,7 +3166,8 @@ static GLAY_Result next_row(const GLAY_FlowProps * props, GLAY_ModeStep * step, 
     b->best = before;
     b->best_row = y;
   }
-  if (!b->from && !t->collapsed && glay_unit_cmp(b->top, left) >= 0 && glay_unit_cmp(b->top, glay_unit_zero()) > 0) {
+  if (!b->from && !t->collapsed && glay_unit_cmp(needed, left) > 0 && glay_unit_cmp(b->top, left) >= 0 &&
+      glay_unit_cmp(b->top, glay_unit_zero()) > 0) {
     stop_rows(l, GLAY_BREAK_APPEAL_LAST_RESORT); /* the table's start edges fill the fragmentainer */
     return GLAY_OK;
   }

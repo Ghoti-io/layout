@@ -102,6 +102,11 @@ TEST(TableBreak, BetweenRowsAndInThem) {
           "tab 0:50+50 1:0+70 | r1 0:60+30 | c1 0:60+30 | m1 0:60+30 | r2 1:0+30 | c2 1:0+30 | m2 1:0+30 | r3 1:30+30 | c3 1:30+30 | m3 1:30+30 | e 1:70+10"},
       {"table border and padding, end has no room", table(three(30), "border:10px solid;padding:5px") + kEnd,
           "tab 0:0+100 1:0+45 | r1 0:15+30 | c1 0:15+30 | m1 0:15+30 | r2 0:45+30 | c2 0:45+30 | m2 0:45+30 | r3 1:0+30 | c3 1:0+30 | m3 1:0+30 | e 1:45+10"},
+      // A row of no height where the room ends takes none, and stays (both browsers).
+      {"an empty row at the very end", table(row(1, 50) + row(2, 50) + "<tr id=r3><td id=c3></td></tr>") + kEnd,
+          "tab 0:0+100 | r1 0:0+50 | c1 0:0+50 | m1 0:0+50 | r2 0:50+50 | c2 0:50+50 | m2 0:50+50 | r3 0:100+0 | c3 0:100+0 | e 1:0+10"},
+      {"an empty row at the very end, and one of 30", table(row(1, 50) + row(2, 50) + "<tr id=r3><td id=c3></td></tr>" + row(4, 30)) + kEnd,
+          "tab 0:0+100 1:0+30 | r1 0:0+50 | c1 0:0+50 | m1 0:0+50 | r2 0:50+50 | c2 0:50+50 | m2 0:50+50 | r3 0:100+0 | c3 0:100+0 | r4 1:0+30 | c4 1:0+30 | m4 1:0+30 | e 1:30+10"},
       {"row of a monolith of 150", mono(50) + table(row(1, 150) + row(2, 20)) + kEnd,
           "tab 1:0+150 2:0+20 | r1 1:0+150 | c1 1:0+150 | m1 1:0+150 | r2 2:0+20 | c2 2:0+20 | m2 2:0+20 | e 2:20+10"},
       {"row of 12 lines", mono(50) + table(line_row(1, 12) + line_row(2, 2)) + kEnd,
