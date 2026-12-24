@@ -226,10 +226,10 @@ static GLAY_Result collect(void * user, const char * name, size_t length, int64_
    `*known` false: that page is not laid out yet. */
 static GLAY_Result count(GLAY_Context * c, const GLAY_PageRef * ref, const Answer * a, Collect * to, bool * known, GLAY_Error * error) {
   const uint32_t page = c->paging ? ref->place.page : 0;
-  GLAY_Result r;
+  GLAY_Result r = GLAY_OK;
   *known = true;
   if (!ref->placed || (r = glay__counters_at(c->counters, ref->place.at, a->name, a->length, false, collect, to, error)) != GLAY_OK || to->count || !c->paging) {
-    return ref->placed ? r : GLAY_OK;
+    return r;
   }
   if (!page || page > c->page_box_count) {
     *known = false;
