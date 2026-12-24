@@ -503,6 +503,23 @@ typedef struct CQShifts {
   size_t count, cap;
 } CQShifts;
 
+/* Room for `count` more. */
+static bool cq_shifts_room(GLAY_Context * c, CQShifts * out, size_t count) {
+  if (out->count + count > out->cap) {
+    size_t grown = out->cap ? out->cap * 2 : 16;
+    GLAY_StickyShift * bigger;
+    grown = grown < out->count + count ? out->count + count : grown;
+    bigger = grown > SIZE_MAX / sizeof *bigger ? NULL
+        : (GLAY_StickyShift *)c->a->realloc_fn(c->a->ctx, out->items, grown * sizeof *bigger);
+    if (!bigger) {
+      return false;
+    }
+    out->items = bigger;
+    out->cap = grown;
+  }
+  return true;
+}
+
 /* Adds what the scroll container `f` shifts below it, where the caller has scrolled `node`'s box. */
 static GLAY_Result cq_shifts(GLAY_Context * c, const GLAY_Fragment * f, const void * node, int pseudo,
     const GLAY_Environment * env, CQShifts * out, GLAY_Error * error) {
@@ -520,19 +537,25 @@ static GLAY_Result cq_shifts(GLAY_Context * c, const GLAY_Fragment * f, const vo
     memset(&at, 0, sizeof at);
     at.size = sizeof at;
   }
-  if (out->count + count > out->cap) {
-    size_t grown = out->cap ? out->cap * 2 : 16;
-    GLAY_StickyShift * bigger;
-    grown = grown < out->count + count ? out->count + count : grown;
-    bigger = grown > SIZE_MAX / sizeof *bigger ? NULL
-        : (GLAY_StickyShift *)c->a->realloc_fn(c->a->ctx, out->items, grown * sizeof *bigger);
-    if (!bigger) {
-      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping sticky shifts", NULL);
-    }
-    out->items = bigger;
-    out->cap = grown;
+  if (!cq_shifts_room(c, out, count)) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping sticky shifts", NULL);
   }
   r = glay_fragment_sticky_shifts(f, &at, out->items + out->count, count, &count, error);
+  out->count += count;
+  return r;
+}
+
+/* Adds what page `page` itself shifts. */
+static GLAY_Result cq_page_shifts(GLAY_Context * c, const GLAY_LayoutResult * page, CQShifts * out, GLAY_Error * error) {
+  size_t count = 0;
+  GLAY_Result r = glay_page_sticky_shifts(page, NULL, 0, &count, error);
+  if (r != GLAY_OK || !count) {
+    return r;
+  }
+  if (!cq_shifts_room(c, out, count)) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping sticky shifts", NULL);
+  }
+  r = glay_page_sticky_shifts(page, out->items + out->count, count, &count, error);
   out->count += count;
   return r;
 }
@@ -588,13 +611,13 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
   return GLAY_OK;
 }
 
-/* The answers of the containers in a layout's fragments, unsorted (cq_sort()). */
-static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_Fragment * f, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
+/* The answers of the containers in a layout's fragments, or a page's, unsorted (cq_sort()). */
+static GLAY_Result cq_collect(GLAY_Context * c, const GLAY_LayoutResult * res, const GLAY_Environment * env, CQSnap * out, GLAY_Error * error) {
   FragmentWalk w = {NULL, 0, 0};
   CQShifts shifts = {NULL, 0, 0};
-  const GLAY_Fragment * top = f;
-  GLAY_Result r = GLAY_OK;
-  while (f) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res), * const top = f;
+  GLAY_Result r = cq_page_shifts(c, res, &shifts, error);
+  while (r == GLAY_OK && f) {
     /* A scroll container before what is in it: its shifts are known where they are asked for. The top fragment is
        the initial containing block's, scrolled as the root element says. */
     const GLAY_Box * b = glay_fragment_box(f);
@@ -6254,7 +6277,7 @@ static GLAY_Result cq_compare(GLAY_Context * c, const GLAY_LayoutResult * res, c
   GLAY_Result r;
   *again = *cycle = false;
   c->cq_next.n = 0;
-  if ((r = cq_collect(c, glay_layout_result_fragment(res), env, &c->cq_next, error)) != GLAY_OK) {
+  if ((r = cq_collect(c, res, env, &c->cq_next, error)) != GLAY_OK) {
     return r;
   }
   cq_sort(&c->cq_next);
@@ -6370,7 +6393,7 @@ static GLAY_Result cq_page(GLAY_Context * c, const GLAY_LayoutResult * res, cons
     c->cq_found.n = 0;
   }
   c->cq_next.n = 0;
-  if ((r = cq_collect(c, glay_layout_result_fragment(res), env, &c->cq_next, error)) != GLAY_OK) {
+  if ((r = cq_collect(c, res, env, &c->cq_next, error)) != GLAY_OK) {
     return r;
   }
   cq_sort(&c->cq_next);

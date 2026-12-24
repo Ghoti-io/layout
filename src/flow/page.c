@@ -642,7 +642,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   GLAY_FragmentBuilder * b = NULL;
   GLAY_Fragment * frag = NULL;
   GLAY_LayoutResult * res = NULL;
-  GLAY_PageReach reach = {0, 0, 0};
+  GLAY_PageReach reach = {0, 0, 0, 0};
   GLAY_LayoutOutputs outputs;
   GLAY_Dependencies deps;
   GLAY_ConstraintSpace key;
@@ -769,6 +769,9 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     if (res) {
       outputs.refusals = glay_layout_result_outputs(res)->refusals;
       outputs.refusal_count = glay_layout_result_outputs(res)->refusal_count;
+      for (size_t i = 0; i + 1 < p->in->number; i++) {
+        reach.before += c->page_records[i].extent;
+      }
       outputs.page_reach = reach;
     }
     if (margins.refusal_count) {

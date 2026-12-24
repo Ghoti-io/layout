@@ -5766,6 +5766,14 @@ layout. A repeated header or footer is as high as it is once, wherever it is ove
 container, where all the fragments are there; what no column divides costs nothing. A `scroll-state(stuck)` container query is
 answered from the same shifts.
 
+*On pages* nothing is the viewport's scroll container, and the text says nothing of a sticky box that no other one holds. Firefox shifts none on
+pages. Chromium does, and is followed where its answer is the page's: the insets across the pages are from the page area, and so are all four in
+a box that is `fixed` to the page. Along the pages it has the document as one strip under the screen's window, unscrolled: an inset at the start
+holds a box in the flow at that distance from the start of the document, which is done, and where the window ends depends on the screen, which a
+layout in pages does not have: an inset at the end moves nothing there, as in Firefox, and percentages are of the page area. A box stays in the part of its containing block that is on its
+page, where Chromium lets it go on to the next. Nothing scrolls a page, so the shifts are the page's own
+(`glay_page_sticky_shifts()`), and are in its paint list. A sticky box in a page-margin box or a footnote is shifted by nothing.
+
 *Anchor positioning* (CSS Anchor Positioning 1). An absolutely positioned box
 names other boxes (`anchor-name`, scoped by `anchor-scope` and by the tree of
 the declaration) in `anchor()` and `anchor-size()`, or takes one as its default

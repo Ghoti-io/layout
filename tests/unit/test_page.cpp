@@ -1957,6 +1957,11 @@ std::string painted(const Page & p, const Context & cx, const Printed & all) {
             r[a] = m[a % 2 ? 5 : 0] * r[a] + m[a % 2 ? 13 : 12];
           }
         }
+        else if (node->kind == GLAY_PAINT_NODE_STICKY) {
+          for (int a = 0; a < 4; a++) {
+            r[a] += glay_unit_to_px(a % 2 ? node->fixed_y : node->fixed_x);
+          }
+        }
         else if (node->kind == GLAY_PAINT_NODE_CLIP) {
           const double x = glay_unit_to_px(node->rect.x), y = glay_unit_to_px(node->rect.y);
           if (node->clip_x) {
@@ -2042,6 +2047,88 @@ TEST(Page, WhatIsMovedIsOnThePageItComesTo) {
     ASSERT_EQ(all.error, "") << k.sheet << k.body;
     EXPECT_EQ(painted(p, cx, all), k.want) << k.sheet << k.body;
   }
+}
+
+// "The inset properties represent insets from the respective edges of the scrollport" (CSS Positioned Layout 3, 3.4): the text has no scrollport for
+// a page. The page area is it, as Chromium has it across the pages and in a fixed box; Firefox shifts nothing on pages.
+TEST(Page, AStickyBoxIsHeldByItsPage) {
+  const std::string f = "<div class=f></div>", n = "<div class=n id=n></div>";
+  const auto a = [](const std::string & style, const std::string & in = "") { return "<div class=a id=a style='position:sticky;" + style + "'>" + in + "</div>"; };
+  const auto fixed = [](const std::string & style, const std::string & in) { return "<div style='position:fixed;left:0;width:100px;" + style + "'>" + in + "</div>"; };
+  struct Case {
+    std::string sheet, body;
+    const char * want;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"", a("left:50px"), "1 | a 1:70,20+100x20"},
+           {"", a("left:10%"), "1 | a 1:46,20+100x20"},
+           {"", f + f + a("left:50px"), "2 | a 2:70,140+100x20"},
+           {"", "<div style='width:400px;direction:rtl'>" + a("right:0") + "</div>", "1 | a 1:180,20+100x20"},
+           {"@page q{size:200px;margin:20px}", f + "<div style='width:400px;direction:rtl;page:q'>" + a("right:0") + "</div>", "2 | a 2:80,20+100x20"},
+           {"", f + a("left:50px;height:60px"), "2 | a 1:70,160+100x20 2:70,20+100x40"},
+           {"", f + "<div style='position:relative;top:15px'>" + a("left:50px") + "</div>", "2 | a 1:70,175+100x5 2:70,20+100x15"},
+           {"", a("left:20px;width:200px", "<div id=b style='position:sticky;left:50px;width:20px;height:20px'></div>"), "1 | a 1:40,20+200x20 | b 1:70,20+20x20"},
+           {"td{padding:0}", "<table style='border-spacing:0'><thead style='break-inside:avoid'><tr><td id=a style='position:sticky;left:50px;width:20px;height:20px'><td style='width:200px'><tbody><tr><td style='height:60px'><tr><td style='height:60px'><tr><td style='height:60px'></table>",
+               "2 | a 1:70,20+20x20 2:70,20+20x20"},
+           // Along the pages the document is one strip, and is where it starts.
+           {"", "<div style='height:20px'></div>" + a("top:50px") + n, "1 | a 1:20,70+100x20 | n 1:20,60+260x40"},
+           {"", "<div style='height:20px'></div>" + a("top:10%") + n, "1 | a 1:20,40+100x20 | n 1:20,60+260x40"},
+           {"", f + f + a("top:50px") + n, "3 | a 2:20,140+100x20 | n 2:20,160+260x20 3:20,20+260x20"},
+           {"", f + "<div style='height:30px'></div>" + a("top:200px") + n + "<div class=n></div>", "2 | a 2:20,60+100x20 | n 2:20,50+260x40"},
+           {"", f + f + a("bottom:50px"), "2 | a 2:20,140+100x20"},
+           {"", f + f + a("top:0;bottom:50px"), "2 | a 2:20,140+100x20"},
+           // It stays in the part of its containing block on the page.
+           {"", "<div style='height:20px'></div>" + a("top:150px") + f, "2 | a 1:20,160+100x20"},
+           {"", "<div style='height:20px'></div>" + a("top:500px") + f, "2 | a 1:20,160+100x20"},
+           {"", "<div style='height:30px'>" + a("top:50px") + "</div>" + f, "2 | a 1:20,30+100x20"},
+           // In a fixed box both ways, on each page.
+           {"", f + f + fixed("top:-30px;height:100px", a("top:0")), "2 | a 1:20,20+100x20 2:20,20+100x20"},
+           {"", f + f + fixed("top:0;height:100px", a("top:10%")), "2 | a 1:20,36+100x20 2:20,36+100x20"},
+           {"", f + f + fixed("top:0;height:200px", "<div style='height:170px'></div>" + a("bottom:0")), "2 | a 1:20,160+100x20 2:20,160+100x20"},
+           {"html{writing-mode:vertical-rl}", "<div id=a style='position:sticky;top:10px;block-size:20px;inline-size:100px'></div>", "1 | a 1:260,30+20x100"},
+           {"html{writing-mode:vertical-rl}", "<div id=a style='position:sticky;right:50px;block-size:20px;inline-size:100px'></div><div id=n style='block-size:140px;inline-size:40px'></div>",
+               "1 | a 1:210,20+20x100 | n 1:120,20+140x40"},
+           {"html{writing-mode:vertical-rl}", "<div id=a style='position:sticky;left:250px;block-size:20px;inline-size:100px'></div>", "1 | a 1:260,20+20x100"},
+           // A query is answered by it.
+           {"#a{container-type:scroll-state}@container scroll-state(stuck:left){#b{width:30px}}", a("left:50px", "<div id=b style='height:20px'></div>") + n,
+               "1 | a 1:70,20+100x20 | b 1:70,20+30x20 | n 1:20,40+260x40"},
+           {"#a{container-type:scroll-state}@container scroll-state(stuck:left){#b{width:30px}}", a("left:0", "<div id=b style='height:20px'></div>"), "1 | a 1:20,20+100x20 | b 1:20,20+100x20"},
+       }) {
+    Page p(k.body, "@page{size:300px 200px;margin:20px}html,body{margin:0}.f{height:140px}.a{height:20px;width:100px}.n{height:40px}" + k.sheet);
+    Context cx(p);
+    Printed all = print(cx.c, 400, 400, 200);
+    ASSERT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(painted(p, cx, all), k.want) << k.sheet << k.body;
+  }
+}
+
+// The shifts themselves: for a page and for no other result, as many as there are whatever there is room for.
+TEST(Page, ThePageSaysItsStickyShifts) {
+  Page p("<div id=a style='position:sticky;left:50px;height:10px;width:20px'></div><div style='position:sticky;height:10px'></div>",
+      "@page{size:300px 200px;margin:20px}html,body{margin:0}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 1u) << all.error;
+  GLAY_StickyShift s[4];
+  size_t count = 9;
+  GLAY_Error e;
+  std::memset(&e, 0, sizeof e);
+  ASSERT_EQ(glay_page_sticky_shifts(all.pages[0].result, nullptr, 0, &count, &e), GLAY_OK);
+  EXPECT_EQ(count, 2u);
+  ASSERT_EQ(glay_page_sticky_shifts(all.pages[0].result, s, 1, &count, nullptr), GLAY_OK);
+  EXPECT_EQ(count, 2u);
+  EXPECT_EQ(glay_box_node(glay_fragment_box(s[0].fragment)), p.el("#a"));
+  EXPECT_EQ(glay_unit_to_px(s[0].x), 50);
+  EXPECT_EQ(glay_unit_to_px(s[0].y), 0);
+  EXPECT_EQ(glay_page_sticky_shifts(all.pages[0].result, nullptr, 1, &count, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_page_sticky_shifts(nullptr, s, 1, &count, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_page_sticky_shifts(all.pages[0].result, s, 1, nullptr, &e), GLAY_ERR_INVALID);
+  GLAY_Environment env = viewport(400, 400);
+  GLAY_LayoutResult * whole = nullptr;
+  ASSERT_EQ(glay_context_layout(cx.c, &env, &whole, nullptr), GLAY_OK);
+  ASSERT_EQ(glay_page_sticky_shifts(whole, s, 4, &count, &e), GLAY_OK);
+  EXPECT_EQ(count, 0u);
+  glay_layout_result_unref(whole);
 }
 
 // A page that is there for what is moved onto it has no name and is not blank, and is one of the pages that are counted.

@@ -834,6 +834,39 @@ static void map_box(const Matrix * m, int32_t w, int32_t h, Placed * out) {
   out->h = outward(y1, true) - out->y;
 }
 
+static void shifts_put(const GLAY_StickyShift * s, size_t count, Shifts * out) {
+  for (size_t k = 0; k < count; k++) {
+    if (out->count == out->cap) {
+      out->cap = out->cap ? out->cap * 2 : 16;
+      out->items = (Shift *)xrealloc(out->items, sizeof *out->items * out->cap);
+    }
+    out->items[out->count].fragment = s[k].fragment;
+    out->items[out->count].x = glay_unit_to_raw(s[k].x);
+    out->items[out->count].y = glay_unit_to_raw(s[k].y);
+    out->count++;
+  }
+}
+
+/* Adds what a page itself shifts. */
+static void page_shifts_of(const GLAY_LayoutResult * page, Shifts * out) {
+  GLAY_StickyShift * s;
+  GLAY_Error error;
+  size_t count = 0;
+  memset(&error, 0, sizeof error);
+  if (glay_page_sticky_shifts(page, NULL, 0, &count, &error) != GLAY_OK) {
+    die("a page's sticky shifts failed", error.message);
+  }
+  if (!count) {
+    return;
+  }
+  s = (GLAY_StickyShift *)xrealloc(NULL, sizeof *s * count);
+  if (glay_page_sticky_shifts(page, s, count, &count, &error) != GLAY_OK) {
+    die("a page's sticky shifts failed", error.message);
+  }
+  shifts_put(s, count, out);
+  free(s);
+}
+
 /* Each child's logical rectangle turned into a physical one in its parent's, and offset by the parent's position.
    Placements are in tree order (a parent before its children, children in their order), so that an element's first is
    the one on its first line. Iterative: a fragment tree is as deep as the document, and the limits allow more depth than
@@ -864,16 +897,7 @@ static void shifts_of(const GLAY_Fragment * f, int32_t x, int32_t y, Shifts * ou
   if (glay_fragment_sticky_shifts(f, &at, s, count, &count, &error) != GLAY_OK) {
     die("sticky shifts failed", error.message);
   }
-  for (size_t k = 0; k < count; k++) {
-    if (out->count == out->cap) {
-      out->cap = out->cap ? out->cap * 2 : 16;
-      out->items = (Shift *)xrealloc(out->items, sizeof *out->items * out->cap);
-    }
-    out->items[out->count].fragment = s[k].fragment;
-    out->items[out->count].x = glay_unit_to_raw(s[k].x);
-    out->items[out->count].y = glay_unit_to_raw(s[k].y);
-    out->count++;
-  }
+  shifts_put(s, count, out);
   free(s);
 }
 
@@ -990,7 +1014,7 @@ static void anchor_shifts(const GLAY_Context * context, const GLAY_LayoutResult 
   glay_paint_list_destroy(list);
 }
 
-static void place_all(const GLAY_Fragment * root, const Declared * declared, Placements * out) {
+static void place_all(const GLAY_LayoutResult * page, const GLAY_Fragment * root, const Declared * declared, Placements * out) {
   Shifts shifts = {NULL, 0, 0};
   typedef struct Frame {
     const GLAY_Fragment * f;
@@ -1004,6 +1028,9 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
   Frame * stack = NULL;
   size_t depth = 0, cap = 0;
   stack = (Frame *)xrealloc(stack, sizeof *stack * (cap = 64));
+  if (page) {
+    page_shifts_of(page, &shifts);
+  }
   stack[depth++] = (Frame){root, NULL, 0, 0, false, identity(), false, {0}};
   while (depth) {
     Frame fr = stack[--depth];
@@ -1693,7 +1720,7 @@ static bool apply_scrolls(const GLAY_LayoutResult * result, Declared * declared)
   for (size_t i = 0; i < declared->scroll_count; i++) {
     declared->scrolls[i].fragment = NULL; /* place as unscrolled while the fragments are found */
   }
-  place_all(icb, declared, &placed);
+  place_all(NULL, icb, declared, &placed);
   for (size_t i = 0; i < declared->scroll_count; i++) {
     Scroll * sc = &declared->scrolls[i];
     const GLAY_Fragment * f = sc->node ? scroller_of(&placed, sc->node) : icb;
@@ -2081,7 +2108,7 @@ static void print_pages(GLAY_Context * context, const GLAY_Environment * env, De
     if (r != GLAY_OK) {
       die(file, error.message);
     }
-    place_all(glay_layout_result_fragment(pages[count].result), declared, &placed[count]);
+    place_all(pages[count].result, glay_layout_result_fragment(pages[count].result), declared, &placed[count]);
     more = pages[count++].next != NULL;
     if (!more && !glay_context_pages_settled(context) && ++passes < 8) {
       /* A page lacks what a later one found to be on it. */
@@ -2416,7 +2443,7 @@ static void print_check(const GLAY_Context * context, const GLAY_LayoutResult * 
   int64_t icb_w, icb_h, page_w, page_h;
   size_t printed = 0, order = 0;
   (void)context;
-  place_all(icb, declared, &placed);
+  place_all(NULL, icb, declared, &placed);
   physical_size(flow, glay_fragment_size(icb), &icb_w, &icb_h);
   if (!glay_fragment_scrolling_area(icb, &area)) {
     die("the initial containing block is not a scroll container", NULL);
@@ -2484,7 +2511,7 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
   bool first = true;
   GMARK_Tree_Node * n;
 
-  place_all(icb, declared, &placed);
+  place_all(NULL, icb, declared, &placed);
   for (size_t i = 0; embedded->root && i < placed.count; i++) {
     placed.items[i].x += (int32_t)gmath_round(glay_unit_to_raw(embedded->x) * g_ratio);
     placed.items[i].y += (int32_t)gmath_round(glay_unit_to_raw(embedded->y) * g_ratio);

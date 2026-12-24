@@ -192,7 +192,7 @@ typedef enum GLAY_PaintNodeKind {
   GLAY_PAINT_NODE_TRANSFORM,
   /**
    * A sticky box: what is under it is moved by the shifts glay_fragment_sticky_shifts() reports for `fragment`, summed
-   * over the scroll containers above it.
+   * over the scroll containers above it, and by `fixed_x` and `fixed_y`.
    */
   GLAY_PAINT_NODE_STICKY,
   /**
@@ -226,6 +226,7 @@ typedef struct GLAY_PaintNode {
   /** A ::GLAY_PAINT_NODE_ANCHOR: the default anchor's chain (a node that may come after this one in the list). */
   size_t anchor;
   GLAY_Unit remembered_x, remembered_y; ///< A ::GLAY_PAINT_NODE_ANCHOR: the default anchor's remembered scroll offset.
+  GLAY_Unit fixed_x, fixed_y;       ///< A ::GLAY_PAINT_NODE_STICKY: its shift by the page it is on, whatever is scrolled (glay_page_sticky_shifts()).
   size_t space;                     ///< A ::GLAY_PAINT_NODE_CLIP_RECT: the node whose content `rect` is placed in; a lower index.
   bool grouped;                     ///< A ::GLAY_PAINT_NODE_CLIP_RECT: see the kind.
 } GLAY_PaintNode;

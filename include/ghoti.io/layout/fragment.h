@@ -530,6 +530,7 @@ typedef struct GLAY_PageReach {
   double low;   ///< Negative where something goes before the page.
   double high;  ///< No less than the area's extent.
   double moved; ///< The end of what a transform or a relative offset moves, without effects; 0 for none. The document has pages as far as this.
+  double before; ///< How far along the pages the page area starts: the extents of those of the pages before it.
 } GLAY_PageReach;
 
 /** @brief The sheet a page is on (CSS Paged Media 3, `marks` and `bleed`), device px by ::GMARK_CSS_Side. */
@@ -653,6 +654,22 @@ GLAY_API const GLAY_Diagnostic * glay_layout_result_diagnostics(const GLAY_Layou
 GLAY_API bool glay_layout_result_clamped(const GLAY_LayoutResult * result);
 /** @brief The outputs; the out-of-flow list, the refusals and the exclusion space belong to the result. */
 GLAY_API const GLAY_LayoutOutputs * glay_layout_result_outputs(const GLAY_LayoutResult * result);
+/**
+ * @brief The sticky positioning on a page that no scroll container on it resolves: what glay_fragment_sticky_shifts() answers for the
+ * viewport of a document that is not in pages.
+ *
+ * Nothing scrolls a page, so the shifts are the page's own, and its paint list has them (GLAY_PaintNode::fixed_x). A box is held in the page
+ * area by its insets across the pages, and one that is fixed to the page by all four. Along the pages only the inset at the start moves a box
+ * in the flow, and is from the start of the document: in effect it is page 1's, unless it is larger than a page.
+ *
+ * @param page A page (GLAY_Page::result). Any other result has no such shifts.
+ * @param out Receives the shifts, as those of glay_fragment_sticky_shifts(); may be NULL with a `capacity` of 0.
+ * @param capacity How many `out` has room for.
+ * @param count Receives how many there are, which may be more than `capacity`.
+ * @param error Receives the failure; may be NULL.
+ */
+GLAY_API GLAY_Result glay_page_sticky_shifts(const GLAY_LayoutResult * page, GLAY_StickyShift * out, size_t capacity, size_t * count,
+    GLAY_Error * error);
 GLAY_API const GLAY_Dependencies * glay_layout_result_deps(const GLAY_LayoutResult * result);
 GLAY_API const GLAY_ConstraintSpace * glay_layout_result_key(const GLAY_LayoutResult * result);
 /** @brief Whether this result is the answer for `space` too (glay_deps_admits() against its key). */

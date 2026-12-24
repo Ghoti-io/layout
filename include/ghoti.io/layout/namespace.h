@@ -377,6 +377,7 @@
 #define glay_paint_list_count GHOTIIO_LAYOUT(glay_paint_list_count)
 #define glay_paint_list_destroy GHOTIIO_LAYOUT(glay_paint_list_destroy)
 #define glay_paint_list_item GHOTIIO_LAYOUT(glay_paint_list_item)
+#define glay_page_sticky_shifts GHOTIIO_LAYOUT(glay_page_sticky_shifts)
 #define glay_paint_list_node GHOTIIO_LAYOUT(glay_paint_list_node)
 #define glay_paint_list_node_count GHOTIIO_LAYOUT(glay_paint_list_node_count)
 #define glay_property_ledger_at GHOTIIO_LAYOUT(glay_property_ledger_at)

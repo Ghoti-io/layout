@@ -3597,13 +3597,104 @@ static void sticky_resolve(const StickyList * l, size_t i, StickyAt * at) {
   at->carried[i][1] = e->follows ? glay_unit_add(at->carried[e->parent][1], own_y, &at->clamped) : own_y;
 }
 
+/* The shifts of `l`, the sticky entries of `fragment` as they are claimed in it; `at` has the scrollport and how far the content has moved. */
+static GLAY_Result sticky_shifts(const GLAY_Fragment * fragment, const StickyList * l, StickyAt * at, GLAY_StickyShift * out, size_t capacity,
+    size_t * count, GLAY_Error * error) {
+  size_t n = 0;
+  /* Three arrays of the entries, one allocation. */
+  at->shift = (GLAY_Unit (*)[2])fragment->allocator->calloc_fn(fragment->allocator->ctx, l->count, 3 * sizeof *at->shift);
+  if (!at->shift) {
+    fail(error, GLAY_ERR_OOM, "Out of memory resolving sticky boxes", NULL);
+    return GLAY_ERR_OOM;
+  }
+  at->own = at->shift + l->count;
+  at->carried = at->own + l->count;
+  for (size_t i = 0; i < l->count; i++) {
+    sticky_resolve(l, i, at);
+    const Sticky * e = &l->e[i];
+    if (e->claimed && !e->interim) {
+      if (n < capacity) {
+        out[n].fragment = sticky_fragment(fragment, i);
+        out[n].x = at->carried[i][0];
+        out[n].y = at->carried[i][1];
+      }
+      n++;
+    }
+  }
+  fragment->allocator->free_fn(fragment->allocator->ctx, at->shift);
+  *count = n;
+  return GLAY_OK;
+}
+
+/* A page has no scroll container for its viewport, and CSS Positioned Layout 3, 3.4 no word for what is then "the nearest scrollport". The page
+   area is taken, as the box that `fixed` boxes have there (2.1): both ways for what is in one of those. Along the pages the document is one
+   strip, which starts at its scrollport's start: only what begins there moves a box in the flow, and none past the part of its containing block
+   on this page. Where the strip's scrollport would end no text says, nor any browser that does not take the screen's window for it. */
+GLAY_Result glay_page_sticky_shifts(const GLAY_LayoutResult * page, GLAY_StickyShift * out, size_t capacity, size_t * count, GLAY_Error * error) {
+  const GLAY_Fragment * area;
+  const GLAY_PageReach * reach;
+  StickyList * l;
+  StickyAt at;
+  GLAY_LogicalRect all;
+  GMARK_CSS_Side start, end;
+  GLAY_Unit before, far;
+  GLAY_Result r = GLAY_OK;
+  if (!page || !count || (capacity && !out)) {
+    fail(error, GLAY_ERR_INVALID, "A page's sticky shifts need a page, somewhere to count them and room for what is asked for", NULL);
+    return GLAY_ERR_INVALID;
+  }
+  *count = 0;
+  reach = &glay_layout_result_outputs(page)->page_reach;
+  area = glay_layout_result_fragment(page);
+  if (!(reach->high > 0) || !area->child_count || !(area = area->children[0].fragment)->sticky) {
+    return GLAY_OK; /* no page, or one with nothing of the document */
+  }
+  memset(&at, 0, sizeof at);
+  memset(&all, 0, sizeof all);
+  all.size = area->size;
+  if (!area_of(&area->flow, area->size, &all, &at.port)) {
+    return GLAY_OK;
+  }
+  l = (StickyList *)area->allocator->malloc_fn(area->allocator->ctx, sizeof *l + area->sticky->count * sizeof(Sticky));
+  if (!l) {
+    fail(error, GLAY_ERR_OOM, "Out of memory resolving sticky boxes", NULL);
+    return GLAY_ERR_OOM;
+  }
+  l->count = area->sticky->count;
+  memcpy(l->e, area->sticky->e, l->count * sizeof(Sticky)); /* (their marks are the area's) */
+  start = gmark_css_flow_block_side(&area->flow, false);
+  end = gmark_css_flow_block_side(&area->flow, true);
+  far = glay_unit_from_px_int(1 << 22, &at.clamped);
+  if (!glay_unit_from_px(reach->before, &before, &at.clamped)) {
+    before = far;
+  }
+  for (size_t i = 0; r == GLAY_OK && i < l->count; i++) {
+    Sticky * e = &l->e[i];
+    e->claimed = e->pending;
+    if (!e->claimed) {
+      continue;
+    }
+    if (!e->contained) { /* the root's */
+      e->contained = true;
+      e->containing = at.port;
+    }
+    if (e->mark && (r = e->mark->m.insets(e->mark->m.data, at.port.width, at.port.height, e->set, e->inset, &at.clamped, error)) == GLAY_OK && !e->fixed) {
+      e->inset[start] = glay_unit_sub(e->inset[start], before, &at.clamped);
+      e->set[end] = e->set[start]; /* (so far off that the box is never outside it, nor the rectangle too small for the box) */
+      e->inset[end] = glay_unit_sub(glay_unit_zero(), far, &at.clamped);
+    }
+  }
+  r = r == GLAY_OK ? sticky_shifts(area, l, &at, out, capacity, count, error) : r;
+  area->allocator->free_fn(area->allocator->ctx, l);
+  return r;
+}
+
 GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GLAY_ScrollState * scroll, GLAY_StickyShift * out,
     size_t capacity, size_t * count, GLAY_Error * error) {
   const StickyList * l;
   StickyAt at;
   GLAY_Unit mx = glay_unit_zero(), my = glay_unit_zero();
   GLAY_ScrollState used;
-  size_t n = 0;
   bool clamped = false;
   if (!fragment || !count || (capacity && !out) || (scroll && scroll->size < sizeof *scroll)) {
     fail(error, GLAY_ERR_INVALID, "Sticky shifts need a fragment, somewhere to count them and room for what is asked for",
@@ -3620,32 +3711,10 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
     content_moves(gmark_css_flow_inline_side(&fragment->flow, true), used.inline_offset, &mx, &my, &clamped);
     content_moves(gmark_css_flow_block_side(&fragment->flow, true), used.block_offset, &mx, &my, &clamped);
   }
-  /* Three arrays of the entries, one allocation. */
-  at.shift = (GLAY_Unit (*)[2])fragment->allocator->calloc_fn(fragment->allocator->ctx, l->count, 3 * sizeof *at.shift);
-  if (!at.shift) {
-    fail(error, GLAY_ERR_OOM, "Out of memory resolving sticky boxes", NULL);
-    return GLAY_ERR_OOM;
-  }
-  at.own = at.shift + l->count;
-  at.carried = at.own + l->count;
   at.mx = mx;
   at.my = my;
   at.clamped = clamped;
-  for (size_t i = 0; i < l->count; i++) {
-    sticky_resolve(l, i, &at);
-    const Sticky * e = &l->e[i];
-    if (e->claimed && !e->interim) {
-      if (n < capacity) {
-        out[n].fragment = sticky_fragment(fragment, i);
-        out[n].x = at.carried[i][0];
-        out[n].y = at.carried[i][1];
-      }
-      n++;
-    }
-  }
-  fragment->allocator->free_fn(fragment->allocator->ctx, at.shift);
-  *count = n;
-  return GLAY_OK;
+  return sticky_shifts(fragment, l, &at, out, capacity, count, error);
 }
 
 /* Whether `target` is `fragment` or below it; false with `*oom` set when the walk has no memory. */

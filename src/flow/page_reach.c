@@ -185,7 +185,7 @@ GLAY_Result glay__page_reach(const GLAY_FlowProps * props, const GLAY_Allocator 
   r.lines = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
   r.back = !r.lines && !glay__start_is_low(flow, 0);
   r.whole = glay_unit_to_px(glay_fragment_size(area).block_size);
-  out->low = out->moved = 0;
+  out->low = out->moved = out->before = 0;
   out->high = r.whole;
   if (!(p = reach_push(&r))) {
     goto done;

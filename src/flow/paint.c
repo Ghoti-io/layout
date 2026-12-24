@@ -228,6 +228,9 @@ typedef struct Make {
   bool drawn;      /* a fragment has items its mode draws */
   bool tables;     /* a box is a table */
   Ptrs sticky;     /* the fragments sticky positioning shifts */
+  Ptrs held;       /* and those the page they are on does, each with its place in: */
+  GLAY_StickyShift * shifts;
+  size_t shift_count, shift_cap;
   Piece * pieces;
   size_t piece_count, piece_cap;
   LineGroup * groups;
@@ -242,6 +245,8 @@ typedef struct Make {
   size_t child_count, child_cap;
   Sheet * sheets;  /* those of the pages listed, in order; none where the page is listed alone */
   size_t sheet_count, page;
+  const GLAY_LayoutResult * const * pages; /* those the list is made of: the one listed is `index` */
+  size_t index;
   const GLAY_PageSheet * sheet; /* what the page listed is printed on */
   Ptrs slices, line_slices; /* the boxes the page itself has a further slice of (GLAY_PaintItem::again), and those it has one of a line of */
   bool canvased;   /* the canvas is drawn */
@@ -341,6 +346,13 @@ static size_t ptrs_get(const Ptrs * t, const void * key) {
     }
   }
   return NONE;
+}
+
+/* How far the page shifts fragment `f`; NULL for not at all. */
+static const GLAY_StickyShift * held_by(const Make * m, const GLAY_Fragment * f) {
+  const size_t i = ptrs_get(&m->held, f);
+  const GLAY_StickyShift * s = i < m->shift_count ? &m->shifts[i] : NULL;
+  return s && s->fragment == f && (glay_unit_cmp(s->x, glay_unit_zero()) || glay_unit_cmp(s->y, glay_unit_zero())) ? s : NULL;
 }
 
 /* The copy scope `scope` has of box `of` of its pattern, made where there is none; NONE when it cannot be. What it says of others is
@@ -1104,10 +1116,13 @@ static bool chain(Make * m, size_t i, size_t under) {
     n->remembered_x = u->x;
     n->remembered_y = u->y;
   }
-  if (ptrs_get(&m->sticky, fr) != NONE) {
+  const GLAY_StickyShift * held = held_by(m, fr);
+  if (held || ptrs_get(&m->sticky, fr) != NONE) {
     if (!(n = node_put(m, GLAY_PAINT_NODE_STICKY, node, fr, &node))) {
       return false;
     }
+    n->fixed_x = held ? held->x : glay_unit_zero();
+    n->fixed_y = held ? held->y : glay_unit_zero();
     n->rect = rect_of(f->x, f->y, f->width, f->height);
   }
   /* A box with no transform of its own still needs a node where it is a plane all the same, or its used transform-style is preserve-3d and something
@@ -1273,6 +1288,34 @@ static bool note_sticky(Make * m, const GLAY_Fragment * f) {
   return ok;
 }
 
+/* The fragments that page `page` itself shifts, noted. (A fragment can be on several pages: what is noted is of the page that is being read.) */
+static bool note_held(Make * m, const GLAY_LayoutResult * page) {
+  size_t count = 0;
+  GLAY_Result r = glay_page_sticky_shifts(page, NULL, 0, &count, m->error);
+  if (r == GLAY_OK && count > m->shift_cap) {
+    m->a->free_fn(m->a->ctx, m->shifts);
+    m->shift_cap = 0;
+    if ((m->shifts = (GLAY_StickyShift *)m->a->calloc_fn(m->a->ctx, count, sizeof *m->shifts)) == NULL) {
+      r = GLAY_ERR_OOM;
+      glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+    }
+    else {
+      m->shift_cap = count;
+    }
+  }
+  if (r != GLAY_OK || (count && (r = glay_page_sticky_shifts(page, m->shifts, m->shift_cap, &count, m->error)) != GLAY_OK)) {
+    m->result = r;
+    return false;
+  }
+  m->shift_count = count;
+  for (size_t i = 0; i < count; i++) {
+    if (!ptrs_put(m, &m->held, m->shifts[i].fragment, i)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 typedef struct Pending {
   const GLAY_Fragment * f;
   size_t parent;
@@ -1348,6 +1391,13 @@ static bool clamp_chain(Make * m, size_t p, size_t * out) {
 /* Whether fragment `i`, a box's, is a unit's own, that it is painted with: one outside a line, or an atomic inline's in one. */
 static bool icb_fragment(const Make * m, const GLAY_Fragment * f) {
   return glay_fragment_box(f) == m->env->root_box;
+}
+
+/* The page area on `page`; NULL for one that is left blank. */
+static const GLAY_Fragment * area_of(const Make * m, const GLAY_LayoutResult * page) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(page);
+  const GLAY_Fragment * area = glay_fragment_child_count(f) ? glay_fragment_child(f, 0) : NULL;
+  return area && icb_fragment(m, area) ? area : NULL;
 }
 
 /* Whether child `k` of `f` is the last line in it. */
@@ -1519,6 +1569,11 @@ static bool read_fragments(Make * m) {
     const GLAY_FragmentScroll * sc = glay_fragment_scroll(at.f);
     if (sc && sc->scroll_container && !note_sticky(m, at.f)) {
       goto done;
+    }
+    if ((!i && !m->sheet_count) || (at.parent == 0 && m->sheet_count && at.f == area_of(m, m->pages[at.page]))) {
+      if (!note_held(m, m->pages[i ? at.page : m->index])) {
+        goto done;
+      }
     }
     const bool cut = at.cut || sc;
     /* An outside marker is a list item's last fragment, and its content is painted over it: it is read first (the last pushed). */
@@ -2855,13 +2910,6 @@ done:
   return ok;
 }
 
-/* The page area on `page`; NULL for one that is left blank. */
-static const GLAY_Fragment * area_of(const Make * m, const GLAY_LayoutResult * page) {
-  const GLAY_Fragment * f = glay_layout_result_fragment(page);
-  const GLAY_Fragment * area = glay_fragment_child_count(f) ? glay_fragment_child(f, 0) : NULL;
-  return area && icb_fragment(m, area) ? area : NULL;
-}
-
 /* The pages that have something on page `index` (GLAY_PageReach), and that itself, as they lie in the one picture that the pages are. */
 static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_t count, size_t index) {
   const GLAY_Fragment * area = NULL;
@@ -2943,6 +2991,8 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.list->a = m.a;
   m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(pages[index])));
   m.page = count > 1 ? index : 0;
+  m.pages = pages;
+  m.index = index;
   m.sheet = &glay_layout_result_outputs(pages[index])->page_sheet;
   if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && read_document(&m) && read_sheets(&m, pages, count, index) && read_fragments(&m) &&
       anchor_chains(&m) &&
@@ -2959,6 +3009,8 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.a->free_fn(m.a->ctx, m.patterns.slots);
   m.a->free_fn(m.a->ctx, m.frags);
   m.a->free_fn(m.a->ctx, m.sticky.slots);
+  m.a->free_fn(m.a->ctx, m.held.slots);
+  m.a->free_fn(m.a->ctx, m.shifts);
   m.a->free_fn(m.a->ctx, m.slices.slots);
   m.a->free_fn(m.a->ctx, m.line_slices.slots);
   m.a->free_fn(m.a->ctx, m.sheets);
