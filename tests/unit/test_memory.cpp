@@ -1,0 +1,110 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * The default allocator.
+ *
+ * Copyright 2026 by Corey Pennycuff
+ */
+
+// What a long document holds is bounded by the entry: a telephone book of grid entries with leaders of dots, counted by the
+// context's allocator (layout's and layout-inline's memory; markup's is its own).
+
+#include <gtest/gtest.h>
+
+#include "../test_helpers.h"
+
+#include <cstdlib>
+#include <map>
+#include <string>
+
+namespace {
+
+/** Counts what is held, by the size each block was asked for. */
+struct Held {
+  size_t bytes = 0;
+  std::map<void *, size_t> blocks;
+  GLAY_Allocator a{this, &take, &zeroed, &again, &give};
+  void * keep(void * p, size_t n) {
+    if (p) {
+      blocks[p] = n;
+      bytes += n;
+    }
+    return p;
+  }
+  void drop(void * p) {
+    if (p) {
+      bytes -= blocks[p];
+      blocks.erase(p);
+    }
+  }
+  static void * take(void * c, size_t n) { return static_cast<Held *>(c)->keep(std::malloc(n ? n : 1), n); }
+  static void * zeroed(void * c, size_t n, size_t each) { return static_cast<Held *>(c)->keep(std::calloc(n ? n : 1, each ? each : 1), n * each); }
+  static void * again(void * c, void * p, size_t n) {
+    Held * h = static_cast<Held *>(c);
+    h->drop(p);
+    return h->keep(std::realloc(p, n ? n : 1), n);
+  }
+  static void give(void * c, void * p) {
+    static_cast<Held *>(c)->drop(p);
+    std::free(p);
+  }
+};
+
+/** What is held after a book of `entries` is laid out. */
+size_t held_by(int entries) {
+  std::string body = "<main>";
+  for (int i = 0; i < entries; i++) {
+    body += "<p class=e><span class=lead></span><span class=who><span>Smith J. 12 High St, Aldmoor</span></span><span class=nr>0113 496 0123</span></p>";
+  }
+  body += "</main>";
+  const Page p(body,
+      "body{font:8px/10px Ahem}p{margin:0}main{columns:4;width:680px}.e{display:grid}.e>*{grid-area:1/1}.lead{overflow:hidden;white-space:nowrap}"
+      ".lead::before{content:'. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . '}.nr{place-self:end;white-space:nowrap}");
+  Held held;
+  size_t bytes = 0;
+  {
+    const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &held.a);
+    GLAY_LayoutResult * res = nullptr;
+    const GLAY_Environment env = viewport(800, 600);
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+    bytes = held.bytes;
+    glay_layout_result_unref(res);
+  }
+  EXPECT_EQ(held.bytes, 0u);
+  return bytes;
+}
+
+} // namespace
+
+TEST(Memory, AnEntryOfALongDocumentHoldsABoundedNumberOfBytes) {
+  const size_t small = held_by(100), large = held_by(200);
+  ASSERT_GT(large, small);
+  const size_t each = (large - small) / 100;
+  printf("held an entry: %zu bytes\n", each);
+  EXPECT_LT(each, 200000u);
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}
