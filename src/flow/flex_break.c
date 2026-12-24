@@ -1080,6 +1080,11 @@ static void avoid_start(const GLAY_ConstraintSpace * space, BlockLocal * l, uint
   b->leads_avoid = b->leads_avoid || (!(b->aligned && glay__block_break_grid(l->box)) && (avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)));
 }
 
+/* Whether the item of a column that is the row at `at` has a start margin. */
+static bool row_led(const GLAY_FlexBreak * b, const FlowAt * at) {
+  return row_items(b, at->flow, at->row, false) && glay_unit_cmp(facts_of(b, row_item(b, at->flow, at->row, false, 0)).above, glay_unit_zero()) > 0;
+}
+
 /* Row `row` of the flow is about to be placed: stop before it, or list its items. */
 static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -1141,6 +1146,13 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
       if (!l->brk.within.contained && glay__block_break_may_move(space, l)) {
         l->brk.start_wish = w;
         l->brk.push = l->brk.exact = true;
+        return GLAY_OK;
+      }
+      if (at->flow && b->single && !l->brk.from && (b->aligned || row_led(b, at))) {
+        /* The first item of a later line of a column, and a gap above it: the line breaks there as well (Chromium). */
+        b->at = stops_before(l);
+        b->wish = w;
+        stop(step, l, (FlowAt){at->flow, 0, 0, at->at, 0, 0}, GLAY_BREAK_APPEAL_PERFECT, true, NULL);
         return GLAY_OK;
       }
     }

@@ -7660,6 +7660,10 @@ same; Firefox does not count an avoided one. Text in that row then breaks agains
 `orphans`, since a start padding is no gap and leaves no break point before the row (4.1, class C;
 Chromium breaks there). Space that alignment leaves is a gap: a grid's row goes on without its
 text broken, and in a flex container the text breaks, as in both pinned browsers.
+In a column of several lines the first item of each line has its values passed on like this, and
+one that forces a break makes one in its line too if a margin or alignment leaves a gap above it.
+Chromium does so; the text can be read both ways, since it has other items' forced breaks "applied
+to the item itself" and forced breaks only at class A points.
 
 *Going back.* The points a container of one flow offers are those before its rows and, where a
 row is one item, those in the item. Flows side by side each go back to their own, and so do the

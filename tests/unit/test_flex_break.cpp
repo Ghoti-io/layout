@@ -1503,6 +1503,58 @@ TEST(FlexBreak, MarginsAtABreak) {
   }
 }
 
+// The break values of the first item of a later line of a column: the container's, as those of the first line are, and a forced break is one in
+// the line as well where a margin or alignment leaves a gap above the item. As Chromium; the text can be read both ways.
+TEST(FlexBreak, BreakValuesAtTheStartOfALaterLine) {
+  const Case cases[] = {
+      {"f18 1: forced, at the top",
+          "<div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:column;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "f 0:0+60 | a 0:0+30 | b 0:30+30 | c 0:0+30 | d 0:30+30"},
+      {"f18 2: forced, 20 before",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:column;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+20 | f 1:0+60 | a 1:0+30 | b 1:30+30 | c 1:0+30 | d 1:30+30"},
+      {"f18 3: forced, both lines",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;break-before:column;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:column;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+20 | f 1:0+60 | a 1:0+30 | b 1:30+30 | c 1:0+30 | d 1:30+30"},
+      {"f18 4: forced after the last of the first line",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;break-after:column;'></div><div id=c style='" M "height:30px;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+20 | f 0:20+60 | a 0:20+30 | b 0:50+30 | c 0:20+30 | d 0:50+30"},
+      {"f18 5: forced, wrap-reverse",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column wrap-reverse;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:column;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+20 | f 1:0+60 | a 1:0+30 | b 1:30+30 | c 1:0+30 | d 1:30+30"},
+      {"f18 6: forced, column-reverse",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column-reverse wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;'></div><div id=d style='" M "height:30px;break-before:column;'></div></div>",
+          "x 0:0+20 | f 1:0+60 | a 1:30+30 | b 1:0+30 | c 1:30+30 | d 1:0+30"},
+      {"f18 7: forced, a margin of 20 on it",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:80px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:column;margin-top:20px;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+20 | f 1:0+80 2:0+0 | a 1:0+30 | b 1:30+30 | c 2:20+30 | d 2:50+30"},
+      {"f18 8: forced in its child",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='width:20px;'><div id=e style='height:30px;break-before:column;'></div></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+20 | f 1:0+60 | a 1:0+30 | b 1:30+30 | c 1:0+30 | e 1:0+30 | d 1:30+30"},
+      {"f18 9: forced, aligned to the end",
+          "<div id=x style='height:20px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;justify-content:end;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:column;'></div></div>",
+          "x 0:0+20 | f 1:0+60 2:0+0 | a 1:0+30 | b 1:30+30 | c 2:30+30"},
+      {"f18 10: avoided by the second line, 80 before",
+          "<div id=x style='height:40px;'></div><div id=y style='height:40px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:avoid;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+40 | y 1:0+40 | f 1:40+60 | a 1:40+30 | b 1:70+30 | c 1:40+30 | d 1:70+30"},
+      {"f18 11: avoided by the first line, 80 before",
+          "<div id=x style='height:40px;'></div><div id=y style='height:40px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;break-before:avoid;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+40 | y 1:0+40 | f 1:40+60 | a 1:40+30 | b 1:70+30 | c 1:40+30 | d 1:70+30"},
+      {"f18 12: none avoided",
+          "<div id=x style='height:40px;'></div><div id=y style='height:40px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:60px;'><div id=a style='" M "height:30px;'></div><div id=b style='" M "height:30px;'></div><div id=c style='" M "height:30px;'></div><div id=d style='" M "height:30px;'></div></div>",
+          "x 0:0+40 | y 0:40+40 | f 1:0+60 | a 1:0+30 | b 1:30+30 | c 1:0+30 | d 1:30+30"},
+      {"f18 13: avoided by the second line, one item in each",
+          "<div id=x style='height:40px;'></div><div id=y style='height:40px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:30px;'><div id=a style='" M "height:30px;'></div><div id=c style='" M "height:30px;break-before:avoid;'></div></div>",
+          "x 0:0+40 | y 1:0+40 | f 1:40+30 | a 1:40+30 | c 1:40+30"},
+      {"f18 14: avoided by the first line, one item in each",
+          "<div id=x style='height:40px;'></div><div id=y style='height:40px;'></div><div id=f style='display:flex;flex-flow:column wrap;align-content:start;height:30px;'><div id=a style='" M "height:30px;break-before:avoid;'></div><div id=c style='" M "height:30px;'></div></div>",
+          "x 0:0+40 | y 1:0+40 | f 1:40+30 | a 1:40+30 | c 1:40+30"},
+  };
+  for (const Case & k : cases) {
+    compare(k, 100);
+  }
+}
+
 TEST(FlexBreak, NothingIsLostOrRepeated) {
   std::mt19937 rng(7);
   size_t broken = 0;
