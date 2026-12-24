@@ -628,6 +628,15 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   s.fragmentainer.within.limited = true;
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = k2;
+  s.fragmentainer.within.clamps = true;
+  EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
+  s = k2;
+  s.fragmentainer.within.automatic = true;
+  EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
+  s = k2;
+  s.fragmentainer.within.lines = 1;
+  EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
+  s = k2;
   s.fragmentainer.within.least = U(1);
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = k2;

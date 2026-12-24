@@ -8961,8 +8961,14 @@ such container is. So items stretch, shrink and are aligned as in an element of 
 and a later box says only where it begins and ends. Each box is itself a block container.
 `max-lines`, which applies to block containers, does nothing there.
 
+**The last box may clamp its lines.** One whose `continue` is `collapse` is a line-clamp
+container (§12, "Line clamping") whose content is what is left of the flow. The root of
+the flow clamps in its place: the box tells it how many lines, and the height its
+automatic clamp point is found for. A flex or grid container clamps none.
+
 *Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
 the subject of a selector; `continue: fragments` on the root, on
-scroll markers, their groups and scroll buttons; and a fragment box that clamps its lines, or that is a query
-container or has position options. `continue: paginate` has no text: its section says only
+scroll markers, their groups and scroll buttons; a positioned child of a grid container
+whose fragment boxes contain it, which its lines would place; and a fragment box that is
+a query container or has position options. `continue: paginate` has no text: its section says only
 that it is to be written.

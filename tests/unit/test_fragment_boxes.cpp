@@ -66,12 +66,27 @@ struct Seen {
     walk(glay_layout_result_fragment(r), 0, 0, p.el(("#" + id).c_str()), pseudo, false, out);
     return out;
   }
+  // Where the floats of each line-clamp container are clipped, from its start.
+  std::string clipped() const {
+    std::string out;
+    edges(glay_layout_result_fragment(r), out);
+    return out;
+  }
   // The box of the first fragment of `#id`.
   const GLAY_Box * box(const std::string & id) const {
     return r ? find(glay_layout_result_fragment(r), p.el(("#" + id).c_str())) : nullptr;
   }
 
 private:
+  static void edges(const GLAY_Fragment * f, std::string & out) {
+    GLAY_Unit at;
+    if (glay__fragment_clamp_edge(f, &at)) {
+      out += px(at) + ";";
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      edges(glay_fragment_child(f, i), out);
+    }
+  }
   static const GLAY_Box * find(const GLAY_Fragment * f, const void * node) {
     const GLAY_Box * b = glay_fragment_box(f);
     const GLAY_Box * found = b && !glay_box_anonymous(b) && glay_box_node(b) == node && glay_box_pseudo(b) == GLAY_PSEUDO_NONE ? b : nullptr;
@@ -586,6 +601,40 @@ TEST(FragmentBoxes, PseudoElements) {
   EXPECT_EQ(both.of("d", GLAY_PSEUDO_DETAILS_CONTENT), "0,10 100x20 A|A| 0,30 100x20 B|C|");
 }
 
+// A box whose `continue` is `collapse` is the last, and clamps what is left over for it as any line-clamp container does.
+TEST(FragmentBoxes, TheLastClampsItsLines) {
+  const std::string five = "A<br>B<br>C<br>D<br>E", blocks = "<p>A<br>B<br>C</p><p>D</p><p>E</p>";
+  const auto row = [](const std::string & second, const std::string & inner, const std::string & want, const std::string & more = "") {
+    rows({{"", inner, "0,0 100x20 A|B| 0,20 " + want}}, "#a{width:100px;height:20px} #a::nth-fragment(2){continue:collapse;" + second + "}" + more);
+  };
+  for (const std::string & inner : {five, blocks}) {
+    row("max-lines:1", inner, "100x20 C|");
+    row("max-lines:1;height:auto", inner, "100x10 C|");
+    row("max-lines:2;height:auto", inner, "100x20 C|D|");
+    // `auto`: as many as there is room for, of a height or a `max-height`.
+    row("max-lines:auto", inner, "100x20 C|D|");
+    row("max-lines:auto;height:15px", inner, "100x15 C|");
+    row("max-lines:auto;height:auto", inner, "100x30 C|D|E|");
+    row("max-lines:auto;height:auto;max-height:25px", inner, "100x20 C|D|");
+    row("max-lines:auto;height:auto;max-height:15px;min-height:25px", inner, "100x25 C|D|");
+    row("max-lines:1 auto;height:auto;max-height:25px", inner, "100x10 C|");
+    row("max-lines:5 auto;height:auto;max-height:25px", inner, "100x20 C|D|");
+    row("max-lines:auto;contain:size", inner, "100x20 C|D|E|"); // (all of them fit a height that is not theirs)
+    row("max-lines:1;height:auto", inner, "100x10 C~|", "#a{block-ellipsis:ellipsis}");
+  }
+  // One that is there to be the only one is that container itself, and the last of others is none for a flex container.
+  rows({{"", five, "0,0 100x20 A|B|"}}, "#a{width:100px} #a::nth-fragment(1){continue:collapse;max-lines:2}");
+  rows({{"", "<p>" + five + "</p>", "0,0 100x20 A|B| 0,20 100x20 C|D|E|"}},
+      "#a{width:100px;height:20px;display:flex} #a::nth-fragment(2){continue:collapse;max-lines:1}");
+  // What is around it may divide it: it is still that box.
+  const std::string columns = "<div style='columns:2;width:200px;column-gap:0;height:30px;column-fill:auto'><div id=a>" + five + "</div></div>";
+  EXPECT_EQ(Seen(columns, "#a{height:20px} #a::nth-fragment(2){continue:collapse;max-lines:2;height:auto}").of("a"), "0,0 100x20 A|B| 0,20 100x10 C| 100,0 100x10 D|");
+  // Its floats are clipped where its content box ends.
+  EXPECT_EQ(Seen("<div id=a>" + five + "</div>", "#a{height:20px} #a::nth-fragment(2){continue:collapse;max-lines:1}").clipped(), "20;");
+  EXPECT_EQ(Seen("<div id=a>" + five + "</div>", "#a{height:20px} #a::nth-fragment(2){continue:collapse;max-lines:2;height:auto}").clipped(), "20;");
+  EXPECT_EQ(Seen("<div id=a>" + five + "</div>", "#a{height:20px} #a::nth-fragment(2){continue:collapse;max-lines:1;height:auto}").clipped(), "10;");
+}
+
 // What the boxes of a flex or a grid container divide is that container: its items are laid out as in one box as high as the first of them.
 TEST(FragmentBoxes, FlexAndGridContainers) {
   const std::string sheet = "#a{display:flex;width:100px;height:20px}";
@@ -601,6 +650,7 @@ TEST(FragmentBoxes, FlexAndGridContainers) {
       // Text is in an item of its own, and `max-lines` is for block containers alone.
       {"flex-direction:column;height:10px", "A<p>B</p>C", "0,0 100x10 A| 0,10 100x10 B| 0,20 100x10 C|"},
       {"height:auto;max-lines:2", "<p>A<br>B<br>C</p>", "0,0 100x30 A|B|C|"},
+      {"height:10px;display:-webkit-box;-webkit-box-orient:vertical", "A<span style='display:inline-block;width:10px'>B</span>", "0,0 100x10 A|B|"},
       {"flex-direction:column", "<p>A</p><p style='break-before:region'>B</p>", "0,0 100x20 A| 0,20 100x20 B|"},
   }, sheet);
   const auto item = [&](const std::string & style, const std::string & inner = "A", const std::string & more = "") {
@@ -622,6 +672,9 @@ TEST(FragmentBoxes, FlexAndGridContainers) {
   EXPECT_EQ(item("justify-content:end;align-items:end", "A", "#q{position:absolute}"), "90,10 10x10 A|");
   // The size of a box after the first is only where that begins and ends.
   EXPECT_EQ(Seen("<div id=a>" "<p id=q>A<br>B<br>C</p></div>", sheet + "#a::nth-fragment(1){height:10px}").of("a"), "0,0 100x10 A| 0,10 100x20 B|C|");
+  EXPECT_EQ(Seen("<div id=a style='flex-direction:column'><p>A</p><p>B</p><p id=q>C</p></div>", sheet + "#a::nth-fragment(2){height:40px} #q{height:50%;flex-shrink:0}").of("q"),
+      "0,20 100x10 C|");
+  EXPECT_EQ(Seen("<div id=a style='height:auto'>A</div>", sheet + "#a::first-letter{font-size:20px;line-height:20px}").of("a"), "0,0 100x10 A|");
   // Its pseudo-elements are items, as is the text of one that is such a container itself.
   EXPECT_EQ(Seen("<div id=a style='flex-direction:column;height:10px'><p>A</p></div>", sheet + "#a::before{content:'x'} #a::after{content:'y'}").of("a"),
       "0,0 100x10 x| 0,10 100x10 A| 0,20 100x10 y|");
@@ -635,6 +688,7 @@ TEST(FragmentBoxes, FlexAndGridContainers) {
   const Seen set("<fieldset id=a style='display:flex;flex-direction:column;margin:0;padding:0;border:0'><legend id=l style='padding:0'>L</legend>" + three + "</fieldset>", "#a{width:100px;height:30px}");
   EXPECT_EQ(set.of("l"), "0,0 10x10 L|");
   EXPECT_EQ(set.of("a"), "0,0 100x30 L|A|B| 0,30 100x30 C|");
+  EXPECT_EQ(Seen("<fieldset id=a style='display:-webkit-box;margin:0;padding:0;border:0'>" + three + "</fieldset>", sheet).of("a"), "0,0 100x20 A|B| 0,20 100x20 C|");
 }
 
 TEST(FragmentBoxes, WhatIsRefused) {
@@ -663,7 +717,6 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(refused("#a::nth-fragment(1){margin:3px} #a::before{content:'x';margin:inherit}"), inherits);
   EXPECT_EQ(refused("#a::nth-fragment(1) i{color:red}"), "::nth-fragment() before the subject of a selector (7.Z1b);");
   EXPECT_EQ(refused("#a::nth-fragment(2) i{color:red}"), "");
-  EXPECT_EQ(refused("#a::nth-fragment(1){continue:collapse;max-lines:1}"), "a fragment box that clamps its lines (7.Z1b);");
   const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1b);";
   EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), "continue: fragments on the root (7.Z1b);");
   EXPECT_EQ(refused("#a{continue:normal;overflow:scroll;height:9px} #a::scroll-button(down){content:'x';display:block;continue:fragments}"), scrolls);

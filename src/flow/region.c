@@ -637,6 +637,7 @@ GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error) {
     return region_oom(error);
   }
   out->limited = glay__block_height_limit(l, &out->limit);
+  out->contained = l->contain_block;
   out->definite = l->content_block.kind == GLAY_SIZE_DEFINITE;
   out->least = glay_unit_max_of(glay_unit_sub(l->min_block, l->gutter_block, &l->clamped), glay_unit_zero());
   if (l->flex_item && l->content_block.kind == GLAY_SIZE_DEFINITE && glay__box_out_of_flow(l->box) == GLAY_IN_FLOW) {
@@ -676,6 +677,11 @@ static GLAY_RegionRecord * record_of(const GLAY_Box * box) {
 const GLAY_Box * glay__region_flex(const GLAY_Box * box) {
   const GLAY_RegionRecord * k = record_of(box);
   return k && k->number && glay__box_flex_container(k->flow->root) ? k->flow->root : NULL;
+}
+
+bool glay__region_clamped(const GLAY_Box * box) {
+  const GLAY_RegionRecord * k = record_of(box);
+  return k && k->number;
 }
 
 bool glay__region_grid_child(const GLAY_Box * box, const GLAY_Box * child) {
@@ -764,6 +770,7 @@ static GLAY_Result region_read(GLAY_Context * c, uint32_t reading, const GLAY_Fr
     k->reading = reading;
     k->limited = says->limited;
     k->definite = says->definite;
+    k->contained = says->contained;
     k->imposed = says->imposed;
     k->least = says->least;
     k->placed = false;
@@ -843,10 +850,8 @@ static GLAY_Result regions_read(RegionWalk * w, const GLAY_Fragment * top, GLAY_
 /* ---- the flows ---- */
 
 static bool rooms_same(const GLAY_RegionRoom * a, const GLAY_RegionRoom * b) {
-  return glay_unit_cmp(a->width, b->width) == 0 && (a->endless && b->endless ? true : glay_unit_cmp(a->height, b->height) == 0) &&
+  return glay__fragment_within_same(&a->within, &b->within) && glay_unit_cmp(a->width, b->width) == 0 && (a->endless && b->endless ? true : glay_unit_cmp(a->height, b->height) == 0) &&
       a->endless == b->endless && a->unforced == b->unforced && a->last == b->last && a->columns == b->columns && a->discards == b->discards && a->lines == b->lines &&
-      a->within.given == b->within.given && a->within.definite == b->within.definite && a->within.limited == b->within.limited &&
-      glay_unit_cmp(a->within.least, b->within.least) == 0 && glay_unit_cmp(a->within.most, b->within.most) == 0 &&
       glay_unit_cmp(a->before, b->before) == 0 && glay_unit_cmp(a->after, b->after) == 0;
 }
 
@@ -895,7 +900,7 @@ static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Regio
     k->open = true;
     k->space = space;
   }
-  space.fragmentainer.within = f->within;
+  space.fragmentainer.within = room->within;
   space.fragmentainer.spanners = k->columns && !k->spans; /* (to know whether there is one) */
   if (spared) {
     const GLAY_Unit least = glay_unit_from_raw(1, NULL);
@@ -1006,13 +1011,20 @@ static GLAY_Result region_fill(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Region
   return r;
 }
 
-/* How high the flex or grid container that `k`, the first of the fragment boxes of its flow, holds is: as high as if it were that box itself. */
-static GLAY_FragmentWithin within_of(const GLAY_RegionRecord * k, bool whole) {
+/* What fragment box `k` says to the root of its flow: how high the flex or grid container that is is, with `first`, as high as if it were that
+   box itself; or, where the box `takes_rest` and is a line-clamp container, that the root clamps in its place what is left of the flow. */
+static GLAY_FragmentWithin within_of(const GLAY_FlowProps * props, const GLAY_RegionRecord * k, bool first, bool last, bool whole) {
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(k->box);
   GLAY_FragmentWithin in;
   memset(&in, 0, sizeof in);
-  in.given = glay__box_flex_container(k->flow->root);
-  if (!in.given) {
+  in.given = first && glay__box_flex_container(k->flow->root);
+  in.clamps = last && k->number && !k->columns && !glay__box_flex_container(k->flow->root) && glay__line_clamp_container(props, style);
+  if (!in.given && !in.clamps) {
     return in;
+  }
+  if (in.clamps) {
+    glay__max_lines(props, style, &in.lines, &in.automatic);
+    in.automatic = in.automatic && !k->contained;
   }
   in.definite = k->definite || (k->imposed && !whole);
   in.limited = !in.definite && k->limited;
@@ -1034,7 +1046,7 @@ static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRe
   memset(&room, 0, sizeof room);
   room.width = k->width;
   room.discards = discards;
-  if ((divides || (discards && !k->columns)) && !glay__box_flex_container(k->flow->root)) {
+  if (divides || (discards && !k->columns)) {
     /* "'max-lines' ... applies to fragmentation containers" that `continue` makes: "forces a region break after its Nth descendant in-flow line
        box" (CSS Overflow 4). */
     bool automatic;
@@ -1083,8 +1095,9 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
     divided = k->number && glay__gen_fragments_on(&c->props, glay__block_style_of(k->box)) && (!next || next->node != k->node);
     last = last || divided;
     room = room_of(&c->props, k, last, whole);
+    room.within = !first && f->within.given ? f->within : within_of(&c->props, k, first, last, whole);
     if (first) {
-      f->within = room.within = within_of(k, whole);
+      f->within = room.within;
       first = false;
     }
     if (keeps && around_same(k->told, k->around) && (rooms_same(&k->asked, &room) ||

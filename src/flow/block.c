@@ -701,7 +701,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, glay__block_style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
-  if (data->flex || data->wrapper || glay__region_flex(box) || (l->column_flow && !glay__multicol_on(data->props, style))) {
+  if (data->flex || data->wrapper || (l->column_flow && !glay__multicol_on(data->props, style))) {
     /* (A box whose content is discarded has it in a flow of its own, which trims it as the box would. The columns trim what is in them, and their
        container what spans them.) `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
        both pinned browsers, nor does a table. */
@@ -1458,6 +1458,12 @@ static GLAY_Result judge_lines(const GLAY_BlockModeData * data, const GLAY_Box *
   return glay__fragment_builder_judge(l->builder, glay__inline_judge_overflow, &judge, error);
 }
 
+/* What the fragment box says whose content the box is, where that is a line-clamp container, which the box then is in its place; else NULL. */
+static const GLAY_FragmentWithin * clamps_within(const GLAY_BlockModeData * data, const GLAY_ModeStep * step) {
+  const GLAY_FragmentWithin * in = &glay_step_space(step)->fragmentainer.within;
+  return data->anonymous && in->clamps ? in : NULL;
+}
+
 /* A line-clamp container's automatic clamp point (CSS Overflow 4, `max-lines: auto`): "the last clamp opportunity such
    that, for it and all previous clamp opportunities, the container's automatic block size ... is not greater than the
    block size the box would have if its automatic block size were infinite. If the block size would be infinite, then
@@ -1468,7 +1474,7 @@ static GLAY_Result judge_lines(const GLAY_BlockModeData * data, const GLAY_Box *
    less, unless a negative margin pulls content back or a max-height drops a margin (then each is tried in order).
    Content that fits whole has no automatic clamp point: the rule read literally puts one at its last opportunity, cutting the line after it with
    nothing to fit for (design.md §12, "Line clamping"). Sets `clamp_again` for another pass. */
-static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, GLAY_Unit size) {
+static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, BlockLocal * l, const GLAY_FragmentWithin * within, GLAY_Unit size) {
   ClampSearch * s = &l->search;
   uint32_t n = 0;
   bool automatic = false, fits;
@@ -1477,7 +1483,12 @@ static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, 
   if (s->phase == 2) {
     return;
   }
-  glay__max_lines(data->props, glay__block_style_of(box), &n, &automatic);
+  if (within) {
+    automatic = within->automatic;
+  }
+  else {
+    glay__max_lines(data->props, glay__block_style_of(box), &n, &automatic);
+  }
   if (!automatic) {
     return;
   }
@@ -1487,7 +1498,13 @@ static void clamp_decide(const GLAY_BlockModeData * data, const GLAY_Box * box, 
   if (l->contain_block || l->max_block_content) {
     return;
   }
-  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+  if (within) {
+    if (!within->definite && !within->limited) {
+      return;
+    }
+    limit = within->definite ? within->least : glay_unit_max_of(within->most, within->least);
+  }
+  else if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
     limit = glay_unit_add(l->content_block.value, l->bar_block, &l->clamped);
   }
   else if (l->has_max) {
@@ -1915,7 +1932,7 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
       l->gutter_block, &l->clamped);
   content = glay_unit_add(glay_unit_max_of(content, glay_unit_zero()), l->gutter_block, &l->clamped);
   if (l->clamp_root && l->clamp.active) {
-    clamp_decide(data, glay_step_box(step), l, l->contain_block ? content : content_pre);
+    clamp_decide(data, glay_step_box(step), l, clamps_within(data, step), l->contain_block ? content : content_pre);
     if (l->clamp_again) {
       return GLAY_OK;
     }
@@ -2022,8 +2039,11 @@ static GLAY_Result finish_size(const GLAY_BlockModeData * data, GLAY_ModeStep * 
   if (l->clamp_root) {
     /* What its floats are clipped at: its content box's block-end edge. */
     GLAY_Unit edges = glay_unit_add(glay_unit_add(l->border.block_end, l->padding.block_end, &l->clamped), l->gutter_block, &l->clamped);
-    glay__fragment_builder_set_clamp_edge(l->builder,
-        glay_unit_max_of(glay_unit_sub(block_size, edges, &l->clamped), glay__block_content_block_start(l)));
+    GLAY_Unit end = glay_unit_sub(block_size, edges, &l->clamped);
+    if (clamps_within(data, step)) {
+      end = glay_unit_max_of(end, glay_step_space(step)->fragmentainer.within.least); /* that of the box round it, which may be higher */
+    }
+    glay__fragment_builder_set_clamp_edge(l->builder, glay_unit_max_of(end, glay__block_content_block_start(l)));
   }
   if (l->independent && l->brk.from && !l->brk.stopped && (data->grid || !(l->placed || l->ifc || l->cell || data->flex || data->wrapper || data->columns)) &&
       is_zero(size.block_size)) {
@@ -2331,12 +2351,18 @@ static GLAY_Result finish(const GLAY_BlockModeData * data, GLAY_ModeStep * step,
 static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l) {
   const GLAY_Box * box = glay_step_box(step);
   l->clamp = glay_step_space(step)->line_clamp;
-  l->clamp_root = !data->anonymous && !glay__pseudo_marker(glay_box_pseudo(box)) &&
-                  glay__line_clamp_container(data->props, glay__block_style_of(box));
+  const GLAY_FragmentWithin * within = clamps_within(data, step);
+  l->clamp_root = within || (!data->anonymous && !glay__pseudo_marker(glay_box_pseudo(box)) && !glay__region_clamped(box) &&
+                                glay__line_clamp_container(data->props, glay__block_style_of(box)));
   if (l->clamp_root) {
     uint32_t n = 0;
     bool automatic = false;
-    glay__max_lines(data->props, glay__block_style_of(box), &n, &automatic);
+    if (within) {
+      n = within->lines;
+    }
+    else {
+      glay__max_lines(data->props, glay__block_style_of(box), &n, &automatic);
+    }
     memset(&l->clamp, 0, sizeof l->clamp);
     /* (With no limit there is no clamp point; its floats are clipped as any line-clamp container's.) */
     l->clamp.active = true;
@@ -2345,7 +2371,7 @@ static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, B
       l->search.phase = 2;
       return;
     }
-    if (l->search.phase == 0 && l->brk.from) {
+    if (l->search.phase == 0 && l->brk.from && l->brk.was.clamp == GLAY_BREAK_CLAMPING) {
       l->clamp.lines = l->brk.was.clamp_lines;
       l->clamp.skip = l->brk.was.clamp_skip;
     }

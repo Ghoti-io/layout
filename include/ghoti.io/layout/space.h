@@ -172,13 +172,16 @@ typedef enum GLAY_FragmentationKind {
 /** @brief A box of the box tree, opaque here: ghoti.io/layout/box.h. */
 typedef struct GLAY_Box GLAY_Box;
 
-/** @brief What says how high an anonymous flex or grid container is that holds the content of fragment boxes (CSS Overflow 5): the content box
- * of the first of them. */
+/** @brief What a fragment box (CSS Overflow 5) says of itself to the anonymous box that holds its content: how high it is, to a flex or grid
+ * container, which is as the first of them is; and that it is a line-clamp container (CSS Overflow 4), which makes that box one. */
 typedef struct GLAY_FragmentWithin {
   bool given;    ///< It is said; else the container is as high as what is in it.
   bool definite; ///< It is `least` high.
   bool limited;  ///< It is no higher than `most`.
   GLAY_Unit least, most;
+  bool clamps;    ///< It is a line-clamp container,
+  bool automatic; ///< whose `max-lines` has `auto`: its lines end where it is `least` high if `definite`, else `most` if `limited`;
+  uint32_t lines; ///< and after this many of them; 0 for no such limit.
 } GLAY_FragmentWithin;
 
 /** @brief The fragmentainer a box is laid out in: its block size and how much of it precedes the box. Every other member

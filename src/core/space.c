@@ -534,8 +534,9 @@ static bool whole_lines_apart(const GLAY_ConstraintSpace * a, const GLAY_Constra
           s->adjoining == t->adjoining);
 }
 
-static bool within_same(const GLAY_FragmentWithin * a, const GLAY_FragmentWithin * b) {
-  return a->given == b->given && a->definite == b->definite && a->limited == b->limited && glay_unit_cmp(a->least, b->least) == 0 &&
+bool glay__fragment_within_same(const GLAY_FragmentWithin * a, const GLAY_FragmentWithin * b) {
+  return a->given == b->given && a->definite == b->definite && a->limited == b->limited && a->clamps == b->clamps &&
+      a->automatic == b->automatic && a->lines == b->lines && glay_unit_cmp(a->least, b->least) == 0 &&
       glay_unit_cmp(a->most, b->most) == 0;
 }
 
@@ -611,7 +612,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
                     key->fragmentainer.spread != space->fragmentainer.spread ||
                     key->fragmentainer.followed != space->fragmentainer.followed ||
                     key->fragmentainer.blank != space->fragmentainer.blank ||
-                    !within_same(&key->fragmentainer.within, &space->fragmentainer.within) ||
+                    !glay__fragment_within_same(&key->fragmentainer.within, &space->fragmentainer.within) ||
                     key->fragmentainer.lines_before != space->fragmentainer.lines_before ||
                     glay_unit_cmp(key->fragmentainer.cloned_end, space->fragmentainer.cloned_end) != 0 ||
                     glay_unit_cmp(key->fragmentainer.cloned_start, space->fragmentainer.cloned_start) != 0 ||

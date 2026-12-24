@@ -299,9 +299,6 @@ GLAY_Result glay__gen_fragment_check(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_
   if (r == GLAY_OK && !same && c->tree->style_with_parents) {
     r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a ::nth-fragment() whose style its contents inherit", "7.Z1b", error);
   }
-  if (r == GLAY_OK && glay__line_clamp_container(&c->props, box)) {
-    r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a fragment box that clamps its lines", "7.Z1b", error);
-  }
   if (r == GLAY_OK && ((gmark_css_container_info(box, &info) == GMARK_CSS_OK && info.types) || gmark_css_computed_position_option_count(box))) {
     r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a fragment box that is a query container or has position options", "7.Z1b", error);
   }

@@ -742,6 +742,7 @@ void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l) {
     return;
   }
   b->within = space->fragmentainer;
+  memset(&b->within.within, 0, sizeof b->within.within); /* (the root of a flow is told it, for itself) */
   b->within.lines_before = 0; /* (they are this box's: a float in it has none) */
   /* Forced breaks in a box with layout containment "do not propagate to the parent" (CSS Containment 2, 3.3; glay__break_wish_at()). */
   b->within.contained = !b->from && (space->fragmentainer.contained || l->contain_layout);

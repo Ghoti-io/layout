@@ -668,6 +668,7 @@ void glay__region_part_begin(GLAY_RegionPart * p, const GLAY_ConstraintSpace * s
   p->to = room->discards ? NULL : glay_fragment_break_token(glay_layout_result_fragment(whole)); /* (else it ends where the box does) */
   p->whole = whole;
   p->space.fragmentainer = s->fragmentainer;
+  p->space.fragmentainer.within = room->within;
   p->space.line_clamp = s->line_clamp;
   p->space.fragmentainer.spanners = p->space.fragmentainer.yields = false;
   if (!room->unforced) {
