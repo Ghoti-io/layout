@@ -19,6 +19,7 @@ a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box that is aligned in a flex or grid container that breaks	7.B4n
 a positioned box that starts in a region before its containing block	7.Z2b
+a positioned child of a grid container whose fragment boxes contain it	7.Z1b
 a region break beside an initial letter that is several lines high	7.Z9
 a region in a positioned box that its named flow does not contain	7.Z2b
 a region of another writing mode than the first of its named flow	7.Z2b
@@ -35,7 +36,6 @@ clear of page floats	7.Z4
 column-height or column-wrap in a region	7.M5
 column-span in a region with columns	7.M5
 columns that move in a wrapping context	7.Z9
-continue: fragments on a flex or grid container	7.Z1b
 continue: fragments on a scroll marker, a marker group or a scroll button	7.Z1b
 continue: fragments on the root	7.Z1b
 continue: paginate	7.Z1

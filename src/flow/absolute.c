@@ -36,6 +36,7 @@
 #include "grid.h"
 #include "inline_internal.h"
 #include "placed.h"
+#include "region.h"
 
 #include "../core/box_internal.h"
 #include "../core/box_math.h"
@@ -633,6 +634,10 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   if (in_grid && !glay__grid_abspos_area(s->grid, props, e->box, s->grid_origin, s->grid_rows, &own, s->clamped)) {
     glay__error_set(error, GLAY_ERR_INTERNAL, "markup computed a grid line layout does not know", "grid-row-start");
     return GLAY_ERR_INTERNAL;
+  }
+  if (s->holder_box && glay__region_grid_child(s->holder_box, e->box) &&
+      (r = s->refuse(s->user, e->box, "a positioned child of a grid container whose fragment boxes contain it", "7.Z1b", error)) != GLAY_OK) {
+    return r; /* (the grid's lines are not known in them) */
   }
   if ((r = physical(&s->flow, width, height, &own, &cb, s->clamped, error)) != GLAY_OK ||
       (r = glay__oof_static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK) {

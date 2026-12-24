@@ -8954,8 +8954,15 @@ below its summary (`::details-content`) are divided too. Every box has the style
 pseudo-element, which `::nth-fragment()` does not follow, and its text, its images and
 its marker are in a flow as an element's content is.
 
+**Flex and grid containers.** What their boxes divide is one container: the root of the
+flow is an anonymous flex or grid container with the element's style, laid out as high as
+the first box is, or as its `min-height` and `max-height` let it be, and divided as any
+such container is. So items stretch, shrink and are aligned as in an element of one box,
+and a later box says only where it begins and ends. Each box is itself a block container.
+`max-lines`, which applies to block containers, does nothing there.
+
 *Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
-the subject of a selector; `continue: fragments` on flex and grid containers, on the root,
-on scroll markers, their groups and scroll buttons; and a fragment box that clamps its lines, or that is a query
+the subject of a selector; `continue: fragments` on the root, on
+scroll markers, their groups and scroll buttons; and a fragment box that clamps its lines, or that is a query
 container or has position options. `continue: paginate` has no text: its section says only
 that it is to be written.

@@ -77,6 +77,7 @@ typedef struct GLAY_NamedFlow {
   GLAY_Box * root;      ///< The box its content is in: anonymous, and not among the children of its parent, the initial containing block.
   struct Frame * frame; ///< What box generation keeps of it from one of its elements to the next; NULL before the first.
   size_t at;            ///< While it is walked in: 1 more than its frame. Else 0.
+  GLAY_FragmentWithin within; ///< What its first region says of the root, where that is a flex or a grid container.
   bool left;            ///< The last layout of it had no more regions for all that is in it.
   bool own;             ///< It is the content of an element with `continue: fragments`, which is `first_region`; it has no name.
   unsigned char checked[4][GMARK_CSS_COMPUTED_HASH_LENGTH]; ///< Such: values of box styles that glay__gen_fragment_check() has seen.

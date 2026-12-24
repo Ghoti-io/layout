@@ -128,12 +128,12 @@ private:
 };
 
 struct Row {
-  const char * style, * inner, * want;
+  std::string style, inner, want;
 };
 
 void rows(const std::vector<Row> & all, const std::string & sheet = "") {
   for (const Row & k : all) {
-    const Seen r("<div id=a style='" + std::string(k.style) + "'>" + k.inner + "</div><p id=z></p>", sheet);
+    const Seen r("<div id=a style='" + k.style + "'>" + k.inner + "</div><p id=z></p>", sheet);
     EXPECT_EQ(r.of("a"), k.want) << k.style << " " << k.inner << " " << sheet;
   }
 }
@@ -586,6 +586,57 @@ TEST(FragmentBoxes, PseudoElements) {
   EXPECT_EQ(both.of("d", GLAY_PSEUDO_DETAILS_CONTENT), "0,10 100x20 A|A| 0,30 100x20 B|C|");
 }
 
+// What the boxes of a flex or a grid container divide is that container: its items are laid out as in one box as high as the first of them.
+TEST(FragmentBoxes, FlexAndGridContainers) {
+  const std::string sheet = "#a{display:flex;width:100px;height:20px}";
+  const std::string three = "<p>A</p><p>B</p><p>C</p>";
+  rows({
+      {"", "<p>A<br>B<br>C</p>", "0,0 100x20 A|B| 0,20 100x20 C|"},
+      {"", three, "0,0 100x20 A|B|C|"},
+      {"flex-direction:column", three, "0,0 100x20 A|B| 0,20 100x20 C|"},
+      {"flex-wrap:wrap;align-content:start", "<p style='width:60px'>A</p><p style='width:60px'>B</p><p style='width:60px'>C</p>", "0,0 100x20 A|B| 0,20 100x20 C|"},
+      {"display:grid;grid-template-columns:50px 50px", three + three, "0,0 100x20 A|B|C|A| 0,20 100x20 B|C|"},
+      {"display:-webkit-box;-webkit-box-orient:vertical", three, "0,0 100x20 A|B| 0,20 100x20 C|"},
+      {"display:inline-flex;vertical-align:top", "<p>A<br>B<br>C</p>", "0,0 100x20 A|B| 100,0 100x20 C|"},
+      // Text is in an item of its own, and `max-lines` is for block containers alone.
+      {"flex-direction:column;height:10px", "A<p>B</p>C", "0,0 100x10 A| 0,10 100x10 B| 0,20 100x10 C|"},
+      {"height:auto;max-lines:2", "<p>A<br>B<br>C</p>", "0,0 100x30 A|B|C|"},
+      {"flex-direction:column", "<p>A</p><p style='break-before:region'>B</p>", "0,0 100x20 A| 0,20 100x20 B|"},
+  }, sheet);
+  const auto item = [&](const std::string & style, const std::string & inner = "A", const std::string & more = "") {
+    return Seen("<div id=a style='" + style + "'><p id=q>" + inner + "</p></div>", sheet + more).of("q");
+  };
+  EXPECT_EQ(item(""), "0,0 10x20 A|") << "it is stretched to the height of the box";
+  EXPECT_EQ(item("align-items:center"), "0,5 10x10 A|");
+  EXPECT_EQ(item("justify-content:end"), "90,0 10x20 A|");
+  EXPECT_EQ(item("height:auto;min-height:40px"), "0,0 10x40 A|");
+  EXPECT_EQ(item("height:auto;max-height:15px;align-items:end"), "0,0 10x10 A|");
+  EXPECT_EQ(item("flex-direction:column;height:auto;max-height:15px", "", "#q{height:30px;min-height:0}"), "0,0 100x15 ") << "it shrinks";
+  EXPECT_EQ(item("", "A", "#q{height:50%}"), "0,0 10x10 A|");
+  EXPECT_EQ(item("display:grid;place-items:center"), "45,5 10x10 A|");
+  EXPECT_EQ(item("display:grid;place-content:end"), "90,10 10x10 A|");
+  // What is for a block container is not for its boxes.
+  EXPECT_EQ(item("display:grid;columns:2;align-content:center"), "0,5 100x10 A|");
+  EXPECT_EQ(item("flex-wrap:wrap;margin-trim:block", "A", "#q{margin-top:5px;align-self:start}"), "0,5 10x10 A|");
+  // What is positioned in it is where it would be in one box.
+  EXPECT_EQ(item("justify-content:end;align-items:end", "A", "#q{position:absolute}"), "90,10 10x10 A|");
+  // The size of a box after the first is only where that begins and ends.
+  EXPECT_EQ(Seen("<div id=a>" "<p id=q>A<br>B<br>C</p></div>", sheet + "#a::nth-fragment(1){height:10px}").of("a"), "0,0 100x10 A| 0,10 100x20 B|C|");
+  // Its pseudo-elements are items, as is the text of one that is such a container itself.
+  EXPECT_EQ(Seen("<div id=a style='flex-direction:column;height:10px'><p>A</p></div>", sheet + "#a::before{content:'x'} #a::after{content:'y'}").of("a"),
+      "0,0 100x10 x| 0,10 100x10 A| 0,20 100x10 y|");
+  EXPECT_EQ(Seen("<div id=p>D</div>", "#p::before{content:'A\\a B\\a C';white-space:pre;continue:fragments;width:50px;height:20px;display:flex;justify-content:end}")
+                .of("p", GLAY_PSEUDO_BEFORE), "0,0 50x20 A|B| 0,20 50x20 C|");
+  // An item of another whose height that container gives.
+  const Seen in("<div style='display:flex;width:200px;height:40px'><div id=a style='display:flex;height:auto'><p id=q>A</p></div></div>", "#a{width:100px}");
+  EXPECT_EQ(in.of("a"), "0,0 100x40 A|");
+  EXPECT_EQ(in.of("q"), "0,0 10x40 A|");
+  // The content of a fieldset is one, and its legend is not in that.
+  const Seen set("<fieldset id=a style='display:flex;flex-direction:column;margin:0;padding:0;border:0'><legend id=l style='padding:0'>L</legend>" + three + "</fieldset>", "#a{width:100px;height:30px}");
+  EXPECT_EQ(set.of("l"), "0,0 10x10 L|");
+  EXPECT_EQ(set.of("a"), "0,0 100x30 L|A|B| 0,30 100x30 C|");
+}
+
 TEST(FragmentBoxes, WhatIsRefused) {
   const auto refused = [&](const std::string & css, const std::string & body = "<div id=a>a<i>b</i></div>") {
     const Seen r(body, css, false);
@@ -596,6 +647,8 @@ TEST(FragmentBoxes, WhatIsRefused) {
     return all;
   };
   const std::string inherits = "a ::nth-fragment() whose style its contents inherit (7.Z1b);";
+  EXPECT_EQ(refused("#a{display:grid;position:relative} #a > *{position:absolute}"),
+      "a positioned child of a grid container whose fragment boxes contain it (7.Z1b);");
   EXPECT_EQ(refused(""), "");
   EXPECT_EQ(refused("#a::nth-fragment(1){background:red;margin:3px}"), "");
   EXPECT_EQ(refused("#a::nth-fragment(1){color:red}"), inherits);
@@ -611,8 +664,6 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(refused("#a::nth-fragment(1) i{color:red}"), "::nth-fragment() before the subject of a selector (7.Z1b);");
   EXPECT_EQ(refused("#a::nth-fragment(2) i{color:red}"), "");
   EXPECT_EQ(refused("#a::nth-fragment(1){continue:collapse;max-lines:1}"), "a fragment box that clamps its lines (7.Z1b);");
-  EXPECT_EQ(refused("#a{display:flex}"), "continue: fragments on a flex or grid container (7.Z1b);");
-  EXPECT_EQ(refused("#a{display:inline-grid}"), "continue: fragments on a flex or grid container (7.Z1b);");
   const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1b);";
   EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), "continue: fragments on the root (7.Z1b);");
   EXPECT_EQ(refused("#a{continue:normal;overflow:scroll;height:9px} #a::scroll-button(down){content:'x';display:block;continue:fragments}"), scrolls);

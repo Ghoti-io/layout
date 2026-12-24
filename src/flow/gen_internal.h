@@ -177,7 +177,7 @@ struct GLAY_Context {
   bool embedded;
   GLAY_Unit embed_width, embed_height;
   GLAY_BlockModeData anon_data; /* an anonymous block box's (CSS 2 §9.2.1.1) */
-  GLAY_BlockModeData run_data;
+  GLAY_BlockModeData run_data, run_flex_data, run_grid_data;
   GLAY_Mode anon_mode;
   GLAY_Regions regions; /* the named flows of the box tree (gen_region.h) */
   GLAY_FragmentSearch fragments; /* how many boxes the elements with `continue: fragments` have */
@@ -190,6 +190,7 @@ struct GLAY_Context {
   uint64_t fragment_number;
   bool fragment_last; /* its style makes it the last */
   GLAY_Mode run_mode; /* an anonymous item that holds blocks (Frame::run): an item is an independent formatting context */
+  GLAY_Mode run_flex_mode, run_grid_mode; /* the content of a flex or grid container that fragment boxes divide */
   GLAY_LangTable langs;
   GLAY_InlineEnv inl;       /* inline layout's: the fonts, the modes of inline-level boxes, the parts of split inline boxes */
   /* The white space of text nodes dropped at the start of a child text sequence of flex container `lead_box`, whose

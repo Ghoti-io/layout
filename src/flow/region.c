@@ -637,6 +637,8 @@ GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error) {
     return region_oom(error);
   }
   out->limited = glay__block_height_limit(l, &out->limit);
+  out->definite = l->content_block.kind == GLAY_SIZE_DEFINITE;
+  out->least = glay_unit_max_of(glay_unit_sub(l->min_block, l->gutter_block, &l->clamped), glay_unit_zero());
   if (l->flex_item && l->content_block.kind == GLAY_SIZE_DEFINITE && glay__box_out_of_flow(l->box) == GLAY_IN_FLOW) {
     /* A flex or a grid container stretches, grows or shrinks an item by what is in all of them, and that is still to be found: a height it gives
        in place of an automatic one is no limit. A `max-height` is. */
@@ -649,6 +651,8 @@ GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error) {
       return r;
     }
     if (height.kind != GLAY_SV_LENGTH) {
+      out->definite = false;
+      out->imposed = true;
       out->limited = l->fixed_max.kind == GLAY_SIZE_DEFINITE;
       out->limit = out->limited ? glay_unit_max_of(glay_unit_sub(l->fixed_max.value, l->gutter_block, &l->clamped), glay_unit_zero()) : glay_unit_zero();
     }
@@ -658,6 +662,25 @@ GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error) {
   out->scrollport = l->scrollport;
   glay__fragment_builder_set_region(l->builder, out);
   return GLAY_OK;
+}
+
+/* The record of region `box`; NULL: it has no box for its flow. */
+static GLAY_RegionRecord * record_of(const GLAY_Box * box) {
+  const GLAY_Box * flow = glay__multicol_flow(box), * k = glay_box_first_child(flow ? flow : box);
+  while (k && !glay__region_content(k)) {
+    k = glay_box_next_sibling(k);
+  }
+  return k ? (GLAY_RegionRecord *)glay__mutable(glay_box_mode(k)->ctx) : NULL;
+}
+
+const GLAY_Box * glay__region_flex(const GLAY_Box * box) {
+  const GLAY_RegionRecord * k = record_of(box);
+  return k && k->number && glay__box_flex_container(k->flow->root) ? k->flow->root : NULL;
+}
+
+bool glay__region_grid_child(const GLAY_Box * box, const GLAY_Box * child) {
+  const GLAY_Box * root = glay__region_flex(box);
+  return root && glay_box_parent(child) == root && glay__block_break_grid(root);
 }
 
 /* How much of the block size of region `f` what is in flow after child `at`, the box of its flow, takes. */
@@ -695,15 +718,6 @@ static GLAY_Result taken_after(const GLAY_FlowProps * props, const GLAY_Fragment
   }
   *out = glay_unit_sub(end, from, clamped);
   return GLAY_OK;
-}
-
-/* The record of region `box`; NULL: it has no box for its flow. */
-static GLAY_RegionRecord * record_of(const GLAY_Box * box) {
-  const GLAY_Box * flow = glay__multicol_flow(box), * k = glay_box_first_child(flow ? flow : box);
-  while (k && !glay__region_content(k)) {
-    k = glay_box_next_sibling(k);
-  }
-  return k ? (GLAY_RegionRecord *)glay__mutable(glay_box_mode(k)->ctx) : NULL;
 }
 
 /* What stands before and after the box of `k` in `f`, whose content box is `content`, where a fragment of it is there. */
@@ -749,6 +763,9 @@ static GLAY_Result region_read(GLAY_Context * c, uint32_t reading, const GLAY_Fr
     k->seen = true;
     k->reading = reading;
     k->limited = says->limited;
+    k->definite = says->definite;
+    k->imposed = says->imposed;
+    k->least = says->least;
     k->placed = false;
     k->all = k->width = k->before = k->after = zero;
     k->percent_block = says->percent_block;
@@ -828,6 +845,8 @@ static GLAY_Result regions_read(RegionWalk * w, const GLAY_Fragment * top, GLAY_
 static bool rooms_same(const GLAY_RegionRoom * a, const GLAY_RegionRoom * b) {
   return glay_unit_cmp(a->width, b->width) == 0 && (a->endless && b->endless ? true : glay_unit_cmp(a->height, b->height) == 0) &&
       a->endless == b->endless && a->unforced == b->unforced && a->last == b->last && a->columns == b->columns && a->discards == b->discards && a->lines == b->lines &&
+      a->within.given == b->within.given && a->within.definite == b->within.definite && a->within.limited == b->within.limited &&
+      glay_unit_cmp(a->within.least, b->within.least) == 0 && glay_unit_cmp(a->within.most, b->within.most) == 0 &&
       glay_unit_cmp(a->before, b->before) == 0 && glay_unit_cmp(a->after, b->after) == 0;
 }
 
@@ -876,6 +895,7 @@ static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Regio
     k->open = true;
     k->space = space;
   }
+  space.fragmentainer.within = f->within;
   space.fragmentainer.spanners = k->columns && !k->spans; /* (to know whether there is one) */
   if (spared) {
     const GLAY_Unit least = glay_unit_from_raw(1, NULL);
@@ -986,6 +1006,21 @@ static GLAY_Result region_fill(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Region
   return r;
 }
 
+/* How high the flex or grid container that `k`, the first of the fragment boxes of its flow, holds is: as high as if it were that box itself. */
+static GLAY_FragmentWithin within_of(const GLAY_RegionRecord * k, bool whole) {
+  GLAY_FragmentWithin in;
+  memset(&in, 0, sizeof in);
+  in.given = glay__box_flex_container(k->flow->root);
+  if (!in.given) {
+    return in;
+  }
+  in.definite = k->definite || (k->imposed && !whole);
+  in.limited = !in.definite && k->limited;
+  in.least = !in.definite ? k->least : k->definite ? k->limit : k->room;
+  in.most = in.limited ? k->limit : glay_unit_zero();
+  return in;
+}
+
 /* What region `k` is asked with; `last` of the chain. `whole`: its height is still to be found. */
 static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRecord * k, bool last, bool whole) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(k->box);
@@ -999,7 +1034,7 @@ static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRe
   memset(&room, 0, sizeof room);
   room.width = k->width;
   room.discards = discards;
-  if (divides || (discards && !k->columns)) {
+  if ((divides || (discards && !k->columns)) && !glay__box_flex_container(k->flow->root)) {
     /* "'max-lines' ... applies to fragmentation containers" that `continue` makes: "forces a region break after its Nth descendant in-flow line
        box" (CSS Overflow 4). */
     bool automatic;
@@ -1025,7 +1060,7 @@ static GLAY_RegionRoom room_of(const GLAY_FlowProps * props, const GLAY_RegionRe
 /* Lay the flow out in the regions of its chain that have a fragment, but for the fragments that stand. */
 static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, const GLAY_Environment * env, GLAY_Error * error) {
   GLAY_Containment contain;
-  bool keeps = true, ended = false;
+  bool keeps = true, ended = false, first = true;
   size_t kept = 0;
   GLAY_Result r;
   f->left = false;
@@ -1048,6 +1083,10 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
     divided = k->number && glay__gen_fragments_on(&c->props, glay__block_style_of(k->box)) && (!next || next->node != k->node);
     last = last || divided;
     room = room_of(&c->props, k, last, whole);
+    if (first) {
+      f->within = room.within = within_of(k, whole);
+      first = false;
+    }
     if (keeps && around_same(k->told, k->around) && (rooms_same(&k->asked, &room) ||
                      /* It had no end, and now ends where its content did. */
                      (!whole && k->asked.endless && !k->asked.unforced && !room.endless && glay_unit_cmp(k->asked.width, room.width) == 0 &&

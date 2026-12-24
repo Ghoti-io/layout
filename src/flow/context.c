@@ -899,6 +899,16 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->run_data.independent = true;
   c->run_mode = c->anon_mode;
   c->run_mode.ctx = &c->run_data;
+  c->run_flex_data = c->run_data;
+  c->run_flex_data.flex = true;
+  c->run_flex_mode = c->run_mode;
+  c->run_flex_mode.name = "anonymous flex";
+  c->run_flex_mode.ctx = &c->run_flex_data;
+  c->run_grid_data = c->run_flex_data;
+  c->run_grid_data.grid = true;
+  c->run_grid_mode = c->run_mode;
+  c->run_grid_mode.name = "anonymous grid";
+  c->run_grid_mode.ctx = &c->run_grid_data;
   c->marker_data.props = &c->props;
   c->marker_data.inl = &c->inl;
   c->marker_data.independent = true;
@@ -1927,7 +1937,7 @@ static GLAY_Result table_replaced(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pse
 }
 
 /* Refuse `continue: fragments` of a box that is not divided. Before the flows are known nothing is, and the boxes are made again. */
-static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, bool flex, GLAY_Error * error) {
+static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GLAY_Error * error) {
   const GLAY_RegionElement * e = flowed(c, n, pseudo);
   if ((e && e->own) || (!c->regions.looked && (pseudo == GLAY_PSEUDO_NONE || glay__gen_fragments_pseudo(pseudo)))) {
     return GLAY_OK;
@@ -1935,8 +1945,7 @@ static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
   if (pseudo == GLAY_PSEUDO_NONE && !c->tree->fragment_style) {
     return glay__gen_refuse(c, n, pseudo, "fragment_style", "-", error);
   }
-  return flex ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a flex or grid container", "7.Z1b", error)
-      : pseudo != GLAY_PSEUDO_NONE ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a scroll marker, a marker group or a scroll button", "7.Z1b", error)
+  return pseudo != GLAY_PSEUDO_NONE ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a scroll marker, a marker group or a scroll button", "7.Z1b", error)
       : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root", "7.Z1b", error);
 }
 
@@ -1958,7 +1967,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   GLAY_DisplayRead display;
   Place out_of_ruby, legend_place_in, legacy_place;
   bool fieldset = false, legend = false;
-  bool independent = false, scroll = false, embedded_root = false;
+  bool independent = false, scroll = false, embedded_root = false, divided = false;
   GLAY_NoteDisplay note = GLAY_NOTE_NONE;
   GLAY_Result r;
   memset(out, 0, sizeof *out);
@@ -2096,6 +2105,12 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     display.flex = display.flex && !glay__legacy_box(&c->props, style);
     display.list_item = false;
     display.run_in = false;
+  }
+  if (display.flex && flowed(c, n, pseudo) && flowed(c, n, pseudo)->own) {
+    /* Its boxes are block containers, each of a part of the flex or grid container that its flow's root is (flow_root()). */
+    display.flex = display.grid = false;
+    divided = true;
+    display.kind = display.kind == GLAY_DISPLAY_BLOCK ? GLAY_DISPLAY_FLOW_ROOT : display.kind;
   }
   if (!embedded_root && pseudo == GLAY_PSEUDO_NONE && display.kind != GLAY_DISPLAY_NONE && display.kind != GLAY_DISPLAY_CONTENTS) {
     if ((r = rendered_legend(c, n, &legend, error)) != GLAY_OK) {
@@ -2455,7 +2470,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (!glay__gen_tabular(out->part) && !out->math) {
     const GMARK_CSS_Value * more = gmark_css_computed_root(style, c->props.continue_);
     if ((glay__is_keyword(more, "paginate") && (r = glay__gen_refuse(c, n, pseudo, "continue: paginate", "7.Z1", error)) != GLAY_OK) ||
-        (glay__gen_fragments_on(&c->props, style) && (r = fragments_refuse(c, n, pseudo, display.flex, error)) != GLAY_OK)) {
+        (glay__gen_fragments_on(&c->props, style) && (r = fragments_refuse(c, n, pseudo, error)) != GLAY_OK)) {
       goto done;
     }
   }
@@ -2488,7 +2503,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   /* A fragment box is the fragmentation container itself, one with `continue: discard` too. */
   const bool fragment_box = c->fragment_node == n && n && pseudo == GLAY_PSEUDO_NONE;
-  if ((glay__multicol_on(&c->props, style) || (glay__continue_discard(&c->props, style) && !fragment_box)) && !display.flex && !out->math && !out->skips &&
+  if ((glay__multicol_on(&c->props, style) || (glay__continue_discard(&c->props, style) && !fragment_box)) && !display.flex && !divided && !out->math && !out->skips &&
       (!out->part || out->part == GLAY_TABLE_BOX_CELL || out->part == GLAY_TABLE_BOX_CAPTION)) {
     /* CSS Multi-column 1, 3: a block container but for a table's wrapper, which none of its own boxes are. */
     out->columns = independent = true;
@@ -3726,7 +3741,7 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   g.box = ok && !made.skips && !glay__pseudo_scroll_group(pseudo) ? into : NULL; /* a marker group holds its markers */
   g.runs = made.columns || own; /* (the column flow, or that of fragment boxes, is no pseudo-element's box, whose text would be its own) */
   glay__gen_begin(c, &g, into, made.version);
-  if (made.flex) {
+  if (made.flex || (own && c->regions.flows[own->from].frame->flex)) {
     c->gen_flex = g.runs = g.items = true;
     c->gen_split = !glay__legacy_box(&c->props, g.style);
   }
@@ -4439,12 +4454,14 @@ static void flow_leave(GLAY_Context * c, size_t fi) {
 /* Make the root of flow `w`, and the frame that is kept of it. */
 static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, GLAY_Error * error) {
   GLAY_BoxInit init;
+  GLAY_DisplayRead display;
   GMARK_CSS_Computed_Style * style = NULL;
   uint64_t version = 0;
   GLAY_Result r;
   if (!(w->frame = (Frame *)c->a->calloc_fn(c->a->ctx, 1, sizeof *w->frame))) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory walking a named flow", NULL);
   }
+  memset(&display, 0, sizeof display);
   /* An anonymous box, so it has what it inherits, and no text says from what: its first region (which also gives its writing mode). */
   if ((r = glay__gen_style(c, w->first_region, w->first_pseudo, &style, &version, error)) != GLAY_OK) {
     return r;
@@ -4452,9 +4469,16 @@ static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, 
   if (!style) {
     return glay__gen_fail(error, GLAY_ERR_INTERNAL, "The tree gave an element no style", "style");
   }
+  if (w->own && (r = glay__read_display(&c->props, style, &display, error)) != GLAY_OK) {
+    gmark_css_computed_free(style);
+    return r;
+  }
+  if (display.flex && glay__legacy_box(&c->props, style) && w->first_pseudo == GLAY_PSEUDO_NONE && html_named(c, w->first_region, "fieldset")) {
+    display.flex = false; /* (element_in()) */
+  }
   memset(&init, 0, sizeof init);
   init.anonymous = true;
-  init.mode = &c->run_mode;
+  init.mode = display.grid ? &c->run_grid_mode : display.flex ? &c->run_flex_mode : &c->run_mode;
   init.style = style;
   init.style_version = version;
   if ((r = glay__box_tree_append_detached(c->boxes, glay_box_tree_root(c->boxes), &init, &w->root, error)) != GLAY_OK) {
@@ -4465,6 +4489,8 @@ static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, 
   w->frame->box = w->root;
   w->frame->style = style;
   w->frame->mixed = true; /* what its later elements are is not asked: its inline content is in anonymous blocks */
+  w->frame->flex = display.flex;
+  w->frame->legacy = display.flex && glay__legacy_box(&c->props, style);
   w->frame->aside = FRAME_FLOW;
   w->frame->flow = flow;
   w->frame->pseudo = w->first_pseudo;
@@ -4623,7 +4649,7 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
     const size_t root = *count - 2;
     const bool item = c->frames[fi].list_item;
     c->frames[*count - 1].own_content = true;
-    if ((r = block_pseudos(c, root, error)) != GLAY_OK ||
+    if ((!c->frames[root].flex && (r = block_pseudos(c, root, error)) != GLAY_OK) ||
         (item && (r = glay__gen_marker(c, root, NULL, glay__gen_pseudo_of(c->frames[root].pseudo, GLAY_PSEUDO_MARKER), c->frames[root].style, error)) != GLAY_OK)) {
       return r;
     }

@@ -55,6 +55,7 @@
 #include "inline_internal.h"
 #include "math_internal.h"
 #include "table_internal.h"
+#include "region.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -687,7 +688,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   }
   if (!data->flex && !data->wrapper && !data->columns) {
     /* A single-line flex container's content is not aligned by align-content (CSS Flexbox 1, 8.4). */
-    if (!data->math) { /* "align-content ... have no effect on MathML elements" */
+    if (!data->math && !glay__region_flex(box)) { /* "align-content ... have no effect on MathML elements" */
       glay__align_content(data->props, glay__block_style_of(glay_step_box(step)), &l->align, &l->align_safety);
     }
   }
@@ -700,7 +701,7 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
   /* An anonymous block box's style is its parent's, but it holds only inline-level content, whose margins margin-trim
      does not touch ("It has no effect on any margins of inline-level descendants"). */
   glay__margin_trim(data->props, glay__block_style_of(glay_step_box(step)), &l->trim_start, &l->trim_end);
-  if (data->flex || data->wrapper || (l->column_flow && !glay__multicol_on(data->props, style))) {
+  if (data->flex || data->wrapper || glay__region_flex(box) || (l->column_flow && !glay__multicol_on(data->props, style))) {
     /* (A box whose content is discarded has it in a flow of its own, which trims it as the box would. The columns trim what is in them, and their
        container what spans them.) `margin-trim` applies to block and multi-column containers (CSS Box 4): a flex container trims nothing, as in
        both pinned browsers, nor does a table. */
@@ -978,6 +979,17 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
     l->ratio_block = l->ratio_floor = false;
     memset(l->content_calc, 0, sizeof l->content_calc);
     l->min_block_content = l->max_block_content = false;
+  }
+  if (data->anonymous && data->flex && space->fragmentainer.within.given) {
+    /* The flex or grid container whose content fragment boxes divide is as high as the first of them says. */
+    const GLAY_FragmentWithin * in = &space->fragmentainer.within;
+    v = in->least;
+    definite = in->definite;
+    l->min_block = in->definite ? glay_unit_zero() : in->least;
+    l->has_max = in->limited;
+    l->max_block = in->most;
+    l->fixed_max.kind = in->limited ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
+    l->fixed_max.value = in->most;
   }
   if (data->flex && !data->grid && definite && !measuring && l->max_block_content && !l->flex_item && wrapping_row(data, style)) {
     /* A wrapping row whose definite height a content `max-height` holds: its lines are those of an automatic height that the

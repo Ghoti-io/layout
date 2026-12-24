@@ -51,6 +51,7 @@ typedef struct GLAY_RegionRoom {
   uint32_t lines;    ///< It ends after so many lines; 0: `max-lines` says nothing.
   GLAY_Unit before;  ///< So much of the first of them has something else in it,
   GLAY_Unit after;   ///< and of the last.
+  GLAY_FragmentWithin within; ///< The first of a flow's: what the flex or grid container its content is in is told.
 } GLAY_RegionRoom;
 
 /** One region. It stands at one address, since the mode of its box is in it. */
@@ -71,6 +72,8 @@ typedef struct GLAY_RegionRecord {
   GLAY_Unit before, after; ///< and how much of either what stands before and after the flow takes.
   uint64_t columns;   ///< Its used `column-count`; 0: it is no multi-column container.
   GLAY_RegionAround * around; ///< What its lines keep out of and are to be on, where its box was last seen; NULL: nothing.
+  bool definite, imposed; ///< GLAY_FragmentRegion's.
+  GLAY_Unit least;
   bool limited;       ///< Its height is limited, to
   GLAY_Unit limit;    ///< that much for the flow, beside its ::before and ::after.
   GLAY_Unit room;     ///< What there is for the flow.
@@ -104,6 +107,11 @@ GLAY_Result glay__region_make(GLAY_Context * c, size_t flow, size_t in, uint64_t
 GLAY_Result glay__region_place(GLAY_Context * c, GLAY_RegionRecord * region, GLAY_Box * box, GLAY_Node node, GLAY_Error * error);
 /** Whether `box` is a region's box for its part of a flow. */
 bool glay__region_content(const GLAY_Box * box);
+/** Where `box` is a fragment box of a flex or a grid container, that container, the root of its flow; else NULL. The properties for a block
+    container are not for such a box, nor are the other's. */
+const GLAY_Box * glay__region_flex(const GLAY_Box * box);
+/** Whether `child` is a child of the grid container that `box` is a fragment box of. */
+bool glay__region_grid_child(const GLAY_Box * box, const GLAY_Box * child);
 void glay__region_records_free(const GLAY_Allocator * allocator, GLAY_NamedFlow * flow);
 
 /** Lay the box tree out, and the named flows in it. Each flow is laid out at most four times, however deep regions are in other flows.

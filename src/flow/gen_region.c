@@ -273,7 +273,7 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, GLAY_Pseudo pseudo
   if (r != GLAY_OK) {
     return r;
   }
-  *out = made.makes_box && !made.replaced && !made.flex && !made.math && !made.frameset && !made.br && !made.wbr &&
+  *out = made.makes_box && !made.replaced && (!made.flex || own) && !made.math && !made.frameset && !made.br && !made.wbr &&
       (!made.inline_level || made.atomic) &&
       (made.part == GLAY_TABLE_BOX_NONE || made.part == GLAY_TABLE_BOX_CELL || made.part == GLAY_TABLE_BOX_CAPTION);
   gmark_css_computed_free(made.style);
