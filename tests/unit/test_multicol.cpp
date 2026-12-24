@@ -425,6 +425,15 @@ TEST(Multicol, ABoxBetweenTwoSpanningBoxesIsPlacedAboveThem) {
                 p + "0'></div></span>" + s), "p"), "0,0 20x5");
 }
 
+// What a container that goes on in the next outer column lacks is asked for by the balanced columns around it: it is no less there than it is in a
+// `height` of its own (Chromium).
+TEST(Multicol, ANestedContainerSaysWhatRoomItLacks) {
+  const std::string s = cols("columns:3;column-gap:0;width:300px", "X<div id=b style='padding:10px 0'><div style='columns:2;column-gap:0;column-fill:auto;height:70px'>X X X" + high(130) +
+          "</div></div><div id=s style='column-span:all'></div>");
+  EXPECT_EQ(places(s, "b"), "0,20 100x40 100,0 100x50");
+  EXPECT_EQ(places(s, "s"), "0,60 300x0");
+}
+
 // A container with nothing in it is at the very end of a column, as any such box is; and so with a box in it that spans its columns (both browsers).
 TEST(Multicol, AnEmptyContainerAtTheEndOfAColumn) {
   const std::string span = "<div style='column-span:all'></div>", ends = "<div style='column-span:all;break-after:column'></div>";
@@ -2114,6 +2123,10 @@ TEST(Multicol, ASpannerEndsARowOfColumns) {
       {"columns:2;height:100px", a + s + b, "0,0 150x30 150,0 150x30", "0,30 300x20", "0,50 150x50 150,50 150x10"},
       // It spans nothing out of the columns' own formatting context, or as a float.
       {"columns:2", "<div style='display:flow-root'>" + s + "</div>" + a, "0,20 150x60", "0,0 150x20", ""},
+      {"columns:2;height:80px", "<div style='display:flow-root'>" + high(100, "a") + s + "</div>", "0,0 150x80 150,0 150x20", "150,20 150x20", ""},
+      {"columns:2", "<div id=a style='float:left'>" + high(20, "s", "column-span:all;width:40px") + "</div>", "0,0 40x20", "0,0 40x20", ""},
+      // What no break divides overflows the row, which is no higher than the container.
+      {"columns:2;height:40px", high(60, "a", "contain:size") + s, "0,0 150x60", "0,40 300x20", ""},
       {"columns:2", high(20, "s", "column-span:all;float:left;width:30px") + a, "0,0 150x60", "0,0 30x20", ""},
       {"columns:2", "<div style='transform:translateX(0)'>" + s + "</div>" + a, "0,20 150x60", "0,0 150x20", ""},
       // What comes after a box that has ended above it is under it.

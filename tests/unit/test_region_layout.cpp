@@ -797,6 +797,14 @@ TEST(RegionLayout, ABoxThatSpansTheColumnsOfARegionIsRefused) {
       "a: 0,0 40x20; s: 0,20 40x20; b: 40,0 40x20");
 }
 
+// A region that goes on in the next column holds what is of a flow elsewhere: what spans the columns after it ends the row there all the same.
+TEST(RegionLayout, ABoxThatSpansTheColumnsComesAfterADividedRegion) {
+  const std::string inner = "<div style='columns:2;column-gap:0;column-fill:auto'>" + region("r", "") +
+      "<div id=s style='column-span:all;height:10px'></div></div>";
+  EXPECT_EQ(places("<div class=x><p id=a>aa aa aa aa aa aa</p></div>" + columns(40, inner), {"a", "s"}, "p{margin:0;width:20px}"),
+      "a: 0,0 20x40 30,0 20x40 60,0 20x20 90,0 20x20; s: 60,20 60x10");
+}
+
 // The same of a region that a column divides, and of one that has columns.
 TEST(RegionLayout, EveryAllocationFailureIsReportedOfDividedRegions) {
   every_failure("<div id=a class=x><p>aa aa</p><p id=q>aa aa aa</p></div>" + columns(50, region("r", "width:40px;height:70px") + region("s", "width:40px")), 2,
