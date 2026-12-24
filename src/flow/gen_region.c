@@ -55,6 +55,8 @@ typedef struct RegionWalk {
   size_t candidate_count, candidate_cap;
   size_t * order;
   bool * shown;
+  GLAY_Node * cyclic; /* the elements, in the order they are met, whose `flow-from` counts as `none`, as they are in what it names */
+  size_t cyclic_count, cyclic_met;
 } RegionWalk;
 
 static GLAY_Result region_oom(GLAY_Error * error) {
@@ -274,7 +276,7 @@ static GLAY_Result may_be_region(RegionWalk * w, GLAY_Node n, const GMARK_CSS_Co
   gmark_css_computed_free(made.style);
   if (own) {
     /* (What is not taken here is refused as its box is made: element_in().) */
-    *out = *out && !made.fieldset && !made.legend && !made.run_in && c->tree->fragment_style;
+    *out = *out && c->tree->fragment_style;
     return GLAY_OK;
   }
   if (*out && made.fieldset) {
@@ -381,7 +383,12 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
     in = into;
     under = GLAY_NO_FLOW;
   }
-  if ((name = name_of(gmark_css_computed_root(style, c->props.flow_from), &ignored))) {
+  name = name_of(gmark_css_computed_root(style, c->props.flow_from), &ignored);
+  if (w->cyclic_met < w->cyclic_count && w->cyclic[w->cyclic_met] == n) {
+    w->cyclic_met++;
+    name = NULL;
+  }
+  if (name) {
     size_t from;
     if ((r = may_be_region(w, n, style, false, &region, error)) != GLAY_OK ||
         (region && ((r = flow_of(w, name, own->scope, &from, error)) != GLAY_OK ||
@@ -389,11 +396,12 @@ static GLAY_Result region_element(RegionWalk * w, GLAY_Node n, const Level * up,
       goto done;
     }
   }
-  if (into == GLAY_NO_FLOW && !name && w->level_count && glay__gen_fragments_on(&c->props, style)) {
+  if (w->level_count && glay__gen_fragments_on(&c->props, style)) {
     if ((r = may_be_region(w, n, style, true, &divided, error)) != GLAY_OK) {
       goto done;
     }
-    if (divided) {
+    if (divided && !region) {
+      /* (With a `flow-from` its boxes show that flow, and what is in it is nowhere, as in any region.) */
       if ((r = flow_own(w, n, &boxes, error)) != GLAY_OK || (r = candidate_keep(w, n, in, boxes, under, &candidate, error)) != GLAY_OK) {
         goto done;
       }
@@ -455,6 +463,30 @@ static GLAY_Result region_walk(RegionWalk * w, GLAY_Node root, GLAY_Error * erro
   return GLAY_OK;
 }
 
+/* The elements that are no region since they are in the flow they name (RegionWalk::cyclic); `*divided` whether one of them has fragment
+   boxes. (One that is in what a region does not show makes no box, whatever it is.) */
+static GLAY_Result cyclic_find(RegionWalk * w, bool * divided, GLAY_Error * error) {
+  const GLAY_Allocator * a = w->c->a;
+  const GLAY_Regions * g = w->out;
+  *divided = false;
+  for (size_t i = 0; i < g->element_count; i++) {
+    const GLAY_RegionElement * e = &g->elements[i];
+    *divided = *divided || (e->own && !w->candidates[e->from].region);
+  }
+  if (!*divided) {
+    return GLAY_OK;
+  }
+  if (!(w->cyclic = (GLAY_Node *)a->malloc_fn(a->ctx, w->candidate_count * sizeof *w->cyclic))) {
+    return region_oom(error);
+  }
+  for (size_t i = 0; i < w->candidate_count; i++) {
+    if (!w->candidates[i].region) {
+      w->cyclic[w->cyclic_count++] = w->candidate_node[i];
+    }
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error * error) {
   const GLAY_Allocator * a = c->a;
   GLAY_Regions * g = &c->regions;
@@ -464,6 +496,7 @@ GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error 
   w.c = c;
   w.out = g;
   g->looked = true;
+again:
   if ((r = region_walk(&w, root, error)) != GLAY_OK || !g->element_count) {
     goto done;
   }
@@ -476,6 +509,23 @@ GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error 
     }
     if ((r = glay__region_graph(a, w.candidates, w.candidate_count, g->flow_count, w.order, w.shown, error)) != GLAY_OK) {
       goto done;
+    }
+    if (!w.cyclic) {
+      bool divided;
+      if ((r = cyclic_find(&w, &divided, error)) != GLAY_OK) {
+        goto done;
+      }
+      if (divided) {
+        /* One of them has fragment boxes, whose content is then its own: another flow, which the order of them all is to have. */
+        glay__gen_regions_free(a, g);
+        g->looked = true;
+        a->free_fn(a->ctx, w.order);
+        a->free_fn(a->ctx, w.shown);
+        w.order = NULL;
+        w.shown = NULL;
+        w.level_count = w.candidate_count = 0;
+        goto again;
+      }
     }
   }
   for (size_t f = 0; f < g->flow_count; f++) {
@@ -496,6 +546,7 @@ GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error 
   }
 done:
   a->free_fn(a->ctx, w.levels);
+  a->free_fn(a->ctx, w.cyclic);
   a->free_fn(a->ctx, w.candidates);
   a->free_fn(a->ctx, w.candidate_node);
   a->free_fn(a->ctx, w.order);

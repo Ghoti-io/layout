@@ -87,6 +87,7 @@ typedef struct GLAY_RegionRecord {
   size_t held_end;    ///< And the one after its last.
   bool spans;         ///< A box in those spans its columns.
   bool over;          ///< Its columns do not hold what it has.
+  bool leaves;        ///< It is the last of the fragment boxes its element has, and there is more for another.
   GLAY_Unit measure;  ///< How high its box is,
   GLAY_RegionAround * sized; ///< with that round it.
   GLAY_Baselines baselines;

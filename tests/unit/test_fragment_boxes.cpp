@@ -461,6 +461,57 @@ TEST(FragmentBoxes, CellsAndCaptions) {
   EXPECT_EQ(r->of("n"), "0,20 30x10 NNN|");
 }
 
+// A rendered legend is "the first such child box" of its fieldset (HTML, 15.3.13), so the first of a legend's boxes is, and the others are
+// boxes of the fieldset's content. A fieldset has its legend in its first box: it is no part of the content that the boxes divide.
+TEST(FragmentBoxes, FieldsetsAndLegends) {
+  const std::string sheet = "fieldset{margin:0;padding:0;border:2px solid;width:100px} legend{padding:0}";
+  const Seen legend("<fieldset id=f><legend id=a style='height:10px'>AA<br>B</legend>C</fieldset>", sheet);
+  EXPECT_EQ(legend.of("a"), "2,0 20x10 AA| 2,10 100x10 B|");
+  EXPECT_EQ(legend.of("f"), "0,0 104x32 AA|B|C|");
+  const Seen set("<fieldset id=a style='height:20px'><legend id=l>L</legend>A<br>B<br>C<br>D</fieldset>", sheet);
+  EXPECT_EQ(set.of("l"), "2,0 10x10 L|");
+  EXPECT_EQ(set.of("a"), "0,0 104x24 L|A| 0,24 104x24 B|C| 0,48 104x24 D|");
+}
+
+// An atomic run-in is a block container: each of its boxes goes where it goes.
+TEST(FragmentBoxes, RunIns) {
+  const std::string sheet = "#a{display:run-in flow-root;height:10px;vertical-align:top}";
+  const Seen r("<div id=a>A<br>BB</div><p id=q>Q</p>", sheet);
+  EXPECT_EQ(r.of("a"), "0,0 20x10 A| 20,0 20x10 BB|");
+  EXPECT_EQ(r.of("q").substr(0, 11), "0,0 1280x10");
+}
+
+// An element with a `flow-into` is divided where it goes, and its `content` alone leaves one box that is empty.
+TEST(FragmentBoxes, InANamedFlow) {
+  const std::string sheet = "#r{flow-from:x;width:50px} #a{height:10px}";
+  const Seen whole("<div id=a style='flow-into:x'>A<br>B<p id=q>C</p></div><div id=r></div>", sheet);
+  EXPECT_EQ(whole.of("a"), "0,0 50x10 A| 0,10 50x10 B| 0,20 50x10 C|");
+  EXPECT_EQ(whole.of("r"), "0,0 50x30 A|B|C|");
+  const Seen content("<div id=a style='flow-into:x content'>A<br>B</div><div id=r></div>", sheet + "#a::nth-fragment(1){margin-left:7px}");
+  EXPECT_EQ(content.of("a"), "7,0 1273x10 ");
+  EXPECT_EQ(content.of("r"), "0,10 50x20 A|B|");
+}
+
+// A region with it has as many boxes as what is left of the flow needs, each a region of the chain. None after them has any of it, but where
+// a box is the last for its style.
+TEST(FragmentBoxes, ARegion) {
+  const std::string body = "<div id=c>A<br>B<br>C<br>D</div><div id=r></div><div id=a>not shown</div><div id=s></div>";
+  const std::string sheet = "#c{flow-into:x} #r,#a,#s{flow-from:x;height:10px;width:50px}";
+  const Seen r(body, sheet);
+  EXPECT_EQ(r.of("r"), "0,0 50x10 A|");
+  EXPECT_EQ(r.of("a"), "0,10 50x10 B| 0,20 50x10 C| 0,30 50x10 D|");
+  EXPECT_EQ(r.of("s"), "0,40 50x10 ");
+  const Seen closed(body, sheet + "#a::nth-fragment(2){continue:normal}");
+  EXPECT_EQ(closed.of("a"), "0,10 50x10 B| 0,20 50x10 C|");
+  EXPECT_EQ(closed.of("s"), "0,30 50x10 D|");
+  // What is in the flow inherits from its own parent, not from a box that shows it.
+  const Seen style(body, sheet + "#a::nth-fragment(1){color:red;font-size:20px}");
+  EXPECT_EQ(style.of("a"), "0,10 50x10 B| 0,20 50x10 C| 0,30 50x10 D|");
+  // In what it names it is no region, and its boxes are of what is in it.
+  const Seen cyclic("<div id=c>X<div id=a>A<br>B</div></div><div id=r></div>", "#c{flow-into:x} #a,#r{flow-from:x;width:50px} #a{height:10px}");
+  EXPECT_EQ(cyclic.of("a"), "0,10 50x10 A| 0,20 50x10 B|");
+}
+
 TEST(FragmentBoxes, WhatIsRefused) {
   const auto refused = [&](const std::string & css, const std::string & body = "<div id=a>a<i>b</i></div>") {
     const Seen r(body, css, false);
@@ -488,8 +539,7 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(refused("#a::nth-fragment(1){continue:collapse;max-lines:1}"), "a fragment box that clamps its lines (7.Z1b);");
   EXPECT_EQ(refused("#a{display:flex}"), "continue: fragments on a flex or grid container (7.Z1b);");
   EXPECT_EQ(refused("#a{display:inline-grid}"), "continue: fragments on a flex or grid container (7.Z1b);");
-  const std::string rest = "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow (7.Z1b);";
-  EXPECT_EQ(refused("#a{flow-from:x}"), rest);
+  const std::string rest = "continue: fragments on the root or a pseudo-element (7.Z1b);";
   EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), rest);
   EXPECT_EQ(refused("#a{continue:normal} #a::before{content:'x';display:block;continue:fragments}"), rest);
   // An inline box and a table's rows have nothing to divide.

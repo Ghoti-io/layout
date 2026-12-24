@@ -160,10 +160,11 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
     if (!(k = glay__gen_count_of(c->a, s, e->node))) {
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting fragment boxes", NULL);
     }
-    left = f->left;
+    left = f->own && f->left;
     for (const GLAY_RegionRecord * b = e->first_box; b && b->node == e->node; b = b->next) {
       seen = seen || b->seen;
       end = b->seen;
+      left = left || b->leaves;
       last = b->number;
       used = b->held != SIZE_MAX || !used ? b->number : used; /* an element with nothing in it has one box too */
     }
@@ -273,7 +274,8 @@ GLAY_Result glay__gen_fragment_check(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_
     gmark_css_computed_free(own);
     return r;
   }
-  if (!same) {
+  same = same || !f->own; /* (what is in a named flow has another parent) */
+  if (r == GLAY_OK && !same) {
     r = c->tree->style_with_parents ? inherits_same(c, n, own, box, &same, error)
                                     : glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "style_with_parents", "-", error);
   }

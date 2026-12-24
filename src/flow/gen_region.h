@@ -48,7 +48,7 @@ typedef struct GLAY_RegionElement {
   bool content;       ///< Its content does.
   bool region;        ///< It is a region, of the flow `from`.
   bool own;           ///< It has fragment boxes (gen_fragments.h): each is a region of the flow `from`.
-  size_t boxes;       ///< Such: the flow without a name that its content is.
+  size_t boxes;       ///< Such: the flow without a name that its content is; GLAY_NO_FLOW where a `flow-from` puts another in its boxes.
   size_t from;        ///< The flow its `flow-from` names, or `boxes`; GLAY_NO_FLOW for none.
   size_t next_member; ///< The element after it in the flow it goes into, in document order; GLAY_NO_FLOW for the last.
   struct GLAY_RegionRecord * first_box; ///< With `own`: its first box, the others being next to it, with which its content went where it

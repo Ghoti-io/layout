@@ -1936,7 +1936,7 @@ static GLAY_Result fragments_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
     return glay__gen_refuse(c, n, pseudo, "fragment_style", "-", error);
   }
   return flex ? glay__gen_refuse(c, n, pseudo, "continue: fragments on a flex or grid container", "7.Z1b", error)
-      : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root, a pseudo-element, a fieldset, a legend, a run-in or in a named flow", "7.Z1b", error);
+      : glay__gen_refuse(c, n, pseudo, "continue: fragments on the root or a pseudo-element", "7.Z1b", error);
 }
 
 /* Whether `content` is the element() that "can only be used in page margin boxes" (CSS Generated Content for Paged Media 3, 1.2.3): nowhere else
@@ -1969,7 +1969,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     bool inside = false;
     if ((r = c->tree->fragment_style(c->tree->user, n, c->fragment_number, &style, &version, &inside, error)) != GLAY_OK ||
         (style && (r = glay__gen_fragment_check(c, flow, n, style, error)) != GLAY_OK) ||
-        (inside && (r = glay__gen_refuse(c, n, pseudo, "::nth-fragment() before the subject of a selector", "7.Z1b", error)) != GLAY_OK)) {
+        (inside && flow->own && (r = glay__gen_refuse(c, n, pseudo, "::nth-fragment() before the subject of a selector", "7.Z1b", error)) != GLAY_OK)) {
       gmark_css_computed_free(style);
       return r;
     }
@@ -2097,6 +2097,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     if ((r = rendered_legend(c, n, &legend, error)) != GLAY_OK) {
       goto done;
     }
+    /* "The first such child box" is it: the first fragment box of a legend that has them. */
+    legend = legend && !(c->fragment_node == n && flowed(c, n)->first_box);
     if (legend) {
       if (display.kind == GLAY_DISPLAY_INLINE || display.kind == GLAY_DISPLAY_INLINE_BLOCK || display.kind == GLAY_DISPLAY_BLOCK) {
         display.kind = GLAY_DISPLAY_FLOW_ROOT;
@@ -5044,6 +5046,11 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           goto fail;
         }
         GLAY_Box * parent = part_parent ? part_parent : glay__multicol_around(c->frames[f->block].box); /* (a rendered legend's) */
+        const Frame * around = &c->frames[f->block];
+        if (made.legend && around->aside == FRAME_FLOW && c->regions.flows[around->flow].own) {
+          /* A fieldset with fragment boxes: the first of them has it, and the content that they divide does not. */
+          parent = glay__multicol_around(glay_box_parent(c->regions.flows[around->flow].regions->box));
+        }
         if (!part_parent && !made.legend && (r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
           gmark_css_computed_free(made.style);
           glay__gen_fl_resume(c, fr.fl_saved);
@@ -5055,6 +5062,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         }
         if (made.legend && glay__multicol_flow(parent)) {
           glay__box_move_to_end((GLAY_Box *)glay__mutable(glay__multicol_flow(parent)));
+        }
+        else if (made.legend && glay__region_content(glay_box_first_child(parent))) {
+          glay__box_move_to_end((GLAY_Box *)glay__mutable(glay_box_first_child(parent)));
         }
         fr.kind = FRAME_BLOCK;
         fr.block = count;

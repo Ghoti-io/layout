@@ -8937,8 +8937,20 @@ pseudo-elements and the children. Any other is refused by name.
 a column of its own, and those of a caption are captions. The height of a cell is only the
 least it has, so nothing overflows it: `max-lines` and forced breaks make the next.
 
+**Fieldsets and legends.** A fieldset's rendered legend is in the first of its boxes: it is
+no part of the content that the boxes divide. A legend's own first box is the rendered
+one, "the first such child box" (HTML, 15.3.13), and the others are in the fieldset's
+content.
+
+**In named flows.** An element that goes into a named flow is divided there. One whose
+content alone does has one box, with nothing in it. A region with `continue: fragments`
+has as many boxes as what is left of its flow needs, each a region of the chain, and no
+region after them has any of it unless a box is the last for its style. What it shows
+inherits from its own parent and not from the boxes. One that is in the flow it names is
+no region (CSS Regions 1), and its boxes divide what is in it.
+
 *Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
-the subject of a selector; `continue: fragments` on flex and grid containers, on the root, pseudo-elements, fieldsets, legends, run-ins and in
-named flows; and a fragment box that clamps its lines, or that is a query container or
-has position options. `continue: paginate` has no text: its section says only that it is
-to be written.
+the subject of a selector; `continue: fragments` on flex and grid containers, on the root
+and on pseudo-elements; and a fragment box that clamps its lines, or that is a query
+container or has position options. `continue: paginate` has no text: its section says only
+that it is to be written.

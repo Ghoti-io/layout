@@ -939,7 +939,7 @@ static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Regi
     k->spans = false; /* it is not in this one */
   }
   /* (A fragment box is there because something was left over for it, and it takes some of that, as a column does.) */
-  if (f->own || room->last || room->endless || !sticks_out(f->feed.held[at], high)) {
+  if (k->number || room->last || room->endless || !sticks_out(f->feed.held[at], high)) {
     return GLAY_OK;
   }
   /* "The named flow fragment may be empty (for example if the region is too small to accommodate any content)": what has no room here may
@@ -1030,9 +1030,10 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
   GLAY_Result r;
   f->left = false;
   for (GLAY_RegionRecord * k = f->regions, * next; k; k = next) {
-    bool last;
+    bool last, divided;
     GLAY_RegionRoom room;
     next = k->next;
+    k->leaves = false;
     if (!k->seen || ended || !f->root) {
       k->held = SIZE_MAX;
       k->state = GLAY_REGION_EMPTY;
@@ -1043,6 +1044,9 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
     /* "The last region in the region chain", or one with layout containment or that discards what it has no room for, after which nothing
        of the flow is. */
     last = contain.layout || glay__continue_discard(&c->props, glay__block_style_of(k->box)) || !seen_from(next);
+    /* What a fragment box has no room for goes into another of the same element, whatever regions are after it. */
+    divided = k->number && glay__gen_fragments_on(&c->props, glay__block_style_of(k->box)) && (!next || next->node != k->node);
+    last = last || divided;
     room = room_of(&c->props, k, last, whole);
     if (keeps && around_same(k->told, k->around) && (rooms_same(&k->asked, &room) ||
                      /* It had no end, and now ends where its content did. */
@@ -1059,7 +1063,7 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
       k->asked = room;
       around_unref(k->told);
       k->told = around_ref(k->around);
-      if (f->own || last || room.endless || glay_unit_cmp(room.height, glay_unit_zero()) > 0) { /* (a fragmentainer has 1px at least) */
+      if (k->number || last || room.endless || glay_unit_cmp(room.height, glay_unit_zero()) > 0) { /* (a fragmentainer has 1px at least) */
         if ((r = region_fill(c, f, k, &room, env, error)) != GLAY_OK) {
           return r;
         }
@@ -1071,6 +1075,7 @@ static GLAY_Result chain_fill(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, 
       const GLAY_BreakToken * token = glay_fragment_break_token(glay_layout_result_fragment(f->feed.held[kept - 1]));
       ended = !token;
       f->left = token != NULL;
+      k->leaves = divided && token;
       if (last && (token || (!whole && k->held != SIZE_MAX && (k->columns ? k->over : flow_end(f->feed.held[k->held], k->room))))) {
         k->state = GLAY_REGION_OVERSET;
       }
