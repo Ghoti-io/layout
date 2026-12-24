@@ -289,7 +289,10 @@ GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS
   Unbuilt why;
   for (const GLAY_Box * b = box; b;) {
     const uint8_t part = glay__box_table(b)->part;
-    GLAY_BreakWish w = glay__break_wish(props, glay_box_anonymous(b) && !glay__table_wrapper(b) ? NULL : glay__block_style_of(b), after);
+    /* (What a table's element asks for of a break before or after it is its wrapper's alone: its grid is beside the captions,
+       and no break of the element's is between them.) */
+    GLAY_BreakWish w = glay__break_wish(props, part == GLAY_TABLE_BOX_GRID || (glay_box_anonymous(b) && !glay__table_wrapper(b)) ? NULL
+        : glay__block_style_of(b), after);
     const GLAY_Box * next = NULL;
     const GLAY_Box * around;
     level -= glay__multicol_spans(props, b);

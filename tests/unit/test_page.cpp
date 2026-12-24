@@ -2236,6 +2236,29 @@ TEST(Page, AHeaderUnderACaptionStaysWithoutItsRows) {
   }
 }
 
+// A break a table asks for before or after itself is outside its captions, not between them and its rows.
+TEST(Page, ATablesForcedBreaksAreOutsideItsCaptions) {
+  struct Case {
+    const char * style, * want;
+  };
+  for (const Case & k : {Case{"break-before:page", "c 2:0,0+200x20 | d 1:0,0+400x10 | h 2:0,20+200x20"},
+           Case{"break-after:page", "c 1:0,10+200x20 | d 1:0,0+400x10 | h 1:0,30+200x20"}}) {
+    for (const char * side : {"top", "bottom"}) {
+      Page p(std::string("<div id=d style='height:10px'></div><table style='") + k.style + "'><caption id=c style='height:20px;caption-side:" + side +
+              "'></caption><tr><td id=h style='height:20px'></td></tr></table><div style='height:10px'></div>",
+          "@page{size:400px 200px;margin:0}html,body{margin:0}table{border-spacing:0;width:200px}td,caption{padding:0}");
+      Context cx(p);
+      Printed all = print(cx.c);
+      ASSERT_EQ(all.pages.size(), 2u) << all.error << k.style << side;
+      std::string want = k.want;
+      if (std::string(side) == "bottom") {
+        want = std::string(k.style) == "break-before:page" ? "c 2:0,20+200x20 | d 1:0,0+400x10 | h 2:0,0+200x20" : "c 1:0,30+200x20 | d 1:0,0+400x10 | h 1:0,10+200x20";
+      }
+      EXPECT_EQ(placed(p, all), want) << k.style << side;
+    }
+  }
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 // CSS Generated Content for Paged Media 3, 1.1 and 1.2, whose own examples some of these are; no browser has any of it.
 TEST(Page, NamedStringsAndRunningElements) {
