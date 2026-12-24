@@ -880,6 +880,8 @@ static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Regio
     space.fragmentainer.block_size = glay_unit_add(space.fragmentainer.block_size, least, NULL);
     space.fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
   }
+  /* (A containing block ends with what is not shown of it, as in a box that discards. A fragment box with that style is the last there is.) */
+  space.fragmentainer.discards = glay__continue_discard(&c->props, glay__block_style_of(k->box)) && (column == SIZE_MAX || (uint64_t)column + 1 == room->columns);
   f->layouts++;
   return from ? glay_resume(f->root, &space, from, &c->limits, c->a, out, error) : glay_layout(f->root, &space, &c->limits, c->a, out, error);
 }
@@ -1088,6 +1090,32 @@ static void chain_forget(GLAY_NamedFlow * f, size_t from) {
   }
 }
 
+static bool positioned(const void * user, const GLAY_Box * box) {
+  (void)user;
+  return glay__box_out_of_flow(box) && !glay__box_floats(box);
+}
+
+/* Lay out what no region of the chain shows, "as if the flow was going to continue in a subsequent CSS Region" (CSS Regions 1, `region-fragment`): a
+   containing block that goes on there has its end there, and boxes of it that begin in a region. It is one fragment, after those of the regions. */
+static GLAY_Result rest_lay(GLAY_Context * c, GLAY_NamedFlow * f, const GLAY_Environment * env, GLAY_Error * error) {
+  const GLAY_RegionRecord * last = NULL;
+  GLAY_RegionRecord rest;
+  GLAY_RegionRoom room;
+  bool full;
+  for (const GLAY_RegionRecord * k = f->regions; k; k = k->next) {
+    last = k->held != SIZE_MAX ? k : last;
+  }
+  if (!last || glay__continue_discard(&c->props, glay__block_style_of(last->box)) || !glay__feed_token(&f->feed) || !glay__box_any(f->root, positioned, NULL)) {
+    return GLAY_OK;
+  }
+  memset(&room, 0, sizeof room);
+  room.width = last->width;
+  room.last = room.endless = room.unforced = true;
+  rest = *last; /* (what the region itself was asked with stays, and nothing is round what is nowhere) */
+  rest.told = NULL;
+  return fragment_take(c, f, &rest, &room, SIZE_MAX, env, &full, error);
+}
+
 /* The same, until all is there. With `whole` it is step 2: a region of automatic height has no end. With `renew` nothing of the layout before is
    kept, since a box in the flow changed. */
 static GLAY_Result chain_lay(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, bool renew, const GLAY_Environment * env, GLAY_Error * error) {
@@ -1097,10 +1125,12 @@ static GLAY_Result chain_lay(GLAY_Context * c, GLAY_NamedFlow * f, bool whole, b
   }
   while (from != SIZE_MAX) {
     GLAY_Result r = chain_fill(c, f, whole, env, error);
+    const size_t shown = f->feed.count;
     /* (What is placed moves nothing, so that step 2 does without.) */
-    if (r != GLAY_OK || whole || (r = glay__feed_placed(&f->feed, c->a, &from, error)) != GLAY_OK) {
+    if (r != GLAY_OK || whole || (r = rest_lay(c, f, env, error)) != GLAY_OK || (r = glay__feed_placed(&f->feed, c->a, &from, error)) != GLAY_OK) {
       return r;
     }
+    glay__feed_keep(&f->feed, shown);
     chain_forget(f, from);
   }
   return GLAY_OK;

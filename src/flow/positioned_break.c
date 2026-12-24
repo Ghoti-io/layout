@@ -566,10 +566,10 @@ const GLAY_InlinePieces * glay__positioned_pieces(BlockLocal * l, GLAY_Unit * do
   return h ? h->pieces : NULL;
 }
 
-/* Whether where each of its boxes begins is known in this fragment, if not where it began. */
+/* Whether where each of its boxes begins is known in this fragment, if not where it began: it ends here, or with what is shown of it. */
 static bool all_known(BlockLocal * l) {
   GLAY_Unit scratch;
-  return !glay__block_break_goes_on(l) && whole_height(l, glay_unit_zero(), &scratch);
+  return (!glay__block_break_goes_on(l) || l->brk.within.discards) && whole_height(l, glay_unit_zero(), &scratch);
 }
 
 /* An entry kept from an earlier fragment, with its static position and its containing block, if that is an inline box, in this one. */

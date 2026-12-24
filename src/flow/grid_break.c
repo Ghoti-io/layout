@@ -343,7 +343,7 @@ GLAY_Result glay__grid_rows_note(BlockLocal * l, GLAY_GridRows * before, GLAY_Un
     const Row * r = &b->rows[i];
     here->parts[i] = (RowPart){r->row, !r->began, !r->on, {glay_unit_add(content, r->top, &l->clamped), glay_unit_add(content, r->bottom, &l->clamped)}};
   }
-  if (b->later_count) {
+  if (b->later_count && !l->brk.within.discards) {
     *out = here;
     return GLAY_OK;
   }
@@ -354,6 +354,10 @@ GLAY_Result glay__grid_rows_note(BlockLocal * l, GLAY_GridRows * before, GLAY_Un
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory keeping where the rows of a grid are", NULL);
   }
   all->count = n;
+  for (size_t i = 0; b->later_count && i < n; i++) {
+    /* What is after this is not shown: the rows end with what is. */
+    all->whole[i].start = all->whole[i].end = glay_unit_add(content, b->end, &l->clamped);
+  }
   for (const GLAY_GridRows * k = here; k; k = k->before) {
     for (size_t i = 0; i < k->count; i++) {
       const RowPart * p = &k->parts[i];

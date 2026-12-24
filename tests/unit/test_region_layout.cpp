@@ -369,6 +369,11 @@ TEST(RegionLayout, WhatEachRegionSays) {
   EXPECT_EQ(states("<div class=x>" + words(2) + "</div>" + region("r", cut)), "x0-fit");
   EXPECT_EQ(states("<div class=x>" + words(3) + "</div>" + region("r", cut) + region("s", "")), "x0-overset x1-empty");
   EXPECT_EQ(states("<div class=x>" + words(3) + "</div>" + region("r", cut + ";height:100px") + region("s", "")), "x0-overset x1-empty");
+  // A region in what the last region cuts off is nowhere, also where that is laid out for a positioned box of what goes on there.
+  const std::string inner = "<div style='position:relative'><i style='position:absolute;bottom:0'></i>", last = region("r", low + ";region-fragment:break");
+  EXPECT_EQ(states("<div class=y>aa</div><div class=x>" + inner + region("q", low, "q") + words(2) + "</div></div>" + last), "y0-fit x0-overset");
+  EXPECT_EQ(states("<div class=y>aa</div><div class=x>" + inner + words(1) + region("q", low, "q") + "</div></div>" + last), "y0-fit x0-overset");
+  EXPECT_EQ(states("<div class=y>aa</div><div class=x>" + inner + words(3) + region("q", low, "q") + "</div></div>" + last), "y0-empty x0-overset");
 }
 
 // A restyle of a region, of what is in the flow and of what is round either is laid out as the document that has it from the start.
@@ -653,6 +658,56 @@ TEST(RegionLayout, PositionedBoxesOverDividedRegions) {
   EXPECT_NE(lines("<div class=x><div style='position:relative'><b style='anchor-name:--b'>aa</b> " + words(5) + pos + "top:anchor(--b bottom);height:10px'></div></div></div>" +
                       columns(30, region("r", "width:40px;height:80px") + region("s", "width:40px")), {"z"}).find("a divided region that does not end where it did undivided"),
       std::string::npos);
+}
+
+// A containing block that the last region cuts off is as high as if there were another region: what of its boxes is in a region is shown, and what
+// is after them is not.
+TEST(RegionLayout, PositionedBoxesOfWhatTheLastRegionCutsOff) {
+  const std::string pos = "<div id=z style='position:absolute;left:0;width:5px;height:10px;", sheet = "p{margin:0}";
+  const std::string six = "<p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p><p>aa</p>", at = "position:relative";
+  const std::string r = region("r", "width:40px;height:40px"), s = "width:40px;height:40px";
+  const auto z = [&](const std::string & body) {
+    const std::string got = lines(body, {"z"}, sheet);
+    return got.substr(got.find("; z: ") + 5);
+  };
+  const auto grid = [&](const std::string & own) {
+    return "<div class=x><div style='" + at + ";display:grid;grid-auto-rows:20px'>" + six + pos + own + "'></div></div></div>";
+  };
+  const auto block = [&](const std::string & own) {
+    return "<div class=x><div style='" + at + "'>" + six + pos + own + "'></div></div></div>";
+  };
+  const std::pair<std::string, std::string> all[] = {
+      {grid("top:0;grid-row:1"), "0,0 5x10"},
+      {grid("bottom:0;grid-row:2/3"), "0,30 5x10"},
+      {grid("bottom:0;grid-row:2"), ""}, // (down to the end of the grid)
+      {grid("top:0;grid-row:3"), "0,40 5x10"},
+      {grid("top:0;grid-row:5"), ""},
+      {block("top:5px"), "0,5 5x10"},
+      {block("bottom:85px"), "0,25 5x10"},
+      {block("bottom:45px"), "0,65 5x10"},
+      {block("bottom:5px"), ""},
+      {"<div class=x><div style='" + at + "'>" + pos + "bottom:85px'></div>" + six + "</div></div>", "0,25 5x10"},
+      {"<div class=x><div style='" + at + "'>" + pos + "bottom:5px'></div>" + six + "</div></div>", ""},
+      {"<div class=x><div style='" + at + "'>" + pos + "top:anchor(--b top)'></div>" + six + "<p style='anchor-name:--b'>aa</p></div></div>", ""},
+      {"<div class=x><div style='" + at + "'><p style='anchor-name:--b'>aa</p>" + six + pos + "top:anchor(--b bottom)'></div></div></div>", "0,20 5x10"},
+  };
+  for (const auto & k : all) {
+    EXPECT_EQ(z(k.first + r + region("s", s + ";region-fragment:break")), k.second) << k.first;
+    EXPECT_EQ(z(k.first + r + region("s", s + ";columns:1;region-fragment:break")), k.second) << k.first << " in a column";
+  }
+  // Where nothing goes on, the containing block ends there: as in a box of the same style.
+  for (const auto & k : all) {
+    const std::string style = "width:40px;height:40px;continue:discard";
+    std::string plain = k.first;
+    plain.replace(0, std::string("<div class=x>").size(), "<div style='" + style + "'>");
+    EXPECT_EQ(z(k.first + region("r", style)), z(plain)) << k.first;
+    for (int height = 20; height <= 60; height += 10) {
+      const std::string got = z(k.first + columns(height, region("r", style)));
+      if (got.find(" ! ") == std::string::npos) {
+        EXPECT_EQ(got, z(columns(height, plain))) << k.first << ", columns of " << height;
+      }
+    }
+  }
 }
 
 // A region that is a multi-column container shows what a container of the same style shows that has the same content, and passes on what its columns

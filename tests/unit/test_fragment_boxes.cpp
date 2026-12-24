@@ -207,6 +207,19 @@ TEST(FragmentBoxes, OneThatDoesNotContinueIsTheLast) {
   rows({{"", "A<br>B", "0,0 100x20 A|B|"}}, "#a{width:100px;height:20px} #a::nth-fragment(2){continue:normal}");
 }
 
+// What is after the last box is nowhere. A containing block that goes on there ends with a last box that discards it, and else has the rest too.
+TEST(FragmentBoxes, PositionedBoxesOfWhatNoBoxHolds) {
+  const std::string base = "#a{width:100px;height:10px} #z{position:absolute;left:0;width:5px;height:4px}";
+  const std::string lines = "A<br>B<br>C<br>D<br>E", z = "<i id=z></i>";
+  const std::string discards = "#a::nth-fragment(2){continue:discard;height:20px}", none = "#a::nth-fragment(n+3){display:none}";
+  const std::string all[][4] = {{discards, z + lines, "bottom:0", "0,26 5x4 "}, {discards, z + lines, "bottom:22px", "0,4 5x4 "}, {discards, lines + z, "bottom:22px", ""},
+      {none, z + lines, "bottom:0", ""}, {none, z + lines, "bottom:32px", "0,14 5x4 "}, {none, lines + z, "bottom:32px", "0,14 5x4 "}, {none, lines + z, "top:12px", "0,12 5x4 "}};
+  for (const auto & k : all) {
+    const Seen r("<div id=a><div style='position:relative'>" + k[1] + "</div></div>", base + k[0] + "#z{" + k[2] + "}");
+    EXPECT_EQ(r.of("z"), k[3]) << k[0] << " " << k[1] << " " << k[2];
+  }
+}
+
 // "display: none ... causes the fragment box with that index not to be generated. However ... it still counts ... it does not contain any content."
 TEST(FragmentBoxes, OneThatIsNotDisplayedCounts) {
   const char * const three = "A<br>B<br>C";

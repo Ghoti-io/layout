@@ -283,6 +283,18 @@ TEST(Discard, FloatsAndPositionedBoxesGoWithTheirPlace) {
   // In more than one column, by the start of a box that the last of them knows to have ended.
   EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;continue:discard;height:20px'><div style='position:relative'><p>A</p><p>B</p><p>C</p>"
                      "<div id=x style='position:absolute;top:0;width:5px;height:5px'></div><p>D</p><p>E</p></div></div>").of("x"), "0,0 5x5 ");
+  // And by its end, from a column that knows it.
+  EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;height:20px'><div style='position:relative'>" + low + "<p>A</p><p>B</p><p>C</p><p>D</p><p>E</p></div></div>").of("x"), "50,15 5x5 ");
+  EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;height:20px'><div style='position:relative'><div id=x style='position:absolute;bottom:22px;width:5px;height:5px'></div>"
+                     "<p>A</p><p>B</p><p>C</p><p>D</p><p>E</p></div></div>").of("x"), "0,13 5x5 ");
+  // The rows of a grid end with what is shown of it.
+  const char * const areas[][3] = {{"grid-row:1/2;top:0", "0,0 5x5 ", "0,0 5x5 "}, {"grid-row:2/3;bottom:0", "0,15 5x5 ", "0,15 5x5 "}, {"grid-row:1/4;bottom:0", "0,15 5x5 ", "50,5 5x5 "},
+      {"grid-row:1/6;bottom:0", "0,15 5x5 ", "50,15 5x5 "}, {"grid-row:3/4;top:2px", "0,22 5x5 ", "50,2 5x5 "}};
+  for (const auto & k : areas) {
+    const std::string grid = "<div style='position:relative;display:grid;grid-auto-rows:10px'><div id=x style='position:absolute;width:5px;height:5px;" + std::string(k[0]) + "'></div><p>A</p><p>B</p><p>C</p><p>D</p><p>E</p></div></div>";
+    EXPECT_EQ(Seen(in + "height:20px'>" + grid).of("x"), k[1]) << k[0];
+    EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;height:20px'>" + grid).of("x"), k[2]) << k[0] << " in columns";
+  }
   // One that begins in a later column is there, and not past the end of the first.
   EXPECT_EQ(Seen(in + "columns:2;column-gap:0;column-fill:auto;continue:discard;height:20px'><div style='position:relative'>"
                      "<div id=x style='position:absolute;top:25px;width:5px;height:5px'></div><p>A</p><p>B</p><p>C</p><p>D</p><p>E</p></div></div>").of("x"), "50,5 5x5 ");

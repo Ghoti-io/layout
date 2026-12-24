@@ -1129,6 +1129,23 @@ TEST(WrapFlow, ARegionThatNoPlaceSettlesIsRefused) {
   EXPECT_EQ(l.refused, std::vector<std::string>{});
 }
 
+// What the last region cuts off is laid out for a positioned box whose containing block goes on there. The region beside an area stays as it is without.
+TEST(WrapFlow, ARegionShowsNothingOfWhatItCutsOff) {
+  const auto lay = [](const std::string & positioned, const std::string & area) {
+    return Lay("<div style='flow-into:n'><div style='position:relative'>" + positioned + Boxes(50) + "</div></div><div class=s><b class=x style='width:50px;height:10px;" + area + "'></b>"
+               "<div id=r style='flow-from:n;height:20px;region-fragment:break'></div></div>");
+  };
+  const std::string z = "<u id=z style='position:absolute;left:0;width:5px;height:5px;bottom:";
+  EXPECT_EQ(lay("", "left:0;top:10px").at, (L{{0, kFull}, {10, Row(50, 5)}}));
+  for (const std::string & area : {std::string("left:0;top:0"), std::string("left:0;top:10px"), std::string("left:0;bottom:0"), std::string("left:50px;bottom:10px")}) {
+    const Laid plain = lay("", area), with = lay(z + "0'></u>", area);
+    EXPECT_EQ(with.at, plain.at) << area;
+    EXPECT_TRUE(with.id.at("r") == plain.id.at("r")) << area;
+    EXPECT_EQ(with.id.count("z"), 0u) << area;
+    EXPECT_EQ(with.refused, std::vector<std::string>{}) << area;
+  }
+}
+
 TEST(WrapFlow, WhatIsNotBuiltIsRefused) {
   // Where a region that columns divide ends was found with nothing round it.
   const std::string region = "<p style='flow-into:n'>" + Boxes(30) + "</p><div class=s><b class=x style='left:0;top:0;width:20px;height:10px%'></b>"

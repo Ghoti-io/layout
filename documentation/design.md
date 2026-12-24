@@ -8612,7 +8612,9 @@ with nothing changed is answered whole.
 **The last region** is the last of the chain that has a fragment, or the first one with layout
 containment. With `region-fragment: auto` it takes all that is left, and breaks that regions
 would force there are none (`GLAY_Fragmentainer::unforced`); with `break` it breaks as if a
-region followed, and the rest is nowhere. Its automatic height is the same for both.
+region followed, and the rest is nowhere. Its automatic height is the same for both. Where the
+flow has positioned boxes the rest is laid out too, as one fragment that is not shown: a
+containing block that goes on into it ends there, and a box of it may begin in a region.
 
 **A region too small for anything** stays empty: "the named flow fragment may be empty (for
 example if the region is too small to accommodate any content)". A column always takes
@@ -8668,7 +8670,7 @@ the columns may be lower than those that found the end, which the box looks for 
 last region of a chain has all the rest, in overflow columns.
 
 **`continue: discard`** on a region is `region-fragment: break` with an end of the chain:
-nothing of the flow is in a later region. `max-lines` counts the lines of the flow, and the
+nothing of the flow is in a later region, and a containing block ends with it. `max-lines` counts the lines of the flow, and the
 ellipsis goes on the last of them, since they are in the region's own formatting context.
 
 **Painting a divided region.** What a region shows of a flow is one copy of the flow's boxes, in
