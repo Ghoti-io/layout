@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>text-removed-space-kerning</title>
+<meta name="spec" content="https://drafts.csswg.org/css-text-3/#white-space-phase-2">
+<meta name="assert" content="a letter is not kerned with a collapsible space that is removed at the end of the text or before a forced break, and is where a line wraps at the space">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+body { font: 31.25px/40px Lato; width: 1200px; }
+div { float: left; clear: left; }
+.least { width: min-content; }
+/* The two words are 4106/64 px long, and 4039/64 where the A is kerned with a space after it. */
+.narrow { width: 63.5px; }
+</style>
+<!-- The font sets an A 67/64 px nearer to a space. At the end of the text and before a forced break the space is removed. -->
+<div id="none">nA</div>
+<div id="end">nA </div>
+<div id="many">nA   </div>
+<div id="apart"><span>nA</span> </div>
+<div id="break">nA <br>n</div>
+<!-- Where the line wraps at it the letter keeps the kerning, and fits by it. -->
+<div id="wraps" class="least">nA n</div>
+<div id="right" class="least" style="text-align: right">nA n</div>
+<div id="wraps-normal" class="least" style="font-kerning: normal">nA n</div>
+<div id="narrow" class="narrow">n nA nn</div>
+<!-- Inside a line it is there, and so it is where white space is kept. -->
+<div id="inside">nA n</div>
+<div id="kept" style="white-space: pre">nA </div>
