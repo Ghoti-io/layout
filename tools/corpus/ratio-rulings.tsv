@@ -56,6 +56,7 @@ multicol-break-trimmed	h?	y	a baseline is on whole device px, as in Chromium 159
 multicol-break-trimmed	p6	rects	a baseline is on whole device px, as in Chromium 159, whose value differs here for another reason (rulings.tsv); Firefox 162, which is ruled, has it between them
 multicol-break-trimmed	r6	height	a baseline is on whole device px, as in Chromium 159, whose value differs here for another reason (rulings.tsv); Firefox 162, which is ruled, has it between them
 multicol-break-trimmed	r6	rects	a baseline is on whole device px, as in Chromium 159, whose value differs here for another reason (rulings.tsv); Firefox 162, which is ruled, has it between them
+multicol-span	b17	rects	css-break-3 §breaking-rules has a fragmentainer at least 1px high, which is 1.5 device px here, as in Firefox 162, which puts the box on a whole device px; Chromium 159 takes one device px
 ruby-first-line	*	y	the annotation's font is 22.5 device px high in a line of 22.5, and its glyphs' extents 23; its baseline is on whole device px, which has it a device px over the line, where each browser moves the line in its own way
 ruby-first-line	a	height	the annotation's font is 22.5 device px high in a line of 22.5, and its glyphs' extents 23; its baseline is on whole device px, which has it a device px over the line, where each browser moves the line in its own way
 ruby-nested-edges	a	x	Chromium 159 puts the overhang of an annotation on whole device px; css-ruby-1 §ruby-overhang does not round it

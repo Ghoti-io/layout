@@ -188,6 +188,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"column-count", &p->column_count},
       {"column-width", &p->column_width},
       {"column-fill", &p->column_fill},
+      {"column-span", &p->column_span},
       {"column-rule-style", &p->rule_style[0]},
       {"row-rule-style", &p->rule_style[1]},
       {"margin-trim", &p->margin_trim},

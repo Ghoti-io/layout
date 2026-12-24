@@ -906,6 +906,12 @@ static GLAY_Result float_read(const GLAY_BlockModeData * data, const GLAY_Limits
   }
 }
 
+/* Whether the floats in the box are clipped where a line-clamp container's content ends. (One that breaks instead, `continue: discard`, clips
+   none.) */
+static bool clips(const BlockLocal * l) {
+  return l->clamp.active && !l->clamp.breaks;
+}
+
 /* Place a float met among this box's block-level children, `goes_on` in the next fragmentainer where that is said. */
 static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_InlineFloat * fl, const GLAY_LayoutResult * res, bool goes_on,
     GLAY_Error * error) {
@@ -952,7 +958,7 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
     }
   }
   box = glay__context_to_box(&f->frame, put.rect, &l->clamped);
-  if (!l->clamp.active) { /* (In a line-clamp container it is no part of the scrollable overflow.) */
+  if (!clips(l)) { /* (In a line-clamp container it is no part of the scrollable overflow.) */
     /* Its margin box, before any relative positioning, is content of this box that a scroll container has its padding after
        (CSS Overflow 3, 2.2), as an in-flow child's is. */
     GLAY_Unit end = glay_unit_add(box.offset.block_offset, box.size.block_size, &l->clamped);
@@ -976,7 +982,7 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   glay__fragment_builder_set_child_margins(l->builder, index, margin);
   /* In a line-clamp container it is clipped, and one after the clamp point suppressed (CSS Overflow 4). Not where the content is discarded:
      there a break divides it. */
-  if (l->clamp.active && !l->clamp.breaks) {
+  if (clips(l)) {
     glay__fragment_builder_set_child_clamped(l->builder, index);
   }
   if (l->clamp_found && (r = glay_fragment_builder_suppress_child(l->builder, index, error)) != GLAY_OK) {
@@ -1165,7 +1171,7 @@ void glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floa
     glay_exclusions_unref(f->space);
     f->space = floats->after;
   }
-  if (floats->placed > f->first && !l->clamp.active) {
+  if (floats->placed > f->first && !clips(l)) {
     glay__block_inflow_reach(l, floats->reach.inline_offset, floats->reach.block_offset);
   }
   if (has_lines) {

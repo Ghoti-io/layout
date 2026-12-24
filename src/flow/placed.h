@@ -63,6 +63,10 @@ bool glay__positioned_same(const GLAY_BreakToken * a, const GLAY_BreakToken * b,
 
 /** Where positioned box `index` of those that have begun goes on, as `token` of its containing block keeps it. */
 const GLAY_BreakToken * glay__positioned_begun(const GLAY_BreakToken * token, size_t index);
+/** Positioned box `index` that `token` says has begun and goes on; NULL: there are no more. */
+const GLAY_Box * glay__positioned_open(const GLAY_BreakToken * token, size_t index);
+/** Whether there are others for which `token` has no more than that they are to begin. */
+bool glay__positioned_awaits(const GLAY_BreakToken * token);
 
 #ifdef __cplusplus
 }

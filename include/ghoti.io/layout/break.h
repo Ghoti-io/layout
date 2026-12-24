@@ -59,6 +59,11 @@ typedef enum GLAY_BreakSide {
  * whatever its kind. */
 #define GLAY_BREAK_NEAREST 0x80u
 
+/** @brief The bit ::GLAY_BreakWish has for a break between the columns around those of the nearest multi-column container: what
+ * `break-before: column` asks for of a box that spans the columns, which is in none of them. A space whose container is itself in a
+ * column has it in ::GLAY_Fragmentainer::enclosing. */
+#define GLAY_BREAK_COLUMN_AROUND 0x40u
+
 /**
  * @brief What the `break-before` and `break-after` values that meet at one point ask for (CSS Fragmentation 4,
  * #forced-breaks: values that name different contexts are all satisfied). Zeroed: `auto`, nothing.

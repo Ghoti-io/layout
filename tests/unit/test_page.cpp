@@ -2219,6 +2219,56 @@ TEST(Page, APositionedBoxIsCountedByThePagesBeforeIt) {
   }
 }
 
+// The columns of a container that goes on over pages. "The multi-column line" ends with the page, and the flow goes on in a new row of columns on the
+// next (css-multicol-1, Pagination and Overflow Outside Multicol Containers); a box that spans them is in the row of its page. As in Chromium 159, and in Firefox 162 but for forced breaks to
+// columns, which it has not, and a container in these, which it does not balance; the last five by the text alone. "It forces ensuing content into the
+// next fragmentainer of the type associated with the break, breaking through as many fragmentation contexts as necessary" (css-break-4, Forced Breaks): neither
+// browser takes a break to a page out of columns (Mozilla has it as bug 412563). Neither has `continue: discard`.
+TEST(Page, ColumnsGoOnOnTheNextPage) {
+  struct Case4 {
+    std::string style, inner, at;
+  };
+  for (const Case4 & k : std::vector<Case4>{
+           {"column-fill:balance", "<div id=a style='height:200px'></div><div id=s style='height:20px;column-span:all'></div><div id=b style='height:200px'></div>",
+               "a 1:0,100+200x100 1:200,100+200x100 | b 1:0,220+200x100 1:200,220+200x100 | m 1:0,100+400x220 | s 1:0,200+400x20 | z 1:0,320+400x20"}, // balance 200 s 200
+           {"column-fill:balance", "<div id=a style='height:200px'></div><div id=s style='height:20px;column-span:all'></div><div id=b style='height:800px'></div>",
+               "a 1:0,100+200x100 1:200,100+200x100 | b 1:0,220+200x180 1:200,220+200x180 2:0,0+200x220 2:200,0+200x220 | m 1:0,100+400x300 2:0,0+400x220 | s 1:0,200+400x20 | z 2:0,220+400x20"}, // balance 200 s 800
+           {"column-fill:balance", "<div id=a style='height:590px'></div><div id=s style='height:20px;column-span:all'></div><div id=b style='height:100px'></div>",
+               "a 1:0,100+200x295 1:200,100+200x295 | b 2:0,15+200x50 2:200,15+200x50 | m 1:0,100+400x300 2:0,0+400x65 | s 1:0,395+400x5 2:0,0+400x15 | z 2:0,65+400x20"}, // balance 590 s 100
+           {"column-fill:auto", "<div id=a style='height:500px'></div>",
+               "a 1:0,100+200x300 1:200,100+200x200 | m 1:0,100+400x300 | z 2:0,0+400x20"}, // auto 500
+           {"height:600px", "<div id=a style='height:900px'></div>",
+               "a 1:0,100+200x300 1:200,100+200x300 2:0,0+200x150 2:200,0+200x150 | m 1:0,100+400x300 2:0,0+400x300 | z 2:0,300+400x20"}, // height 600: 900
+           {"column-fill:balance", "<div id=a style='height:250px;break-inside:avoid'></div><div id=b style='height:250px;break-inside:avoid'></div><div id=c style='height:250px;break-inside:avoid'></div><div id=d style='height:250px;break-inside:avoid'></div><div id=e style='height:250px;break-inside:avoid'></div>",
+               "a 1:0,100+200x250 | b 1:200,100+200x250 | c 2:0,0+200x250 | d 2:200,0+200x250 | e 3:0,0+200x250 | m 1:0,100+400x300 2:0,0+400x400 3:0,0+400x250 | z 3:0,250+400x20"}, // balance avoid 250s
+           {"column-fill:balance", "<div id=n style='column-gap:0;columns:2;column-fill:auto'><div id=a style='height:900px'></div></div>",
+               "a 1:0,100+100x225 1:100,100+100x225 1:200,100+100x225 1:300,100+100x225 | m 1:0,100+400x225 | n 1:0,100+200x225 1:200,100+200x225 | z 1:0,325+400x20"}, // balance nested 900
+           {"column-fill:balance", "<div id=a style='height:100px'></div><div id=s style='height:20px;column-span:all;break-before:page'></div><div id=b style='height:100px'></div>",
+               "a 1:0,100+200x50 1:200,100+200x50 | b 2:0,20+200x50 2:200,20+200x50 | m 1:0,100+400x300 2:0,0+400x70 | s 2:0,0+400x20 | z 2:0,70+400x20"}, // balance s breaks before page
+           {"column-fill:balance", "<div id=a style='height:100px'></div><div id=b style='height:100px;break-before:column'></div><div id=c style='height:500px'></div>",
+               "a 1:0,100+200x100 | b 1:200,100+200x100 | c 1:200,200+200x200 2:0,0+200x150 2:200,0+200x150 | m 1:0,100+400x300 2:0,0+400x150 | z 2:0,150+400x20"}, // balance column break
+           {"column-fill:auto", "<div id=r style='position:relative'><div id=a style='height:300px'></div><div id=p style='position:absolute;top:0;width:10px;height:700px'></div><div id=s style='height:20px;column-span:all'></div><div id=b style='height:300px'></div></div>",
+               "a 1:0,100+200x300 | b 2:0,20+200x300 | m 1:0,100+400x300 2:0,0+400x320 | p 1:0,100+10x300 2:0,20+10x380 2:200,20+10x20 | r 1:0,100+200x300 2:0,20+200x300 2:200,20+200x0 | s 2:0,0+400x20 | z 2:0,320+400x20"}, // auto p over s
+           {"column-fill:auto", "<div id=n style='column-gap:0;columns:2;column-fill:auto'><div id=a style='height:300px'></div><div id=s style='height:20px;column-span:all'></div><div id=b style='height:700px'></div></div>",
+               "a 1:0,100+100x150 1:100,100+100x150 | b 1:0,270+100x130 1:100,270+100x130 1:200,100+100x300 1:300,100+100x140 | m 1:0,100+400x300 | n 1:0,100+200x300 1:200,100+200x300 | s 1:0,250+200x20 | z 2:0,0+400x20"}, // auto nested s
+           {"column-fill:balance", "<div id=a style='height:100px'></div><div id=s style='height:20px;column-span:all;break-after:page'></div><div id=b style='height:100px'></div>",
+               "a 1:0,100+200x50 1:200,100+200x50 | b 2:0,0+200x50 2:200,0+200x50 | m 1:0,100+400x300 2:0,0+400x50 | s 1:0,150+400x20 | z 2:0,50+400x20"}, // balance s breaks after page
+           {"column-fill:balance", "<div id=a style='height:100px'></div><div id=b style='height:100px;break-before:page'></div><div id=c style='height:100px'></div>",
+               "a 1:0,100+200x50 1:200,100+200x50 | b 2:0,0+200x100 | c 2:200,0+200x100 | m 1:0,100+400x300 2:0,0+400x100 | z 2:0,100+400x20"}, // balance page break in a column
+           {"continue:discard", "<div id=a style='height:900px'></div>",
+               "a 1:0,100+200x300 1:200,100+200x300 2:0,0+200x150 2:200,0+200x150 | m 1:0,100+400x300 2:0,0+400x150 | z 2:0,150+400x20"}, // discard columns 900, auto height
+           {"height:600px;continue:discard", "<div id=a style='height:200px'></div><div id=s style='height:20px;column-span:all'></div><div id=b style='height:900px'></div>",
+               "a 1:0,100+200x100 1:200,100+200x100 | b 1:0,220+200x180 1:200,220+200x180 2:0,0+200x270 2:200,0+200x270 | m 1:0,100+400x300 2:0,0+400x300 | s 1:0,200+400x20 | z 2:0,300+400x20"}, // discard columns, s
+           {"continue:discard", "<div id=a style='height:100px'></div><div id=b style='height:100px;break-before:page'></div>",
+               "a 1:0,100+200x50 1:200,100+200x50 | b 2:0,0+200x50 2:200,0+200x50 | m 1:0,100+400x300 2:0,0+400x50 | z 2:0,50+400x20"}, // discard columns, page break
+       }) {
+    Page p(block("above", "", "100px") + "<div id=m style='column-gap:0;columns:2;" + k.style + "'>" + k.inner + "</div>" + block("z"));
+    Context cx(p);
+    const std::string got = placed(p, print(cx.c));
+    EXPECT_EQ(got, k.at) << k.style << k.inner;
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

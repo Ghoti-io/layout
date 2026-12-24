@@ -57,12 +57,15 @@ static bool flex_item_collapsed(const BlockLocal * l, const GLAY_Box * b) {
    collapsed. */
 static const GLAY_Box * measured_child(const BlockLocal * l, const GLAY_Box * b) {
   if (l->sums_floats) {
-    while (b && !glay__box_floats(b) && glay__block_in_flow(b) != b) {
+    while (b && !glay__box_floats(b) && (glay__block_in_flow(b) != b || glay__multicol_spans(l->data->props, b))) {
       b = glay_box_next_sibling(b);
     }
     return b;
   }
   b = glay__block_in_flow(b);
+  while (b && !l->flex_sum && glay__multicol_spans(l->data->props, b)) {
+    b = glay__block_in_flow(glay_box_next_sibling(b)); /* no column holds it: it is the container's own (below) */
+  }
   while (l->flex_sum && b && flex_item_collapsed(l, b)) {
     b = glay__block_in_flow(glay_box_next_sibling(b));
   }
@@ -760,6 +763,7 @@ static GLAY_Result flex_balanced_width(GLAY_ModeStep * step, BlockLocal * l, GLA
 /* The child to measure after the current one. */
 static const GLAY_Box * next_measured(const BlockLocal * l) {
   return l->on_legend  ? NULL
+      : l->columns_measured ? glay__multicol_spanner(l->data->props, l->column_flow, l->child)
       : l->text_floats ? glay__inline_next_float(l->data->inl, l->box, l->child)
                        : measured_child(l, glay_box_next_sibling(l->child));
 }
@@ -1045,6 +1049,13 @@ GLAY_Result glay__block_measure_step(const GLAY_BlockModeData * data, GLAY_ModeS
     l->columns_measured = true; /* (once: a fieldset's legend is measured after it) */
     if ((r = glay__multicol_sizes(l, error)) != GLAY_OK) {
       return r;
+    }
+    if (!l->contain_inline && glay__multicol_on(data->props, glay__block_style_of(l->box))) {
+      l->child = glay__multicol_spanner(data->props, l->column_flow, NULL);
+      l->child_sized = false;
+      if ((r = measure_children(data, step, l, &asked_child, error)) != GLAY_OK || asked_child) {
+        return r;
+      }
     }
   }
   /* A subgrid's items size its parent's tracks whatever contains its own size, as in browsers. */

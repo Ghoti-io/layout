@@ -131,6 +131,9 @@ static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord *
   for (size_t i = 0; i < o->refusal_count && r == GLAY_OK; i++) {
     r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, o->refusals[i].box, o->refusals[i].feature, o->refusals[i].step, error);
   }
+  if (r == GLAY_OK && k->spans) {
+    r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "column-span in a region with columns", "7.M4", error);
+  }
   if (r == GLAY_OK && elsewhere) {
     r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, k->box, "a divided region that does not end where it did undivided", "7.Z2b", error);
   }
@@ -870,6 +873,7 @@ static GLAY_Result fragment_ask(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Regio
     k->open = true;
     k->space = space;
   }
+  space.fragmentainer.spanners = k->columns && !k->spans; /* (to know whether there is one) */
   if (spared) {
     const GLAY_Unit least = glay_unit_from_raw(1, NULL);
     space.fragmentainer.block_offset = least;
@@ -891,6 +895,15 @@ static bool sticks_out(const GLAY_LayoutResult * res, GLAY_Unit height) {
   return glay_unit_cmp(glay_layout_result_outputs(res)->tallest_unbreakable, height) > 0 && flow_end(res, height);
 }
 
+/* The box that `t` goes on before; NULL: it goes on in one. */
+static const GLAY_Box * goes_on_before(const GLAY_BreakToken * t) {
+  while (t && !glay_break_token_before(t)) {
+    const size_t n = glay_break_token_child_count(t);
+    t = n ? glay_break_token_child(t, n - 1) : NULL;
+  }
+  return t ? glay_break_token_box(t) : NULL;
+}
+
 /* Lay out one more fragment of the flow in region `k`, onto the end of the feed; `column` as for fragment_ask(). `*full`: what comes next has no room
    in the region at all. */
 static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_RegionRecord * k, const GLAY_RegionRoom * room, size_t column,
@@ -898,6 +911,7 @@ static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Regi
   const size_t at = f->feed.count;
   const GLAY_Unit high = glay_unit_sub(room->height, column == SIZE_MAX || column ? glay_unit_zero() : room->before, NULL);
   GLAY_LayoutResult * res = NULL;
+  const GLAY_Box * spanner = NULL;
   bool again = true;
   GLAY_Result r = GLAY_OK;
   *full = false;
@@ -910,6 +924,14 @@ static GLAY_Result fragment_take(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Regi
     if (r != GLAY_OK) {
       return r;
     }
+    if (!again && !k->spans && glay__feed_token(&f->feed) && glay_break_token_cause(glay__feed_token(&f->feed)) == GLAY_BREAK_CAUSE_SPANNER) {
+      k->spans = again = true; /* it is refused, and what is here is laid out as if it did not span them */
+      spanner = goes_on_before(glay__feed_token(&f->feed));
+      glay__feed_keep(&f->feed, at);
+    }
+  }
+  if (spanner && goes_on_before(glay__feed_token(&f->feed)) == spanner) {
+    k->spans = false; /* it is not in this one */
   }
   /* (A fragment box is there because something was left over for it, and it takes some of that, as a column does.) */
   if (f->own || room->last || room->endless || !sticks_out(f->feed.held[at], high)) {
@@ -934,7 +956,7 @@ static GLAY_Result region_fill(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Region
   const size_t at = f->feed.count;
   bool full = false;
   GLAY_Result r = GLAY_OK;
-  k->over = false;
+  k->over = k->spans = false;
   if (!room->columns || room->endless) {
     r = fragment_take(c, f, k, room, SIZE_MAX, env, &full, error);
   }

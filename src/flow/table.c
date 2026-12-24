@@ -82,6 +82,7 @@ typedef struct TableBreakData {
   uint32_t open;
   uint32_t foot; /* whether the repeated footer has been in a fragment */
   const GLAY_Box * next; /* the box of `row`, or of its group; NULL where only cells go on */
+  uint32_t small; /* and of the header (1) and the footer (2), whether they are small enough to be repeated: find_repeated() */
 } TableBreakData;
 
 const GLAY_Box * glay__table_token_row(const GLAY_BreakToken * from) {
@@ -127,6 +128,7 @@ typedef struct GridBreak {
   size_t cells_cap;
   GLAY_Unit body;                 /* where the rows go on: after the header that is repeated here */
   uint32_t least;                 /* no break but a forced one is before this row or an earlier one: with nothing under it the header does not begin */
+  uint32_t small;                 /* TableBreakData::small */
   uint32_t head, foot;            /* the rows of the repeated header are those before `head`, the footer's those from `foot` on */
   bool head_here, foot_here;      /* and they are in this fragment besides its own rows */
   GLAY_Unit above, below;         /* what of the fragmentainer they take from the rows between them */
@@ -2798,7 +2800,8 @@ static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool wh
   sp->fragmentainer = space->fragmentainer;
   sp->placed = space->placed;
   sp->fragmentainer.block_offset = glay_unit_add(space->fragmentainer.block_offset, top, &l->clamped);
-  sp->fragmentainer.spanners = sp->fragmentainer.contained = false;
+  sp->fragmentainer.spanners = sp->fragmentainer.spanned = sp->fragmentainer.contained = false;
+  sp->fragmentainer.spanner = NULL;
   glay__fragmentainer_within(&sp->fragmentainer, &b->cloned, &l->clamped);
   if (at->row >= b->head && at->row < b->foot) {
     /* The rows have what is between the repeated header and footer. */
@@ -2830,7 +2833,6 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
   }
   absorb(l, glay_layout_result_deps(res));
   const size_t cell = b->list[l->cell++];
-  const GLAY_Fragment * f = glay_layout_result_fragment(res);
   hold(l, cell, res);
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
@@ -2841,14 +2843,6 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
   if (o->has_shortage && (!b->has_shortage || glay_unit_cmp(o->shortage, b->shortage) < 0)) {
     b->has_shortage = true;
     b->shortage = o->shortage;
-  }
-  if (glay__multicol_flow(glay_fragment_box(f))) {
-    /* (Its columns do not go on in the next fragmentainer, and it says of no break.) */
-    const GLAY_LogicalRect over = glay_fragment_overflow(f);
-    const GLAY_Unit low = glay_unit_max_of(tall_of(l, cell), glay_unit_add(over.offset.block_offset, over.size.block_size, &l->clamped));
-    if (glay_unit_cmp(glay_unit_add(cell_top(l, cell), low, &l->clamped), bottom_of(l)) > 0) {
-      return refuse(l, glay_fragment_box(f), "fragmentation of a multi-column container", "7.M3", error);
-    }
   }
   return GLAY_OK;
 }
@@ -3274,19 +3268,29 @@ static bool slice_here(const GLAY_FlowProps * props, GLAY_ModeStep * step, const
   return false;
 }
 
-/* Which of the two are repeated in fragmentainers of this size: those of at most a quarter of it, if rows have room between them. */
+/* Whether what is `tall` may be repeated in a fragmentainer that is `all` high, for its size: one that takes at most a quarter of it. `bit` is the
+   header's or the footer's in TableBreakData. "The height required to do so" is by css-tables-3 a part "of the page height", of each page. Of
+   columns that differ, as those in what is left of an outer fragmentainer do, it does not speak: that where the table begins decides (Chromium). */
+static bool small_enough(GLAY_ModeStep * step, GridBreak * b, GLAY_Unit tall, GLAY_Unit all, uint32_t bit) {
+  const bool given = b->from && glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_PAGE;
+  const bool small = given ? (b->was.small & bit) != 0 : (int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all);
+  b->small |= small ? bit : 0;
+  return small;
+}
+
+/* Which of the two are repeated in this fragmentainer: those small enough, if rows have room between them. */
 static void find_repeated(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l) {
   GridBreak * b = &l->brk;
   const uint32_t rows = l->columns.grid.rows;
   const GLAY_Unit all = glay_step_space(step)->fragmentainer.block_size;
   const GLAY_Unit within = glay_unit_sub(all, glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped);
-  b->head = 0;
+  b->head = b->small = 0;
   b->foot = rows;
   b->above = b->below = glay_unit_zero();
   if (!slice_here(props, step, l) && may_repeat(props, step, l, true)) {
     const GLAY_Unit tall = height_of(l, 0, l->groups[0].rows), takes = glay_unit_add(glay_unit_add(tall, row_spacing(l), &l->clamped), edge_again(l, true), &l->clamped);
     /* (Where a cell of it goes on itself, it is not over yet. And what is sliced has the whole page.) */
-    if ((int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all) && glay_unit_cmp(takes, within) < 0 &&
+    if (small_enough(step, b, tall, all, 1) && glay_unit_cmp(takes, within) < 0 &&
         !(b->from && (b->was.row < l->groups[0].rows || (b->open_count && b->open[0] < l->columns.grid.first_cell[l->groups[0].rows])))) {
       b->head = l->groups[0].rows;
       b->above = takes;
@@ -3295,7 +3299,7 @@ static void find_repeated(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gr
   if (!slice_here(props, step, l) && may_repeat(props, step, l, false)) {
     const uint32_t foot = l->group_first[l->columns.boxes.group_count - 1];
     const GLAY_Unit tall = height_of(l, foot, rows), takes = glay_unit_add(glay_unit_add(tall, row_spacing(l), &l->clamped), edge_again(l, false), &l->clamped);
-    if (foot > b->head && foot > b->first && (int64_t)glay_unit_to_raw(tall) * 4 <= glay_unit_to_raw(all) &&
+    if (small_enough(step, b, tall, all, 2) && foot > b->head && foot > b->first &&
         glay_unit_cmp(glay_unit_add(b->above, takes, &l->clamped), within) < 0) {
       b->foot = foot;
       b->below = takes;
@@ -3597,6 +3601,7 @@ static GLAY_Result break_mark(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit siz
     data.repeated = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.repeated, NULL), glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped));
     data.open = (uint32_t)b->out_count;
     data.foot = b->was.foot || b->foot_here;
+    data.small = b->small;
     n += b->out_count;
     init.data_size = sizeof data + b->out_count * sizeof(TableOpenCell);
     cells = n ? (GLAY_BreakToken **)take(a, n, sizeof(GLAY_BreakToken *)) : NULL;

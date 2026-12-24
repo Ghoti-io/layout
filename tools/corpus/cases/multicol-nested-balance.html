@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Multi-column containers in balanced columns, and balanced ones in columns</title>
+<meta name="spec" content="css-multicol-1 #cf">
+<meta name="assert" content="Multi-column containers in balanced columns, and balanced ones in columns">
+<meta name="fragments" content="o1 m1 d1 z1 o2 m2 d2 z2 o3 a3 m3 d3 z3 o4 a4 m4 d4 b4 z4 o5 m5 d05 d15 d25 d35 d45 d55 z5 o6 m6 d6 b6 z6 o7 m7 l7 z7 o8 m8 d8 z8 o9 m9 n9 d9 z9 o10 m10 n10 d10 z10 o11 m11 n11 d11 z11">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 320px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div class=m id="o1" style="columns:3;height:auto;column-fill:balance;"><div class=m id="m1" style="columns:2;"><div id="d1" style="height:300px;"></div></div></div><div id="z1" style="height:5px"></div></div>
+<div class="t"><div class=m id="o2" style="columns:3;height:auto;column-fill:balance;"><div class=m id="m2" style="columns:2;column-fill:balance;"><div id="d2" style="height:300px;"></div></div></div><div id="z2" style="height:5px"></div></div>
+<div class="t"><div class=m id="o3" style="columns:3;height:auto;column-fill:balance;"><div id="a3" style="height:40px;"></div><div class=m id="m3" style="columns:2;column-fill:balance;"><div id="d3" style="height:300px;"></div></div></div><div id="z3" style="height:5px"></div></div>
+<div class="t"><div class=m id="o4" style="columns:3;height:auto;column-fill:balance;"><div id="a4" style="height:40px;"></div><div class=m id="m4" style="columns:2;column-fill:balance;"><div id="d4" style="height:300px;"></div></div><div id="b4" style="height:40px;"></div></div><div id="z4" style="height:5px"></div></div>
+<div class="t"><div class=m id="o5" style="columns:3;height:auto;column-fill:balance;"><div class=m id="m5" style="columns:2;column-fill:balance;"><div id="d05" style="height:50px;contain:size;"></div><div id="d15" style="height:50px;contain:size;"></div><div id="d25" style="height:50px;contain:size;"></div><div id="d35" style="height:50px;contain:size;"></div><div id="d45" style="height:50px;contain:size;"></div><div id="d55" style="height:50px;contain:size;"></div></div></div><div id="z5" style="height:5px"></div></div>
+<div class="t"><div class=m id="o6" style="columns:2;height:auto;column-fill:balance;"><div class=m id="m6" style="columns:2;height:100px"><div id="d6" style="height:100px;"></div></div><div id="b6" style="height:50px;"></div></div><div id="z6" style="height:5px"></div></div>
+<div class="t"><div class=m id="o7" style="columns:3;height:auto;column-fill:balance;"><div class=m id="m7" style="columns:2;column-fill:balance;"><span id="l7">X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X<br>X</span></div></div><div id="z7" style="height:5px"></div></div>
+<div class="t"><div class=m id="o8" style="columns:3;height:auto;"><div class=m id="m8" style="columns:2;"><div id="d8" style="height:300px;"></div></div></div><div id="z8" style="height:5px"></div></div>
+<div class="t"><div class=m id="o9" style="columns:2;height:100px;"><div class=m id="m9" style="columns:2;"><div class=m id="n9" style="columns:2;"><div id="d9" style="height:500px;"></div></div></div></div><div id="z9" style="height:5px"></div></div>
+<div class="t"><div class=m id="o10" style="columns:2;height:100px;"><div class=m id="m10" style="columns:2;column-fill:balance;"><div class=m id="n10" style="columns:2;column-fill:balance;"><div id="d10" style="height:300px;"></div></div></div></div><div id="z10" style="height:5px"></div></div>
+<div class="t"><div class=m id="o11" style="columns:2;height:auto;column-fill:balance;"><div class=m id="m11" style="columns:2;column-fill:balance;"><div class=m id="n11" style="columns:2;column-fill:balance;"><div id="d11" style="height:40px;"></div></div></div></div><div id="z11" style="height:5px"></div></div>

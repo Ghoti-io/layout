@@ -33,6 +33,7 @@
 #include <ghoti.io/layout/length.h>
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "align.h"
@@ -76,6 +77,131 @@ GLAY_Box * glay__multicol_around(GLAY_Box * box) {
   return box && is_flow(box) ? glay_box_parent(box) : box;
 }
 
+/* ---- what spans the columns ---- */
+
+bool glay__column_span_all(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  return glay__is_keyword(glay__value_single(gmark_css_computed_root(style, props->column_span)), "all");
+}
+
+/* Whether what is directly in `box` is block-level. */
+static bool holds_blocks(const GLAY_Box * box) {
+  const GLAY_Mode * mode = glay_box_mode(box);
+  const GLAY_BlockModeData * data = mode && mode->step == glay__block_step ? (const GLAY_BlockModeData *)mode->ctx : NULL;
+  return data && !data->flex && !data->math && !glay__box_replaced(box) && !(data->inl && glay__inline_owner(data->inl, box));
+}
+
+/* Whether an inline box that `box` was split out of is a containing block for fixed-position boxes. */
+static bool split_in_fixed(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  for (const GLAY_Box * s = glay__box_split_in(box); s && glay_box_mode(s) && glay_box_mode(s)->step != glay__block_step; s = glay_box_parent(s)) {
+    if (!glay_box_anonymous(s)) {
+      bool absolute, fixed;
+      glay__oof_contains(props, s, true, &absolute, &fixed);
+      if (fixed) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/* "in the block formatting context of" the container, and "not inside" what is a containing block for fixed-position boxes: whether that is so of
+   what is in `box`, as far as it lies with `box`. What no break divides has no row of columns end in it. */
+static bool lets_span(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GMARK_CSS_Flow flow = gmark_css_computed_flow(glay__block_style_of(box));
+  bool absolute, fixed;
+  if (!glay__block_shares_context(box) || !holds_blocks(box) || glay__break_never(props, &flow, false, box) || split_in_fixed(props, box)) {
+    return false;
+  }
+  glay__oof_contains(props, box, false, &absolute, &fixed);
+  return !fixed;
+}
+
+/* The flow that `box` spans the columns of, if it is in any: a container's column flow, or the root of a named flow. NULL: it spans none. */
+static const GLAY_Box * spans_in(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  if ((glay_box_anonymous(box) && !glay__table_wrapper(box)) || !glay__column_span_all(props, glay__block_style_of(box)) ||
+      glay__box_floats(box) || glay__box_out_of_flow(box) || glay__box_legend(box) || split_in_fixed(props, box)) {
+    return NULL;
+  }
+  for (const GLAY_Box * p = glay_box_parent(box); p; p = glay_box_parent(p)) {
+    if (is_flow(p) || glay__box_flow_root(p)) {
+      return p;
+    }
+    if (!lets_span(props, p)) {
+      return NULL;
+    }
+  }
+  return NULL;
+}
+
+bool glay__multicol_spans(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GLAY_Box * flow = spans_in(props, box);
+  const GLAY_Box * around = flow && is_flow(flow) ? glay_box_parent(flow) : NULL;
+  return around && holds_blocks(flow) && glay__multicol_on(props, glay__block_style_of(around));
+}
+
+bool glay__multicol_spans_region(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GLAY_Box * flow = spans_in(props, box);
+  return flow && !is_flow(flow);
+}
+
+/* The first box in `flow`, in the tree's order, that spans its columns: from `at` on, or, unless `inside`, from what follows that; NULL: none does. */
+static const GLAY_Box * spanner_from(const GLAY_FlowProps * props, const GLAY_Box * flow, const GLAY_Box * at, bool inside) {
+  for (const GLAY_Box * b = at;;) {
+    const GLAY_Box * next = NULL;
+    if (inside && b != flow && glay__multicol_spans(props, b)) {
+      return b;
+    }
+    if (inside && holds_blocks(b) && (b == flow || (!glay__box_floats(b) && !glay__box_out_of_flow(b) && glay__block_shares_context(b)))) {
+      next = glay_box_first_child(b);
+    }
+    while (!next) {
+      if (b == flow) {
+        return NULL;
+      }
+      next = glay_box_next_sibling(b);
+      b = next ? b : glay_box_parent(b);
+    }
+    b = next;
+    inside = true;
+  }
+}
+
+const GLAY_Box * glay__multicol_spanner(const GLAY_FlowProps * props, const GLAY_Box * flow, const GLAY_Box * after) {
+  return spanner_from(props, flow, after ? after : flow, !after);
+}
+
+/* The box that spans the columns and is what a flow that goes on from `t` has next: NULL where something before it is still to be laid out,
+   which is what `t` goes on with first, and where there is none. */
+static const GLAY_Box * spanner_next(const GLAY_BreakToken * t) {
+  while (t && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_SPANNER) {
+    if (glay_break_token_before(t)) {
+      return glay_break_token_box(t);
+    }
+    t = glay_break_token_child_count(t) ? glay_break_token_child(t, 0) : NULL; /* (a flow beside this one, a float say, ends in the columns first) */
+  }
+  return NULL;
+}
+
+/* Whether `box` is the root of a flow other than `flow`. */
+static bool own_flow(const GLAY_Box * flow, const GLAY_Box * box) {
+  return box != flow && (is_flow(box) || glay__box_flow_root(box));
+}
+
+/* The first that the flow has still before it where it goes on from `t`: NULL for its start. `spanned`: past the one `t` is before. */
+static const GLAY_Box * spanner_after(const GLAY_FlowProps * props, const GLAY_Box * flow, const GLAY_BreakToken * t, bool spanned) {
+  const GLAY_Box * done = spanned ? spanner_next(t) : NULL;
+  if (done) {
+    return spanner_from(props, flow, done, false);
+  }
+  /* (What a region goes on with is of a flow that is elsewhere in the tree, and a container in these columns with a flow of its own: nothing in
+     either spans these.) */
+  while (t && glay_break_token_child_count(t) && !own_flow(flow, glay_break_token_box(glay_break_token_child(t, 0)))) {
+    t = glay_break_token_child(t, 0);
+  }
+  /* (Of a box whose content has ended, and only its height is left, what is in it has been.) */
+  return spanner_from(props, flow, t ? glay_break_token_box(t) : flow, !t || glay_break_token_before(t) || !glay_break_token_finished(t));
+}
+
 /* ---- the columns ---- */
 
 struct GLAY_Multicol {
@@ -87,8 +213,9 @@ struct GLAY_Multicol {
   bool set;                 /* those above are known */
   bool finding;             /* the content is laid out with no limit, to find its tallest column: `tallest` so far */
   bool limited;             /* the columns are `height` high; else there is one, as high as its content */
-  /* `continue: discard`: nothing of the flow is rendered after the last of the `count` columns. */
+  /* `continue: discard`: nothing of the flow is rendered after the last of the `count` columns, but where an outer context has made it that. */
   bool discards;
+  bool cut;                 /* which is known of one in what is left of an outer fragmentainer: it is laid out as the last */
   uint32_t lines;           /* a region break is forced after so many (UINT32_MAX: `max-lines` forces none) */
   bool marked;              /* the last column is laid out with the block overflow ellipsis on its last line, where it is to have it: */
   uint32_t marked_line;     /* the line of it, of those counted, */
@@ -99,6 +226,28 @@ struct GLAY_Multicol {
   int64_t passed_short;     /* for want of so much, at the least; 0: of none said */
   GLAY_Balance balance;
   GLAY_Unit tallest, height, most;
+  /* In a fragmentainer of an outer context: "the multi-column line" ends where that does, and the rest is in another one in the next (8.2). */
+  bool over;                /* nothing of the flow is left for this fragment of the container */
+  bool bounded;             /* what is left of the outer fragmentainer limits the columns, not the container's own height; */
+  bool filling;             /* they are tried at that height first: only what then ends in them is balanced */
+  bool stops;               /* the flow goes on in the next fragmentainer, though not all columns there may be are used */
+  GLAY_BreakAppeal poorest; /* of the breaks in the row that were kept, there being none better */
+  bool ruled;               /* a column breaks against a rule, or holds an undivided box taller than itself */
+  /* "A multi-column line ... is ended by a spanner": the columns are in rows, one under another, and between them what spans the columns, each
+     a child of the container's. This is the row in hand. */
+  const GLAY_Box * spanner; /* what ends it, by the tree; NULL: it is the last */
+  GLAY_BreakToken * from;   /* where the flow goes on in it; a reference; NULL: at its start */
+  bool spanned;             /* which is after a box that spans the columns */
+  bool follows;             /* or a row that is */
+  bool spanning;            /* and that box is being laid out, */
+  bool slice;               /* or only what overflows one that has ended in an earlier fragmentainer: it is beside what follows that */
+  const GLAY_Box ** above;  /* the positioned boxes that began in a row above it and go on in it, by address: they make it no higher */
+  size_t above_count;
+  GLAY_BreakWish wish;      /* what break is asked for before that */
+  GLAY_Unit top;            /* where the row starts in the content box */
+  bool trial;               /* no room is left for it: whether there is anything to put in it is to be found */
+  GLAY_ColumnRow * rows;    /* those so far, for the gaps in them */
+  size_t row_count, row_cap;
   GLAY_Feed feed;           /* the fragments so far */
   GLAY_WrapContext * wrap;  /* what the one asked for wraps around */
 };
@@ -111,6 +260,9 @@ void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m) {
   if (m) {
     glay__feed_free(&m->feed, a);
     glay__wrap_unref(m->wrap);
+    glay_break_token_unref(m->from);
+    a->free_fn(a->ctx, m->rows);
+    a->free_fn(a->ctx, (void *)m->above);
     a->free_fn(a->ctx, m);
   }
 }
@@ -217,15 +369,78 @@ bool glay__block_height_limit(BlockLocal * l, GLAY_Unit * out) {
   return l->has_max;
 }
 
+static int by_address(const void * a, const void * b) {
+  const uintptr_t x = (uintptr_t)*(const GLAY_Box * const *)a, y = (uintptr_t)*(const GLAY_Box * const *)b;
+  return (x > y) - (x < y);
+}
+
+/* Whether `box` is a positioned one that began in a row above. */
+static bool is_above(const GLAY_Multicol * m, const GLAY_Box * box) {
+  return m->above_count && bsearch(&box, m->above, m->above_count, sizeof *m->above, by_address) != NULL;
+}
+
+/* The positioned boxes that go on after `t`: into `m->above`, or with `all` whether each is there and no other is still to begin. */
+static GLAY_Result above_read(BlockLocal * l, GLAY_Multicol * m, const GLAY_BreakToken * t, bool * all, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  const GLAY_BreakToken ** stack = NULL;
+  size_t count = 0, cap = 0, room = 0;
+  GLAY_Result r = GLAY_OK;
+  while (t && r == GLAY_OK) {
+    const size_t n = glay_break_token_child_count(t);
+    const GLAY_Box * box;
+    if (all) {
+      *all = *all && !glay__positioned_awaits(t);
+    }
+    for (size_t i = 0; r == GLAY_OK && (box = glay__positioned_open(t, i)) != NULL; i++) {
+      if (all) {
+        *all = *all && is_above(m, box);
+      }
+      else {
+        if (m->above_count == room) {
+          const size_t more = room ? room * 2 : 4;
+          const GLAY_Box ** grown = (const GLAY_Box **)a->realloc_fn(a->ctx, (void *)m->above, more * sizeof *grown);
+          if (!grown) {
+            r = multicol_oom(error);
+            break;
+          }
+          m->above = grown;
+          room = more;
+        }
+        m->above[m->above_count++] = box;
+      }
+    }
+    if (r == GLAY_OK && n > cap - count) {
+      const size_t more = cap * 2 > count + n ? cap * 2 : count + n;
+      const GLAY_BreakToken ** grown = (const GLAY_BreakToken **)a->realloc_fn(a->ctx, (void *)stack, more * sizeof *grown);
+      if (!grown) {
+        r = multicol_oom(error);
+        break;
+      }
+      stack = grown;
+      cap = more;
+    }
+    for (size_t i = 0; r == GLAY_OK && i < n; i++) {
+      stack[count++] = glay_break_token_child(t, i);
+    }
+    t = count && (!all || *all) ? stack[--count] : NULL;
+  }
+  a->free_fn(a->ctx, (void *)stack);
+  if (!all && m->above_count > 1) {
+    qsort(m->above, m->above_count, sizeof *m->above, by_address);
+  }
+  return r;
+}
+
 /* How far down the content of `f`, a fragment of the column flow, reaches, what overflows a box in it with it, and with `positioned` what a
-   box in it contains that is out of the flow: the boxes in one that is not divided are its own. */
+   box in it contains that is out of the flow: the boxes in one that is not divided are its own. Not what is left of one that began
+   above the box that spans the columns before this row, which makes the row no higher (both browsers). */
 typedef struct Reached {
   const GLAY_Fragment * f;
   GLAY_Unit top;
   size_t next;
 } Reached;
 
-static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positioned, GLAY_Unit * out, GLAY_Error * error) {
+static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positioned, const GLAY_Multicol * m, GLAY_Unit * out, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
   const GLAY_FlowProps * props = l->data->props;
   Reached * stack = NULL;
@@ -247,6 +462,9 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
     const bool own = box != NULL; /* else a line */
     GLAY_Unit top = glay_unit_add(at.top, glay_fragment_child_offset(at.f, i).block_offset, &l->clamped);
     if (own && ((!positioned && glay__box_out_of_flow(box)) || glay_fragment_child_suppressed(at.f, i))) {
+      continue;
+    }
+    if (own && is_above(m, box)) {
       continue;
     }
     if (own && !glay_box_anonymous(box)) {
@@ -289,12 +507,64 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
 
 /* The last column there may be takes everything that is left, and overflows. */
 static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m) {
-  return m->limited && !m->trying && (uint64_t)m->feed.count + 1 >= glay_step_limits(step)->max_columns;
+  return m->limited && !m->trying && !m->bounded && (uint64_t)m->feed.count + 1 >= glay_step_limits(step)->max_columns;
 }
 
-/* The flow is laid out, as far as it is rendered. */
-static bool flow_ended(const GLAY_Multicol * m) {
-  return glay__feed_ended(&m->feed) || (m->discards && !m->feed.again && (uint64_t)m->feed.count >= m->count);
+/* The flow goes on in the next fragmentainer: from `t`, or from its start where that is NULL. */
+static GLAY_Result outside_stop(GLAY_ModeStep * step, BlockLocal * l, const GLAY_BreakToken * t, GLAY_BreakAppeal appeal, GLAY_BreakWish wish,
+    GLAY_Error * error) {
+  BlockBreak * b = &l->brk;
+  l->multicol_goes_on.begun = t != NULL;
+  l->multicol_goes_on.follows = l->multicol->follows;
+  l->multicol_goes_on.spanned = t != NULL && t == l->multicol->from && l->multicol->spanned;
+  b->mode_data = &l->multicol_goes_on;
+  b->mode_size = sizeof l->multicol_goes_on;
+  b->mode_forced = wish.force != 0;
+  b->mode_wish = wish;
+  b->stopped = b->exact = true;
+  glay__block_break_took(glay_step_space(step), l, appeal, wish.force != 0, NULL);
+  return t ? glay__block_break_beside(l, t, error) : GLAY_OK;
+}
+
+/* What `w`, in the columns of a container, asks for of the contexts around it. */
+static GLAY_BreakWish wish_outside(GLAY_BreakWish w) {
+  const uint8_t own = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_COLUMN);
+  w.force = (uint8_t)((w.force & ~(own | GLAY_BREAK_COLUMN_AROUND | GLAY_BREAK_NEAREST)) | (w.force & GLAY_BREAK_COLUMN_AROUND ? own : 0));
+  w.avoid = (uint8_t)((w.avoid & ~(own | GLAY_BREAK_COLUMN_AROUND)) | (w.avoid & GLAY_BREAK_COLUMN_AROUND ? own : 0));
+  return w;
+}
+
+/* The contexts around the columns of a container in `outer`, as bits. */
+static uint8_t enclosing(const GLAY_Fragmentainer * outer, GLAY_FragmentationKind own) {
+  const bool columns = own == GLAY_FRAGMENTATION_COLUMN && outer->kind == GLAY_FRAGMENTATION_COLUMN;
+  return (uint8_t)((outer->enclosing & ~GLAY_BREAK_COLUMN_AROUND) | GLAY_FRAGMENTATION_BIT(outer->kind) | (columns ? GLAY_BREAK_COLUMN_AROUND : 0));
+}
+
+/* What a break that ends the last column forces of the contexts around the container, a page say; 0: nothing. */
+static uint8_t forced_outside(const BlockLocal * l, const GLAY_Multicol * m) {
+  const GLAY_FragmentationKind own = glay__multicol_on(l->data->props, glay__block_style_of(l->box)) ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION;
+  const GLAY_BreakToken * t = l->brk.on && !m->feed.again ? glay__feed_token(&m->feed) : NULL;
+  return !m->feed.count || !t || glay_break_token_cause(t) != GLAY_BREAK_CAUSE_FORCED ? 0
+      : (uint8_t)(glay_break_token_wish(t).force & enclosing(&l->brk.within, own) &
+                     ~GLAY_FRAGMENTATION_BIT(own));
+}
+
+/* What is to be in this row of columns is all in those so far. */
+static bool row_ended(const BlockLocal * l, const GLAY_Multicol * m) {
+  return glay__feed_ended(&m->feed) || (m->feed.count && !m->feed.again && spanner_next(glay__feed_token(&m->feed))) || forced_outside(l, m);
+}
+
+/* The flow is laid out, as far as it is rendered here. */
+static bool flow_ended(const BlockLocal * l, const GLAY_Multicol * m) {
+  return m->stops || row_ended(l, m) || ((m->discards || (m->bounded && !m->finding && !m->trying)) && !m->feed.again && (uint64_t)m->feed.count >= m->count);
+}
+
+/* Whether what of the flow is left after the last column is not rendered: "breaks applying to other fragmentation contexts (such as pagination of
+   this box itself) do not cause any content to be discarded" (CSS Overflow 4). */
+static bool discards_rest(const BlockLocal * l, const GLAY_Multicol * m) {
+  const GLAY_BreakToken * t = glay__feed_token(&m->feed);
+  return m->discards && t && !forced_outside(l, m) && glay_break_token_cause(t) != GLAY_BREAK_CAUSE_SPANNER &&
+      (!m->bounded || glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED);
 }
 
 /* Whether `f` is an anonymous block that has only line boxes "treated as not existing". */
@@ -348,15 +618,17 @@ static bool ends_with_line(const BlockLocal * l, const GLAY_Fragment * f) {
 /* The used count is of regions: whether the last of them is to be laid out once more, for its ellipsis; not while a height is looked for. */
 static bool mark_wanted(const BlockLocal * l, GLAY_Multicol * m) {
   const GLAY_LayoutResult * res = m->feed.count ? m->feed.held[m->feed.count - 1] : NULL;
-  if (!m->discards || m->marked || m->trying || (m->balanced && m->finding) || !flow_ended(m) || !glay__feed_token(&m->feed) || !ends_with_line(l, glay_layout_result_fragment(res))) {
+  if (!discards_rest(l, m) || m->marked || m->trying || (m->balanced && m->finding) || !flow_ended(l, m) || !ends_with_line(l, glay_layout_result_fragment(res))) {
     return false;
   }
   m->marked_line = m->lines - glay_layout_result_outputs(res)->clamp.lines;
   return m->marked_line > 0;
 }
 
-static GLAY_LogicalOffset columns_origin(BlockLocal * l) {
-  const GLAY_LogicalOffset at = {glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped), glay__block_content_block_start(l)};
+/* Where the columns of the row start. */
+static GLAY_LogicalOffset columns_origin(BlockLocal * l, const GLAY_Multicol * m) {
+  const GLAY_LogicalOffset at = {glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped),
+      glay_unit_add(glay__block_content_block_start(l), m->top, &l->clamped)};
   return at;
 }
 
@@ -379,7 +651,7 @@ static void columns_spread(const BlockLocal * l, const GLAY_Multicol * m, size_t
 static GLAY_Result column_tell(const GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
   const uint64_t most = glay_step_limits(step)->max_columns;
   const size_t k = (uint64_t)m->feed.count < most ? m->feed.count : (size_t)most - 1;
-  GLAY_LogicalRect rect = {columns_origin(l), {m->width, m->limited ? m->height : glay_unit_zero()}};
+  GLAY_LogicalRect rect = {columns_origin(l, m), {m->width, m->limited ? m->height : glay_unit_zero()}};
   int64_t lead, between;
   for (size_t i = k; i < m->feed.count; i++) {
     rect.offset.block_offset = glay_unit_add(rect.offset.block_offset,
@@ -404,14 +676,24 @@ static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multico
   GLAY_Result r;
   glay__child_space(&l->flow, m->width, &l->child_percent_block, &l->child_available_block, m->width, space->environment, &l->scrollport,
       &l->child_space);
+  if (!m->feed.placed) {
+    m->feed.placed = glay__placed_ref(l->columns_placed ? l->columns_placed : space->placed); /* what an outer flow has found of boxes in this one */
+  }
   if ((m->finding || m->limited) &&
       (r = glay__feed_enter(&m->feed, &l->child_space, glay__multicol_on(l->data->props, glay__block_style_of(l->box)) ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION, m->height, m->finding || takes_rest(step, m),
-           (uint8_t)(space->fragmentainer.enclosing | GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind)), glay_step_limits(step), error)) != GLAY_OK) {
+           enclosing(&space->fragmentainer, glay__multicol_on(l->data->props, glay__block_style_of(l->box)) ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION), glay_step_limits(step), error)) != GLAY_OK) {
     return r;
+  }
+  if (m->finding || m->limited) {
+    l->child_space.fragmentainer.spanned = m->spanned && !m->feed.count;
+    l->child_space.fragmentainer.spanners = m->spanner || l->child_space.fragmentainer.spanned;
+    l->child_space.fragmentainer.spanner = m->spanner;
+    l->child_space.fragmentainer.before_spanner = m->spanner != NULL;
+    l->child_space.fragmentainer.after_spanner = m->follows;
   }
   if (m->discards && (m->finding || m->limited)) {
     const bool last = (uint64_t)m->feed.count + 1 == m->count, marked = m->marked && last;
-    l->child_space.fragmentainer.discards = last;
+    l->child_space.fragmentainer.discards = last && (!m->bounded || m->cut);
     l->child_space.line_clamp.active = l->child_space.line_clamp.breaks = true;
     l->child_space.line_clamp.lines = marked ? m->marked_line : m->lines;
     l->child_space.line_clamp.ellipsis = marked;
@@ -475,7 +757,7 @@ static GLAY_Result balance_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   for (size_t i = 0; r == GLAY_OK && i < m->feed.count; i++) {
     GLAY_Unit one;
     /* What is positioned in the columns is content that they are to hold, in both browsers; the text does not say. */
-    r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, &one, error);
+    r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, m, &one, error);
     reach[i] = r == GLAY_OK ? glay_unit_to_raw(one) : 0;
     if (i && glay_break_token_positioned(glay_fragment_break_token(glay_layout_result_fragment(m->feed.held[i - 1])))) {
       /* The flow has ended: this is beside it, in columns that it may need too, so it is no piece to share out. */
@@ -501,11 +783,21 @@ static GLAY_Result balance_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   return r;
 }
 
-/* A column was laid out at a height that is tried. `*again`: the content starts anew, at another or for good. */
+/* A column was laid out at a height that is tried. `*again`: the content starts anew, at another or for good. (What is only left of positioned
+   boxes from a row above goes on in columns past the used count, and is no reason for higher ones.) */
 static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * again, GLAY_Error * error) {
   const uint64_t most = glay_step_limits(step)->max_columns, columns = m->count < most ? m->count : most;
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(m->feed.held[m->feed.count - 1]);
-  const bool open = glay__feed_token(&m->feed) != NULL;
+  const GLAY_BreakToken * token = glay__feed_token(&m->feed);
+  bool open = token && !row_ended(l, m);
+  if (open && m->above_count && (uint64_t)m->feed.count >= columns && glay_break_token_positioned(token)) {
+    bool only = true;
+    const GLAY_Result r = above_read(l, m, token, &only, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    open = !only;
+  }
   /* "while honoring forced breaks, 'widows' and 'orphans', and other properties": but `widows` that cannot be met beside `orphans` makes no
      column higher in either browser. Nor does it where the first column ends and it has no room in one so low; past that it does in
      Chromium. */
@@ -538,7 +830,7 @@ static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
       if (of->has_shortage && (!lack.shortage || glay_unit_to_raw(of->shortage) < lack.shortage)) {
         lack.shortage = glay_unit_to_raw(of->shortage);
       }
-      lack.anywhere = lack.anywhere || of->cut_anywhere || (!of->has_shortage && t && glay_break_token_cause(t) != GLAY_BREAK_CAUSE_FORCED);
+      lack.anywhere = lack.anywhere || of->cut_anywhere || (!of->has_shortage && t && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_ROOM);
     }
     if (m->balance.tries >= glay_step_limits(step)->max_restarts) {
       return glay__block_fail(error, GLAY_ERR_LIMIT, "Columns were balanced more often than the restart limit", "max_restarts");
@@ -549,40 +841,76 @@ static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   return GLAY_OK;
 }
 
-/* The gaps between the `columns`, as high as those are. */
-static GLAY_Result columns_gaps(BlockLocal * l, const GLAY_Multicol * m, size_t columns, GLAY_LogicalOffset origin, int64_t lead, int64_t between,
-    GLAY_Unit high, GLAY_Error * error) {
-  const GLAY_Allocator * a = l->allocator;
-  const GLAY_GapSpan along = {origin.block_offset, glay_unit_add(origin.block_offset, high, &l->clamped)};
-  GLAY_FragmentGaps * gaps = NULL;
-  GLAY_GapSpan * spans = NULL;
-  GLAY_Result r;
-  if (columns > 1 && !(spans = (GLAY_GapSpan *)a->malloc_fn(a->ctx, (columns - 1) * sizeof *spans))) {
-    return multicol_oom(error);
-  }
-  for (size_t k = 0; k + 1 < columns; k++) {
-    const int64_t end = column_start(m, k) + (int64_t)k * between + lead + glay_unit_to_raw(m->width);
-    const int64_t start = column_start(m, k + 1) + (int64_t)(k + 1) * between + lead;
-    spans[k].start = glay_unit_add(origin.inline_offset, glay_unit_from_raw(end, &l->clamped), &l->clamped);
-    spans[k].end = glay_unit_add(origin.inline_offset, glay_unit_from_raw(start, &l->clamped), &l->clamped);
-  }
-  if ((r = glay__gaps_columns(a, spans, columns ? columns - 1 : 0, along, &gaps, error)) == GLAY_OK) {
-    glay__fragment_builder_set_gaps(l->builder, gaps);
-  }
-  a->free_fn(a->ctx, spans);
-  return r;
+/* Where the gap after column `k` of a row is, across the columns. */
+static GLAY_GapSpan gap_where(const void * ctx, const GLAY_ColumnRow * row, size_t k) {
+  BlockLocal * l = (BlockLocal *)glay__mutable(ctx);
+  const GLAY_Multicol * m = l->multicol;
+  const GLAY_Unit first = glay_unit_add(l->border.inline_start, l->padding.inline_start, &l->clamped);
+  const int64_t end = column_start(m, k) + (int64_t)k * row->between + row->lead + glay_unit_to_raw(m->width);
+  const int64_t start = column_start(m, k + 1) + (int64_t)(k + 1) * row->between + row->lead;
+  return (GLAY_GapSpan){glay_unit_add(first, glay_unit_from_raw(end, &l->clamped), &l->clamped),
+                        glay_unit_add(first, glay_unit_from_raw(start, &l->clamped), &l->clamped)};
 }
 
-/* All fragments are there: put them side by side. */
-static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+/* Note a row for the gaps in it. */
+static GLAY_Result row_note(BlockLocal * l, GLAY_Multicol * m, GLAY_ColumnRow row, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  if (m->row_count == m->row_cap) {
+    const size_t cap = m->row_cap > SIZE_MAX / (2 * sizeof row) ? 0 : m->row_cap ? m->row_cap * 2 : 2;
+    GLAY_ColumnRow * grown = cap ? (GLAY_ColumnRow *)a->realloc_fn(a->ctx, m->rows, cap * sizeof *grown) : NULL;
+    if (!grown) {
+      return multicol_oom(error);
+    }
+    m->rows = grown;
+    m->row_cap = cap;
+  }
+  m->rows[m->row_count++] = row;
+  return GLAY_OK;
+}
+
+/* Whether the row ends before a box that spans the columns and has nothing in it: such boxes meet, or the first starts the container. `*parts`: a
+   box that is around both would have an empty fragment there, which it has not. */
+static bool row_empty(const GLAY_Multicol * m, bool * parts) {
+  const GLAY_LayoutResult * res = m->feed.held[0];
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  bool around = false;
+  *parts = false;
+  if (m->feed.count != 1 || !spanner_next(glay_fragment_break_token(f)) || glay_unit_to_raw(glay_fragment_size(f).block_size)) {
+    return false;
+  }
+  while (glay_fragment_child_count(f)) {
+    const GLAY_Fragment * k = glay_fragment_child(f, 0);
+    const GLAY_BreakToken * t = glay_fragment_break_token(k);
+    if (glay_fragment_child_count(f) > 1 || !t || glay_break_token_cause(t) != GLAY_BREAK_CAUSE_SPANNER || glay_fragment_part(k) != GLAY_FRAGMENT_CONTINUED) {
+      return false;
+    }
+    around = true;
+    f = k;
+  }
+  *parts = around && !glay_layout_result_outputs(res)->out_of_flow_count;
+  return true;
+}
+
+/* Whether the columns are as high as what is in them, and not as the container says. */
+static bool high_by_content(const BlockLocal * l, const GMARK_CSS_Computed_Style * style) {
+  return glay__multicol_on(l->data->props, style) && (l->cell || l->content_block.kind != GLAY_SIZE_DEFINITE);
+}
+
+/* All fragments of a row are there: put them side by side. `last`: no row is under it. */
+static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool last, GLAY_Error * error) {
   const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
   const uint64_t most = glay_step_limits(step)->max_columns;
   const size_t columns = (uint64_t)m->feed.count < most ? m->feed.count : (size_t)most;
   const GLAY_Unit zero = glay_unit_zero();
-  const GLAY_LogicalOffset origin = columns_origin(l);
+  const GLAY_LogicalOffset origin = columns_origin(l, m);
   GLAY_Unit high = zero, stacked = zero;
   int64_t lead, between;
   GLAY_Result r;
+  bool parts;
+  const bool empty = row_empty(m, &parts);
+  if (parts) {
+    return glay__block_refusals_take(l->allocator, l, m->feed.held[0], error);
+  }
   columns_spread(l, m, columns, &lead, &between);
   if (glay__block_wraps(l) && m->justified && columns > m->count) {
     /* Those past the used count move the others, which were told of a place without them. */
@@ -636,89 +964,465 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
       }
     }
   }
-  if (m->balanced) {
-    high = glay_unit_max_of(high, m->height); /* what margins and gaps lost at the breaks is left at the end of the columns */
+  if (m->balanced || (m->spanned && glay_unit_to_raw(m->tallest))) {
+    /* What margins and gaps lost at the breaks is left at the end of the columns, and what overflows a box in them is in them. */
+    high = glay_unit_max_of(high, m->height);
   }
   else if (glay__multicol_on(l->data->props, style)) {
     /* "Out-of-flow descendants of a multi-column container do affect ... the block-size of the multi-column container", and what
-       overflows a box in the columns does in both browsers. */
+       overflows a box in the columns does in both browsers: also of a box that ended in an earlier fragmentainer (Chromium). */
     for (size_t i = 0; i < m->feed.count; i++) {
       GLAY_Unit reach;
-      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, &reach, error)) != GLAY_OK) {
+      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, m, &reach, error)) != GLAY_OK) {
         return r;
       }
       high = glay_unit_max_of(high, m->limited ? glay_unit_min_of(reach, m->height) : reach);
     }
   }
+  if (!last && m->capped) {
+    high = glay_unit_min_of(high, m->height); /* what no break divides overflows columns that the container lets be no higher (Chromium) */
+  }
+  if (l->brk.on && !l->brk.within.endless && m->feed.count <= columns && high_by_content(l, style)) {
+    /* What no break divides and has no room in the outer fragmentainer overflows the columns, and they are no higher for it. */
+    high = glay_unit_min_of(high, glay_unit_max_of(glay_unit_sub(glay__block_break_left(l), m->top, &l->clamped), zero));
+  }
   l->child = NULL;
-  l->columns_used = glay__multicol_on(l->data->props, style) ? m->count : 0;
-  l->pos = high;
+  if (empty) {
+    return GLAY_OK; /* the margins of what spans the columns before and after it adjoin */
+  }
+  l->pos = glay_unit_add(m->top, high, &l->clamped);
+  memset(&l->strut, 0, sizeof l->strut);
   l->placed = true;
   l->leading = false;
   if (glay__gaps_wanted(l->data->props, style)) {
-    return columns_gaps(l, m, columns, origin, lead, between, l->content_block.kind == GLAY_SIZE_DEFINITE && !l->cell ? l->content_block.value : high, error);
+    if (last && l->content_block.kind == GLAY_SIZE_DEFINITE && !l->cell) {
+      /* The columns of the last row are as high as the container is, in this fragmentainer. */
+      GLAY_Unit rest = glay_unit_sub(l->content_block.value, m->top, &l->clamped);
+      if (l->brk.on && !l->brk.within.endless) {
+        rest = glay_unit_min_of(rest, glay_unit_sub(glay__block_break_left(l), m->top, &l->clamped));
+      }
+      high = glay_unit_max_of(rest, high);
+    }
+    return !glay_unit_to_raw(high) ? GLAY_OK : row_note(l, m, (GLAY_ColumnRow){{origin.block_offset, glay_unit_add(origin.block_offset, high, &l->clamped)}, lead, between, columns}, error);
   }
   return GLAY_OK;
 }
 
-/* The flow has ended: what begins in an earlier column than knew of it is laid out from that one on. */
-static GLAY_Result placed_again(BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
-  size_t from;
-  const GLAY_Result r = glay__feed_placed(&m->feed, l->allocator, &from, error);
-  if (r == GLAY_OK) {
+/* ---- in a fragmentainer of an outer context ---- */
+
+/* The next box in which the container goes on besides its columns: the rest of those that span the columns, which are in order, and the last of
+   which may be before the flow goes on. Whether there is one: it is the container's child then. */
+static bool spanner_resume(BlockLocal * l, GLAY_Multicol * m) {
+  const GLAY_BreakToken * t = l->brk.from;
+  for (; t && l->brk.at < glay_break_token_child_count(t); l->brk.at++) {
+    const GLAY_BreakToken * k = glay_break_token_child(t, l->brk.at);
+    if (glay_break_token_box(k) != l->column_flow) {
+      m->spanning = true;
+      m->slice = glay_break_token_ended(k);
+      l->child = glay_break_token_box(k);
+      glay__block_break_at(l);
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Where the container goes on, after the fragmentainers before this one. */
+static GLAY_Result outside_resume(BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const GLAY_BreakToken * t = l->brk.from;
+  MulticolBreakData was;
+  size_t size;
+  const void * data = glay_break_token_data(t, &size);
+  m->over = size == sizeof(BlockBreakData);
+  if (m->over) {
+    spanner_resume(l, m); /* (its columns do not) */
+    return GLAY_OK;
+  }
+  if (size != sizeof was) {
+    return glay__block_fail(error, GLAY_ERR_INTERNAL, "A multi-column container was resumed from another mode's break token", NULL);
+  }
+  memcpy(&was, data, sizeof was);
+  m->spanned = was.spanned != 0;
+  m->follows = was.follows != 0;
+  m->lines = was.lines;
+  for (size_t i = 0; was.begun && i < glay_break_token_child_count(t); i++) {
+    const GLAY_BreakToken * k = glay_break_token_child(t, i);
+    if (glay_break_token_box(k) == l->column_flow) {
+      m->from = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(k));
+    }
+  }
+  spanner_resume(l, m);
+  return GLAY_OK;
+}
+
+/* The height the row may have in what is left of the outer fragmentainer. `*stops`: it is not in this one. */
+static void outside_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * stops) {
+  const GLAY_BreakPoint * at = glay_step_space(step)->stop_at;
+  if (!l->brk.within.endless) {
+    const GLAY_Unit left = glay_unit_max_of(glay_unit_sub(glay__block_break_left(l), m->top, &l->clamped), glay_unit_zero());
+    m->bounded = !m->limited || glay_unit_cmp(left, m->height) < 0;
+    if (m->bounded) {
+      m->height = left;
+      m->limited = m->filling = true;
+      m->trial = l->brk.placed && glay_unit_cmp(left, glay_unit_zero()) == 0;
+      *stops = !l->brk.from && !l->brk.placed && glay_unit_cmp(left, glay_unit_zero()) == 0; /* (no room below the container's start edges) */
+    }
+  }
+  if (at && glay_break_point_box(at) == l->box && glay_break_point_place(at) == GLAY_BREAK_BEFORE_CHILD && glay_break_point_index(at) == l->brk.index) {
+    /* A better break than a poor one in the row was not to be had, if it is the first (row_judge()). */
+    m->ruled = !l->brk.placed;
+    *stops = *stops || l->brk.placed;
+  }
+}
+
+/* A column was laid out in what is left of the outer fragmentainer. Where it breaks against a rule, or holds an undivided box taller than
+   itself, and the next fragmentainer would have more room, the flow goes on there: "a break before it", as anywhere. The first column has none
+   before it in the row, so the row does, and where nothing is above that the container (`*moves`). Once a row has such a break, for want of a
+   better one, another that is no worse does not end it (Chromium). */
+static GLAY_Result row_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * stops, bool * moves, GLAY_Error * error) {
+  const GLAY_LayoutResult * res = m->feed.held[m->feed.count - 1];
+  const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
+  const GLAY_BreakToken * t = glay__feed_token(&m->feed);
+  const bool ruled = t && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_ROOM && glay__break_better(m->poorest, o->break_appeal);
+  bool tall = glay_unit_cmp(o->tallest_unbreakable, m->height) > 0;
+  *stops = *moves = false;
+  if (tall) {
+    /* (It may be what the next column begins with, or what a rule alone keeps together, lines say, and is broken against it.) */
+    GLAY_Unit reach;
+    const GLAY_Result r = reach_of(l, glay_layout_result_fragment(res), false, m, &reach, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    tall = glay_unit_cmp(reach, m->height) > 0;
+  }
+  if (!tall && !ruled) {
+    return GLAY_OK;
+  }
+  l->brk.exact = true;
+  if (m->feed.count > 1) {
+    if (glay_unit_cmp(m->height, l->brk.within.block_size) < 0) {
+      glay__feed_keep(&m->feed, m->feed.count - 1);
+      m->stops = true;
+    }
+  }
+  else if (l->brk.placed) {
+    *stops = true;
+  }
+  else if (glay__block_break_may_move(glay_step_space(step), l) && (tall || !m->ruled)) {
+    if (!tall) {
+      glay__block_break_passed(l, 0, o->break_appeal, NULL); /* what it would be here, for a box around it that has no better break before this one */
+    }
+    l->brk.push = *moves = true;
+  }
+  else if (ruled) {
+    m->poorest = o->break_appeal;
+  }
+  return GLAY_OK;
+}
+
+/* The columns of a row are placed: what they say of breaks, and, unless a box that spans the columns comes `next`, what of the flow is left for
+   the next fragmentainer. `*stops`: some is. */
+static GLAY_Result outside_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, const GLAY_Box * next, bool * stops, GLAY_Error * error) {
+  const GLAY_BreakToken * t = next || discards_rest(l, m) ? NULL : glay__feed_token(&m->feed);
+  const uint8_t forced = forced_outside(l, m);
+  GLAY_BreakAppeal appeal = GLAY_BREAK_APPEAL_PERFECT;
+  BlockBreak * b = &l->brk;
+  const bool goes_on = t && (m->bounded || forced);
+  const bool rest = goes_on && glay_break_token_positioned(t); /* the container ends here, and is not what goes on */
+  for (size_t i = 0; i < m->feed.count; i++) {
+    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(m->feed.held[i]);
+    b->tallest = glay_unit_max_of(b->tallest, o->tallest_unbreakable);
+    b->trims_breaks = b->trims_breaks || o->trims_breaks;
+    if (goes_on && !rest) {
+      appeal = o->break_appeal < appeal ? o->break_appeal : appeal;
+      b->cut_anywhere = b->cut_anywhere || o->cut_anywhere;
+      b->avoided = b->avoided || o->avoided;
+      b->few_widows = b->few_widows || o->few_widows;
+      if (o->has_shortage) {
+        glay__block_break_short(l, o->shortage);
+      }
+    }
+  }
+  if (b->placed) {
+    glay__block_break_passed(l, b->index, GLAY_BREAK_APPEAL_PERFECT, NULL); /* between it and what spans the columns above it */
+  }
+  b->placed = true;
+  b->before = l->column_flow;
+  b->index++;
+  b->exact = b->exact || next || m->from || (m->bounded && !m->balanced);
+  if (rest) {
+    l->multicol_goes_on.begun = true;
+    l->multicol_goes_on.follows = l->multicol->follows;
+    b->mode_data = &l->multicol_goes_on;
+    b->mode_size = sizeof l->multicol_goes_on;
+    return glay__block_break_beside(l, t, error);
+  }
+  *stops = goes_on;
+  return goes_on ? outside_stop(step, l, t, appeal, forced ? wish_outside(glay_break_token_wish(t)) : (GLAY_BreakWish){0, 0, 0}, error) : GLAY_OK;
+}
+
+/* ---- the rows ---- */
+
+/* The flow has ended, or the row of it: whether columns are to be laid out again for positioned boxes that begin in an earlier one than could
+   say where. Those of a containing block that began in an earlier row are for the container to be laid out again, and once an earlier
+   fragment of it is there for whoever lays that out. (What is counted is the fragments of the containing block, which a container in these
+   columns may divide into more than there are of them.) */
+static GLAY_Result placed_again(const GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  size_t from = SIZE_MAX;
+  for (size_t i = 0; i < m->feed.count; i++) {
+    const size_t back = glay__placed_back(glay_layout_result_outputs(m->feed.held[i])->placed);
+    size_t row = SIZE_MAX;
+    GLAY_Result r = GLAY_OK;
+    if (back <= i) {
+      r = glay__fragmentainer_placed(l->allocator, m->feed.held[i], i, &m->feed.placed, &from, error);
+    }
+    else if (!l->brk.from) {
+      if (!l->columns_placed) {
+        l->columns_placed = glay__placed_ref(glay_step_space(step)->placed); /* (beside what the flow around has found) */
+      }
+      r = glay__fragmentainer_placed(l->allocator, m->feed.held[i], i, &l->columns_placed, &row, error);
+      l->columns_again = true;
+    }
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  if (!l->columns_again) {
     glay__feed_keep(&m->feed, from);
   }
+  return GLAY_OK;
+}
+
+GLAY_BreakWish glay__multicol_wish(const BlockLocal * l) {
+  return l->multicol ? l->multicol->wish : (GLAY_BreakWish){0, 0, 0};
+}
+
+/* Everything that is in this fragment of the container is placed. */
+static GLAY_Result content_end(BlockLocal * l, GLAY_Multicol * m, const GLAY_Limits * limits, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+  GLAY_Result r = GLAY_OK;
+  l->child = NULL;
+  l->placed = true;
+  l->leading = false;
+  l->columns_used = glay__multicol_on(l->data->props, style) ? m->count : 0;
+  l->multicol_goes_on.lines = m->lines;
+  if (m->lines != UINT32_MAX && m->feed.count) {
+    const uint32_t left = glay_layout_result_outputs(m->feed.held[m->feed.count - 1])->clamp.lines;
+    l->multicol_goes_on.lines = left ? left : 1; /* (only a flow beside the lines may go on after the last of them) */
+  }
+  if (!m->over && glay__gaps_wanted(l->data->props, style)) {
+    GLAY_FragmentGaps * gaps = NULL;
+    const uint64_t most = limits->max_columns;
+    if ((r = glay__gaps_columns(l->allocator, m->rows, m->row_count, m->count < most ? (size_t)m->count : (size_t)most, gap_where, l, limits->max_grid_cells,
+             &gaps, error)) == GLAY_OK) {
+      glay__fragment_builder_set_gaps(l->builder, gaps);
+    }
+  }
+  if (r == GLAY_OK) {
+    glay__multicol_free(l->allocator, m);
+    l->multicol = NULL;
+  }
   return r;
+}
+
+/* Begin the row of columns that `from` begins, under what is placed. `*stops`: it is not in this fragmentainer, nor is anything after it. */
+static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * stops, GLAY_Error * error) {
+  const GLAY_FlowProps * props = l->data->props;
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(l->box);
+  const bool columns = glay__multicol_on(props, style);
+  *stops = false;
+  glay__feed_drop(&m->feed);
+  m->feed.from = m->from;
+  m->above_count = 0;
+  l->allocator->free_fn(l->allocator->ctx, (void *)m->above);
+  m->above = NULL;
+  if (m->spanned && m->from) {
+    const GLAY_Result r = above_read(l, m, m->from, NULL, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  m->finding = m->balanced = m->capped = m->trying = m->passed_avoided = m->bounded = m->filling = m->stops = m->ruled = m->trial = m->marked = m->cut = false;
+  m->passed_short = 0;
+  m->poorest = GLAY_BREAK_APPEAL_PERFECT;
+  m->tallest = glay_unit_zero();
+  m->top = glay_unit_add(l->pos, glay_margin_strut_sum(&l->strut), &l->clamped);
+  m->spanner = columns ? spanner_after(props, l->column_flow, m->from, m->spanned) : NULL;
+  /* (Of a box that has ended only what overflows it is left, in columns as high as there is room for.) */
+  m->limited = !(l->brk.from && glay_break_token_ended(l->brk.from)) && glay__block_height_limit(l, &m->height);
+  if (m->limited) {
+    m->height = glay_unit_max_of(glay_unit_sub(m->height, m->top, &l->clamped), glay_unit_zero());
+  }
+  if (l->brk.on) {
+    outside_begin(step, l, m, stops);
+    if (*stops) {
+      return outside_stop(step, l, m->from, GLAY_BREAK_APPEAL_PERFECT, (GLAY_BreakWish){0, 0, 0}, error);
+    }
+  }
+  /* (`continue: discard` alone makes no columns, which `column-fill` is of.) A row that something under it ends is balanced whatever that is: "the
+     content that precedes it is balanced". */
+  m->balanced = columns && (m->spanner || !glay__is_keyword(gmark_css_computed_root(style, props->column_fill), "auto") ||
+      (l->brk.on && l->brk.within.endless && !m->limited)); /* (what a balanced context around it is to share out: with an end they would fill it) */
+  if (l->brk.from && glay_break_token_ended(l->brk.from)) {
+    m->balanced = false; /* only what is positioned is left */
+  }
+  if (m->bounded) {
+    /* (`filling`) */
+  }
+  else if (m->balanced) {
+    m->capped = m->limited;
+    m->most = m->height;
+    m->limited = false;
+    m->finding = true;
+  }
+  else if ((!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
+      (m->from || m->lines != UINT32_MAX || glay__break_forces(props, &l->flow, false, l->column_flow))) {
+    /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */
+    m->finding = true;
+  }
+  return GLAY_OK;
+}
+
+/* The row is whole: place it, and go on to what spans the columns under it, which is the container's child then, or end. */
+static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const GLAY_BreakToken * t = glay__feed_token(&m->feed);
+  const GLAY_Box * next = spanner_next(t);
+  bool stops = false, parts;
+  const bool empty = row_empty(m, &parts);
+  GLAY_Result r = columns_place(step, l, m, !next, error);
+  if (r != GLAY_OK || (l->brk.on && !empty && (r = outside_end(step, l, m, next, &stops, error)) != GLAY_OK)) {
+    return r;
+  }
+  if (!next || stops) {
+    return content_end(l, m, glay_step_limits(step), error);
+  }
+  m->wish = wish_outside(glay_break_token_wish(t));
+  t = glay_break_token_ref((GLAY_BreakToken *)glay__mutable(t));
+  glay__feed_drop(&m->feed);
+  glay_break_token_unref(m->from);
+  m->from = (GLAY_BreakToken *)glay__mutable(t);
+  m->spanned = false;
+  m->spanning = true;
+  l->child = next;
+  l->child_sized = false;
+  return GLAY_OK;
+}
+
+/* The box that spans the columns is placed, or as much of it as there is room for. `*stops`: the rest, or what follows it, is for the next fragmentainer. */
+static GLAY_Result spanner_end(BlockLocal * l, GLAY_Multicol * m, bool * stops, GLAY_Error * error) {
+  const bool slice = m->slice;
+  m->spanning = m->slice = false;
+  if (slice) {
+    if (!spanner_resume(l, m)) {
+      l->pos = l->brk.after;
+      *stops = m->over;
+    }
+    return GLAY_OK;
+  }
+  *stops = l->brk.on && l->brk.stopped;
+  if (!*stops) {
+    m->spanned = m->follows = true;
+    return GLAY_OK;
+  }
+  l->multicol_goes_on.begun = true;
+  l->multicol_goes_on.follows = l->multicol->follows;
+  l->multicol_goes_on.spanned = false;
+  l->brk.mode_data = &l->multicol_goes_on;
+  l->brk.mode_size = sizeof l->multicol_goes_on;
+  return glay__block_break_beside(l, m->from, error);
 }
 
 GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * asked, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
   GLAY_Multicol * m = l->multicol;
+  bool stops = false;
   GLAY_Result r;
   if (!m) {
     if (!(m = l->multicol = (GLAY_Multicol *)a->calloc_fn(a->ctx, 1, sizeof *m))) {
       return multicol_oom(error);
     }
-  }
-  else if ((r = column_take(l, m, glay_step_child_layout(step), error)) != GLAY_OK) {
-    return r;
-  }
-  if (!m->set) {
-    if ((r = columns_find(l, m, error)) != GLAY_OK) {
+    if ((r = columns_find(l, m, error)) != GLAY_OK || (l->brk.from && (r = outside_resume(l, m, error)) != GLAY_OK)) {
       return r;
     }
-    m->limited = glay__block_height_limit(l, &m->height);
     m->discards = glay__continue_discard(l->data->props, glay__block_style_of(l->box));
-    m->lines = UINT32_MAX;
-    if (m->discards && !glay__multicol_on(l->data->props, glay__block_style_of(l->box))) {
+    m->lines = m->lines ? m->lines : UINT32_MAX; /* (what those before this fragment left of them) */
+    if (m->discards && !l->brk.from && !glay__multicol_on(l->data->props, glay__block_style_of(l->box))) {
       /* ("'max-lines' has no effect when applied to multi-column containers".) */
       bool automatic;
       glay__max_lines(l->data->props, glay__block_style_of(l->box), &m->lines, &automatic);
       m->lines = m->lines ? m->lines : UINT32_MAX;
     }
-    /* (`continue: discard` alone makes no columns, which `column-fill` is of.) */
-    m->balanced = glay__multicol_on(l->data->props, glay__block_style_of(l->box)) &&
-        !glay__is_keyword(gmark_css_computed_root(glay__block_style_of(l->box), l->data->props->column_fill), "auto");
-    if (m->balanced) {
-      m->capped = m->limited;
-      m->most = m->height;
-      m->limited = false;
-      m->finding = true;
+    if (m->spanning) {
+      return GLAY_OK;
     }
-    else if ((!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
-        (m->lines != UINT32_MAX || glay__break_forces(l->data->props, &l->flow, false, l->column_flow))) {
-      /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */
-      m->finding = true;
+    if (m->over) {
+      l->pos = glay_unit_zero(); /* nothing is left */
+      return content_end(l, m, glay_step_limits(step), error);
+    }
+    r = row_begin(step, l, m, &stops, error);
+  }
+  else if (m->spanning) {
+    if ((r = spanner_end(l, m, &stops, error)) == GLAY_OK && !stops && !m->spanning) {
+      r = row_begin(step, l, m, &stops, error);
+    }
+    if (r == GLAY_OK && m->spanning) {
+      return GLAY_OK;
+    }
+  }
+  else {
+    r = column_take(l, m, glay_step_child_layout(step), error);
+  }
+  if (r != GLAY_OK || stops) {
+    return r != GLAY_OK ? r : content_end(l, m, glay_step_limits(step), error);
+  }
+  if (m->trial && m->feed.count && !m->feed.again) {
+    const GLAY_Fragment * f = glay_layout_result_fragment(m->feed.held[0]);
+    m->trial = false;
+    if (glay_unit_to_raw(glay_fragment_size(f).block_size) || !row_ended(l, m)) {
+      glay__feed_drop(&m->feed);
+      if ((r = outside_stop(step, l, m->from, GLAY_BREAK_APPEAL_PERFECT, (GLAY_BreakWish){0, 0, 0}, error)) != GLAY_OK) {
+        return r;
+      }
+      return content_end(l, m, glay_step_limits(step), error);
     }
   }
   if (mark_wanted(l, m)) {
     m->marked = true;
     glay__feed_keep(&m->feed, m->feed.count - 1);
   }
-  if (m->finding && flow_ended(m) && (r = placed_again(l, m, error)) != GLAY_OK) {
+  if (m->filling && m->feed.count && !m->feed.again) {
+    bool moves;
+    if ((r = row_judge(step, l, m, &stops, &moves, error)) != GLAY_OK) {
+      return r;
+    }
+    if (moves) {
+      glay__multicol_free(a, m);
+      l->multicol = NULL;
+      return GLAY_OK;
+    }
+    if (stops) {
+      r = outside_stop(step, l, m->from, GLAY_BREAK_APPEAL_PERFECT, (GLAY_BreakWish){0, 0, 0}, error);
+      return r != GLAY_OK ? r : content_end(l, m, glay_step_limits(step), error);
+    }
+    if (flow_ended(l, m)) {
+      m->filling = false;
+      const bool cut = !m->stops && discards_rest(l, m);
+      if (m->balanced && !m->stops && (cut || row_ended(l, m))) {
+        m->capped = m->finding = true;
+        m->most = m->height;
+        m->limited = false;
+        glay__feed_drop(&m->feed);
+      }
+      else if (cut && l->content_block.kind != GLAY_SIZE_DEFINITE) {
+        m->finding = true; /* the container ends with it, as high as it is */
+        glay__feed_drop(&m->feed);
+      }
+    }
+  }
+  if (m->finding && flow_ended(l, m) && ((r = placed_again(step, l, m, error)) != GLAY_OK || l->columns_again)) {
     return r; /* what is positioned counts */
   }
-  if (m->balanced && m->finding && flow_ended(m)) {
+  if (m->balanced && m->finding && flow_ended(l, m)) {
     if ((r = balance_begin(step, l, m, error)) != GLAY_OK) {
       return r;
     }
@@ -729,11 +1433,11 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
       return r;
     }
   }
-  else if (m->finding && flow_ended(m)) {
+  else if (m->finding && flow_ended(l, m)) {
     const bool columns = glay__multicol_on(l->data->props, glay__block_style_of(l->box)); /* (else a box with `continue: discard`) */
     for (size_t i = 0; i < m->feed.count; i++) {
       GLAY_Unit reach;
-      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), columns, &reach, error)) != GLAY_OK) {
+      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), columns, m, &reach, error)) != GLAY_OK) {
         return r;
       }
       m->tallest = glay_unit_max_of(m->tallest, reach);
@@ -750,18 +1454,18 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
     m->marked = true;
     glay__feed_keep(&m->feed, m->feed.count - 1);
   }
-  if (m->limited && !m->finding && flow_ended(m) && (r = placed_again(l, m, error)) != GLAY_OK) {
+  if (m->bounded && !m->cut && !m->finding && !m->filling && !m->trying && !m->stops && flow_ended(l, m) && discards_rest(l, m)) {
+    m->cut = true;
+    glay__feed_keep(&m->feed, m->feed.count - 1);
+  }
+  if (m->limited && !m->finding && !m->filling && flow_ended(l, m) && ((r = placed_again(step, l, m, error)) != GLAY_OK || l->columns_again)) {
     return r;
   }
-  if (!flow_ended(m)) {
+  if (!flow_ended(l, m)) {
     *asked = true;
     return column_ask(step, l, m, error);
   }
-  if ((r = columns_place(step, l, m, error)) == GLAY_OK) {
-    glay__multicol_free(a, m);
-    l->multicol = NULL;
-  }
-  return r;
+  return row_end(step, l, m, error);
 }
 
 /* ---- the measure ---- */

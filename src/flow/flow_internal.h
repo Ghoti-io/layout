@@ -92,7 +92,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;
-  GMARK_CSS_Property_Id column_count, column_width, column_fill;
+  GMARK_CSS_Property_Id column_count, column_width, column_fill, column_span;
   GMARK_CSS_Property_Id text_align_all;
   GMARK_CSS_Property_Id table_layout, border_spacing, border_collapse, caption_side, alignment_baseline, baseline_shift;
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
@@ -974,6 +974,16 @@ bool glay__continue_discard(const GLAY_FlowProps * props, const GMARK_CSS_Comput
 /** The column flow of `box` where that is a multi-column container, or one whose content is discarded, else NULL. Only its
     outside markers and its rendered legend are before it in the box. */
 const GLAY_Box * glay__multicol_flow(const GLAY_Box * box);
+
+/** Whether a style asks for `column-span: all`, which makes its box begin a formatting context wherever it is (CSS Multi-column 1, 6). */
+bool glay__column_span_all(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** Whether `box` spans the columns of the container it is in: in flow in that one's own block formatting context, with no containing block of
+    fixed-position boxes between the two. */
+bool glay__multicol_spans(const GLAY_FlowProps * props, const GLAY_Box * box);
+/** Whether `box` spans the columns of the region it is shown in, where that has any: it is so in the block formatting context of its named flow. */
+bool glay__multicol_spans_region(const GLAY_FlowProps * props, const GLAY_Box * box);
+/** The first box in the tree that does after `after`, or for NULL of all, in the column flow `flow`; NULL: there is none. */
+const GLAY_Box * glay__multicol_spanner(const GLAY_FlowProps * props, const GLAY_Box * flow, const GLAY_Box * after);
 
 /** The container `box` is the column flow of; `box` itself where it is none. */
 GLAY_Box * glay__multicol_around(GLAY_Box * box);

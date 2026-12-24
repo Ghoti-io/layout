@@ -1983,8 +1983,8 @@ tree without it is refused when it is made.
   main axis, where it takes the percentages and neither flexes nor packs, and
   the text of Flexbox 9.5 and 9.7 reads the used size in both.
 - The body fill's condition reads only what is built. A positioned or floated
-  body does not fill; `column-span` is refused until its step, which adds its
-  own condition.
+  body does not fill, nor does one with a `column-span` other than `none`, which
+  the quirk excepts by name.
 
 The HTML Standard's margin collapsing quirks are markup's: its quirks sheet and
 `substantial_siblings` decide the margins, and layout sees computed values.
@@ -6720,7 +6720,11 @@ gaps of the other axis.
 **Columns.** A multi-column container has one gap between each two columns that
 exist, those that overflow it too, as high as the columns. A column's content that
 overflows it does not make the gap longer: the rule's length "is equal to the
-column height" (CSS Multi-column 1, 4), where Firefox follows the content.
+column height" (CSS Multi-column 1, 4), where Firefox follows the content. Boxes
+that span the columns divide them into rows, and a gap goes through all the rows of
+the fragment, with a run for each row and one for each spanning box, which lies
+across it. The gaps of columns that overflow a row, and of rows that are aligned
+otherwise than the first, are of that row alone.
 
 Not built: gaps cut by a fragmentainer's edge; grid lanes.
 
@@ -7375,7 +7379,8 @@ that breaks is laid out once more, told where: `stop_at` gives the block before 
 was, also where the trimmed line leaves room for more; and a last line that would fit only
 trimmed goes on after a break in its own block.
 What a multi-column container asks for is of the first or last line of every one of its columns, whatever its
-`box-decoration-break`, since they do not break it. A box in it that asks for the same side is asked first ("the metric used is that of
+`box-decoration-break`, since they do not break it. Where boxes span the columns, that is every column of the first row at the start and of
+the last at the end, as in Firefox: the text leaves it open (issue 11363). A box in it that asks for the same side is asked first ("the metric used is that of
 the innermost block container that requests trimming on that side").
 
 Which line is next to a break is asked as it is where nothing breaks: the first formatted
@@ -7492,6 +7497,10 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
 - *A place in the whole of the containing block* is found in its parts by how much of their fragmentainers they go down, not by how high they
   are: one that something undivided makes higher than its column has room for passes that room, and one that has ended all that is under it.
   Under a legend higher than the column, which is its fieldset's border, the padding box starts further down than the part does.
+- *Above a box that spans the columns* the part of the containing block goes on to the end of the row for a positioned box that comes before the
+  spanning one, as it does anywhere. For one that comes after it the part ends where it does, and the blank under it is none of the whole's
+  height: what begins past that end is under the spanning box, and what is placed from the end of the whole goes on right above that box
+  (Chromium). Only a box that comes before the spanning one makes the row above that higher (both browsers).
 - *It never moves.* A whole box stays where it is and overflows a column, or is sliced by the pages. The start edges of one that may be divided
   stay too, and what is in it may begin in the next fragmentainer, as in Chromium; Firefox lets that overflow
   (`GLAY_FRAGMENTAINER_FIXED`). Where the containing block has a given height and ends in this fragmentainer, what begins the box stays with it,
@@ -7586,7 +7595,9 @@ display. A row in which a break is forced is asked to break though it has room.
 *Repeated headers and footers.* The first header and the first footer are repeated, on
 screen and in columns too, where `break-inside` avoids a break in them of the
 fragmentation's kind, they are at most a quarter of the fragmentainer, and rows have room
-between them. The rows' fragmentainer is what is between the two. They are not laid out
+between them. On pages each page is asked how high it is, which is what the text speaks of ("page
+height"). Columns can differ in height too, where a container begins below the top of an outer one; there
+the column the table begins in decides for all of them, as in Chromium. The rows' fragmentainer is what is between the two. They are not laid out
 again: what the first pass found is placed again, marked as repeated. No break is offered
 after a header, since it would leave it alone. The footer comes right after the last row
 that is here. A break right before the footer leaves it to the next fragmentainer.
@@ -7864,6 +7875,9 @@ Columns that are filled in turn and have no definite height are as high as what 
 affect "the block-size of the multi-column container" (section 3), and so does what overflows a box in the flow, in both
 browsers. A break forced in a positioned box counts there as in balanced columns; Chromium measures the
 box undivided and Firefox does not divide it, so in both the columns are higher than what ends up in them.
+In a row that a box spanning the columns ends (below), a positioned box counts whole, also past the end of its containing
+block's part there; what it reads of that one's height is the height so far; and what is left of it under the spanning box
+makes the next row no higher. Both browsers do so.
 
 **The driver** asks for one fragment of the flow after another (§16), and once more
 where a better break was passed. Content or forced breaks make as many columns as
@@ -7883,9 +7897,61 @@ which no soft wrap opportunity is taken. A percentage gap counts as 0.
 **Baselines.** The first is the highest first baseline of the columns, the last
 their lowest last one.
 
-*Refused by name:* `column-span`; a multi-column container that a column or a page
-would divide; `align-content`, `margin-trim` and a line clamp of one; and in the
-columns what §16 refuses.
+**What spans the columns.** `column-span: all` ends a *row* of columns. The flow stops
+before such a box with a break token whose cause is `GLAY_BREAK_CAUSE_SPANNER`, at every
+box around it. The container then lays the box out as a child of its own, under the
+columns, and asks the flow to go on from the token in a new row under that. In the
+constraint space `spanners` says that `column-span` has effect where the box is, and
+`spanned` that the box the flow stopped at is laid out, so what comes after it is next.
+
+- A box spans the columns if it is block-level, in flow, and in the container's own
+  block formatting context, with no box between the two that contains fixed boxes or that
+  no break divides. Elsewhere the property does nothing. It always establishes an independent
+  formatting context.
+- The row above it is balanced, whatever `column-fill` is, and the last row is as
+  `column-fill` says. A row in a container of a definite height, or with a `max-height`,
+  has what is left of that.
+- Its margins collapse with those of a box beside it that spans too, and with nothing in the
+  columns. A row that holds nothing is left out, and a box around two such neighbors
+  has no fragment between them. A row in which such a box starts or ends is not empty.
+- A flow beside the one that stopped (a float, or what overflows a box that has
+  ended) ends in the columns above first, so it adds columns there.
+- What an inline box around it adds, a relative offset or a piece of its own, is not for it: it is
+  laid out where the container is, as in both browsers.
+- It is no part of a column's intrinsic widths: the container is at least as wide as it asks, unless
+  its inline size is contained.
+- An inline box it was split out of keeps it from spanning too, where that contains fixed boxes.
+- Its `break-before` and `break-after` are for the columns around the container, as it is in none of the
+  container's own (CSS Fragmentation 4, `break-between`). Chromium does so before such a box only.
+- What overflows one that has ended goes on in the next outer fragmentainers, beside all that follows it;
+  the box itself has a fragment of no height there. Both browsers do so.
+- What follows it is after it even where the box that holds it ended above it: the constraint space names
+  the box the row ends before, and a flow stops after a box whose overflow holds that one.
+- Each row starts from the token of the last, and reads the box tree no further than to the
+  next box that spans, so the work is linear in the content.
+
+**A container in a fragmentainer** of a context around it (a column, a page). "The
+multi-column line" ends where the fragmentainer does, and the flow goes on in the
+next in another row. A row is laid out first at the height that is left; if it ends the content it is then
+balanced, no higher than that. Content past the used count then goes to the next
+fragmentainer and not into overflow columns, which there are only where the
+container's own height ends the row. A column that would break against a rule, or that holds an undivided
+box taller than itself, is not begun in this row if the next fragmentainer has more room; the first
+column has none before it, so the container moves. Once a row has a break against a rule, for want of a
+better one, another that is no worse does not end it. A row of an automatic height is as high as what is in it, what
+overflows a box that ended there or earlier with it, and no higher than the outer column for a box that no break
+divides (Chromium; the text has neither). Between a row and a box that spans, and between two of
+those, there is a break point as between any blocks. A break of an outer kind that is
+forced in a column ends the container's fragment; a forced column break is the
+inner container's. Where the outer columns are balanced and have no end yet, the
+inner ones are balanced too, for that is the height there is to share out.
+
+A positioned box in the columns whose place only a later column knows has the columns
+laid out again from where it begins (§16): those of its row, or the container where its
+containing block began in an earlier row, or what the context around does.
+
+*Refused by name:* `column-span` of an integer or `auto`; `column-span: all` in a region with columns;
+`align-content`, `margin-trim` and a line clamp of a multi-column container; and in the columns what §16 refuses.
 
 **Discarded content** (`continue: discard`; CSS Overflow 4). A block container with
 it is a fragmentation container of one fragmentainer, and what comes after the
@@ -7922,9 +7988,14 @@ text decides, and `test_discard.cpp` holds values worked by hand.
   A containing block that the break is in ends there, so `bottom` is from there, and no
   break divides what is in the last region: nothing of it would be rendered after that.
 
-*Refused by name:* a box with `continue: discard` that a column or a page would
-divide, with multi-column containers' (7.M3), whose breaks discard nothing; one that
-is a region; and a break beside an initial letter that is several lines high.
+- *In a column or on a page* the box is divided as a multi-column container is, and nothing is discarded
+  there: "breaks applying to other fragmentation contexts (such as pagination of this
+  box itself) do not cause any content to be discarded". The lines left of `max-lines`
+  are in its break token. Its own end discards, wherever that falls: its height, a
+  forced break of a region or, in a multi-column container, of a column past the used
+  count. When that is known the last fragment is laid out once more, as the end of what the box contains.
+
+*Refused by name:* one that is a region; and a break beside an initial letter that is several lines high.
 
 ## 18. Pages
 

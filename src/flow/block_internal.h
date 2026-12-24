@@ -252,6 +252,15 @@ typedef struct BlockBreakData {
   uint32_t inline_oofs; /* glay__inline_boxes_contain(), which the first of them finds for all */
 } BlockBreakData;
 
+/** What a multi-column container's holds more where its flow goes on, whose token is its first child if it has `begun`. */
+typedef struct MulticolBreakData {
+  BlockBreakData box;
+  uint32_t begun;   /* else that is still to begin */
+  uint32_t spanned; /* it goes on after a box that spans the columns (a box that is still to be laid out is another child) */
+  uint32_t follows; /* a box that spans them is anywhere before it */
+  uint32_t lines;   /* how many are left of `max-lines`, after which the rest is discarded; UINT32_MAX: it forces no break */
+} MulticolBreakData;
+
 enum { GLAY_BREAK_CLAMPING = 1, GLAY_BREAK_CLAMPED = 2 };
 enum { GLAY_BREAK_BARS = 1, GLAY_BREAK_BAR_INLINE = 2, GLAY_BREAK_BAR_BLOCK = 4 };
 
@@ -296,6 +305,7 @@ typedef struct BlockBreak {
   bool sliced;                  /* a monolithic child ends in a later page than this one */
   bool slice_last;              /* nothing is placed after the last slice */
   GLAY_Unit after;              /* where the slices that began in earlier pages end: the box's own flow goes on under them */
+  GLAY_Unit part_high;          /* How high the padding box of this part is, where `solve.cb` is the whole. */
   bool exact;                   /* its answer depends on the fragmentainer exactly; else on `needed` being left */
   GLAY_Unit needed;
   GLAY_Unit content;            /* how far its content reaches with the last margin, from its content edge */
@@ -395,8 +405,11 @@ typedef struct BlockLocal {
   GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
   GLAY_FlexBreak * flex_break;      /* and in a fragmentainer what of it is there (flex_break.c) */
   const GLAY_Box * column_flow;     /* a multi-column container's: the box its columns are fragments of (multicol.c), */
+  uint64_t columns_used;            /* the used `column-count`, once the columns are placed; 0: it is no such container */
+  MulticolBreakData multicol_goes_on; /* and what its token holds */
   GLAY_Multicol * multicol;         /* and how far it has got with them */
-  uint64_t columns_used;            /* once they are placed: the used `column-count`, 0 where the box makes no columns */
+  GLAY_PlacedBoxes * columns_placed; /* What the columns are told of positioned boxes in them, once a later row found where one in an earlier */
+  bool columns_again;               /* begins, for which the box is laid out again */
   bool columns_measured;
   GLAY_Grid * grid;                 /* a grid container's content (grid.c) */
   bool flex_item;                   /* a flex container's child */
@@ -684,8 +697,12 @@ bool glay__block_height_limit(BlockLocal * l, GLAY_Unit * out);
 void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m);
 
 /** Lay the column flow out, a column at a time, and place the columns: `*asked` where one was asked for, whose answer the next call
-    reads (glay_step_state() is GLAY_MULTICOL_ASKED). Its last call leaves how high they reach in BlockLocal::pos. */
+    reads (glay_step_state() is GLAY_MULTICOL_ASKED). Where it leaves a BlockLocal::child, a box that spans the columns, that is to be laid out and
+    placed as any block container's child is, and the call after that goes on below it. Its last call leaves how high they reach in BlockLocal::pos. */
 GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * asked, GLAY_Error * error);
+
+/** What break is asked for between the row of columns that is placed and the box under it that spans them. */
+GLAY_BreakWish glay__multicol_wish(const BlockLocal * l);
 
 /** Make the content's min-content and max-content sizes, which the measure found, the columns'. */
 GLAY_Result glay__multicol_sizes(BlockLocal * l, GLAY_Error * error);
@@ -1215,8 +1232,6 @@ void glay__block_floats_answer(BlockLocal * l, const GLAY_ConstraintSpace * spac
 
 /* ---- fragment_break.c ---- */
 
-/** Whether the box may go on after a break, on ::GLAY_OP_RESUME; a mode's content that is not built is refused. */
-GLAY_Result glay__block_resume_check(GLAY_ModeStep * step, GLAY_Error * error);
 /** Read the token the box goes on from: its start edges are behind it, and of its sizes the rest is left. */
 GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 /** For flex_break.c, of a flex container: whether a break may divide `box` in it. Where not, `*feature` and `*at_step` name what is not
@@ -1316,6 +1331,8 @@ GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content);
 bool glay__block_break_goes_on(const BlockLocal * l);
 /** Whether what begins the box stays with it (GLAY_ConstraintSpace::fragmentainer_held). */
 bool glay__block_break_holds(GLAY_ModeStep * step, BlockLocal * l);
+/** Whether its flow stopped before a box that spans the columns, which ends the row of them. */
+bool glay__block_break_spanned(const BlockLocal * l);
 /** How much its content has taken in this fragment, where that is `content`, and in those before it. */
 GLAY_Unit glay__block_break_flow(BlockLocal * l, GLAY_Unit content);
 /** The box's block size in this fragment, that `*block_size` is of what is left of it, and its token. */

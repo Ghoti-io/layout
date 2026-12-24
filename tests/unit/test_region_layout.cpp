@@ -770,6 +770,33 @@ TEST(RegionLayout, EveryAllocationFailureIsReported) {
       3, "0,0 40x30 0,30 800x40; 0,50 800x20; 0,30 800x40; 0,70 40x20 0,90 40x20");
 }
 
+// A box that spans the columns a later region of a flow is divided in: what comes next in those is not looked for in the flow, whose place in
+// the tree is the first region's.
+TEST(RegionLayout, ABoxThatSpansTheColumnsAroundADividedRegion) {
+  const std::string body = "<div class=x>" + words(6) + "</div>" + region("r", "width:40px;height:20px") + "<div id=c style='columns:2;column-gap:0;width:80px;height:200px'>" +
+      region("s", "width:40px") + "<p id=k style='column-span:all;height:10px'></p><p id=e style='height:20px'></p></div>";
+  EXPECT_EQ(places(body, {"r", "s", "k", "e"}, "p{margin:0}"), "r: 0,0 40x20; s: 0,20 40x60 40,20 40x40; k: 0,80 80x10; e: 0,90 40x10 40,90 40x10");
+}
+
+// What of a flow spans the columns of a region is refused by name, and laid out as if it did not. In a region without columns, or in a
+// formatting context of its own, it spans nothing.
+TEST(RegionLayout, ABoxThatSpansTheColumnsOfARegionIsRefused) {
+  const std::string flow = "<div class=x><p id=a>aa</p><p id=s style='column-span:all'>aa</p><p id=b>aa</p></div>";
+  const std::string two = "columns:2;column-gap:0;column-fill:auto;width:80px;height:40px", no = " ! column-span in a region with columns (7.M4)";
+  EXPECT_EQ(places(flow + region("r", two), {"a", "s", "b"}, "p{margin:0}"), "a: 0,0 40x20; s: 0,20 40x20; b: 40,0 40x20" + no);
+  EXPECT_EQ(places(flow + region("r", "columns:2;column-gap:0;width:80px"), {"a", "s", "b"}, "p{margin:0}"), "a: 0,0 40x20; s: 0,20 40x20; b: 40,0 40x20" + no);
+  EXPECT_EQ(places(flow + region("r", "width:80px"), {"a", "s", "b"}, "p{margin:0}"), "a: 0,0 80x20; s: 0,20 80x20; b: 0,40 80x20");
+  // Only the region it is in refuses it, not one whose columns it comes after; and it does not reach the columns around a region.
+  const std::string three = "<div class=x><p id=a>aa</p><p id=c>aa</p><p id=s style='column-span:all'>aa</p><p id=b>aa</p></div>";
+  const std::string full = region("r", "columns:2;column-gap:0;column-fill:auto;width:80px;height:20px");
+  EXPECT_EQ(places(three + full + region("q", "width:80px"), {"a", "c", "s", "b"}, "p{margin:0}"), "a: 0,0 40x20; c: 40,0 40x20; s: 0,20 80x20; b: 0,40 80x20");
+  EXPECT_EQ(places(three + full + region("q", two), {"a", "c", "s", "b"}, "p{margin:0}"), "a: 0,0 40x20; c: 40,0 40x20; s: 0,20 40x20; b: 0,40 40x20" + no);
+  EXPECT_EQ(places(flow + "<div style='columns:2;column-gap:0;column-fill:auto;width:80px;height:40px'>" + region("r", "") + "</div>", {"a", "s", "b"}, "p{margin:0}"),
+      "a: 0,0 40x20; s: 0,20 40x20; b: 40,0 40x20");
+  EXPECT_EQ(places("<div class=x><div style='display:flow-root'><p id=a>aa</p><p id=s style='column-span:all'>aa</p><p id=b>aa</p></div></div>" + region("r", two), {"a", "s", "b"}, "p{margin:0}"),
+      "a: 0,0 40x20; s: 0,20 40x20; b: 40,0 40x20");
+}
+
 // The same of a region that a column divides, and of one that has columns.
 TEST(RegionLayout, EveryAllocationFailureIsReportedOfDividedRegions) {
   every_failure("<div id=a class=x><p>aa aa</p><p id=q>aa aa aa</p></div>" + columns(50, region("r", "width:40px;height:70px") + region("s", "width:40px")), 2,

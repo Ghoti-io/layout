@@ -246,6 +246,18 @@ const GLAY_BreakToken * glay__positioned_begun(const GLAY_BreakToken * token, si
   return ((const Held *)glay_break_token_held(token))->begun[index].token;
 }
 
+const GLAY_Box * glay__positioned_open(const GLAY_BreakToken * token, size_t index) {
+  const Held * h = (const Held *)glay_break_token_held(token);
+  return h && index < h->count ? h->begun[index].entry.box : NULL;
+}
+
+bool glay__positioned_awaits(const GLAY_BreakToken * token) {
+  const Held * h = (const Held *)glay_break_token_held(token);
+  const Asking * at = h ? h->asking : NULL;
+  size_t i = 0;
+  return h && ((h->waiting && h->waiting->count > h->from) || asking_next(&at, &i));
+}
+
 /* ---- what one layout of the flow tells the next (placed.h) ---- */
 
 static int by_place(const void * a, const void * b) {
@@ -501,8 +513,8 @@ void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Uni
       : glay_unit_add(*above, glay_unit_sub(part, l->gutter.block_end, &l->clamped), &l->clamped);
   *above = glay_unit_add(*above, part, &l->clamped);
   if (!b->within.endless) {
-    /* What overflows the fragmentainer is not passed. Less than nothing is where the padding box starts further down, under a legend that is
-       higher than this. */
+    /* What overflows the fragmentainer is not passed. (Nor what is blank before a box that spans the columns: Chromium.) Less than nothing is
+       where the padding box starts further down, under a legend that is higher than this. */
     const GLAY_Unit room = glay_unit_sub(full, glay_unit_add(b->place, start, &l->clamped), &l->clamped);
     part = ended ? room : glay_unit_min_of(part, room);
   }
@@ -644,7 +656,7 @@ static GLAY_Result take_ahead(BlockLocal * l, GLAY_Error * error) {
 
 GLAY_Result glay__positioned_known(BlockLocal * l, GLAY_Error * error) {
   const Held * h = held_before(l);
-  /* (Elsewhere glay__positioned_part() asks of each whether it is given.) */
+  /* (Elsewhere glay__positioned_part() asks of each whether it is given: one that is found in a row counts for its height.) */
   const Waiting * w = l->brk.icb && l->brk.given ? l->brk.given->boxes : NULL;
   const size_t n = l->oof.count - l->brk.oofs_known;
   GLAY_Oof ** by;
@@ -786,6 +798,12 @@ static bool anchors_open(const BlockLocal * l) {
   return open;
 }
 
+/* Whether how high the row of columns is to be, which a box that spans them ends, is asked for: what is positioned has then no more of the
+   height of its containing block than there is above that box (both browsers), which places nothing. */
+static bool height_so_far(const BlockLocal * l) {
+  return l->brk.within.endless && glay__block_break_spanned(l) && !(l->brk.from && glay_break_token_ended(l->brk.from));
+}
+
 /* Keep `e`, which starts at `at` of the box, for the next fragment. */
 static GLAY_Result keep(BlockLocal * l, const GLAY_Oof * e, const GLAY_LogicalRect * position, GLAY_Unit at, const GLAY_BreakToken * token, int state,
     GLAY_Error * error) {
@@ -868,6 +886,7 @@ static void in_fragmentainer(GLAY_ModeStep * step, const BlockLocal * l, GLAY_Co
   space->placed = glay_step_space(step)->placed;
   space->fragmentainer.block_offset = top;
   space->fragmentainer.spanners = space->fragmentainer.contained = false;
+  space->fragmentainer.spanner = NULL;
   space->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
 }
 
@@ -876,15 +895,15 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
   BlockLocal * l = (BlockLocal *)user;
   BlockBreak * b = &l->brk;
   const GLAY_Unit zero = glay_unit_zero(), own = starts_in(l), end = b->within.block_size;
-  const GLAY_Unit top = glay_unit_add(own, rect->offset.block_offset, &l->clamped);
-  GLAY_Unit low;
+  GLAY_Unit top = glay_unit_add(own, rect->offset.block_offset, &l->clamped), low;
   const char * feature, * at_step;
   GLAY_Unit whole;
   bool divides, crosses;
   GLAY_Result r;
   *fate = GLAY_OOF_HERE;
-  /* Found in another of these, which has only now ended. */
-  if (!parted && !e->begun && !e->settled && gives(b->given, e->box)) {
+  /* Found in another of these, which has only now ended; and in a row whose height is looked for, only what is found in it counts (both browsers). */
+  if (!parted && !e->begun && gives(b->given, e->box) && e->settled == height_so_far(l)) {
+    b->exact = b->exact || e->settled;
     *fate = GLAY_OOF_LATER;
     return GLAY_OK;
   }
@@ -898,6 +917,7 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
   /* (A break that is forced in it is one where the column has no end too.) */
   const bool unending = b->within.endless && !glay__break_forces(l->data->props, &l->flow, b->pages, e->box);
   if ((unending || b->within.discards) && !e->from && !earlier) {
+    b->exact = b->exact || (reads && height_so_far(l)); /* (its place in a row of a known height is another) */
     if (parted) {
       parted_breaks(l, res);
     }
@@ -942,13 +962,24 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     }
   }
   else {
-    const bool open = (e->inline_cb && e->cb_open) || rows_open(l, e);
+    const bool open = (e->inline_cb && e->cb_open) || rows_open(l, e) || (reads && earlier && height_so_far(l));
     const bool known = !open && (!((reads && !e->inline_cb) || earlier) || whole_height(l, l->solve.cb.size.block_size, &whole));
     if (!known || earlier) {
       *fate = GLAY_OOF_LATER;
       return keep(l, e, position, rect->offset.block_offset, NULL, known ? BACK : ASKS, error);
     }
-    const int past = glay_unit_cmp(top, end);
+    /* Of a box that comes after one which spans the columns, the part above that one ends where it does, and what is blank under it is none of the
+       height: what begins past that end is below, and what is placed from the end of the whole begins as much lower (Chromium). For one that
+       comes before it the part goes on to the column's end (both browsers). */
+    const GLAY_Unit stop = glay_unit_add(glay_unit_add(own, padding_start(l), &l->clamped), b->part_high, &l->clamped);
+    const bool blank = !e->from && glay__block_break_spanned(l) && !ends_here(l) && glay_unit_cmp(stop, end) < 0 && b->within.spanner &&
+        glay__box_tree_order(b->within.spanner, e->box) < 0;
+    const int past = glay_unit_cmp(top, blank ? stop : end);
+    if (blank && reads && past < 0) {
+      const GLAY_Unit by = glay_unit_sub(end, stop, &l->clamped);
+      rect->offset.block_offset = glay_unit_add(rect->offset.block_offset, by, &l->clamped);
+      top = glay_unit_add(top, by, &l->clamped);
+    }
     if (!b->from && !e->begun && b->within.later && glay_unit_cmp(top, zero) < 0) {
       if (b->within.kind != GLAY_FRAGMENTATION_REGION) {
         *fate = GLAY_OOF_AHEAD;
@@ -1015,8 +1046,13 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
 
 void glay__positioned_solve(BlockLocal * l, GLAY_OofSolve * s) {
   if (l->brk.on) {
+    BlockBreak * b = &l->brk;
     GLAY_Unit whole;
+    b->part_high = s->cb.size.block_size;
     (void)whole_height(l, s->cb.size.block_size, &whole);
+    if (height_so_far(l)) {
+      whole = glay_unit_add(glay_unit_from_raw(b->was.above, NULL), s->cb.size.block_size, &l->clamped);
+    }
     s->part = glay__positioned_part;
     s->cb.offset.block_offset = glay_unit_sub(s->cb.offset.block_offset, glay_unit_from_raw(l->brk.was.passed, NULL), &l->clamped);
     s->cb.size.block_size = whole;

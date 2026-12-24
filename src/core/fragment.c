@@ -159,7 +159,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
   t->ended = init->ended;
   t->cause = init->cause;
   memset(&t->wish, 0, sizeof t->wish);
-  if (init->cause == GLAY_BREAK_CAUSE_FORCED) {
+  if (init->cause != GLAY_BREAK_CAUSE_ROOM) {
     t->wish = init->wish;
   }
   t->record = init->record;

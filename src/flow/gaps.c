@@ -237,21 +237,107 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
 
 /* ---- columns ---- */
 
-GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t count, GLAY_GapSpan along,
-    GLAY_FragmentGaps ** out, GLAY_Error * error) {
+/* How many of `rows` from the first on have their columns in the same places. */
+static size_t rows_alike(const GLAY_ColumnRow * rows, size_t count) {
+  size_t n = 1;
+  while (n < count && rows[n].lead == rows[0].lead && rows[n].between == rows[0].between) {
+    n++;
+  }
+  return n;
+}
+
+static unsigned beside(const GLAY_ColumnRow * row, size_t k) {
+  return (k < row->columns ? (unsigned)GLAY_GAP_BEFORE : 0u) | (k + 1 < row->columns ? (unsigned)GLAY_GAP_AFTER : 0u);
+}
+
+/* Whether something else than beside the gap before it is beside gap `k`, in one of the rows. */
+static bool differs(const GLAY_ColumnRow * rows, size_t n, size_t k) {
+  for (size_t i = 0; k && i < n; i++) {
+    if (rows[i].columns == k || rows[i].columns == k + 1) {
+      return true;
+    }
+  }
+  return !k;
+}
+
+GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_ColumnRow * rows, size_t row_count, size_t count, GLAY_ColumnGapFn where,
+    const void * ctx, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  const size_t inner = count ? count - 1 : 0;
   Record rec;
-  GLAY_Result r = record_make(a, GLAY_GAPS_MULTICOL, count, 0, 0, count ? 1 : 0, &rec, error);
+  GLAY_Result r;
+  size_t gaps = 0, junctions = 0, most = inner, at = 0;
+  uint64_t runs = 0, work = 0;
   *out = NULL;
-  if (r != GLAY_OK) {
+  for (size_t i = 0, n; i < row_count; i += n) {
+    size_t widest = 0;
+    n = rows_alike(rows + i, row_count - i);
+    for (size_t k = i; k < i + n; k++) {
+      const size_t over = rows[k].columns > inner + 1 ? rows[k].columns - 1 - inner : 0;
+      widest = rows[k].columns > widest ? rows[k].columns : widest;
+      gaps += over;
+      runs += over ? 1 : 0;
+      most = inner + over > most ? inner + over : most;
+    }
+    gaps += inner;
+    junctions += 2 * (n - 1);
+    /* Past the widest row nothing is beside any gap, and they share what is said of the first. */
+    work += (uint64_t)(widest < inner ? widest + 1 : inner) * (2 * n - 1);
+    if (work > limit || gaps > limit) {
+      return gaps_fail(error, GLAY_ERR_LIMIT, "The gaps between columns change more often than the limit allows", "max_grid_cells");
+    }
+    for (size_t k = 0; k < inner && k <= widest; k++) {
+      runs += differs(rows + i, n, k) ? 2 * n - 1 : 0;
+    }
+  }
+  if ((r = record_make(a, GLAY_GAPS_MULTICOL, gaps, 0, junctions, (size_t)runs, &rec, error)) != GLAY_OK) {
     return r;
   }
-  for (size_t i = 0; i < count; i++) {
-    /* CSS Multi-column 1, 4: "Column rules are only drawn between two columns that both have content", and every column here has. */
-    set_gap(&rec.gaps[0][i], GLAY_GAP_COLUMN, gutters[i], along);
-    rec.runs[0] = (GLAY_GapRun){1, GLAY_GAP_BEFORE | GLAY_GAP_AFTER};
-    rec.gaps[0][i].runs = rec.runs;
-    rec.gaps[0][i].run_count = 1;
+  GLAY_GapJunction * met = rec.junctions;
+  GLAY_GapRun * run = rec.runs;
+  for (size_t i = 0, n; i < row_count; i += n) {
+    const GLAY_ColumnRow * row = rows + i;
+    const GLAY_GapRun * shared = NULL;
+    size_t shared_count = 0;
+    n = rows_alike(row, row_count - i);
+    for (size_t k = 0; k + 1 < n; k++) {
+      met[2 * k] = (GLAY_GapJunction){row[k].along.end, row[k].along.end, GLAY_GAP_NONE};
+      met[2 * k + 1] = (GLAY_GapJunction){row[k + 1].along.start, row[k + 1].along.start, GLAY_GAP_NONE};
+    }
+    for (size_t k = 0; k < inner; k++) {
+      GLAY_Gap * g = &rec.gaps[0][at++];
+      set_gap(g, GLAY_GAP_COLUMN, where(ctx, row, k), (GLAY_GapSpan){row[0].along.start, row[n - 1].along.end});
+      g->number = k;
+      g->junctions = n > 1 ? met : NULL;
+      g->junction_count = 2 * (n - 1);
+      if (!shared || differs(row, n, k)) {
+        shared = run;
+        for (size_t t = 0; t < n; t++) {
+          if (t) {
+            *run++ = (GLAY_GapRun){2 * t, (unsigned)GLAY_GAP_CROSSED | GLAY_GAP_BEFORE | GLAY_GAP_AFTER};
+          }
+          *run++ = (GLAY_GapRun){2 * t + 1, beside(&row[t], k)};
+        }
+        shared_count = (size_t)(run - shared);
+      }
+      g->runs = shared;
+      g->run_count = shared_count;
+    }
+    for (size_t t = 0; t < n; t++) {
+      const GLAY_GapRun * both = run;
+      if (row[t].columns > inner + 1) {
+        *run++ = (GLAY_GapRun){1, GLAY_GAP_BEFORE | GLAY_GAP_AFTER};
+      }
+      for (size_t k = inner; k + 1 < row[t].columns; k++) {
+        GLAY_Gap * g = &rec.gaps[0][at++];
+        set_gap(g, GLAY_GAP_COLUMN, where(ctx, &row[t], k), row[t].along);
+        g->number = k;
+        g->runs = both;
+        g->run_count = 1;
+      }
+    }
+    met += 2 * (n - 1);
   }
+  rec.out->total[0] = most;
   *out = rec.out;
   return GLAY_OK;
 }

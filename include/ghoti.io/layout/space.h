@@ -169,6 +169,9 @@ typedef enum GLAY_FragmentationKind {
 /** @brief The bit of a ::GLAY_FragmentationKind in a set of them; ::GLAY_FRAGMENTATION_NONE has none. */
 #define GLAY_FRAGMENTATION_BIT(kind) ((uint8_t)((1u << (unsigned)(kind)) & 0xeu))
 
+/** @brief A box of the box tree, opaque here: ghoti.io/layout/box.h. */
+typedef struct GLAY_Box GLAY_Box;
+
 /** @brief The fragmentainer a box is laid out in: its block size and how much of it precedes the box. Every other member
  * is read only when `kind` is not NONE. */
 typedef struct GLAY_Fragmentainer {
@@ -177,6 +180,7 @@ typedef struct GLAY_Fragmentainer {
   GLAY_Unit block_offset; ///< Where in the fragmentainer the box's block-start edge falls: before its start where a negative margin moved it there.
   uint8_t enclosing;      ///< The kinds of the fragmentation contexts around this one (GLAY_FRAGMENTATION_BIT()): a forced break of one of them is passed out.
   bool spanners;          ///< The box is in flow in the multi-column container's own block formatting context, where `column-span` takes effect.
+  bool spanned;           ///< The box that spans the columns which the flow goes on from (::GLAY_BREAK_CAUSE_SPANNER) is laid out: what follows it is here.
   bool endless;           ///< It has no end: only a forced break ends what is in it, and a box divided there is as high as what it holds.
   bool contained;         ///< The break before the box, if it asks for one, would be at the start edge of a box around it with layout containment, or its own, which passes none out: it has none.
   bool unforced;          ///< It is the last of its context and takes what is left: a break its own context would be forced to have is none.
@@ -186,6 +190,9 @@ typedef struct GLAY_Fragmentainer {
   bool spread;            ///< A page whose end is also that of a spread: the leaf is turned after it (`hyphenate-limit-last`, CSS Text 4).
   bool blank;             ///< A page that is left blank, for a break to the other side: only what is fixed to every page is on it.
   GLAY_Unit cloned_end;   ///< How much lies under it for the edges that the boxes around repeat at their breaks: what is not divided may take that room.
+  const GLAY_Box * spanner; ///< The box that spans the columns before which the row of them ends, where `spanners`: what follows it is after it. NULL: there is none.
+  bool after_spanner;     ///< It is a column of a row that follows a box which spans the columns: `text-box-trim` of the container is not for its first line.
+  bool before_spanner;    ///< It is a column of a row that such a box ends: nor for its last line.
 } GLAY_Fragmentainer;
 
 /**

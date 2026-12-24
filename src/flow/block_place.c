@@ -1175,7 +1175,7 @@ static bool sticky_inline(const GLAY_BlockModeData * data, const GLAY_Box * box)
 /* Marks child `index` of the fragment being built, the block placed, as a piece of each sticky inline box it broke:
    it moves with that box's pieces on the lines (CSS Positioned Layout 3, 3.4), an outer box's before an inner's. */
 static GLAY_Result mark_split_sticky(BlockLocal * l, size_t index, GLAY_Error * error) {
-  const GLAY_Box * split = glay_box_anonymous(l->child) ? NULL : glay__box_split_in(l->child);
+  const GLAY_Box * split = glay_box_anonymous(l->child) || l->column_flow ? NULL : glay__box_split_in(l->child);
   size_t count = 0;
   for (const GLAY_Box * x = split; l->data->inl && x && x != l->box; x = glay_box_parent(x)) {
     count += sticky_inline(l->data, x);
@@ -1431,17 +1431,6 @@ static void pieces_begin(BlockLocal * l, InlineCB * cb) {
   }
 }
 
-/* Whether `box` is in columns that are themselves in those of `owner`. */
-static bool in_columns(const GLAY_BlockModeData * data, const GLAY_Box * box, const GLAY_Box * owner) {
-  for (const GLAY_Box * a = glay_box_parent(box); a && a != owner; a = glay_box_parent(a)) {
-    if (!glay_box_anonymous(a) && glay_box_node(a) != glay_box_node(owner) && glay_box_mode(a) != &data->inl->inline_mode &&
-        glay__multicol_on(data->props, glay__block_style_of(a))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /* Find the containing blocks that are inline boxes among this container's out-of-flow boxes. */
 static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Box * owner, BlockLocal * l, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
@@ -1456,12 +1445,6 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     if (e->done || e->cb_set || e->ahead || (e->inline_cb && !e->cb_open) ||
         !(inline_box = inline_cb_of(data, e->box, owner,
               glay__position(data->props, glay__block_style_of(e->box)) == GLAY_POSITION_FIXED))) {
-      continue;
-    }
-    if (data->columns && in_columns(data, e->box, owner)) {
-      if ((r = glay__block_refusal_add(l->allocator, l, e->box, "a positioned box out of columns in columns, contained by an inline box", "7.M3", error)) != GLAY_OK) {
-        break;
-      }
       continue;
     }
     style = glay__block_style_of(inline_box);
@@ -1687,7 +1670,7 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     l->child = l->legend; /* first, since its size is the block-start border's (legend_place()) */
     return GLAY_OK;
   }
-  if (l->brk.from && (glay_break_token_finished(l->brk.from) || (!data->math && (!data->inl || !glay__inline_owner(data->inl, glay_step_box(step)))))) {
+  if (l->brk.from && !l->column_flow && (glay_break_token_finished(l->brk.from) || (!data->math && (!data->inl || !glay__inline_owner(data->inl, glay_step_box(step)))))) {
     size_t n = glay_break_token_child_count(l->brk.from);
     l->child = n ? glay_break_token_box(glay_break_token_child(l->brk.from, 0)) : NULL;
     glay__block_break_at(l);
@@ -2058,6 +2041,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
            l->brk.on ? &l->brk.lines : NULL, glay_step_allocator(step), &io, &l->clamped, error);
   data->inl->columns = NULL;
   data->inl->after_break = data->inl->before_break = false;
+  data->inl->after_spanner = data->inl->before_spanner = false;
   data->inl->math_shown = NULL;
   memset(&data->inl->character_axis, 0, sizeof data->inl->character_axis);
   if (r != GLAY_OK) {
@@ -2415,7 +2399,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
     GLAY_LogicalOffset moved = at;
     if (!glay_box_anonymous(l->child) && !grid) {
       GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
-      const GLAY_Box * split = glay__box_split_in(l->child);
+      const GLAY_Box * split = l->column_flow ? NULL : glay__box_split_in(l->child); /* (what spans the columns is out of it: both browsers) */
       if (split && !l->split_pass) {
         l->split_pass = glay__box_new_pass(split);
       }

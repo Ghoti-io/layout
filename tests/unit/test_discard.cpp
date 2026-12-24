@@ -456,14 +456,47 @@ TEST(Discard, AChangeIsLaidOutAnew) {
   }
 }
 
-// What is not built of it says so.
-TEST(Discard, WhatIsRefused) {
-  Seen r("<div style='columns:2;column-fill:auto;height:20px;widows:1;orphans:1'><div id=a>A<br>B<br>C<br>D</div></div>", "", false);
-  ASSERT_EQ(r.cx.refused.features.size(), 1u);
-  EXPECT_EQ(r.cx.refused.features[0], "fragmentation of a box with continue: discard (7.M3)");
-  // Also where all of it would fit but for a break of the columns.
-  Seen q("<div style='columns:2;column-fill:auto;height:40px'><div id=a><p>A</p><p style='break-before:column'>B</p></div></div>", "", false);
-  EXPECT_EQ(q.cx.refused.features, std::vector<std::string>{"fragmentation of a box with continue: discard (7.M3)"});
+// "Breaks applying to other fragmentation contexts (such as pagination of this box itself) do not cause any content to be discarded."
+TEST(Discard, AColumnDividesTheBoxAndDiscardsNothing) {
+  const std::string eight = "A<br>B<br>C<br>D<br>E<br>F<br>G<br>H", four = "A<br>B<br>C<br>D";
+  const struct {
+    int high;
+    std::string style, inner, want;
+  } rows[] = {
+      {20, "", four, "0,0 50x20 A|B| 50,0 50x20 C|D|"},
+      // Its own end, which another fragment of it may have.
+      {20, "height:30px", four, "0,0 50x20 A|B| 50,0 50x10 C|"},
+      {20, "height:20px", four, "0,0 50x20 A|B|"},
+      {20, "max-height:30px;block-ellipsis:ellipsis", four, "0,0 50x20 A|B| 50,0 50x10 C~|"},
+      // The lines are counted through all fragments.
+      {20, "max-lines:3", four, "0,0 50x20 A|B| 50,0 50x10 C|"},
+      {20, "max-lines:3;block-ellipsis:ellipsis", four, "0,0 50x20 A|B| 50,0 50x10 C~|"},
+      {20, "max-lines:2", four, "0,0 50x20 A|B|"},
+      {20, "max-lines:1", four, "0,0 50x10 A|"},
+      // A forced break is of the context that its value names.
+      {40, "", "<p>A</p><p style='break-before:column'>B</p>", "0,0 50x40 A| 50,0 50x10 B|"},
+      {40, "", "<p>A</p><p style='break-before:region'>B</p>", "0,0 50x10 A|"},
+      // Columns past the used count are not there, and those of the next row are.
+      {20, "columns:2;column-gap:0;column-fill:auto", eight, "0,0 50x20 A|B|C|D| 50,0 50x20 E|F|G|H|"},
+      {20, "columns:2;column-gap:0;column-fill:auto;height:30px", eight, "0,0 50x20 A|B|C|D| 50,0 50x10 E|F|"},
+      {20, "columns:2;column-gap:0", "<p style='break-after:column'>A</p><p style='break-after:column'>B</p><p>C</p>", "0,0 50x10 A|B|"},
+  };
+  for (const auto & k : rows) {
+    const std::string body = "<div style='columns:2;column-gap:0;width:100px;column-fill:auto;height:" + std::to_string(k.high) + "px'><div id=a style='" + k.style + "'>" +
+        k.inner + "</div></div>";
+    EXPECT_EQ(Seen(body).of("a"), k.want) << k.high << " " << k.style << " " << k.inner;
+  }
+  // What is positioned in it is where it is without them, there and not there.
+  const std::string x = "<div id=x style='position:absolute;width:5px;height:5px;", end = "'></div>", in = "<div id=a style='width:50px;position:relative;", held = "<div style='position:relative'>";
+  for (const std::string & doc : {in + "max-lines:2'><p>A</p>" + x + end + "<p>B</p><p>C</p></div>", in + "max-lines:2'><p>A</p><p>B</p>" + x + end + "<p>C</p></div>",
+           in + "max-lines:2'>" + held + x + "bottom:0" + end + "<p>A</p><p>B</p><p>C</p></div></div>", in + "max-lines:2'>" + held + x + "top:25px" + end + "<p>A</p><p>B</p><p>C</p></div></div>",
+           in + "max-lines:2'>" + held + x + "top:15px" + end + "<p>A</p><p>B</p><p>C</p></div></div>", in + "max-lines:2'>" + x + "bottom:0" + end + "<p>A</p><p>B</p><p>C</p></div>",
+           in + "max-lines:2'>" + x + "top:25px" + end + "<p>A</p><p>B</p><p>C</p></div>"}) {
+    EXPECT_EQ(Seen("<div style='columns:2;column-gap:0;width:100px;column-fill:auto;height:200px'>" + doc + "</div>", "", false).of("x"), Seen(doc, "", false).of("x")) << doc;
+  }
+  // Where the box ends is known in its last fragment.
+  EXPECT_EQ(Seen("<div style='columns:2;column-gap:0;width:100px;column-fill:auto;height:20px'><div id=a style='position:relative;max-lines:3'>"
+                 "<i id=x style='position:absolute;bottom:0;width:10px;height:10px'></i>" + four + "</div></div>").of("x"), "50,0 10x10 ");
 }
 
 int main(int argc, char ** argv) {

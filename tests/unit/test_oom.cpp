@@ -97,6 +97,8 @@ const Sample kPages[] = {
      "<mo linebreak=newline>+</mo><mn>1</mn></math></div></div>",
         ".c{column-count:3;column-fill:auto;height:12px}"},
     {"<div id=a><div id=b>XXXX XX XXXX</div><p>X</p><p>X</p></div>", "#a{continue:discard;max-lines:3;block-ellipsis:ellipsis}"},
+    {"<div id=a><div id=b>XXXX XX XXXX</div><div class=c><p>X<br>X<br>X</p><div class=c><p>X<br>X</p><p class=s>X</p><p>X</p></div></div></div>",
+        ".c{column-count:2;height:40px;column-rule:1px solid}.s{column-span:all}"},
 };
 
 const char * const kSheet = "body{font:10px/10px Ahem;width:300px}";

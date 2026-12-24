@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 138 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 313 |
+| implemented | 314 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -291,7 +291,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `column-rule-style` | css-gaps | paint | - | 6,7.PT3 |  |  | gap decorations; the gaps themselves are classified below |
 | `column-rule-visibility-items` | css-gaps | paint | - | 6,7.PT3 |  |  | gap decorations; the gaps themselves are classified below |
 | `column-rule-width` | css-gaps | paint | - | 6,7.PT3 |  | yes | gap decorations; the gaps themselves are classified below |
-| `column-span` | css-multicol | layout | 7.M3 | - | refused |  | an integer is multi-column level 2's (7.M4) |
+| `column-span` | css-multicol | layout | 7.M3 | - | implemented (not-a-length, not-a-length) |  | an integer and auto are multi-column level 2's (7.M4) |
 | `column-width` | css-sizing | layout | 7.M1 | - | implemented (saturate, zero) | yes |  |
 | `column-wrap` | css-multicol | layout | 7.M4 | - | refused |  |  |
 | `columns` | css-multicol | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |

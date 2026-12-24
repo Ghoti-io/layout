@@ -300,7 +300,8 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const void * in, const Row
   b->space.fragmentainer = l->brk.within;
   b->space.placed = glay_step_space(step)->placed;
   b->space.fragmentainer.block_offset = glay_unit_add(b->above, k->top, &l->clamped);
-  b->space.fragmentainer.spanners = false;
+  b->space.fragmentainer.spanners = b->space.fragmentainer.spanned = false;
+  b->space.fragmentainer.spanner = NULL;
   b->space.fragmentainer.contained = l->brk.within.contained && b->stage == ASK && !b->any && !b->begun && !b->flows[b->flow].row;
   b->space.fragmentainer_start = !k->from && glay_unit_cmp(b->space.fragmentainer.block_offset, glay_unit_zero()) > 0 &&
           !k->again && !k->leads && b->stage == ASK && (may_stop(step, l) || spaced(step, l, k)) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;

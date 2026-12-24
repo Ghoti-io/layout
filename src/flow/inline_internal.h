@@ -165,6 +165,8 @@ typedef struct GLAY_InlineEnv {
   /* Of the lines being laid out: whether a break is right before the first line of the box, or right after its last one, as far
      as the boxes round it go. Set by the block container, and false otherwise. */
   bool after_break, before_break;
+  /* And whether a box that spans the columns is before the row of columns the lines are in, or ends it (GLAY_Fragmentainer). */
+  bool after_spanner, before_spanner;
   /* The group alignment of the lines being laid out (glay__inline_layout()'s); zeroed otherwise. */
   GLAY_TextGroup group;
   /* Set by the block container of a table cell alone. In a layout, where the alignment axis of its column lies, from the line-right

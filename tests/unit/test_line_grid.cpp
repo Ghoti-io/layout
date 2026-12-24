@@ -1088,6 +1088,8 @@ TEST(LineGrid, Columns) {
   EXPECT_EQ(lines_of(two + "}", kThree), (L{5, 35, 5}));
   EXPECT_EQ(lines_of(two + "margin-top:10px}", kThree), (L{35, 35, 35})) << "from 10 to 70 there is one";
   EXPECT_EQ(lines_of(two + "margin-top:10px;line-grid:create;line-height:30px}", kThree), (L{10, 40, 10})) << "its own";
+  // So do a box that spans the columns and the row of them under it.
+  EXPECT_EQ(lines_of("#a{columns:2;column-gap:0;orphans:1;widows:1}", "<div id=a class=s>X<br>X<div style='column-span:all'>X</div>X</div>"), (L{5, 5, 35, 65}));
 }
 
 // ---- initial letters ----

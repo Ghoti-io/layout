@@ -2372,7 +2372,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       goto done;
     }
   }
-  independent = independent || glay__line_clamp_container(&c->props, style);
+  independent = independent || glay__line_clamp_container(&c->props, style) || glay__column_span_all(&c->props, style);
   {
     /* CSS Box Alignment 3, 5.1, block containers: "All values other than align-content: normal force the block container
        to establish an independent formatting context." */
@@ -2393,6 +2393,11 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
         goto done;
       }
     }
+  }
+  if (!out->inline_level && !glay__column_span_all(&c->props, style) &&
+      !glay__is_keyword(glay__value_single(gmark_css_computed_root(style, c->props.column_span)), "none") &&
+      (r = glay__gen_refuse(c, n, pseudo, "a column-span of some of the columns", "7.M4", error)) != GLAY_OK) {
+    goto done;
   }
   /* A fragment box is the fragmentation container itself, one with `continue: discard` too. */
   const bool fragment_box = c->fragment_node == n && n && pseudo == GLAY_PSEUDO_NONE;
@@ -2421,11 +2426,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     return GLAY_OK;
   }
   /* Quirks Mode Standard §3.7 applies the body's fill to one that is not inline-level, absolutely positioned, floated
-     or a column spanner: here an inline-level body is an inline box, which takes no fill mode, and `column-span` is
-     refused by the ledger unless initial (a refused value reads as its initial value), so that condition holds; the step
-     that builds it adds its condition here (design.md §12). The html element's fill has no
+     or a column spanner: here an inline-level body is an inline box, which takes no fill mode. The html element's fill has no
      such condition. */
-  if (out->oof && fill == GLAY_FILL_BODY) {
+  if ((out->oof || glay__column_span_all(&c->props, style)) && fill == GLAY_FILL_BODY) {
     fill = GLAY_FILL_NONE;
   }
   /* A float and an absolutely positioned box establish an independent formatting context (CSS 2 §9.4.1). */

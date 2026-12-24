@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What a box that spans the columns adds to the intrinsic sizes and the baselines of the container</title>
+<meta name="spec" content="css-sizing-3 #intrinsic-contribution">
+<meta name="assert" content="What a box that spans the columns adds to the intrinsic sizes and the baselines of the container">
+<meta name="fragments" content="w1 m1 a1 s1 z1 w2 m2 a2 s2 z2 m3 a3 s3 b3 x4 m4 s4 l4 x5 m5 a5 s5 b5 w6 m6 p6 a6 s6 w7 m7 a7 s7 w8 m8 a8 s8 w9 m9 a9 s9 w10 m10 a10 s10">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.t { display: flow-root; position: relative; width: 300px; height: 150px; margin: 0 10px 10px 0; float: left; overflow: clip; }
+.m { column-fill: auto; column-gap: 0; orphans: 1; widows: 1; }
+span { background: silver; }
+</style>
+<div class="t"><div style="display:inline-block;vertical-align:top" id="w1"><div class=m id="m1" style="columns:2;"><div id="a1" style="width:30px;height:60px"></div><div id="s1" style="height:20px;column-span:all;width:100px"></div></div><div id="z1" style="height:5px"></div></div></div>
+<div class="t"><div style="display:inline-block;vertical-align:top" id="w2"><div class=m id="m2" style="columns:2;"><div id="a2" style="width:30px;height:60px"></div><div id="s2" style="height:20px;column-span:all;width:10px"></div></div><div id="z2" style="height:5px"></div></div></div>
+<div class="t"><table cellspacing=0 cellpadding=0><td class=m id="m3" style="columns:2;width:100px"><div id="a3" style="height:60px;"></div><div id="s3" style="height:20px;column-span:all;"></div><div id="b3" style="height:60px;"></div></table></div>
+<div class="t"><span id="x4">X</span><div class=m id="m4" style="display:inline-block;width:100px;columns:2"><div id="s4" style="column-span:all">X</div><span id="l4">X<br>X</span></div></div>
+<div class="t"><span id="x5">X</span><div class=m id="m5" style="display:inline-flow-root;width:100px;columns:2"><div id="a5" style="height:20px"></div><div id="s5" style="column-span:all">X</div><div id="b5" style="height:20px;"></div></div></div>
+<div class="t"><div style="display:inline-block;vertical-align:top" id="w6"><div class=m id="m6" style="columns:2;"><div id="p6" style="padding:0 20px"><div id="a6" style="height:20px;width:30px"></div><div id="s6" style="height:20px;column-span:all;width:100px"></div></div></div></div></div>
+<div class="t"><div style="display:inline-block;vertical-align:top" id="w7"><div class=m id="m7" style="columns:2;columns:50px"><div id="a7" style="height:20px;width:30px"></div><div id="s7" style="height:20px;column-span:all;width:100px"></div></div></div></div>
+<div class="t"><div style="width:0"><div style="display:inline-block;vertical-align:top" id="w8"><div class=m id="m8" style="columns:2;columns:50px"><div id="a8" style="height:20px;width:30px"></div><div id="s8" style="height:20px;column-span:all;width:100px"></div></div></div></div></div>
+<div class="t"><div style="display:inline-block;vertical-align:top" id="w9"><div class=m id="m9" style="columns:2;"><div id="a9" style="height:20px;width:30px"></div><div id="s9" style="height:20px;column-span:all;width:100px;margin:0 7px"></div></div></div></div>
+<div class="t"><div style="display:inline-block;vertical-align:top" id="w10"><div class=m id="m10" style="columns:2;"><div id="a10" style="height:20px;width:30px"></div><div id="s10" style="column-span:all">XXXXX XX</div></div></div></div>

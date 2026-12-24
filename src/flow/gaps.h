@@ -66,12 +66,24 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
     size_t rows_before, const GLAY_GapSpan extent[2], const GLAY_GapArea * areas, size_t area_count, uint64_t limit, GLAY_FragmentGaps ** out,
     GLAY_Error * error);
 
+/** A row of a multi-column container's columns. */
+typedef struct GLAY_ColumnRow {
+  GLAY_GapSpan along;     ///< Where its columns are along them.
+  int64_t lead, between;  ///< What aligning the columns put before the first and between each two, in units.
+  size_t columns;         ///< How many are there.
+} GLAY_ColumnRow;
+
+/** Where the gap after column `k` lies across the columns of a row. */
+typedef GLAY_GapSpan (*GLAY_ColumnGapFn)(const void * ctx, const GLAY_ColumnRow * row, size_t k);
+
 /**
- * A multi-column container's record: `gutters` are between the columns that are there, in their order, as high as `along`. `*out` is one
- * allocation of `a`'s.
+ * A multi-column container's record. It has `count` columns in each of its `row_count` rows, whether something is in them or not, and those
+ * that overflow a row. The gap between two columns goes through all rows, and what spans the columns between two rows lies across it.
+ * Columns that overflow have gaps in their own row alone, and so have the columns of a row that is aligned otherwise than the one above.
+ * ::GLAY_ERR_LIMIT where what is beside the gaps changes more than `limit` times in all. `*out` is one allocation of `a`'s.
  */
-GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t count, GLAY_GapSpan along,
-    GLAY_FragmentGaps ** out, GLAY_Error * error);
+GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_ColumnRow * rows, size_t row_count, size_t count, GLAY_ColumnGapFn where,
+    const void * ctx, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
 
 /**
  * A flex container's record. `gaps` are the gaps between the items, in item order, line after line, along the main axis;

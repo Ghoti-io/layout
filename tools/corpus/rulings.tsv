@@ -23057,3 +23057,390 @@ multicol-break-widows	l7	rects	chromium	css-break-3 §3.3 (widows-orphans); Fire
 multicol-break-widows	l8	rects	firefox	css-break-3 §3.3 (widows-orphans): four lines have no room in a column, so 'widows' cannot be had whatever is done; Chromium gives it lines all the same
 multicol-break-widows	p12	rects	chromium	css-break-3 §4.4 (unforced-breaks): rule 3 is dropped before the avoided break of rule 1; Firefox takes no account of either
 multicol-break-widows	x112	rects	chromium	css-break-3 §4.4 (unforced-breaks): rule 3 is dropped before the avoided break of rule 1; Firefox takes no account of either
+multicol-nested	m12	height	chromium	css-break-3 §4.4 (unforced-breaks): the padding fills the column, and the content begins in the next; Firefox puts 1px of it under the padding
+multicol-nested	d12	x	chromium	css-break-3 §4.4 (unforced-breaks): the padding fills the column, and the content begins in the next; Firefox puts 1px of it under the padding
+multicol-nested	d12	width	chromium	css-break-3 §4.4 (unforced-breaks): the padding fills the column, and the content begins in the next; Firefox puts 1px of it under the padding
+multicol-nested	d12	height	chromium	css-break-3 §4.4 (unforced-breaks): the padding fills the column, and the content begins in the next; Firefox puts 1px of it under the padding
+multicol-nested	m15	width	chromium	css-break-3 §breaking-rules: what overflows a box that has ended goes on in the columns, which are as high as what is in them; Firefox does not count it after the first row
+multicol-nested	m12	rects	chromium	css-break-3 §4.4 (unforced-breaks): the padding fills the column, and the content begins in the next; Firefox puts 1px of it under the padding
+multicol-nested	d12	rects	chromium	css-break-3 §4.4 (unforced-breaks): the padding fills the column, and the content begins in the next; Firefox puts 1px of it under the padding
+multicol-nested	m15	rects	chromium	css-break-3 §breaking-rules: what overflows a box that has ended goes on in the columns, which are as high as what is in them; Firefox does not count it after the first row
+multicol-nested-heights	d6	width	firefox	css-multicol-1 §overflow: content past a container's max-height goes on in columns that overflow in the inline direction; Chromium lets the last column be higher than the rest
+multicol-nested-heights	m8	width	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-nested-heights	m8	height	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-nested-heights	b8	y	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-nested-heights	d6	rects	firefox	css-multicol-1 §overflow: content past a container's max-height goes on in columns that overflow in the inline direction; Chromium lets the last column be higher than the rest
+multicol-nested-heights	m8	rects	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-nested-heights	b8	rects	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-nested-pieces	m5	x	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	m5	width	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	d5	x	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	d5	y	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	e5	y	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	m6	height	chromium	css-multicol-1 §filling-columns: a row of columns in a column is no higher than that, and what no break divides overflows it; Firefox makes the container as high as the box
+multicol-nested-pieces	m7	height	chromium	css-multicol-1 §filling-columns: a row of columns in a column is no higher than that, and what no break divides overflows it; Firefox makes the container as high as the box
+multicol-nested-pieces	m11	x	chromium	css-multicol-1 §filling-columns: columns are balanced "while honoring forced breaks, 'widows' and 'orphans', and other properties that may affect column heights"; Firefox takes no account of 'widows' and 'orphans' in columns. css-break-3 §3.3 (widows-orphans): three lines have no room in what is left, so the container begins in the next column
+multicol-nested-pieces	m11	width	chromium	css-multicol-1 §filling-columns: columns are balanced "while honoring forced breaks, 'widows' and 'orphans', and other properties that may affect column heights"; Firefox takes no account of 'widows' and 'orphans' in columns. css-break-3 §3.3 (widows-orphans): three lines have no room in what is left, so the container begins in the next column
+multicol-nested-pieces	l11	x	chromium	css-multicol-1 §filling-columns: columns are balanced "while honoring forced breaks, 'widows' and 'orphans', and other properties that may affect column heights"; Firefox takes no account of 'widows' and 'orphans' in columns. css-break-3 §3.3 (widows-orphans): three lines have no room in what is left, so the container begins in the next column
+multicol-nested-pieces	l11	width	chromium	css-multicol-1 §filling-columns: columns are balanced "while honoring forced breaks, 'widows' and 'orphans', and other properties that may affect column heights"; Firefox takes no account of 'widows' and 'orphans' in columns. css-break-3 §3.3 (widows-orphans): three lines have no room in what is left, so the container begins in the next column
+multicol-nested-pieces	m5	rects	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	d5	rects	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	e5	rects	chromium	css-break-3 §4.1 (possible-breaks): the first box has room in what is left of the column, and a break follows it; Firefox moves the container whole
+multicol-nested-pieces	m6	rects	chromium	css-multicol-1 §filling-columns: a row of columns in a column is no higher than that, and what no break divides overflows it; Firefox makes the container as high as the box
+multicol-nested-pieces	m7	rects	chromium	css-multicol-1 §filling-columns: a row of columns in a column is no higher than that, and what no break divides overflows it; Firefox makes the container as high as the box
+multicol-nested-pieces	m11	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "while honoring forced breaks, 'widows' and 'orphans', and other properties that may affect column heights"; Firefox takes no account of 'widows' and 'orphans' in columns. css-break-3 §3.3 (widows-orphans): three lines have no room in what is left, so the container begins in the next column
+multicol-nested-pieces	l11	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "while honoring forced breaks, 'widows' and 'orphans', and other properties that may affect column heights"; Firefox takes no account of 'widows' and 'orphans' in columns. css-break-3 §3.3 (widows-orphans): three lines have no room in what is left, so the container begins in the next column
+multicol-nested-forced	m1	height	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e1	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e1	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m2	width	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m2	height	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e2	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e2	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	f2	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	f2	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	g2	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	g2	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	b2	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	b2	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m3	width	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m3	height	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e3	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e3	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	f3	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	g3	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	g3	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	b3	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	b3	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m4	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m4	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	d4	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	d4	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m1	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e1	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m2	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e2	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	f2	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	g2	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	b2	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m3	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	e3	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	f3	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	g3	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	b3	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	m4	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-forced	d4	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-nested-balance	o1	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	m1	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	d1	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	z1	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	o3	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	m3	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	d3	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	z3	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	o4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	m4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	d4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	b4	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	z4	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	o8	height	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	m8	height	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	d8	width	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	d8	height	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	z8	y	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	o11	height	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	m11	width	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	m11	height	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	n11	width	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	n11	height	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	d11	width	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	d11	height	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	z11	y	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	o1	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	m1	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	d1	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	z1	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	o3	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	m3	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	d3	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	z3	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	o4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	m4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	d4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	b4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	z4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-nested-balance	o8	rects	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	m8	rects	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	d8	rects	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	z8	rects	firefox	css-multicol-1 §filling-columns: with column-fill: auto and no height both containers have one column of the content; Chromium balances the inner one
+multicol-nested-balance	o11	rects	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	m11	rects	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	n11	rects	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	d11	rects	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-balance	z11	rects	chromium	css-multicol-1 §filling-columns: "The shortest column height possible"; 5px, 300px high in 60 columns; Firefox has columns 1px high and as many as that takes
+multicol-nested-in	m4	width	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	m4	height	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	d4	width	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	d4	height	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	b4	x	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	b4	y	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	t5	width	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	t5	height	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	c5	width	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	c5	height	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	m5	width	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	m5	height	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	d5	width	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	d5	height	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	e5	x	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	e5	y	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	t6	width	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	t6	height	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	m6	width	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	m6	height	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	d6	height	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	e6	x	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	e6	y	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	m4	rects	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	d4	rects	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	b4	rects	chromium	css-grid-2 §pagination: a grid can be divided in its items; Firefox leaves the item whole
+multicol-nested-in	t5	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	c5	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	m5	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	d5	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	e5	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole
+multicol-nested-in	t6	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	m6	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	d6	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-nested-in	e6	rects	chromium	css-break-3 §4.1 (possible-breaks) with css-tables-3 §fragmentation: a table is divided between its rows, and a row where its cells' content can be; Firefox leaves it whole; and to a cell column-count applies
+multicol-span-margins	m4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	a4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	s4	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	b4	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	z4	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	p6	y	firefox	cssom-view-1 §extension-to-the-element-interface: "If all rectangles in list have zero width or height, return the first rectangle in list"; Chromium returns the last
+multicol-span-margins	p9	y	firefox	cssom-view-1 §extension-to-the-element-interface: "If all rectangles in list have zero width or height, return the first rectangle in list"; Chromium returns the last
+multicol-span-margins	m10	height	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	p10	x	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	p10	y	32000	cssom-view-1 §extension-to-the-element-interface: "If all rectangles in list have zero width or height, return the first rectangle in list"; Chromium returns the last, and Firefox's first is elsewhere, as it drops the margin
+multicol-span-margins	t10	y	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	z10	y	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	m15	height	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-margins	p15	height	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-margins	b15	y	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-margins	z15	y	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-margins	m4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	a4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	s4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	b4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	z4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-margins	m10	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	p10	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	t10	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	z10	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-margins	m15	rects	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-margins	p15	rects	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-margins	b15	rects	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-margins	z15	rects	chromium	css2 §8.3.1: the margin of a box adjoins that of its first child, and a box that spans the columns between them ends that; so the margin after it stays, as after any; Firefox truncates it
+multicol-span-inside	m2	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	p2	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	a2	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	s2	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	b2	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	z2	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	m4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	p4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	a4	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	s4	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	z4	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	m6	height	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	p6	y	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	s6	y	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	b6	y	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	z6	y	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	m10	height	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	p10	height	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	a10	width	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	a10	height	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	s10	y	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	b10	y	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	c10	y	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	z10	y	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	p16	y	firefox	cssom-view-1 §extension-to-the-element-interface: "If all rectangles in list have zero width or height, return the first rectangle in list"; Chromium returns the last
+multicol-span-inside	p22	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	a22	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	b22	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	m2	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	p2	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	a2	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	s2	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	b2	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	z2	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	m4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	p4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	a4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	s4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	z4	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	m6	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	p6	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	s6	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	b6	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	z6	rects	chromium	css-multicol-1 §column-span: a box that spans the columns takes no margin of the boxes around it into its own; the box around it begins above it, with its margin; Firefox drops that
+multicol-span-inside	m10	rects	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	p10	rects	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	a10	rects	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	s10	rects	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	b10	rects	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	c10	rects	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	z10	rects	chromium	css-multicol-1 §spanning-columns: the content before the box is balanced, and the least height of the box around goes on under it; Firefox shares that height out among the columns above
+multicol-span-inside	p11	rects	firefox	css-break-4 §break-decoration: with "clone" each fragment has the end padding, and the room for it, in a column that is balanced to 50px; Chromium leaves the second fragment as high as its content
+multicol-span-inside	m22	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	p22	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	a22	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	s22	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-inside	b22	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-context	m12	height	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	p12	height	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	s12	width	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	z12	y	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	i10	rects	firefox	css2 §9.2.1.1: the inline box is split around the block, so a box that spans the columns is no piece of the inline box around it, which has a line box on each side alone; Chromium counts one more rectangle on each side
+multicol-span-context	i11	rects	firefox	css2 §9.2.1.1: the inline box is split around the block, so a box that spans the columns is no piece of the inline box around it, which has a line box on each side alone; Chromium counts one more rectangle on each side
+multicol-span-context	m12	rects	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	p12	rects	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	s12	rects	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	z12	rects	chromium	css-multicol-1 §spanning-columns: "column-span" has an effect in the same block formatting context, and size containment makes the box one that no break divides (css-break-3 §4.1), so no row can end in it; Firefox divides it
+multicol-span-context	i20	rects	firefox	css2 §9.2.1.1: the inline box is split around the block, so a box that spans the columns is no piece of the inline box around it, which has a line box on each side alone; Chromium counts one more rectangle on each side
+multicol-span-kinds	m4	height	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	s4	height	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	b4	y	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	z4	y	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	s16	x	67520	against both: css-align-3 §justify-self-property: "justify-self" applies to block-level boxes, and a box that spans the columns is one; Chromium aligns other blocks and not this one, Firefox none
+multicol-span-kinds	m4	rects	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	s4	rects	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	b4	rects	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	z4	rects	chromium	css-lists-3 §3.5 (list-style-position: outside): the marker box's effect on the height of the first line box is not defined; its font is the line's, and the line stays 20px here (Chromium); Firefox makes it higher
+multicol-span-kinds	s16	rects	{67520 34560 3200 1280}	against both: css-align-3 §justify-self-property: "justify-self" applies to block-level boxes, and a box that spans the columns is one; Chromium aligns other blocks and not this one, Firefox none
+multicol-span-breaks	m5	height	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	e5	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	e5	width	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	e5	height	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	s5	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	b5	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	z5	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	m5	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	e5	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	s5	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	b5	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-breaks	z5	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break
+multicol-span-sizes	m3	height	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	a3	height	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	s3	y	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	b3	y	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	b3	width	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	w9	width	firefox	css-sizing-3 §intrinsic-contribution: a contribution is of the outer size, so with the margins; Chromium leaves them out
+multicol-span-sizes	m9	width	firefox	css-sizing-3 §intrinsic-contribution: a contribution is of the outer size, so with the margins; Chromium leaves them out
+multicol-span-sizes	a9	width	firefox	css-sizing-3 §intrinsic-contribution: a contribution is of the outer size, so with the margins; Chromium leaves them out
+multicol-span-sizes	m3	rects	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	a3	rects	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	s3	rects	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	b3	rects	chromium	css-multicol-1 §the-multi-column-model: column-count applies to a cell; Firefox leaves it one column
+multicol-span-sizes	w9	rects	firefox	css-sizing-3 §intrinsic-contribution: a contribution is of the outer size, so with the margins; Chromium leaves them out
+multicol-span-sizes	m9	rects	firefox	css-sizing-3 §intrinsic-contribution: a contribution is of the outer size, so with the margins; Chromium leaves them out
+multicol-span-sizes	a9	rects	firefox	css-sizing-3 §intrinsic-contribution: a contribution is of the outer size, so with the margins; Chromium leaves them out
+multicol-span-nested	s7	y	chromium	css-break-3 §5.2 (break-margins): "When an unforced break occurs before or after a block-level box, any margins adjoining the break are truncated to zero"; Firefox keeps that of a box that spans the columns
+multicol-span-nested	b7	y	chromium	css-break-3 §5.2 (break-margins): "When an unforced break occurs before or after a block-level box, any margins adjoining the break are truncated to zero"; Firefox keeps that of a box that spans the columns
+multicol-span-nested	b7	width	chromium	css-break-3 §5.2 (break-margins): "When an unforced break occurs before or after a block-level box, any margins adjoining the break are truncated to zero"; Firefox keeps that of a box that spans the columns
+multicol-span-nested	b7	height	chromium	css-break-3 §5.2 (break-margins): "When an unforced break occurs before or after a block-level box, any margins adjoining the break are truncated to zero"; Firefox keeps that of a box that spans the columns
+multicol-span-nested	o9	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m9	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	d9	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	s9	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	n9	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	n9	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	e9	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	e9	width	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	e9	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	z9	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m20	width	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	s20	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	s20	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b20	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b20	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b20	width	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b20	height	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	m22	width	12800	against both: css-break-4 §break-between: the values are of the break beside the box in the fragmentation context it is in, which for a box that spans the columns is the one around its container (web-platform-tests spanner-fragmentation-012); Chromium carries out the break before such a box alone, Firefox none
+multicol-span-nested	b22	x	26240	against both: css-break-4 §break-between: the values are of the break beside the box in the fragmentation context it is in, which for a box that spans the columns is the one around its container (web-platform-tests spanner-fragmentation-012); Chromium carries out the break before such a box alone, Firefox none
+multicol-span-nested	b22	y	44800	against both: css-break-4 §break-between: the values are of the break beside the box in the fragmentation context it is in, which for a box that spans the columns is the one around its container (web-platform-tests spanner-fragmentation-012); Chromium carries out the break before such a box alone, Firefox none
+multicol-span-nested	b22	width	3200	against both: css-break-4 §break-between: the values are of the break beside the box in the fragmentation context it is in, which for a box that spans the columns is the one around its container (web-platform-tests spanner-fragmentation-012); Chromium carries out the break before such a box alone, Firefox none
+multicol-span-nested	b22	height	3840	against both: css-break-4 §break-between: the values are of the break beside the box in the fragmentation context it is in, which for a box that spans the columns is the one around its container (web-platform-tests spanner-fragmentation-012); Chromium carries out the break before such a box alone, Firefox none
+multicol-span-nested	m23	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	m23	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	s23	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	s23	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b23	x	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b23	y	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	m27	width	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-span-nested	m27	height	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-span-nested	e27	y	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-span-nested	m35	x	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	a35	x	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	a35	y	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	s35	y	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	b35	y	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	b35	width	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	b35	height	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	o38	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m38	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	a38	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	s38	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	n38	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	n38	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	b38	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	b38	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	z38	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	o39	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m39	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	a39	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	s39	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	b39	height	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	t39	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	c39	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	z39	y	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	s7	rects	chromium	css-break-3 §5.2 (break-margins): "When an unforced break occurs before or after a block-level box, any margins adjoining the break are truncated to zero"; Firefox keeps that of a box that spans the columns
+multicol-span-nested	b7	rects	chromium	css-break-3 §5.2 (break-margins): "When an unforced break occurs before or after a block-level box, any margins adjoining the break are truncated to zero"; Firefox keeps that of a box that spans the columns
+multicol-span-nested	o9	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m9	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	d9	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	s9	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	n9	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	e9	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	z9	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m20	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	s20	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b20	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	m22	rects	{19840 44800 6400 6400; 26240 44800 6400 3840}	against both: css-break-4 §break-between: the values are of the break beside the box in the fragmentation context it is in, which for a box that spans the columns is the one around its container (web-platform-tests spanner-fragmentation-012); Chromium carries out the break before such a box alone, Firefox none
+multicol-span-nested	b22	rects	{26240 44800 3200 3840}	against both: css-break-4 §break-between: the values are of the break beside the box in the fragmentation context it is in, which for a box that spans the columns is the one around its container (web-platform-tests spanner-fragmentation-012); Chromium carries out the break before such a box alone, Firefox none
+multicol-span-nested	m23	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	s23	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	b23	rects	chromium	css-break-3 §3.1 (break-between): "column" forces a column break; Firefox implements no forced column break, so not of a container in columns either
+multicol-span-nested	m27	rects	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-span-nested	e27	rects	chromium	css-multicol-1 §filling-columns: the columns are as high as the content box has room in the column around, and the end padding goes on in the next one where it has none; Firefox lets it overflow
+multicol-span-nested	m35	rects	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	a35	rects	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	s35	rects	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	b35	rects	firefox	css-break-3 §4.4 (unforced-breaks): a break before the container is against no rule, and one before the box that spans it is against rule 1; Chromium takes that one
+multicol-span-nested	o38	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m38	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	a38	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	s38	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	n38	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	b38	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	z38	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	o39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	m39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	a39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	s39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	b39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	t39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	c39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it
+multicol-span-nested	z39	rects	chromium	css-multicol-1 §filling-columns: columns are balanced "as far as possible", so to the unit; Firefox stops within a device px of it

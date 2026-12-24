@@ -610,6 +610,19 @@ TEST(Paint, AFloatInALineClampIsClippedAtTheContainersContentEdge) {
       glay_unit_to_px(v->rect.x) + glay_unit_to_px(v->rect.width) - 3);
 }
 
+// `continue: discard` ends a box's content at a forced break, and clips nothing: neither a float beside the lines nor one among blocks.
+TEST(Paint, AFloatInWhatIsDiscardedAfterALineIsNotClipped) {
+  Page p("<div id=a><i id=f></i>x x x</div><div id=b class=c>x<i id=g></i></div><div class=c><p>x</p><i id=h></i></div>",
+      std::string(kBase) + "#a{continue:discard;max-lines:1;width:10px;font:10px/10px Ahem}i{float:left;width:4px;height:60px;background:red}"
+                           ".c{continue:discard;columns:3;font:10px/10px Ahem}");
+  Context cx(p);
+  Painted d;
+  ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"a", "f", "g", "h"}));
+  for (const char * id : {"f", "g", "h"}) {
+    EXPECT_EQ(d.chain(d.first(id, GLAY_PAINT_DECORATIONS)), "scroll") << id;
+  }
+}
+
 // A preserve-3d box with no transform has a node where a plane of its own is needed: under its parent's perspective, and as
 // the root of a context under a chain that does not flatten. Elsewhere it has none.
 TEST(Paint, APreserve3dBoxWithoutATransformHasANodeWhereItIsAPlane) {
@@ -764,7 +777,8 @@ TEST(Paint, ARegionInSeveralColumnsIsPaintedAsADiv) {
   const std::string in[] = {"<div id=a>X X X X</div>", "<div id=a><div id=o style='opacity:.5'>X X X</div>Y</div>",
       "<div id=a><b id=n style='position:relative;z-index:-1'>X X</b> X X</div>", "<div id=a>X<div id=o style='position:relative;z-index:1'><p id=n>X <b style='position:relative;z-index:-1'>X</b></p><p id=u>X</p></div></div>",
       "<div id=a>X<div id=o style='opacity:.5'><p id=n>X X</p><p id=u>X</p></div></div>"};
-  const std::string around[][2] = {{"<div style='columns:4;column-fill:auto;height:20px;width:200px'>", "width:10px"}, {"<div>", "columns:4;column-fill:auto;height:20px;width:200px;column-rule:2px solid"}};
+  const std::string around[][2] = {{"<div style='columns:4;column-fill:auto;height:20px;width:200px'>", "width:10px"}, {"<div>", "columns:4;column-fill:auto;height:20px;width:200px;column-rule:2px solid"},
+      {"<div style='columns:2;column-fill:auto;height:20px;width:100px;column-gap:0'>", "columns:2;column-gap:0;column-fill:auto"}};
   for (const std::string & k : in) {
     for (const auto & w : around) {
       const std::string sheet = "p{margin:0} .x{flow-into:x} .r{flow-from:x}";

@@ -720,6 +720,11 @@ TEST(WrapFlow, ColumnsWrap) {
   EXPECT_EQ(Lay("<div class=s>" + x + "<div style='" + style + "'>" + Boxes(18) + "</div></div>").at, want);
   // One where the columns begin at 10 down is in the way of the lines at its height alone.
   EXPECT_EQ(Lay("<div class=s>" + x + "<div style='padding-top:10px;" + style + "'>" + Boxes(20) + "</div></div>").at, (L{{10, Row(0, 10)}, {20, Row(0, 10)}}));
+  // A box that spans the columns goes round what is beside it as any block does, and the columns under it round what is beside them.
+  const std::string low = "<b class=x style='left:50px;top:10px;width:20px;height:10px'></b><b class=x style='left:0;top:20px;width:20px;height:10px'></b>";
+  EXPECT_EQ(Lay("<div class=s>" + low + "<div style='columns:2;column-gap:0;orphans:1;widows:1'>" + Boxes(10) + "<div style='column-span:all'>" + Boxes(8) + "</div>" +
+                Boxes(8) + "</div></div>").at,
+      (L{{0, Row(0, 10)}, {10, Join(Row(0, 5), Row(70, 3))}, {20, Join(Row(20, 3), Row(50, 5))}}));
   // A shape is of the whole box: 10 in on either side of both, not of each.
   EXPECT_EQ(Lay("<div class=s style='shape-inside:inset(0 10px);" + style + "'>" + Boxes(16) + "</div>").at, (L{{0, Row(10, 8)}, {10, Row(10, 8)}}));
 }

@@ -85,6 +85,7 @@ typedef struct GLAY_RegionRecord {
   bool unsettled;     ///< No layout has it where the flow was laid out for.
   size_t held;        ///< Its fragment among those of the flow (GLAY_NamedFlow::feed), the first where it has columns; SIZE_MAX for none.
   size_t held_end;    ///< And the one after its last.
+  bool spans;         ///< A box in those spans its columns.
   bool over;          ///< Its columns do not hold what it has.
   GLAY_Unit measure;  ///< How high its box is,
   GLAY_RegionAround * sized; ///< with that round it.

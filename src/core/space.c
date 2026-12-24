@@ -257,7 +257,7 @@ GLAY_Result glay_space_check(const GLAY_ConstraintSpace * space, GLAY_Error * er
       (int)space->fragmentainer.kind > (int)GLAY_FRAGMENTATION_REGION ||
       (space->fragmentainer.kind != GLAY_FRAGMENTATION_NONE &&
           (glay_unit_cmp(space->fragmentainer.block_size, glay_unit_zero()) < 0 ||
-              (space->fragmentainer.enclosing & ~(unsigned)ALL_CONTEXTS)))) {
+              (space->fragmentainer.enclosing & ~(unsigned)(ALL_CONTEXTS | GLAY_BREAK_COLUMN_AROUND))))) {
     fail(error, GLAY_ERR_INVALID, "The fragmentainer's kind, or one around it, is unknown or its size is negative", "fragmentainer");
     return GLAY_ERR_INVALID;
   }
@@ -593,6 +593,10 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
             (key->fragmentainer.kind != GLAY_FRAGMENTATION_NONE &&
                 (key->fragmentainer.enclosing != space->fragmentainer.enclosing ||
                     key->fragmentainer.spanners != space->fragmentainer.spanners ||
+                    key->fragmentainer.spanned != space->fragmentainer.spanned ||
+                    key->fragmentainer.spanner != space->fragmentainer.spanner ||
+                    key->fragmentainer.after_spanner != space->fragmentainer.after_spanner ||
+                    key->fragmentainer.before_spanner != space->fragmentainer.before_spanner ||
                     key->fragmentainer.endless != space->fragmentainer.endless ||
                     key->fragmentainer.contained != space->fragmentainer.contained ||
                     key->fragmentainer.unforced != space->fragmentainer.unforced ||

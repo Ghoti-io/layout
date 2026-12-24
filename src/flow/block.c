@@ -172,6 +172,7 @@ void glay__block_free(const GLAY_Allocator * a, BlockLocal * l) {
     glay__flex_break_free(a, l->flex_break);
     glay__grid_free(a, l->grid);
     glay__multicol_free(a, l->multicol);
+    glay__placed_unref(l->columns_placed);
     for (size_t i = 0; l->held && i < l->atom_count; i++) {
       glay_layout_result_unref(l->held[i]);
     }
@@ -2792,11 +2793,6 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
   if (glay_step_op(step) == GLAY_OP_MEASURE) {
     return glay__block_measure_step(data, step, error);
   }
-  if (glay_step_op(step) == GLAY_OP_RESUME) {
-    if ((r = glay__block_resume_check(step, error)) != GLAY_OK) {
-      return r;
-    }
-  }
   if (l && l->finishing) {
     /* An out-of-flow box the box contains answered: finish() reads it. */
   }
@@ -2901,7 +2897,10 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
     if (l->brk.on && !whole && ((r = glay__block_break_next(l, res, &moved, error)) != GLAY_OK || (!moved && (r = glay__block_break_counted(l, &moved, error)) != GLAY_OK))) {
       return r;
     }
-    if (data->wrapper && !moved) {
+    if (l->column_flow) {
+      l->child = NULL; /* (it spans the columns: what comes after it is multicol.c's) */
+    }
+    else if (data->wrapper && !moved) {
       glay__table_wrap_next(step, l, false);
     }
     else if (!moved && (r = glay__block_in_flow_noting(l, glay_box_next_sibling(l->child), &l->child, error)) != GLAY_OK) {
@@ -2938,10 +2937,19 @@ static GLAY_Result block_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY
         goto stopped;
       }
     }
-    else if (l->column_flow) {
+    else if (l->column_flow && !l->child) {
       bool asked = false;
       if ((r = glay__multicol_content(step, l, &asked, error)) != GLAY_OK || asked) {
         return r;
+      }
+      if (l->columns_again) {
+        goto stopped;
+      }
+      if (l->child) {
+        continue;
+      }
+      if (l->brk.push) {
+        goto stopped;
       }
     }
     else if (l->math) {
@@ -3009,7 +3017,7 @@ stopped:
     if (l->floats.stopped || l->brk.push) {
       r = finish_stopped(data, step, l, &out, error);
     }
-    if (r == GLAY_OK && !l->floats.stopped && !l->floats.text_again && !l->brk.push && !again && !l->brk.again && !l->clamp_again && !l->floats.trim_again && !l->step_again && !l->wrap.again && !l->excl.again && !l->excl.items_again && l->group_own &&
+    if (r == GLAY_OK && !l->floats.stopped && !l->floats.text_again && !l->brk.push && !again && !l->brk.again && !l->clamp_again && !l->floats.trim_again && !l->step_again && !l->wrap.again && !l->excl.again && !l->excl.items_again && !l->columns_again && l->group_own &&
         !l->group_found && l->has_line_room && glay_unit_cmp(l->line_room, glay_unit_zero()) > 0) {
       /* `text-group-align`: its line boxes all have that much room left, and it is laid out again with it. Line breaking
          does not change, so the pass finds the same scrollbars and clamp point. */
@@ -3018,7 +3026,7 @@ stopped:
       l->group_again = true;
     }
     const bool parted = l->brk.again && !l->floats.stopped && !l->brk.push;
-    if (r == GLAY_OK && (again || parted || l->floats.text_again || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->wrap.again || l->excl.again || l->excl.items_again || l->counting || l->narrowing)) {
+    if (r == GLAY_OK && (again || parted || l->floats.text_again || l->clamp_again || l->group_again || l->floats.trim_again || l->step_again || l->wrap.again || l->excl.again || l->excl.items_again || l->columns_again || l->counting || l->narrowing)) {
       /* An `auto` scrollbar shows: the box is laid out again from the start, around its gutter, and a search for its
          automatic clamp point starts again in it. Or the search lays it out again for its next pass, or the box's group
          alignment does, with its space; or the last line before a break, which is trimmed once the break is known. */
@@ -3057,8 +3065,10 @@ stopped:
       if (again || l->group_again || l->excl.again) {
         memset(&search, 0, sizeof search);
       }
+      GLAY_PlacedBoxes * const placed = glay__placed_ref(l->columns_placed);
       glay__block_free(a, l);
       if (!(l = (BlockLocal *)a->calloc_fn(a->ctx, 1, sizeof *l))) {
+        glay__placed_unref(placed);
         BlockExclusions lost = excl;
         glay__block_excl_free(a, &lost);
         *local = NULL;
@@ -3068,6 +3078,7 @@ stopped:
       }
       l->allocator = a;
       l->brk.parted = cut;
+      l->columns_placed = placed;
       l->floats.text = kept.text;
       l->floats.held = kept.held;
       l->floats.count = kept.count;

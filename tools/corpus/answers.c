@@ -745,6 +745,7 @@ typedef struct Placed {
   const void * parent; /* the node of the nearest fragment above it with a box that has one; NULL for none */
   bool in_line;        /* a fragment of an inline box (its parent fragment is a line's, which has no box) */
   bool out_of_flow;    /* an absolutely or fixed positioned box, or a float */
+  bool lifted;         /* laid out by a box further up than its parent, as one that spans columns is */
   bool pseudo;         /* a ::before's or an ::after's box, `node` its element: no element is measured by it, but see counts_toward() */
   int32_t x, y, w, h;
   int32_t lx, ly, lw, lh; /* as laid out, before any transform: what CSSOM View's offset and client values read */
@@ -1099,6 +1100,7 @@ static void place_all(const GLAY_Fragment * root, const Declared * declared, Pla
       if (b && glay_box_node(b) && (pseudo == GLAY_PSEUDO_NONE || pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER)) {
         stack[depth].placed = true;
         stack[depth].item = (Placed){k, glay_box_node(b), fr.node, glay_fragment_box(fr.f) == NULL, false,
+            glay_fragment_box(fr.f) != glay_box_parent(b),
             pseudo != GLAY_PSEUDO_NONE, x, y,
             glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height), x, y, glay_unit_to_raw(pr.width),
             glay_unit_to_raw(pr.height)};
@@ -1150,7 +1152,7 @@ static bool counts_toward(const Placements * placed, const Placed * p, const GMA
   if (p->node == (const void *)e && !p->pseudo) {
     return true;
   }
-  if (p->in_line || p->out_of_flow) {
+  if (p->in_line || p->out_of_flow || p->lifted) {
     return false;
   }
   if (!within((const GMARK_Tree_Node *)p->node, e) || within((const GMARK_Tree_Node *)p->parent, e)) {
