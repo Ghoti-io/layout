@@ -3864,8 +3864,8 @@ static GLAY_Result scan(GLAY_Context * c, const GMARK_CSS_Flow * flow, const Pla
       place_enter(c, &at, m.style);
     }
     gmark_css_computed_free(m.style);
-    if (r == GLAY_OK && kid && !*mixed && !m.replaced && (m.contents || (m.inline_level && !m.atomic))) {
-      /* Into it: an element's pseudo-elements and its kids. */
+    if (r == GLAY_OK && kid && !*mixed && !m.replaced && !m.br && !m.wbr && (m.contents || (m.inline_level && !m.atomic))) {
+      /* Into it: an element's pseudo-elements and its kids. (A break has none, whatever the tree has in it.) */
       Kids into;
       if (np == GLAY_PSEUDO_NONE) {
         into = element_kids(c, n);

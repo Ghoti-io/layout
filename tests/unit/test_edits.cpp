@@ -459,6 +459,42 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
 
 INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Range(0u, 4u));
 
+// A break is no box that holds anything, though a tree can have elements in one: what is in it is not looked at, for whether the box around
+// holds blocks either.
+TEST(Edits, WhatIsInABreakMakesNoBox) {
+  for (const char * around : {"", "bl", "rb", "kr", "ri", "fx"}) {
+    for (const char * tag : {"br", "wbr"}) {
+      for (const char * cls : {"", "gd", "lb", "ib"}) {
+        const bool plain = !*around || std::string(around) == "bl";
+        if (plain && (std::string(cls) == "gd" || std::string(cls) == "lb")) {
+          continue; // (block-level there: a box like any other, and no break)
+        }
+        Made made[2];
+        for (int with = 0; with < 2; with++) {
+          Page p("", kSheet);
+          Node * box = element(p, "div", around), * brk = element(p, tag, cls);
+          insert(p.el("body"), box);
+          insert(box, text_node(p, "XX"));
+          insert(box, brk);
+          insert(box, text_node(p, "X"));
+          if (with) {
+            for (const char * in : {"bl", "fi", "tb"}) {
+              Node * n = element(p, "div", in);
+              insert(n, text_node(p, "X"));
+              insert(brk, n);
+            }
+          }
+          p.sync();
+          Context c(p, false);
+          made[with] = lay(c, viewport(300, 400, 1));
+        }
+        EXPECT_EQ(made[1].result, GLAY_OK) << around << " " << tag << " " << cls << ": " << made[1].said;
+        EXPECT_EQ(made[1].count, made[0].count) << around << " " << tag << " " << cls;
+      }
+    }
+  }
+}
+
 // The control of the comparison: an edit that is not reported leaves the two apart, for each kind.
 TEST(Edits, AnEditNotReportedIsSeen) {
   size_t seen[kKinds] = {};
