@@ -598,6 +598,7 @@ typedef struct GLAY_LineBreaks {
   bool movable;                 ///< Something is before the box in it, so that the box may begin in the next.
   GLAY_Unit before;             ///< And how much of it is before that.
   bool stays;                   ///< Where not one line fits, the first stays and overflows; else the box breaks before it.
+  bool yields;                  ///< GLAY_Fragmentainer::yields: the break before the first line is as good as any.
   size_t stop;                  ///< Break after this many lines, counted from the box's start; 0: where it has to.
   size_t most;                  ///< A break is forced after this many of the lines still to come, where more follow; 0: none is.
   const GLAY_LinesData * from;  ///< Where they go on; NULL: they begin.

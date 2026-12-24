@@ -195,6 +195,7 @@ typedef struct GLAY_Fragmentainer {
   const GLAY_Box * spanner; ///< The box that spans the columns before which the row of them ends, where `spanners`: what follows it is after it. NULL: there is none.
   bool after_spanner;     ///< It is a column of a row that follows a box which spans the columns: `text-box-trim` of the container is not for its first line.
   bool before_spanner;    ///< It is a column of a row that such a box ends: nor for its last line.
+  bool yields;            ///< It is a column in an outer fragmentainer that is followed by one with more room: what has no room at the start of the column, or would break against a rule there, is not in it, and goes on after the row of columns. What is beside that is.
 } GLAY_Fragmentainer;
 
 /**

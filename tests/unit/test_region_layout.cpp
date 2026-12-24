@@ -606,6 +606,15 @@ TEST(RegionLayout, ADividedRegionWithNothingInIt) {
       "0,0 180,0; s: 60,0 40x20 120,0 40x10; z: 0,0 40x20 60,0 40x20 120,0 40x10 180,0 40x35");
 }
 
+// A region that goes on in a later column of a nested row goes to the next outer one with what has no room in it: that has no other region to go to.
+TEST(RegionLayout, WhatHasNoRoomInARegionIsNotLeftOutOfIt) {
+  const std::string flow = "<div class=x><div id=y style='height:50px'></div><div id=z style='height:60px;contain:size'></div></div>";
+  EXPECT_EQ(places(flow + "<div style='columns:2;column-gap:0;column-fill:auto;width:200px;height:100px'><div style='height:50px'></div>"
+                          "<div style='columns:5;column-gap:0;column-fill:auto'>" + region("r", "float:left;width:5px;height:100px") +
+                      "<div id=a style='height:50px'></div><div id=g style='height:100px;contain:size'></div></div></div>", {"y", "z", "r", "g"}),
+      "y: 0,50 5x50; z: 100,0 5x60; r: 0,50 5x50 100,0 5x50; g: 100,0 20x100");
+}
+
 // What of a positioned box is in a region is what was undivided, or it is refused: nothing of it is lost between two regions, or in both.
 TEST(RegionLayout, PositionedBoxesOverDividedRegions) {
   const std::string pos = "<div id=z style='position:absolute;left:0;width:5px;";

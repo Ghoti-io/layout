@@ -597,6 +597,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
                     key->fragmentainer.spanner != space->fragmentainer.spanner ||
                     key->fragmentainer.after_spanner != space->fragmentainer.after_spanner ||
                     key->fragmentainer.before_spanner != space->fragmentainer.before_spanner ||
+                    key->fragmentainer.yields != space->fragmentainer.yields ||
                     key->fragmentainer.endless != space->fragmentainer.endless ||
                     key->fragmentainer.contained != space->fragmentainer.contained ||
                     key->fragmentainer.unforced != space->fragmentainer.unforced ||

@@ -924,6 +924,7 @@ static bool rows_open(const BlockLocal * l, const GLAY_Oof * e) {
 /* `space` is in the fragmentainer that the containing block is in, from `top` of it on. */
 static void in_fragmentainer(GLAY_ModeStep * step, BlockLocal * l, GLAY_ConstraintSpace * space, GLAY_Unit top) {
   space->fragmentainer = l->brk.within;
+  space->fragmentainer.yields = false; /* its place is given */
   space->placed = glay_step_space(step)->placed;
   space->fragmentainer.block_offset = top;
   space->fragmentainer.block_size = fragmentainer_size(l);

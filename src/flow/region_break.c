@@ -669,7 +669,7 @@ void glay__region_part_begin(GLAY_RegionPart * p, const GLAY_ConstraintSpace * s
   p->whole = whole;
   p->space.fragmentainer = s->fragmentainer;
   p->space.line_clamp = s->line_clamp;
-  p->space.fragmentainer.spanners = false;
+  p->space.fragmentainer.spanners = p->space.fragmentainer.yields = false;
   if (!room->unforced) {
     /* What ended it may be a break that was forced for regions. */
     p->space.fragmentainer.enclosing |= GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_REGION);

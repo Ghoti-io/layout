@@ -8040,9 +8040,15 @@ multi-column line" ends where the fragmentainer does, and the flow goes on in th
 next in another row. A row is laid out first at the height that is left; if it ends the content it is then
 balanced, no higher than that. Content past the used count then goes to the next
 fragmentainer and not into overflow columns, which there are only where the
-container's own height ends the row. A column that would break against a rule, or that holds an undivided
-box taller than itself, is not begun in this row if the next fragmentainer has more room; the first
-column has none before it, so the container moves. Once a row has a break against a rule, for want of a
+container's own height ends the row. What a column would break against a rule, or an undivided
+box taller than the column, is not in this row if the next fragmentainer has more room. In the first
+column there is no break before it in the row, so the container moves. In a later one it goes on after the row by itself,
+and what is beside it (a float, another item of its flex line, the empty rest of a box around it) goes on in the row, up to the used
+count of columns: flows beside each other break apart from each other (Chromium; Firefox moves the container).
+That is so of what begins a box in the flow, of lines, and of the items of a flex line that nothing is before. Before a table
+row that has no room the row of columns ends. A float, or a later row of a grid, that has none takes the row along, or the
+container where nothing is above the row (both browsers). A break that leaves too few `widows` and breaks no other rule is borne (both
+browsers), as in balanced columns. Once a row has a break against a rule, for want of a
 better one, another that is no worse does not end it. A row of an automatic height is as high as what is in it, what
 overflows a box that ended there or earlier with it, and no higher than the outer column for a box that no break
 divides (Chromium; the text has neither). Between a row and a box that spans, and between two of

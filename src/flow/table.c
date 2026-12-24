@@ -2796,6 +2796,7 @@ static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool wh
   sp->fragmentainer.block_offset = glay_unit_add(space->fragmentainer.block_offset, top, &l->clamped);
   sp->fragmentainer.spanners = sp->fragmentainer.spanned = sp->fragmentainer.contained = false;
   sp->fragmentainer.spanner = NULL;
+  sp->fragmentainer.yields = sp->fragmentainer.yields && t; /* (a row that begins goes whole) */
   glay__fragmentainer_within(&sp->fragmentainer, &b->cloned, &l->clamped);
   if (at->row >= b->head && at->row < b->foot) {
     /* The rows have what is between the repeated header and footer. */

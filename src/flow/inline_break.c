@@ -371,7 +371,7 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
        fragmentainer it overflows ("truncated or sliced"), and the lines beside it break by their own rules. */
     io->push = io->movable;
     if (!io->push) {
-      none(k, room, false, GLAY_BREAK_APPEAL_LAST_RESORT);
+      none(k, room, false, io->yields ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_LAST_RESORT);
     }
     io->shortage = glay_unit_sub(io->letter, io->room, clamped);
     io->has_shortage = true;
@@ -412,7 +412,7 @@ GLAY_Result glay__inline_breaking_choose(LineBreaking * k, const Laid * laid, co
         moves(k, orphans, clamped);
       }
       else {
-        none(k, room, false, GLAY_BREAK_APPEAL_LAST_RESORT);
+        none(k, room, false, io->yields ? GLAY_BREAK_APPEAL_PERFECT : GLAY_BREAK_APPEAL_LAST_RESORT);
       }
       return GLAY_OK;
     }

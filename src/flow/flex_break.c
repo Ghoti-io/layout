@@ -290,6 +290,13 @@ static GLAY_Size held(const GLAY_ConstraintSpace * space, BlockLocal * l, const 
   return h.kind == GLAY_SIZE_DEFINITE && glay_unit_cmp(h.value, glay_unit_zero()) >= 0 ? h : none;
 }
 
+/* Whether the column yields what item `k` begins with (GLAY_Fragmentainer::yields): in a line that nothing is before the item alone, and
+   those beside it stay. A grid's row goes whole. */
+static bool yields(const BlockLocal * l, const RowItem * k) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  return l->brk.within.yields && !k->from && !k->again && !k->leads && b->stage == ASK && !b->record->kind->moves;
+}
+
 static void ask(GLAY_ModeStep * step, BlockLocal * l, const void * in, const RowItem * k, GLAY_Unit bottom) {
   GLAY_FlexBreak * b = l->flex_break;
   const GLAY_BreakPoint * at = glay_step_space(step)->stop_at;
@@ -302,6 +309,7 @@ static void ask(GLAY_ModeStep * step, BlockLocal * l, const void * in, const Row
   b->space.fragmentainer.block_offset = glay_unit_add(b->above, k->top, &l->clamped);
   b->space.fragmentainer.spanners = b->space.fragmentainer.spanned = false;
   b->space.fragmentainer.spanner = NULL;
+  b->space.fragmentainer.yields = l->brk.within.yields && (k->from || yields(l, k));
   b->space.fragmentainer.contained = l->brk.within.contained && b->stage == ASK && !b->any && !b->begun && !b->flows[b->flow].row;
   b->space.fragmentainer_start = !k->from && glay_unit_cmp(b->space.fragmentainer.block_offset, glay_unit_zero()) > 0 &&
           !k->again && !k->leads && b->stage == ASK && (may_stop(step, l) || spaced(step, l, k)) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
@@ -1426,7 +1434,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
         *asked = true;
         return GLAY_OK;
       }
-      if (t && glay_break_token_before(t)) {
+      if (t && (glay_break_token_before(t) || (yields(l, k) && !may_stop(step, l) && o->break_appeal != GLAY_BREAK_APPEAL_PERFECT))) {
         if (!no_room(step, l, k)) {
           return GLAY_OK;
         }
@@ -1462,7 +1470,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
         continue;
       }
       const bool stays = glay_unit_cmp(top, b->room) <= 0 && held(glay_step_space(step), l, k).kind == GLAY_SIZE_DEFINITE;
-      if (!stays && glay_unit_cmp(bottom, b->room) > 0 && !k->from && glay_unit_cmp(glay_unit_add(b->above, top, &l->clamped), glay_unit_zero()) > 0) {
+      if (!stays && glay_unit_cmp(bottom, b->room) > 0 && !k->from && (yields(l, k) || glay_unit_cmp(glay_unit_add(b->above, top, &l->clamped), glay_unit_zero()) > 0)) {
         GLAY_Result r;
         glay__block_break_short(l, glay_unit_sub(bottom, b->room, &l->clamped));
         if (feature && (r = glay__block_refusal_add(l->allocator, l, k->is.box, feature, at_step, error)) != GLAY_OK) {

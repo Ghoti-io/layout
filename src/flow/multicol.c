@@ -233,6 +233,7 @@ struct GLAY_Multicol {
   bool stops;               /* the flow goes on in the next fragmentainer, though not all columns there may be are used */
   GLAY_BreakAppeal poorest; /* of the breaks in the row that were kept, there being none better */
   bool ruled;               /* a column breaks against a rule, or holds an undivided box taller than itself */
+  bool yields;              /* so the columns from there on leave that to the next outer fragmentainer (GLAY_Fragmentainer::yields) */
   /* "A multi-column line ... is ended by a spanner": the columns are in rows, one under another, and between them what spans the columns, each
      a child of the container's. This is the row in hand. */
   const GLAY_Box * spanner; /* what ends it, by the tree; NULL: it is the last */
@@ -433,21 +434,24 @@ static GLAY_Result above_read(BlockLocal * l, GLAY_Multicol * m, const GLAY_Brea
 
 /* How far down the content of `f`, a fragment of the column flow, reaches, what overflows a box in it with it unless that clips, and with
    `positioned` what a box in it contains that is out of the flow: the boxes in one that is not divided are its own. Not what is left of one that began
-   above the box that spans the columns before this row, which makes the row no higher (both browsers). */
+   above the box that spans the columns before this row, which makes the row no higher (both browsers). `*rides`, where asked for: what reaches
+   down there, or with `cut` what goes on, is a float that begins here, or an item in a later row of a grid that does, or is in one. */
 typedef struct Reached {
   const GLAY_Fragment * f;
   GLAY_Unit top;
   size_t next;
+  bool rides;
 } Reached;
 
-static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positioned, const GLAY_Multicol * m, GLAY_Unit * out, GLAY_Error * error) {
+static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positioned, const GLAY_Multicol * m, GLAY_Unit * out, bool cut, bool * rides, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
   const GLAY_FlowProps * props = l->data->props;
   Reached * stack = NULL;
   size_t count = 0, cap = 0;
   GLAY_Result r = GLAY_OK;
   GLAY_Unit reach = glay_fragment_size_in(f, &l->flow).block_size;
-  Reached at = {f, glay_unit_zero(), 0};
+  Reached at = {f, glay_unit_zero(), 0, false};
+  bool lowest = false;
   for (;;) {
     if (at.next == glay_fragment_child_count(at.f)) {
       if (!count) {
@@ -461,7 +465,7 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
     const GLAY_Box * box = glay_fragment_box(k);
     const bool own = box != NULL; /* else a line */
     GLAY_Unit top = glay_unit_add(at.top, glay_fragment_child_offset(at.f, i).block_offset, &l->clamped);
-    if (own && ((!positioned && glay__box_out_of_flow(box)) || glay_fragment_child_suppressed(at.f, i))) {
+    if (own && ((!positioned && glay__box_abspos(box)) || glay_fragment_child_suppressed(at.f, i))) {
       continue;
     }
     if (own && is_above(m, box)) {
@@ -483,7 +487,11 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
       }
       top = glay_unit_sub(top, moved.block_offset, &l->clamped);
     }
-    reach = glay_unit_max_of(reach, glay_unit_add(top, glay_fragment_size_in(k, &l->flow).block_size, &l->clamped));
+    const GLAY_Unit low = glay_unit_add(top, glay_fragment_size_in(k, &l->flow).block_size, &l->clamped);
+    const bool with = at.rides || (own && glay_fragment_part(k) != GLAY_FRAGMENT_CONTINUED &&
+        (glay__box_floats(box) || (glay_fragment_part(at.f) == GLAY_FRAGMENT_CONTINUED && glay_box_parent(box) && glay__block_break_grid(glay_box_parent(box)))));
+    lowest = cut ? lowest || (with && !at.rides && glay_fragment_break_token(k)) : glay_unit_cmp(low, reach) > 0 ? with : lowest || (with && glay_unit_cmp(low, reach) == 0); /* (a box around it is as low) */
+    reach = glay_unit_max_of(reach, low);
     if (!own || !glay_fragment_child_count(k) || glay__break_never(props, &l->flow, false, box)) {
       continue;
     }
@@ -502,10 +510,13 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
       cap = more;
     }
     stack[count++] = at;
-    at = (Reached){k, top, 0};
+    at = (Reached){k, top, 0, with};
   }
   a->free_fn(a->ctx, stack);
   *out = reach;
+  if (rides) {
+    *rides = lowest;
+  }
   return r;
 }
 
@@ -694,6 +705,7 @@ static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multico
     l->child_space.fragmentainer.spanner = m->spanner;
     l->child_space.fragmentainer.before_spanner = m->spanner != NULL;
     l->child_space.fragmentainer.after_spanner = m->follows;
+    l->child_space.fragmentainer.yields = m->yields;
   }
   if (m->discards && (m->finding || m->limited)) {
     const bool last = (uint64_t)m->feed.count + 1 == m->count, marked = m->marked && last;
@@ -762,7 +774,7 @@ static GLAY_Result balance_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   for (size_t i = 0; r == GLAY_OK && i < m->feed.count; i++) {
     GLAY_Unit one;
     /* What is positioned in the columns is content that they are to hold, in both browsers; the text does not say. */
-    r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, m, &one, error);
+    r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, m, &one, false, NULL, error);
     reach[i] = r == GLAY_OK ? glay_unit_to_raw(one) : 0;
     if (i && glay_break_token_positioned(glay_fragment_break_token(glay_layout_result_fragment(m->feed.held[i - 1])))) {
       /* The flow has ended: this is beside it, in columns that it may need too, so it is no piece to share out. */
@@ -978,7 +990,7 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
        overflows a box in the columns does in both browsers: also of a box that ended in an earlier fragmentainer (Chromium). */
     for (size_t i = 0; i < m->feed.count; i++) {
       GLAY_Unit reach;
-      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, m, &reach, error)) != GLAY_OK) {
+      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, m, &reach, false, NULL, error)) != GLAY_OK) {
         return r;
       }
       high = glay_unit_max_of(high, m->limited ? glay_unit_min_of(reach, m->height) : reach);
@@ -1082,32 +1094,42 @@ static void outside_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * 
 
 /* A column was laid out in what is left of the outer fragmentainer. Where it breaks against a rule, or holds an undivided box taller than
    itself, and the next fragmentainer would have more room, the flow goes on there: "a break before it", as anywhere. The first column has none
-   before it in the row, so the row does, and where nothing is above that the container (`*moves`). Once a row has such a break, for want of a
+   before it in the row, so the row does, and where nothing is above that the container (`*moves`). A later one is asked for again without it:
+   what is beside it goes on in the row, up to the used count of columns, as flows beside each other break apart from each other (Chromium;
+   Firefox moves the container). Where that is no answer the row ends before the column. Once a row has such a break, for want of a
    better one, another that is no worse does not end it (Chromium). */
 static GLAY_Result row_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * stops, bool * moves, GLAY_Error * error) {
   const GLAY_LayoutResult * res = m->feed.held[m->feed.count - 1];
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
   const GLAY_BreakToken * t = glay__feed_token(&m->feed);
-  const bool ruled = t && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_ROOM && glay__break_better(m->poorest, o->break_appeal);
-  bool tall = glay_unit_cmp(o->tallest_unbreakable, m->height) > 0;
+  const bool ruled = t && glay_break_token_cause(t) == GLAY_BREAK_CAUSE_ROOM && o->break_appeal != GLAY_BREAK_APPEAL_WIDOWS &&
+      glay__break_better(m->poorest, o->break_appeal); /* (too few `widows` alone are borne, as in balanced columns: both browsers) */
+  bool tall = glay_unit_cmp(o->tallest_unbreakable, m->height) > 0, rides = false;
   *stops = *moves = false;
-  if (tall) {
+  if (tall || (ruled && m->yields)) {
     /* (It may be what the next column begins with, or what a rule alone keeps together, lines say, and is broken against it.) */
     GLAY_Unit reach;
-    const GLAY_Result r = reach_of(l, glay_layout_result_fragment(res), false, m, &reach, error);
+    const GLAY_Result r = reach_of(l, glay_layout_result_fragment(res), false, m, &reach, !tall, &rides, error);
     if (r != GLAY_OK) {
       return r;
     }
-    tall = glay_unit_cmp(reach, m->height) > 0;
+    tall = tall && glay_unit_cmp(reach, m->height) > 0;
   }
   if (!tall && !ruled) {
     return GLAY_OK;
   }
   l->brk.exact = true;
-  if (m->feed.count > 1) {
+  if (rides && m->yields && (l->brk.placed || glay__block_break_may_move(glay_step_space(step), l))) {
+    /* No break is as good before a float, or a row of a grid that has begun, at the start of a column: the one before this row is better, or
+       before the container (both browsers; before anything else Chromium takes the break in the row). */
+    *stops = l->brk.placed;
+    l->brk.push = *moves = !*stops;
+  }
+  else if (m->feed.count > 1) {
     if (glay_unit_cmp(m->height, l->brk.within.block_size) < 0) {
       glay__feed_keep(&m->feed, m->feed.count - 1);
-      m->stops = true;
+      m->stops = m->yields;
+      m->yields = true;
     }
   }
   else if (l->brk.placed) {
@@ -1247,7 +1269,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol
       return r;
     }
   }
-  m->finding = m->balanced = m->capped = m->trying = m->passed_avoided = m->bounded = m->filling = m->stops = m->ruled = m->trial = m->marked = m->cut = false;
+  m->finding = m->balanced = m->capped = m->trying = m->passed_avoided = m->bounded = m->filling = m->stops = m->ruled = m->yields = m->trial = m->marked = m->cut = false;
   m->passed_short = 0;
   m->poorest = GLAY_BREAK_APPEAL_PERFECT;
   m->tallest = glay_unit_zero();
@@ -1443,7 +1465,7 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
     const bool columns = glay__multicol_on(l->data->props, glay__block_style_of(l->box)); /* (else a box with `continue: discard`) */
     for (size_t i = 0; i < m->feed.count; i++) {
       GLAY_Unit reach;
-      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), columns, m, &reach, error)) != GLAY_OK) {
+      if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), columns, m, &reach, false, NULL, error)) != GLAY_OK) {
         return r;
       }
       m->tallest = glay_unit_max_of(m->tallest, reach);

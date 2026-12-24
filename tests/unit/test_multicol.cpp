@@ -2982,6 +2982,76 @@ TEST(Multicol, ARowStaysWhereTheBreakBeforeItIsNoBetter) {
   EXPECT_EQ(places(page, "i"), "0,5 11x95 50,0 11x100");
 }
 
+// What has no room in a row of nested columns, and would have more in the next outer column, goes there alone: what is beside it goes on in the
+// columns that are left (Chromium). There are five columns of 50px, 10px wide, and after those five of 100px from 50px on.
+TEST(Multicol, WhatHasNoRoomInARowLeavesTheRestOfItToWhatIsBesideIt) {
+  const auto page = [](const std::string & inner) {
+    return cols("columns:2;width:100px;height:100px", high(50) + "<div id=n class=m style='width:auto;columns:5'>" + inner + "</div>");
+  };
+  const std::string a = high(50, "a"), whole = "contain:size;", f = high(100, "f", "float:left;width:100%");
+  const auto box = [](const std::string & style, const std::string & inner) { return "<div id=b style='" + style + "'>" + inner + "</div>"; };
+  const auto line = [](const std::string & id) { return "<div id=" + id + " style='display:inline-block;vertical-align:top;width:5px;height:30px'></div><br>"; };
+  const std::string tall = "<div id=g style='display:inline-block;vertical-align:top;width:5px;height:80px'></div>";
+  const auto cells = [](const std::string & one, const std::string & two) {
+    const std::string cell = "<div style='display:table-cell'>";
+    return "<div style='display:table;width:100%;table-layout:fixed'><div style='display:table-row'>" + cell + one + "</div>" + cell + two + "</div></div></div>";
+  };
+  const struct {
+    std::string inner, id, at;
+  } rows[] = {
+      {a + f + high(100, "g", whole), "f", "10,50 10x50 20,50 10x50"},
+      {a + f + high(100, "g", whole), "g", "50,0 10x100"},
+      // Past the row too.
+      {a + high(400, "f", "float:left;width:100%") + high(100, "g", whole), "f", "10,50 10x50 20,50 10x50 30,50 10x50 40,50 10x50 50,0 10x100 60,0 10x100"},
+      // The box around it has nothing for the columns that are left, and is in them.
+      {box("", a + high(100, "g", whole)), "b", "0,50 10x50 10,50 10x50 20,50 10x50 30,50 10x50 40,50 10x50 50,0 10x100"},
+      // One that begins with it goes along.
+      {a + f + box("", high(100, "g", whole)), "b", "50,0 10x100"},
+      {a + f + high(80, "g", "break-inside:avoid"), "f", "10,50 10x50 20,50 10x50"},
+      {a + f + high(80, "g", "break-inside:avoid"), "g", "50,0 10x80"},
+      {a + f + high(30, "g", whole + "break-after:avoid") + high(30, "h", whole), "f", "10,50 10x50 20,50 10x50"},
+      {a + f + high(30, "g", whole + "break-after:avoid") + high(30, "h", whole), "g", "50,0 10x30"},
+      // Lines that may not part, in a box that has begun.
+      {box("font-size:0;line-height:0;orphans:2;widows:2", a + line("g") + line("h")), "b", "0,50 10x50 10,50 10x50 20,50 10x50 30,50 10x50 40,50 10x50 50,0 10x60"},
+      // The items of a flex line go each by itself, where the line has nothing before it in a container that has begun.
+      {"<div style='display:flex;flex-wrap:wrap'>" + high(50, "a", "width:100%") + high(100, "g", "width:50%;break-inside:avoid") + high(300, "h", "width:50%") + "</div>", "g", "50,0 5x100"},
+      {"<div style='display:flex;flex-wrap:wrap'>" + high(50, "a", "width:100%") + high(100, "g", "width:50%;break-inside:avoid") + high(300, "h", "width:50%") + "</div>", "h",
+          "15,50 5x50 25,50 5x50 35,50 5x50 45,50 5x50 55,0 5x100"},
+      {"<div style='display:flex;flex-wrap:wrap'>" + high(50, "a", "width:100%") + high(100, "g", "width:50%;contain:size") + high(300, "h", "width:50%") + "</div>", "h",
+          "15,50 5x50 25,50 5x50 35,50 5x50 45,50 5x50 55,0 5x100"},
+      // With an undivided float, or a later row of a grid, all of the container goes (both browsers); under a box that spans the columns, the row.
+      {a + high(100, "g", whole + "float:left;width:100%") + high(200, "h"), "n", "50,0 50x100"},
+      {a + high(100, "g", whole + "float:left;width:100%") + high(200, "h"), "g", "60,0 10x100"},
+      {a + "<div style='float:left;width:100%'>" + high(100, "g", whole) + "</div>" + high(200, "h"), "g", "60,0 10x100"},
+      {box("display:grid", a + high(100, "g", whole)), "n", "50,0 50x100"},
+      {box("display:grid", a + high(100, "g", whole)), "g", "60,0 10x100"},
+      {a + box("display:grid", high(100, "g", whole)), "n", "0,50 50x50 50,0 50x100"},
+      {a + high(100, "g", "break-inside:avoid;float:left;width:100%") + high(200, "h"), "g", "60,0 10x100"},
+      {box("display:grid", a + high(100, "g", "break-inside:avoid")), "g", "60,0 10x100"},
+      // What begins with an item that has no room, and a line that is alone in its box.
+      {a + "<div id=b style='display:flex'>" + high(200, "h", "width:50%") + high(100, "g", whole + "width:50%") + "</div>" + high(50, "e"), "b", "50,0 10x100 60,0 10x100"},
+      {a + "<div id=b style='display:flex'>" + high(200, "h", "width:50%") + high(100, "g", whole + "width:50%") + "</div>" + high(50, "e"), "e", "70,0 10x50"},
+      {a + f + box("font-size:0;line-height:0", tall), "g", "50,0 5x80"},
+      {a + f + box("font-size:0;line-height:0", tall), "b", "10,50 10x50 20,50 10x50 30,50 10x50 40,50 10x50 50,0 10x80"},
+      // A cell that goes on, a float that does and a flow root: what is in each goes on by itself.
+      {cells(a + high(100, "g", whole), high(400, "h")), "g", "50,0 5x100"},
+      {cells(a + high(100, "g", whole), high(400, "h")), "h", "5,50 5x50 15,50 5x50 25,50 5x50 35,50 5x50 45,50 5x50 55,0 5x100 65,0 5x50"},
+      {cells(a + high(80, "g", "break-inside:avoid"), high(400, "h")), "g", "50,0 5x80"},
+      {cells(a + high(80, "g", "break-inside:avoid"), high(400, "h")), "h", "5,50 5x50 15,50 5x50 25,50 5x50 35,50 5x50 45,50 5x50 55,0 5x100 65,0 5x50"},
+      {"<div style='float:left;width:100%'>" + a + high(100, "g", whole) + "</div>" + high(400, "h"), "h", "0,50 10x50 10,50 10x50 20,50 10x50 30,50 10x50 40,50 10x50 50,0 10x100 60,0 10x50"},
+      {"<div style='float:left;width:100%'>" + a + high(100, "g", whole) + "</div>" + high(400, "h"), "g", "50,0 10x100"},
+      // Too few `widows` alone are borne (both browsers).
+      {a + "<div id=b style='orphans:2;widows:2'>X<br>X<br>X</div>", "b", "10,50 10x50 20,50 10x20"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(page(k.inner), k.id), k.at) << k.id << " " << k.inner;
+  }
+  const std::string under = cols("columns:2;width:100px;height:100px", "<div id=n class=m style='width:auto;columns:5'>" + high(10, "s", "column-span:all") + high(40, "a") +
+          high(100, "g", whole + "float:left;width:100%") + high(50, "h") + "</div>");
+  EXPECT_EQ(places(under, "a"), "50,0 10x40");
+  EXPECT_EQ(places(under, "g"), "60,0 10x100");
+}
+
 // The header and the footer of a table are repeated in all the columns it is in or in none, by the first (Chromium): the rows have what is left.
 TEST(Multicol, ColumnsOfSeveralHeightsRepeatAHeaderByTheFirst) {
   const std::string table = "<div id=m class=m style='columns:1;width:auto;height:250px'><div style='display:table'><div style='display:table-header-group;break-inside:avoid'>" +
