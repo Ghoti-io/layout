@@ -7650,8 +7650,12 @@ items of one row, which are asked again with it. An avoided break between two li
 where the container has no better one before it, though one before the container would be
 better, as in both pinned browsers. An item that would rather begin in the
 next fragmentainer than break against `orphans` or `widows` breaks here if a break before its row
-is avoided, unless a better break is further up: §4.4 gives up `orphans` and `widows` first
-(Chromium; in a grid it does not look further up).
+is avoided, unless a better break is further up: §4.4 gives up `orphans` and `widows` only where
+the other rules leave too few break points. (Chromium does not look further up in a grid.) Where a
+break after a container is avoided, a grid moves whole though a break between its rows is allowed
+as well, and a column of flex items breaks between them: the text leaves that choice to us
+(§4.5), and both are as in Chromium. If the break before the grid is avoided too, the one after it
+is taken, as in both pinned browsers and against rule 1 of §4.4.
 
 *Repeated edges* of a container are in every fragment, with the rows between them. Those of an
 item make it longer. In a line that moves what follows; in a column the next item begins as if

@@ -2359,7 +2359,8 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
     out->break_appeal = b->took;
     out->tallest_unbreakable = glay_unit_max_of(glay_unit_max_of(b->tallest, glay_unit_zero()), b->inside ? high
         : glay_unit_max_of(glay__block_content_block_start(l), end_edges(l)));
-    if (b->token ? b->back : b->passed && can_grow(l)) {
+    /* Nothing is gone back to in a grid that is whole: it moves instead, or an avoided break after it is taken (Chromium). */
+    if (b->token ? b->back : b->passed && can_grow(l) && !glay__block_break_grid(l->box)) {
       GLAY_Result r = glay_break_point_create(l->allocator, l->box, b->inner ? GLAY_BREAK_INSIDE_CHILD
           : l->data->flex ? GLAY_BREAK_BEFORE_ROW : b->after_lines ? GLAY_BREAK_AFTER_LINES : GLAY_BREAK_BEFORE_CHILD,
           b->best_index, b->inside ? worse_of(b->best_appeal, GLAY_BREAK_APPEAL_AVOIDED) : b->best_appeal, b->inner, &b->best, error);
