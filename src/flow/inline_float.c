@@ -263,8 +263,8 @@ static PartEdge part_edge(const GMARK_CSS_Flow * flow, const Laid * laid, size_t
     double begin = far ? -INFINITY : INFINITY, used = 0;
     for (size_t k = 0; k < at->run_count; k++) {
       const GLAYINLINE_LineRun * run = &at->runs[k];
-      begin = far ? fmax(begin, run->pos + run->advance + run->edge_after)
-                  : fmin(begin, run->pos - run->edge_before);
+      const double edge = far ? run->pos + run->advance + run->edge_after : run->pos - run->edge_before;
+      begin = (far ? edge > begin : edge < begin) ? edge : begin;
       used += run->start < byte ? run->advance + run->edge_before + run->edge_after : 0;
     }
     while (lo && l->lines[lo - 1].box_index == at->box_index) {
