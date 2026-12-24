@@ -432,7 +432,7 @@
 {"grid-template-areas", "css-grid", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"grid-template-columns", "css-grid", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"grid-template-rows", "css-grid", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
-{"hanging-punctuation", "css-text-4", GLAY_PROPERTY_INLINE, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "layout-inline hangs it (1b, built); layout passes its block container's value (3)"},
+{"hanging-punctuation", "css-text-4", GLAY_PROPERTY_INLINE, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "layout-inline hangs it (1b, built); layout passes the value of the inline box the text is in (3)"},
 {"height", "css-sizing", GLAY_PROPERTY_LAYOUT, "3", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"hyphenate-character", "css-text-4", GLAY_PROPERTY_INLINE, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"hyphenate-limit-chars", "css-text-4", GLAY_PROPERTY_INLINE, "3", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},

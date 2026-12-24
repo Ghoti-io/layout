@@ -1370,6 +1370,12 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
     out->hyphenate_limit_after = (size_t)limit[2];
   }
   out->justify = glay__text_justify(t, s);
+  /* hanging-punctuation (CSS Text 4, #hanging-punctuation-property). */
+  v = root(s, t->hanging_punctuation);
+  out->hanging_punctuation = (has(v, "first") ? (unsigned)GLAYINLINE_HANGING_FIRST : 0u) |
+                            (has(v, "last") ? (unsigned)GLAYINLINE_HANGING_LAST : 0u) |
+                            (has(v, "force-end") ? (unsigned)GLAYINLINE_HANGING_FORCE_END : 0u) |
+                            (has(v, "allow-end") ? (unsigned)GLAYINLINE_HANGING_ALLOW_END : 0u);
   /* tab-size (CSS Text 4, #tab-size-property): a number of the block container's spaces (with its letter- and
      word-spacing), or a length; either saturated at layout's largest length (design.md §2), as a spacing past it is. */
   v = glay__value_single(root(s, t->tab_size));
@@ -1445,12 +1451,6 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
                              : is(v, "page")   ? GLAYINLINE_HYPHENATE_LIMIT_LAST_PAGE
                              : is(v, "spread") ? GLAYINLINE_HYPHENATE_LIMIT_LAST_SPREAD
                                                : GLAYINLINE_HYPHENATE_LIMIT_LAST_NONE;
-  /* hanging-punctuation (CSS Text 4, #hanging-punctuation-property). */
-  v = root(s, t->hanging_punctuation);
-  po->hanging_punctuation = (has(v, "first") ? (unsigned)GLAYINLINE_HANGING_FIRST : 0u) |
-                            (has(v, "last") ? (unsigned)GLAYINLINE_HANGING_LAST : 0u) |
-                            (has(v, "force-end") ? (unsigned)GLAYINLINE_HANGING_FORCE_END : 0u) |
-                            (has(v, "allow-end") ? (unsigned)GLAYINLINE_HANGING_ALLOW_END : 0u);
   /* The spacing defaults: the block container's own, which each span overrides with its element's. */
   {
     GLAYINLINE_TextSpacingValues sv;

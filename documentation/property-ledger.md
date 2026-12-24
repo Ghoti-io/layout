@@ -440,7 +440,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `grid-template-areas` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-template-columns` | css-grid | layout | 6 | - | implemented (saturate, zero) | yes |  |
 | `grid-template-rows` | css-grid | layout | 6 | - | implemented (saturate, zero) | yes |  |
-| `hanging-punctuation` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout-inline hangs it (1b, built); layout passes its block container's value (3) |
+| `hanging-punctuation` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout-inline hangs it (1b, built); layout passes the value of the inline box the text is in (3) |
 | `height` | css-sizing | layout | 3 | - | implemented (saturate, zero) | yes |  |
 | `hyphenate-character` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `hyphenate-limit-chars` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |

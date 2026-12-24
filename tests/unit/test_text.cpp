@@ -1480,6 +1480,21 @@ TEST(LineFitEdge, TheBoundsOfAnInlineBoxAreItsFontsAndItsEdges) {
       px(16));
 }
 
+// hanging-punctuation is the text's: an inline element's own decides whether the mark in it hangs, whatever the block's says.
+TEST(TextRules, HangingPunctuationIsTheElementsTheMarkIsIn) {
+  const std::string closing = "<div id=d>aaaa aaaa<span>)</span></div>", opening = "<div id=d><span>(a</span>aaa</div>",
+                    stop = "<div id=d>aaaa aaaa<span>.</span></div>";
+  const std::string base = "body{font:20px/20px Ahem} #d{width:80px;overflow-wrap:anywhere}";
+  EXPECT_EQ(Measured(closing, base).at("#d").h, px(60));
+  EXPECT_EQ(Measured(closing, base + "span{hanging-punctuation:last}").at("#d").h, px(40));
+  EXPECT_EQ(Measured(closing, base + "#d{hanging-punctuation:last}").at("#d").h, px(40));
+  EXPECT_EQ(Measured(closing, base + "#d{hanging-punctuation:last}span{hanging-punctuation:none}").at("#d").h, px(60));
+  EXPECT_EQ(Measured(opening, base).at("#d").h, px(40));
+  EXPECT_EQ(Measured(opening, base + "span{hanging-punctuation:first}").at("#d").h, px(20));
+  EXPECT_EQ(Measured(stop, base + "span{hanging-punctuation:force-end}").at("#d").h, px(40));
+  EXPECT_EQ(Measured(stop, base + "span{hanging-punctuation:allow-end}").at("#d").h, px(40));
+}
+
 // What applies to text and CSS sets per element is each inline box's own.
 TEST(TextRules, EachInlineBoxAndTheFirstLineHaveTheirOwn) {
   // 100px: "aaaaaaaa" is 160px and breaks only where a box's word-break or overflow-wrap say.
