@@ -693,6 +693,7 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
     b->lines_were = ((const LinesBreakData *)data)->lines;
   }
   b->from = t;
+  b->run = b->was.run;
   b->trims = glay_break_token_cause(t) == GLAY_BREAK_CAUSE_ROOM;
   for (int i = 0; i < 3; i++) {
     *now[i] = rest_of(*now[i], b->was.done[i], b->was.of[i]);
@@ -724,6 +725,7 @@ void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l) {
     return;
   }
   b->within = space->fragmentainer;
+  b->within.lines_before = 0; /* (they are this box's: a float in it has none) */
   /* Forced breaks in a box with layout containment "do not propagate to the parent" (CSS Containment 2, 3.3; glay__break_wish_at()). */
   b->within.contained = !b->from && (space->fragmentainer.contained || l->contain_layout);
   glay__fragmentainer_within(&b->within, &b->cloned, &l->clamped);
@@ -1030,6 +1032,7 @@ void glay__block_break_ask(GLAY_ModeStep * step, BlockLocal * l) {
     cs->fragmentainer.spanned = cs->fragmentainer.spanners && space->fragmentainer.spanned;
     cs->fragmentainer.spanner = cs->fragmentainer.spanners ? space->fragmentainer.spanner : NULL;
     cs->fragmentainer.contained = b->within.contained && !b->placed && !b->before;
+    cs->fragmentainer.lines_before = glay_box_anonymous(l->child) ? (b->run + 1) / 2 : 0;
     if (b->placed) {
       cs->fragmentainer_start = GLAY_FRAGMENTAINER_NOT_START;
     }
@@ -1889,6 +1892,26 @@ static bool holds_spanner(const BlockLocal * l) {
   return b && b == l->child;
 }
 
+/* The child is placed. `orphans` is of "line boxes in a block container" (CSS Fragmentation 3, 3.3), and CSS 2 9.2.1.1 has a block in an inline
+   box divide the lines round it into two of those. Both pinned browsers leave a line after such a block that has enough before the block, so
+   the lines are counted as one paragraph's. As Chromium counts, blocks in it one after another are a line, but for empty ones. */
+static void count_run(BlockLocal * l, const GLAY_Fragment * f) {
+  BlockBreak * b = &l->brk;
+  if (glay_box_anonymous(l->child)) {
+    uint32_t lines = 0;
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      lines += !glay_fragment_box(glay_fragment_child(f, i));
+    }
+    b->run = lines ? (b->run + 1) / 2 * 2 + lines * 2 : b->run;
+  }
+  else if (!glay__box_split_in(l->child)) {
+    b->run = 0;
+  }
+  else if (glay_unit_cmp(glay_fragment_size_in(f, &l->flow).block_size, glay_unit_zero()) > 0) {
+    b->run |= 1;
+  }
+}
+
 GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res, bool * moved, GLAY_Error * error) {
   BlockBreak * b = &l->brk;
   const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(res));
@@ -1943,6 +1966,7 @@ GLAY_Result glay__block_break_next(BlockLocal * l, const GLAY_LayoutResult * res
     return GLAY_OK;
   }
   b->placed = true;
+  count_run(l, glay_layout_result_fragment(res));
   b->last = glay__inline_no_line_of(l->data->inl, l->child) ? b->last : l->child;
   if (glay_layout_result_outputs(res)->ends_with_slice) {
     memset(&l->strut, 0, sizeof l->strut);
@@ -2015,6 +2039,7 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l) {
   /* (That the box's own size ends here keeps a line with it only where its edges are all that is before that: both pinned browsers.) */
   io->stays = glay_unit_cmp(io->before, glay_unit_zero()) <= 0 || (glay_unit_cmp(own_place(l), glay_unit_zero()) <= 0 && holds(space, l));
   io->movable = may_move(space, l);
+  io->lines_before = b->from && b->lines_were.byte ? 0 : space->fragmentainer.lines_before; /* (where it goes on, they are its own too) */
   io->most = l->clamp.active && l->clamp.breaks ? l->clamp.lines : 0;
   io->from = b->from && (b->lines_were.byte || b->lines_were.met || b->lines_were.clear || b->lines_were.shown) ? &b->lines_were : NULL;
   if (io->from) {
@@ -2230,6 +2255,7 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
     }
   }
   data.past_first = l->past_first;
+  data.run = b->run;
   /* Its outside marker is beside its first line, which is still to come. */
   b->owes_marker = l->marker_res && !l->baselines.has_first && (b->next || b->lines.broke);
   data.marker = b->owes_marker;

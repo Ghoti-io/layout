@@ -250,6 +250,7 @@ typedef struct BlockBreakData {
   int32_t wide;        /* the initial containing block's, in pages: its inline size, which is the first page's */
   uint32_t fragments;  /* how many there are so far */
   uint32_t inline_oofs; /* glay__inline_boxes_contain(), which the first of them finds for all */
+  uint32_t run;        /* BlockBreak::run */
 } BlockBreakData;
 
 /** What a multi-column container's holds more where its flow goes on, whose token is its first child if it has `begun`. */
@@ -284,6 +285,7 @@ typedef struct BlockBreak {
   bool on;                      /* it is in one: nothing else here is read where it is not */
   const GLAY_BreakToken * from; /* where it goes on; the step's. NULL: it begins */
   size_t at;                    /* the next of that token's children to go on with */
+  uint32_t run;                 /* twice the lines so far of the paragraph that blocks in inline boxes divide, and 1 more where such a block is last */
   BlockBreakData was;           /* the token's */
   GLAY_LinesData lines_were;    /* and its lines, where it is a box that holds some */
   GLAY_LineBreaks lines;        /* what they did in this fragment */

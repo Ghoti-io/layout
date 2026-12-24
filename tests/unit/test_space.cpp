@@ -62,6 +62,15 @@ const MapCase kMap[] = {
   {GMARK_CSS_WRITING_MODE_VERTICAL_RL, GMARK_CSS_DIRECTION_RTL, GMARK_CSS_TEXT_ORIENTATION_UPRIGHT, 930, 10, 50, 100},
 };
 
+/* A fragmentainer of that kind and size, the box at `offset`, with nothing else of it set. */
+static GLAY_Fragmentainer In(GLAY_FragmentationKind kind, int32_t block_size, int32_t offset) {
+  GLAY_Fragmentainer f{};
+  f.kind = kind;
+  f.block_size = U(block_size);
+  f.block_offset = U(offset);
+  return f;
+}
+
 TEST(Geometry, LogicalToPhysicalInEveryWritingModeAndDirection) {
   GLAY_LogicalRect r;
   r.offset.inline_offset = U(10);
@@ -301,7 +310,9 @@ TEST(Space, CheckNamesTheFieldThatIsWrong) {
   s.flex_block = GLAY_FLEX_BLOCK_STRETCH;
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
   // A negative margin may put a box before the start of its fragmentainer.
-  s.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(10), U(-1), GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE), true, false, false, false, false, false, false, false, false, false, U(0), nullptr, false, false};
+  s.fragmentainer = In(GLAY_FRAGMENTATION_COLUMN, 10, -1);
+  s.fragmentainer.enclosing = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  s.fragmentainer.spanners = true;
   s.fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_UNFORCED;
   EXPECT_EQ(glay_space_check(&s, nullptr), GLAY_OK);
   // What is beside an operator may have no size, or one below zero.
@@ -573,7 +584,7 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   glay_deps_init(&d);
   glay_deps_exact(&d, GLAY_FIELD_FRAGMENTAINER, U(0));
   GLAY_ConstraintSpace k2 = key;
-  k2.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(300), U(0), 0, false, false, false, false, false, false, false, false, false, false, U(0), nullptr, false, false};
+  k2.fragmentainer = In(GLAY_FRAGMENTATION_COLUMN, 300, 0);
   s = k2;
   s.fragmentainer.block_offset = U(10);
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
@@ -608,6 +619,9 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   s.fragmentainer.blank = true;
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = k2;
+  s.fragmentainer.lines_before = 1;
+  EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
+  s = k2;
   s.fragmentainer.cloned_end = U(1);
   EXPECT_FALSE(glay_deps_admits(&d, &k2, &s));
   s = key;
@@ -630,7 +644,7 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
 TEST(Deps, WhatHoldsABoxIsReadWithWhatPrecedesIt) {
   GLAY_ConstraintSpace key;
   glay_space_init(&key);
-  key.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(300), U(100), 0, false, false, false, false, false, false, false, false, false, false, U(0), nullptr, false, false};
+  key.fragmentainer = In(GLAY_FRAGMENTATION_COLUMN, 300, 100);
   key.fragmentainer_held = {GLAY_SIZE_DEFINITE, U(5)};
   EXPECT_EQ(glay_space_check(&key, nullptr), GLAY_OK);
   GLAY_Dependencies d;
@@ -649,7 +663,7 @@ TEST(Deps, WhatHoldsABoxIsReadWithWhatPrecedesIt) {
 TEST(Deps, ARoomHoldsWhereverThatMuchIsLeft) {
   GLAY_ConstraintSpace key;
   glay_space_init(&key);
-  key.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(300), U(100), 0, false, false, false, false, false, false, false, false, false, false, U(0), nullptr, false, false};
+  key.fragmentainer = In(GLAY_FRAGMENTATION_PAGE, 300, 100);
   GLAY_Dependencies d;
   glay_deps_init(&d);
   glay_deps_room(&d, U(80));
@@ -659,7 +673,9 @@ TEST(Deps, ARoomHoldsWhereverThatMuchIsLeft) {
   EXPECT_EQ(Raw(d.room), Raw(U(120)));
   EXPECT_EQ(glay_deps_check(&d, &key, nullptr), GLAY_OK);
   GLAY_ConstraintSpace s = key;
-  s.fragmentainer = {GLAY_FRAGMENTATION_COLUMN, U(130), U(10), GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE), true, false, false, false, false, false, false, false, false, false, U(0), nullptr, false, false};
+  s.fragmentainer = In(GLAY_FRAGMENTATION_COLUMN, 130, 10);
+  s.fragmentainer.enclosing = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  s.fragmentainer.spanners = true;
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s)); // exactly 120
   s.fragmentainer.block_offset = glay_unit_add(U(10), glay_unit_from_raw(1, nullptr), nullptr);
   EXPECT_FALSE(glay_deps_admits(&d, &key, &s));

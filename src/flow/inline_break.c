@@ -125,6 +125,7 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
   k->io = io;
   k->width = glay_unit_to_raw(content_inline);
   k->orphans = glay__inline_break_count(style, env->flow->orphans);
+  k->orphans = k->orphans > io->lines_before ? k->orphans - io->lines_before : 1;
   k->widows = glay__inline_break_count(style, env->flow->widows);
   k->chosen = chosen(p) && !room->floats && !room->letter;
   k->clamping = clamp != NULL;

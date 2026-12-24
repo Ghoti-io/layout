@@ -189,6 +189,7 @@ typedef struct GLAY_Fragmentainer {
   bool followed;          ///< A page that others follow though the document ends on it: what is moved past its end is on them.
   bool spread;            ///< A page whose end is also that of a spread: the leaf is turned after it (`hyphenate-limit-last`, CSS Text 4).
   bool blank;             ///< A page that is left blank, for a break to the other side: only what is fixed to every page is on it.
+  uint32_t lines_before;  ///< How many lines of the box's paragraph come before the box: more than none where a block in an inline box divides the paragraph. `orphans` counts them.
   GLAY_Unit cloned_end;   ///< How much lies under it for the edges that the boxes around repeat at their breaks: what is not divided may take that room.
   const GLAY_Box * spanner; ///< The box that spans the columns before which the row of them ends, where `spanners`: what follows it is after it. NULL: there is none.
   bool after_spanner;     ///< It is a column of a row that follows a box which spans the columns: `text-box-trim` of the container is not for its first line.

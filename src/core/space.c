@@ -605,6 +605,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
                     key->fragmentainer.spread != space->fragmentainer.spread ||
                     key->fragmentainer.followed != space->fragmentainer.followed ||
                     key->fragmentainer.blank != space->fragmentainer.blank ||
+                    key->fragmentainer.lines_before != space->fragmentainer.lines_before ||
                     glay_unit_cmp(key->fragmentainer.cloned_end, space->fragmentainer.cloned_end) != 0 ||
                     glay_unit_cmp(key->fragmentainer.block_size, space->fragmentainer.block_size) != 0 ||
                     glay_unit_cmp(key->fragmentainer.block_offset, space->fragmentainer.block_offset) != 0))) {

@@ -262,6 +262,15 @@ struct Toy {
   ~Toy() { glay_box_tree_destroy(tree); }
 };
 
+/* A fragmentainer of that kind and size, the box at `offset`, with nothing else of it set. */
+static GLAY_Fragmentainer In(GLAY_FragmentationKind kind, int32_t block_size, int32_t offset) {
+  GLAY_Fragmentainer f{};
+  f.kind = kind;
+  f.block_size = U(block_size);
+  f.block_offset = U(offset);
+  return f;
+}
+
 TEST(Run, LaysOutATreeThroughTheContract) {
   Counter & c = Fresh();
   {
@@ -315,7 +324,7 @@ TEST(Run, BreaksAcrossFragmentainersAndResumesFromTheToken) {
   {
     Toy toy;
     GLAY_ConstraintSpace s = Space(300);
-    s.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(90), U(0), 0, false, false, false, false, false, false, false, false, false, false, U(0), nullptr, false, false};
+    s.fragmentainer = In(GLAY_FRAGMENTATION_PAGE, 90, 0);
     GLAY_LayoutResult * first = nullptr;
     ASSERT_EQ(glay_layout(toy.root, &s, nullptr, &kCounting, &first, nullptr), GLAY_OK);
     const GLAY_Fragment * f1 = glay_layout_result_fragment(first);
@@ -325,7 +334,7 @@ TEST(Run, BreaksAcrossFragmentainersAndResumesFromTheToken) {
     ASSERT_NE(t, nullptr);
     EXPECT_EQ(Raw(glay_break_token_consumed_block_size(t)), Raw(U(80)));
     GLAY_ConstraintSpace next = Space(200); // the next page may be narrower
-    next.fragmentainer = {GLAY_FRAGMENTATION_PAGE, U(90), U(0), 0, false, false, false, false, false, false, false, false, false, false, U(0), nullptr, false, false};
+    next.fragmentainer = In(GLAY_FRAGMENTATION_PAGE, 90, 0);
     GLAY_LayoutResult * second = nullptr;
     ASSERT_EQ(glay_resume(toy.root, &next, t, nullptr, &kCounting, &second, nullptr), GLAY_OK);
     const GLAY_Fragment * f2 = glay_layout_result_fragment(second);

@@ -1299,6 +1299,75 @@ TEST(Multicol, WhatIsPositionedAboveItsContainerIsInTheColumnBefore) {
   }
 }
 
+// `orphans` over a block in an inline box: "block-level box ... inside an inline box" (CSS 2, 9.2.1.1) leaves its lines in two block containers.
+// Letters are what each column has: `l` is a line, `B` a block of a line's height, `E` an empty one, `T` one of two lines.
+TEST(Multicol, OrphansCountsTheLinesBeforeABlockInAnInlineBox) {
+  const struct {
+    const char * seq;
+    int room, orphans, widows;
+    const char * want;
+    bool beside; // the block is no inline box's
+  } rows[] = {
+      // Both pinned browsers.
+      {"lBlll", 3, 2, 2, "abc|de", false},
+      {"lBllll", 3, 3, 2, "abc|def", false},
+      {"lBllll", 4, 3, 2, "abcd|ef", false},
+      {"lBllll", 4, 4, 1, "abcd|ef", false},
+      {"llBlll", 2, 4, 1, "ab|cd|ef", false}, // over a break
+      {"llBlll", 4, 4, 1, "abcd|ef", false},
+      {"zlBlll", 4, 3, 1, "yabc|de", false}, // the block is one of three
+      {"zBlll", 3, 2, 1, "yab|cd", false},
+      {"zTll", 4, 2, 1, "yab|c", false}, // and a taller one is no more
+      {"lBlBll", 5, 5, 1, "abcde|f", false},
+      // Fewer are the two block containers' of the text: the second begins in the next column. (Chromium moves the first too, Firefox has no `orphans` here.)
+      {"zlBlll", 4, 4, 1, "yab|cde", false},
+      {"zTlll", 4, 3, 1, "ya|bcd", false},
+      {"zlElll", 3, 3, 1, "yab|cde", false},   // an empty block is no line
+      {"zlBBlll", 5, 4, 1, "yabc|def", false}, // and two of them are one
+      // `widows` is of each block container (Chromium has "ab|cde" and Firefox this).
+      {"lllBl", 3, 1, 2, "abc|de", false},
+      // Where no inline box is divided, as Chromium.
+      {"lBlll", 3, 2, 2, "ab|cde", true},
+      {"lBllll", 4, 3, 1, "ab|cdef", true},
+      // Its own lines in the columns before are none of those: the third has one line too few for both, and `widows` is dropped.
+      {"lllllllB", 2, 2, 2, "ab|cd|ef|gh", false},
+  };
+  for (const auto & k : rows) {
+    std::string inner, before, ids, got;
+    char was = 0, next = 'a';
+    for (const char * s = k.seq; *s; was = *s++) {
+      const std::string id(1, *s == 'z' ? 'y' : next++);
+      ids += id;
+      if (*s == 'z') {
+        before = "<div id=y style='contain:size;height:20px'></div>";
+      }
+      else if (*s == 'l') {
+        inner += (was == 'l' ? "<br><b id=" : "<b id=") + id + ">X</b>";
+      }
+      else {
+        inner += "<div id=" + id + " style='" + (*s == 'B' ? "height:20px" : *s == 'T' ? "contain:size;height:40px" : "") + "'></div>";
+      }
+    }
+    const Page p(cols("column-fill:auto;columns:6;width:600px;height:" + std::to_string(k.room * 20) + "px;orphans:" + std::to_string(k.orphans) +
+                          ";widows:" + std::to_string(k.widows), before + "<div>" + (k.beside ? inner : "<span>" + inner + "</span>") + "</div>"), kBase);
+    const RecycledContext cx(p);
+    const Laid l(cx, viewport());
+    ASSERT_EQ(l.result, GLAY_OK) << l.field;
+    for (int column = 0; column < 6; column++) {
+      std::string has;
+      for (const char id : ids) {
+        const std::string at = " " + of(p, l.r, std::string(1, id));
+        has += at.find(" " + std::to_string(column * 100) + ",") != std::string::npos ? std::string(1, id) : "";
+      }
+      got += (has.empty() || !column ? "" : "|") + has;
+    }
+    EXPECT_EQ(got, k.want) << k.seq << " in " << k.room << " " << k.orphans << " " << k.widows << (k.beside ? " beside" : "");
+  }
+  // They are none of a float's in the second part, which would leave two lines of four here.
+  const std::string text = "<span>X<div style='height:20px'></div>X<div id=f style='float:left;width:20px'>X<br>X<br>X<br>X</div></span>";
+  EXPECT_EQ(places(cols("columns:6;width:600px;height:80px;orphans:3", "<div>" + text + "</div>"), "f"), "100,0 20x80");
+}
+
 // A box that a flex or grid container aligns, contained by a box round the columns that the container goes on in: it is in the column that has the edge
 // or the point it is aligned by, and hangs from that. As in Chromium, but where that is in the second column and no more than a column's height into the
 // container: there a box that a grid aligns, or that a flex container centers, stays in the first, below its end. Firefox aligns it in the first alone.

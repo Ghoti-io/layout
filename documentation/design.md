@@ -7462,7 +7462,9 @@ as `widows` has to see, at most a fragmentainer of them. Of the breaks at which 
 last one is taken. Where there is none the box begins in the next fragmentainer
 if it can. If it cannot, `orphans` is kept as far as there is room, then `widows`
 as nearly as may be: CSS Fragmentation 3 (4.5) drops the two together and leaves
-the rest to the implementation. A box counts `orphans` in each of its fragments. `widows` is dropped too where those
+the rest to the implementation. A box counts `orphans` in each of its fragments. Where a block in an inline box
+divides the lines into two anonymous blocks, `orphans` counts those before it as well, with the block as one of them
+(`GLAY_Fragmentainer::lines_before`), as both browsers leave them; `widows` is of each part, as the text has it. `widows` is dropped too where those
 lines would have no room together in a fragmentainer of the same size: it could
 only make the fragments before the last one shorter.
 So three lines of which two are asked for on either side are not divided, as the

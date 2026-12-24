@@ -598,6 +598,7 @@ typedef struct GLAY_LineBreaks {
   size_t stop;                  ///< Break after this many lines, counted from the box's start; 0: where it has to.
   size_t most;                  ///< A break is forced after this many of the lines still to come, where more follow; 0: none is.
   const GLAY_LinesData * from;  ///< Where they go on; NULL: they begin.
+  uint32_t lines_before;        ///< GLAY_Fragmentainer::lines_before.
   /* What they did. */
   bool forced;                  ///< The break is that one.
   bool in_letter;               ///< It would be beside an initial letter that is several lines high, and is after it.
