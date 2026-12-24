@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>inline-box-edges-rtl-text</title>
+<meta name="spec" content="css-writing-modes-4 #bidi-box-model">
+<meta name="assert" content="Left-to-right text in a right-to-left block: which side of a line each edge of an inline box is drawn on, where the box begins or ends in the middle of a run of it, over one line and over several.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 20px/40px Ahem; direction: rtl; }
+div { width: 240px; }
+span { border-style: solid; border-width: 0 6px 0 2px; }
+em { border-style: solid; border-width: 0 8px 0 4px; font-style: normal; }
+</style>
+<div id="a">aa bb <span id="s">cc</span></div>
+<div id="b"><span id="t">aa</span> bb cc</div>
+<div id="c">aa bb <span id="u">cc dddd eeee</span> ff</div>
+<div id="d">aa <span id="v">bbbbbb cccccc <em id="w">dd ee</em></span> gg hhhh</div>
+<div id="e">aa bb <span id="x" style="direction: ltr">cc dddd eeee</span> ff</div>
+<div id="f" style="direction: ltr">aa bb <span id="y" style="direction: rtl">cc dddd eeee</span> ff</div>
+<div id="g" style="white-space: pre-wrap">aa bb <span id="p">cc </span></div>
+<div id="h" style="white-space: pre-wrap">aa bb <span id="q">cc <br>dd</span></div>
