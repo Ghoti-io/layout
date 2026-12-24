@@ -98,7 +98,8 @@ GLAY_Result glay__block_column_available(BlockLocal * l, const GLAY_ConstraintSp
 GLAY_Result glay__block_orthogonal_available(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_Unit * out, GLAY_Error * error) {
   const GLAY_Environment * env = space->environment;
   bool have = false;
-  if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+  /* (A box that goes on with nothing left of its own to lay says 0, and what is in it keeps the size it was made at before.) */
+  if (l->content_block.kind == GLAY_SIZE_DEFINITE && !(l->brk.from && glay_unit_cmp(l->content_block.value, glay_unit_zero()) == 0)) {
     *out = l->content_block.value;
     return GLAY_OK;
   }

@@ -2204,6 +2204,17 @@ TEST(Page, AClipAcrossThePagesLetsContentPast) {
   }
 }
 
+// A box in the other writing mode that a transform moves past its page is laid out on the page added for that at the size it has, not at
+// that of a containing block with nothing left to lay.
+TEST(Page, AnOrthogonalBoxKeepsItsSizeOnTheNextPage) {
+  Page p("<div id=a style='transform:translate(12px,5px);writing-mode:sideways-lr'>XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX XXX</div>",
+      "@page{size:300px 200px;margin:0}html,body{margin:0;font:10px/20px Ahem}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 2u) << all.error;
+  EXPECT_EQ(placed(p, all), "a 1:0,0+60x200 2:0,-200+60x200");
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 // CSS Generated Content for Paged Media 3, 1.1 and 1.2, whose own examples some of these are; no browser has any of it.
 TEST(Page, NamedStringsAndRunningElements) {
