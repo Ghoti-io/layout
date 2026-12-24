@@ -876,7 +876,8 @@ static GLAY_Result empty_bases(const GLAY_InlineEnv * env, AnnMake * m, GLAY_Err
       }
     }
     for (size_t j = 0; j < m->oof_count; j++) {
-      m->oofs[j].at += m->oofs[j].at > pos ? 3 : 0;
+      AnnOof * x = &m->oofs[j];
+      x->at += x->at > pos || (x->at == pos && x->in > in) ? 3 : 0; /* (in a box after the base's: with it) */
     }
     for (size_t j = 0; j < m->kid_count; j++) {
       RubyAnn * o = &m->kids[j];
@@ -884,7 +885,7 @@ static GLAY_Result empty_bases(const GLAY_InlineEnv * env, AnnMake * m, GLAY_Err
         o->end += 3;
       }
       else {
-        o->end += o->end > pos ? 3 : 0;
+        o->end += o->end > pos || o->start >= pos ? 3 : 0; /* (an empty base's after this one too) */
         o->start += o->start >= pos ? 3 : 0;
       }
       /* A column past the object moves past it, as does one after the empty base's own, which begins where it does. */

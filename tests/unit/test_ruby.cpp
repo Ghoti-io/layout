@@ -334,6 +334,29 @@ TEST(Ruby, AnAtomicInlineInAnAnnotationInALaterColumn) {
   }
 }
 
+// Whatever two things are in a ruby, or in an annotation as a ruby nested in it, they are laid out: bases and annotations
+// without text have objects put among the rest, which moves what is after them and nothing before.
+TEST(Ruby, EveryPairOfThingsInARubyAndInAnAnnotation) {
+  const char * const things[] = {"", "<rt></rt>", "<rt>p</rt>", "<rtc><rt></rt><rt></rt></rtc>", "<rtc>p</rtc>", "<rtc><rt>p</rt><rt></rt></rtc>",
+      "<b></b>", "X", "<rb></rb>", "<rb><i style='position:absolute'></i></rb>", "<rb>X</rb>", " ", "<i style='display:inline-block;width:5px'></i>",
+      "<ruby><rt></rt></ruby>"};
+  const std::string sheet = std::string(kBase) + " rb{display:ruby-base} rtc{display:ruby-text-container}";
+  for (const char * outer : {"rt", "ruby"}) {
+    for (const char * a : things) {
+      for (const char * b : things) {
+        const std::string body = std::string("<div>Y<") + outer + ">" + a + b + "</" + outer + "><span id=y>Y</span></div>";
+        SCOPED_TRACE(body);
+        Page p(body, sheet);
+        Context cx(p, false);
+        Laid l;
+        ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+        EXPECT_TRUE(cx.refused.features.empty()) << all(cx);
+        EXPECT_EQ(l.at(p.el("#y")).w, 20 * 64);
+      }
+    }
+  }
+}
+
 // An annotation of font size 0 (`rt { font-size: 0 }`) takes no room of its own, so its base stands as it does alone.
 TEST(Ruby, AnAnnotationOfFontSizeZero) {
   Page p("<div id=a>Y<ruby>XX<rt id=t style='font-size:0'>pppppp</rt></ruby><span id=y>Y</span></div>", kBase);
