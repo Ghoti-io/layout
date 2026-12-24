@@ -1046,6 +1046,30 @@ TEST(FontKerning, OfFixedWidthCharactersTakesTheirProportionalWidths) {
   }
 }
 
+// A unit is read from the face text is set in: under `font-synthesis-style: oblique-only` no oblique stands for its italic.
+TEST(FontMetrics, AUnitSaysThatNoObliqueStandsForAnItalic) {
+  static std::vector<std::pair<GFNT_Slant, bool>> asked;
+  static GLAY_Fonts asking;
+  asking = *glay_test_fonts(false);
+  asking.match = [](void * user, const GFNT_FontQuery * query, GLAY_FontMatch * out, GLAY_Error * error) -> GLAY_Result {
+    asked.emplace_back(query->slant, query->italic_not_oblique);
+    return glay_test_fonts(false)->match(user, query, out, error);
+  };
+  for (const char * unit : {"ex", "cap", "ch", "ic"}) {
+    for (const bool only : {false, true}) {
+      SCOPED_TRACE(std::string(unit) + (only ? " oblique-only" : ""));
+      asked.clear();
+      Page p("<div id=t></div>", std::string("#t{font:italic 20px serif;font-synthesis-style:") + (only ? "oblique-only" : "auto") + ";width:10" + unit + "}",
+          false, false, &asking);
+      computed(p, "#t", "width");
+      ASSERT_FALSE(asked.empty());
+      for (const auto & q : asked) {
+        EXPECT_EQ(q, std::make_pair(GFNT_SLANT_ITALIC, only));
+      }
+    }
+  }
+}
+
 // A font that matches no face declines every metric.
 TEST(FontMetrics, NoFaceDeclinesEveryMetric) {
   Page p("<div id=t></div>", "#t{font:20px serif;width:10ex;height:10cap;line-height:normal;min-width:1lh}", false, false,

@@ -78,6 +78,7 @@ static const GLAY_FontEntry * faces_of(GLAY_FontMetrics * m, const GMARK_CSS_Fon
      has one (without, the table's to choose); `left` and `right` are not slants a face is matched by. */
   if (q->style == GMARK_CSS_FONT_STYLE_ITALIC) {
     key.slant = GFNT_SLANT_ITALIC;
+    key.italic_not_oblique = q->oblique_only;
   }
   else if (q->style == GMARK_CSS_FONT_STYLE_OBLIQUE) {
     key.slant = GFNT_SLANT_OBLIQUE;
