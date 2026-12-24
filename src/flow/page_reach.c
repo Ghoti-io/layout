@@ -218,8 +218,8 @@ GLAY_Result glay__page_reach(const GLAY_FlowProps * props, const GLAY_Allocator 
         glay__inline_text_runs(at.f, reach_text, &text);
       }
     }
-    if (glay_fragment_scroll(at.f)) {
-      continue; /* (it clips) */
+    if (glay__fragment_cuts_pages(at.f, r.lines)) {
+      continue;
     }
     for (size_t i = 0; i < glay_fragment_child_count(at.f); i++) {
       const GLAY_UsedEdges * used = glay__fragment_child_used(at.f, i);

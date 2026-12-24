@@ -245,6 +245,7 @@ typedef struct Make {
   size_t child_count, child_cap;
   Sheet * sheets;  /* those of the pages listed, in order; none where the page is listed alone */
   size_t sheet_count, page;
+  bool down; /* the pages follow each other downward, not sideways */
   const GLAY_LayoutResult * const * pages; /* those the list is made of: the one listed is `index` */
   size_t index;
   const GLAY_PageSheet * sheet; /* what the page listed is printed on */
@@ -1412,6 +1413,7 @@ static bool last_line(const GLAY_Fragment * f, size_t k) {
 
 /* What of the page itself was shown before (Make::slices): each page has the whole of it, so one of them is enough here. */
 static bool read_slices(Make * m, const GLAY_Fragment * area) {
+  const bool down = gmark_css_flow_axis(glay_fragment_flow(area), true) == GMARK_CSS_AXIS_HORIZONTAL;
   const GLAY_Fragment ** stack = NULL, ** s;
   size_t depth = 0, cap = 0;
   bool ok = false;
@@ -1422,7 +1424,7 @@ static bool read_slices(Make * m, const GLAY_Fragment * area) {
   *s = area;
   while (depth) {
     const GLAY_Fragment * f = stack[--depth];
-    if (glay_fragment_scroll(f)) {
+    if (glay__fragment_cuts_pages(f, down)) {
       continue;
     }
     for (size_t k = 0; k < glay_fragment_child_count(f); k++) {
@@ -1575,7 +1577,7 @@ static bool read_fragments(Make * m) {
         goto done;
       }
     }
-    const bool cut = at.cut || sc;
+    const bool cut = at.cut || (m->sheet_count && glay__fragment_cuts_pages(at.f, m->down));
     /* An outside marker is a list item's last fragment, and its content is painted over it: it is read first (the last pushed). */
     const size_t children = glay_fragment_child_count(at.f);
     const size_t marker = !f->line && children && outside_marker(glay_fragment_child(at.f, children - 1)) ? children - 1 : NONE;
@@ -2969,6 +2971,7 @@ static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_
 #undef CONTENT
 #undef EXTENT
   m->sheet_count = kept;
+  m->down = lines;
   return !area_of(m, pages[index]) || read_slices(m, area_of(m, pages[index]));
 }
 

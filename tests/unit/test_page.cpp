@@ -2179,6 +2179,31 @@ TEST(Page, EffectsReachOtherPages) {
   }
 }
 
+// What goes past a page is stopped by a clip along the pages, and by no other: a box that clips across them lets it go on.
+TEST(Page, AClipAcrossThePagesLetsContentPast) {
+  struct Case {
+    const char * style;
+    bool down;
+  };
+  for (const Case & k : {Case{"", true}, Case{"overflow-x:clip", true}, Case{"overflow-y:clip", false}, Case{"overflow:clip", false}, Case{"overflow:hidden", false}}) {
+    Page p(std::string("<main style='") + k.style + "'><div style='height:140px'></div><div style='height:20px;position:relative;top:15px'></div>"
+            "<div style='height:40px;break-before:page'></div></main>",
+        "@page{size:300px 200px;margin:20px}html,body{margin:0}main{display:block}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 2u) << all.error << k.style;
+    const GLAY_LayoutResult * pages[] = {all.pages[0].result, all.pages[1].result};
+    GLAY_PaintList * list = nullptr;
+    size_t others = 0;
+    ASSERT_EQ(glay_context_paint_list_page(cx.c, pages, 2, 1, &list, nullptr), GLAY_OK);
+    for (size_t n = 0; n < glay_paint_list_count(list); n++) {
+      others += glay_paint_list_item(list, n)->page != 1;
+    }
+    EXPECT_EQ(others != 0, k.down) << k.style;
+    glay_paint_list_destroy(list);
+  }
+}
+
 // What cannot be paged yet is refused by the slice that builds it.
 // CSS Generated Content for Paged Media 3, 1.1 and 1.2, whose own examples some of these are; no browser has any of it.
 TEST(Page, NamedStringsAndRunningElements) {

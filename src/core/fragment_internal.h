@@ -207,6 +207,14 @@ void glay__fragment_builder_set_child_unscrolled(GLAY_FragmentBuilder * builder,
    container's own fragment, from its border box's block-start edge. */
 void glay__fragment_builder_set_child_clamped(GLAY_FragmentBuilder * builder, size_t index);
 bool glay__fragment_child_clamped(const GLAY_Fragment * fragment, size_t index);
+/* Whether `f` clips what is in it along the pages, which follow each other downward (`down`) or sideways: a clip in the other axis
+   only, as `overflow-x: clip` of a box in horizontal text, lets what is in it go past a page. */
+static inline bool glay__fragment_cuts_pages(const GLAY_Fragment * f, bool down) {
+  const GLAY_FragmentScroll * sc = glay_fragment_scroll(f);
+  const bool block = sc && gmark_css_flow_axis(glay_fragment_flow(f), true) == GMARK_CSS_AXIS_HORIZONTAL;
+  return sc && (block == down ? sc->block_axis : sc->inline_axis) != GLAY_OVERFLOW_VISIBLE;
+}
+
 /* Mark child `index`, a box or a line that no break divides, as one that earlier pages show too: they had the slices before this page's, and
    each page has the whole of it (GLAY_PaintItem::again). Every place where such a child goes on has to. */
 void glay__fragment_builder_set_child_again(GLAY_FragmentBuilder * builder, size_t index);
