@@ -6016,17 +6016,18 @@ list then generates again the content of one block container alone
 (`gen_list.c`): the text's parent, or the element whose child list changed, or
 the nearest element above that is a block container with a box of its own that
 may be walked from. What is below that box goes, with its cached results, and
-the walk that makes the whole tree makes it again from the box; the boxes outside
-keep their results. All boxes are made, as without the promise, where the
+the walk that makes the whole tree makes it again from the box. The boxes outside
+stay, but no layout result of theirs is kept: kept ones did not all hold, beside
+floats and in orthogonal flows and tables, so layout is done whole, as after a
+generation of everything, and what is saved is generation. All boxes are made, as without the promise, where the
 document holds anything that reaches from one element's content to another's: a
 layout in pages, a refusal, counters or quotes, a run-in, `::first-line` and
 `::first-letter`, a scroll marker group, the top layer, named flows,
-cross-references, anchors asked of the view source, container queries that a box
-answers; or where the content holds a pseudo-element's box. That is asked before
+cross-references, questions asked of the view source, container queries that a box
+answers, a table, a formula or an alignment of the HTML rendering rules round the
+block; or where the content holds a pseudo-element's box. That is asked before
 and again after the content is generated, so an edit that brings one in makes
-everything. A walk from the box costs what its content costs, and the layouts
-above it; a block container above still goes over all its children, each
-answered from its cache. `GLAY_ContextStats::list_builds` counts them.
+everything. `GLAY_ContextStats::list_builds` counts them.
 
 With the promise, a restyled element with an element below it takes no new style
 in place, since what is below a kept box is not read again. `check_restyles` asks

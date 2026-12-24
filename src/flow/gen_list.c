@@ -190,8 +190,9 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
       glay__box_table(b)->part != GLAY_TABLE_BOX_NONE || glay__gen_details_of(c, n, &summary)) {
     return GLAY_OK;
   }
+  /* (And nothing in a table: its parts' cached results do not all hold once one cell's content is another.) */
   for (const GLAY_Box * a = b; a; a = glay_box_parent(a)) {
-    if (glay__box_html(a)->aligned != GLAY_HTML_ALIGN_NONE || glay__box_math(a)) {
+    if (glay__box_table(a)->part != GLAY_TABLE_BOX_NONE || glay__box_html(a)->aligned != GLAY_HTML_ALIGN_NONE || glay__box_math(a)) {
       return GLAY_OK;
     }
   }
@@ -304,6 +305,9 @@ GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error) {
       c->rebuild = true;
       return GLAY_OK;
     }
+    /* No result kept by a box outside is trusted either: the random edits found ones that did not hold, beside floats and
+       in orthogonal flows and tables. So layout is done as after a generation of everything. */
+    glay__box_cache_drop_down((GLAY_Box *)glay__mutable(glay_box_tree_root(c->boxes)));
     glay__box_cache_drop_up(box);
     glay__box_renew_up(box);
     c->list_builds++;

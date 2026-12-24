@@ -552,7 +552,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 4u), ::testing::Bool(), ::testing::Bool()));
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 320u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
@@ -657,7 +657,7 @@ Context * promised_context(const Page & p, const GLAY_Allocator * allocator = nu
 
 // An edit in one paragraph makes that paragraph's boxes and no others, however many paragraphs there are.
 TEST(Edits, ALetterGeneratesItsParagraphAlone) {
-  uint64_t boxes[2][3], layouts[2][3];
+  uint64_t boxes[2][3];
   for (int size = 0; size < 2; size++) {
     Page p(paragraphs(size ? 200 : 20), kSheet);
     std::unique_ptr<Context> inc(promised_context(p));
@@ -684,12 +684,10 @@ TEST(Edits, ALetterGeneratesItsParagraphAlone) {
       EXPECT_EQ(is.box_builds, was.box_builds) << step;
       EXPECT_EQ(is.list_builds, was.list_builds + 1) << step;
       boxes[size][step] = is.boxes - was.boxes;
-      layouts[size][step] = is.layouts - was.layouts;
     }
   }
   for (int step = 0; step < 3; step++) {
     EXPECT_EQ(boxes[0][step], boxes[1][step]) << step;
-    EXPECT_EQ(layouts[0][step], layouts[1][step]) << step;
   }
 }
 
