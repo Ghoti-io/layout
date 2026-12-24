@@ -186,6 +186,40 @@ static GLAY_Unit nearest(double px, bool * clamped) {
   return u;
 }
 
+/* `marks` and `bleed`: `auto` "computes to 6pt if marks has crop and to zero otherwise". */
+static GLAY_Result page_sheet(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_Computed_Style * style, bool * clamped, GLAY_Error * error) {
+  GMARK_CSS_Atrule_Descriptor d;
+  GLAY_PageSheet * sheet = &p->sheet;
+  GLAY_Unit bleed;
+  double lengths[2] = {0, 0};
+  const GMARK_CSS_Value * v;
+  bool found = false;
+  GLAY_Result r;
+  memset(sheet, 0, sizeof *sheet);
+  memset(&d, 0, sizeof d);
+  if ((r = c->tree->page_descriptor(c->tree->user, &p->context, GLAY_PSEUDO_PAGE, style, "marks", &d, lengths, &found, error)) != GLAY_OK) {
+    return r;
+  }
+  v = found && d.set ? gmark_css_value_set_root(d.set) : NULL;
+  for (size_t i = 0; v && i < (v->kind == GMARK_CSS_VAL_LIST ? v->child_count : 1); i++) {
+    const GMARK_CSS_Value * one = v->kind == GMARK_CSS_VAL_LIST ? &v->children[i] : v;
+    sheet->crop = sheet->crop || glay__is_keyword(one, "crop");
+    sheet->cross = sheet->cross || glay__is_keyword(one, "cross");
+  }
+  found = false;
+  if ((r = c->tree->page_descriptor(c->tree->user, &p->context, GLAY_PSEUDO_PAGE, style, "bleed", &d, lengths, &found, error)) != GLAY_OK) {
+    return r;
+  }
+  v = found && d.set ? gmark_css_value_set_root(d.set) : NULL;
+  const double px = (v && !glay__is_keyword(v, "auto") ? lengths[0] : sheet->crop ? 8 : 0) * c->dpr;
+  bleed = px < 0 ? glay_unit_sub(glay_unit_zero(), nearest(-px, clamped), clamped) : nearest(px, clamped);
+  for (int i = 0; i < 4; i++) {
+    sheet->room[i] = glay__device(p->in->sheet_room[i], c->dpr);
+    sheet->bleed[i] = glay_unit_cmp(bleed, sheet->room[i]) < 0 ? bleed : sheet->room[i];
+  }
+  return GLAY_OK;
+}
+
 /* `size` (7.1), of a page the caller would make `*w` by `*h`; and `page-orientation` (7.2). */
 static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_Computed_Style * style, GLAY_Unit * w, GLAY_Unit * h,
     bool * clamped, GLAY_Error * error) {
@@ -212,6 +246,9 @@ static GLAY_Result page_size(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS_
   }
   v = found && d.set ? gmark_css_value_set_root(d.set) : NULL;
   p->rotation = !v ? 0 : glay__is_keyword(v, "rotate-left") ? -90 : glay__is_keyword(v, "rotate-right") ? 90 : 0;
+  if ((r = page_sheet(c, p, style, clamped, error)) != GLAY_OK) {
+    return r;
+  }
   found = false;
   if ((r = c->tree->page_descriptor(c->tree->user, &p->context, GLAY_PSEUDO_PAGE, style, "size", &d, lengths, &found, error)) != GLAY_OK) {
     return r;
@@ -505,6 +542,11 @@ static bool page_stands(const GLAY_Context * c, const GLAY_Paging * p, const GLA
       was->context.blank != now->blank || was->context.side != now->side || !glay_layout_result_admits(was->result, key)) {
     return false;
   }
+  for (int i = 0; i < 4; i++) {
+    if (glay_unit_cmp(glay_layout_result_outputs(was->result)->page_sheet.room[i], glay__device(p->in->sheet_room[i], c->dpr)) != 0) {
+      return false;
+    }
+  }
   /* Where a positioned box goes on past its end, the page is laid out again: what goes on is of the layout it was found in. */
   if ((was->next && glay__break_token_holds(was->next)) || (was->from && glay__break_token_holds(was->from)) || c->page_told) {
     return false;
@@ -709,6 +751,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   glay_fragment_builder_discard(b);
   if (r == GLAY_OK) {
     memset(&outputs, 0, sizeof outputs);
+    outputs.page_sheet = p->sheet;
     if (res) {
       outputs.refusals = glay_layout_result_outputs(res)->refusals;
       outputs.refusal_count = glay_layout_result_outputs(res)->refusal_count;
@@ -768,6 +811,9 @@ GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInpu
   for (int i = 0; i < 4; i++) {
     if (glay_unit_cmp(input->safe_inset[i], glay_unit_zero()) < 0) {
       return glay__gen_fail(error, GLAY_ERR_INVALID, "What a printer leaves blank of a page is not negative", "safe_inset");
+    }
+    if (glay_unit_cmp(input->sheet_room[i], glay_unit_zero()) < 0) {
+      return glay__gen_fail(error, GLAY_ERR_INVALID, "A sheet is no smaller than its page", "sheet_room");
     }
   }
   if ((input->number == 1) != (input->after == NULL) || input->number == 0) {

@@ -607,7 +607,7 @@ Painting's features are classified the same way, with layout-paint's steps:
 | Table backgrounds by layer, collapsed table borders, `empty-cells` | 7.PT2 |
 | Floats' painting phase, floats in `background-clip: text` | 7.PT1 | built: the phase is the paint list's (§12, "Paint order") |
 | Fragments of one box: `box-decoration-break`, clips and effects, `opacity` on a `::first-line` | 7.PT3 |
-| Pages: margin boxes, `marks` and `bleed`, page backgrounds | 7.PT4 | layout resolves the conflicts |
+| Pages: margin boxes, `marks` and `bleed`, page backgrounds | 7.PT4 | built: layout resolves the conflicts, and the page's items are in the paint list (§18, "Painting") |
 | A paint worklet (CSS Painting API) | 9 | once a script engine runs worklets |
 | Fill and stroke of HTML text (CSS Fill and Stroke 3) | 5b | built from the spec text: neither pinned browser implements it |
 
@@ -8020,8 +8020,10 @@ counter of that name, and its operations do not change the page's. `pages` is th
 number makes `glay_context_pages_settled()` false. A margin box's quotes begin at depth 0.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
-page, and two of the page box: its background, first of all and over the whole page, and
-its borders, over the canvas, which covers the border box. The list is made from
+page, and up to three of the page box: its background, first of all and over the whole page and its bleed area; its borders, over the canvas,
+which covers the border box; and last its marks, where the sheet has room for them. "The document canvas background is drawn as the page
+box's background", so the canvas and the borders come before the root element's group, whose opacity or filter does nothing to them (both
+pinned browsers); on a screen the canvas is in that group. The list is made from
 the boxes of the whole document, so its cost grows with their number, whatever is on the page.
 What is on the page is under a clip at the page area.
 A margin box is a stacking context and `z-index` applies to it: those below 0 are between the page's background and the canvas, the others
@@ -8065,6 +8067,11 @@ The document has as many pages as what a transform or a relative offset moves ne
 nothing in flow. That page has no name, is not blank, counts, and has what is fixed to the pages. An effect makes no page, nor does a box without a size. Both browsers do all this for what moves down.
 Firefox drops what a relative offset or a negative margin moves up, and cuts effects at the page; Chromium shows them, as the text has it. Chromium adds no page for what the root element's own transform
 or offset moves; Firefox does, and the text makes no exception. What goes before the first page is lost.
+
+**The sheet.** Crop and registration marks "are only visible if the page box is smaller than the printable area" (CSS Paged Media 3), so a caller that prints
+on a larger sheet says how much larger (`GLAY_PageInput::sheet_room`), and the page's result has the marks asked for and the bleed area
+(`GLAY_PageSheet`). `bleed` is "the extent beyond the page box at which the page rendering is clipped", which the painter does; the page's
+background covers it. Neither pinned browser has the two descriptors.
 
 **Not built yet.**
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers

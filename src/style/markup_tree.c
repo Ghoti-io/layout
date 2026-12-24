@@ -1349,13 +1349,11 @@ static GLAY_Result cb_page_style(void * user, const GMARK_CSS_Page_Context * pag
   return r;
 }
 
-/* The one or two lengths of `text`, computed for a box that inherits from `style`: as those of `border-spacing`, whose grammar is the
-   same `<length [0,inf]>{1,2}`. */
+/* The one or two lengths of `text`, computed for a box that inherits from `style`: as those of `property`, whose grammar has the same. */
 static GLAY_Result page_lengths(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Descriptor * d, const GMARK_CSS_Computed_Style * style,
-    double lengths[2], GLAY_Error * error) {
-  static const char property[] = "border-spacing";
+    const char * property, double lengths[2], GLAY_Error * error) {
   const GLAY_Allocator * al = a->allocator;
-  const size_t length = sizeof property + d->exact_text.length;
+  const size_t name = strlen(property), length = name + 1 + d->exact_text.length;
   char * text = (char *)al->malloc_fn(al->ctx, length);
   GMARK_CSS_Computed_Style * s = NULL;
   GMARK_CSS_Style_Entry entry;
@@ -1365,9 +1363,9 @@ static GLAY_Result page_lengths(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Desc
   if (!text) {
     return fail(error, GLAY_ERR_OOM, "Out of memory computing the size of a page", NULL);
   }
-  memcpy(text, property, sizeof property - 1);
-  text[sizeof property - 1] = ':';
-  memcpy(text + sizeof property, d->exact_text.data, d->exact_text.length);
+  memcpy(text, property, name);
+  text[name] = ':';
+  memcpy(text + name + 1, d->exact_text.data, d->exact_text.length);
   memset(&entry, 0, sizeof entry);
   memset(&options, 0, sizeof options);
   entry.keys.origin = GMARK_CSS_ORIGIN_AUTHOR;
@@ -1379,7 +1377,7 @@ static GLAY_Result page_lengths(GLAY_MarkupTree * a, const GMARK_CSS_Atrule_Desc
     return markup_failed(a, st, error);
   }
   const GMARK_CSS_Value * v = gmark_css_computed_root(s, gmark_css_registry_find_property(
-      gmark_css_compute_context_registry(a->page_context), property, sizeof property - 1));
+      gmark_css_compute_context_registry(a->page_context), property, name));
   for (size_t i = 0; r == GLAY_OK && i < 2; i++) {
     const GMARK_CSS_Value * one = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count ? &v->children[i < v->child_count ? i : 0] : v;
     if (one && (one->kind == GMARK_CSS_VAL_DIMENSION || one->kind == GMARK_CSS_VAL_ZERO)) {
@@ -1407,7 +1405,7 @@ static GLAY_Result cb_page_descriptor(void * user, const GMARK_CSS_Page_Context 
   *found = r == GLAY_OK && set && gmark_css_atrule_set_page_descriptor(set, page, margin, margin ? strlen(margin) : 0, name, strlen(name), out);
   v = *found && out->set ? gmark_css_value_set_root(out->set) : NULL;
   if (v && (is_length(v) || (v->kind == GMARK_CSS_VAL_LIST && v->child_count && is_length(&v->children[0])))) {
-    r = page_lengths(a, out, style, lengths, error);
+    r = page_lengths(a, out, style, strcmp(name, "bleed") == 0 ? "margin-top" : "border-spacing", lengths, error); /* (a bleed may be negative) */
   }
   return r;
 }

@@ -100,6 +100,7 @@ typedef struct GLAY_Paging {
   GMARK_CSS_Page_Context context;
   GLAY_Unit width, height; /**< The page box's, before it is turned. */
   int32_t rotation;
+  GLAY_PageSheet sheet;
   GLAY_BreakToken * next;  /**< A reference. */
   bool stands;
   uint64_t made, styled;

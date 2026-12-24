@@ -522,6 +522,13 @@ typedef struct GLAY_PageReach {
   double moved; ///< The end of what a transform or a relative offset moves, without effects; 0 for none. The document has pages as far as this.
 } GLAY_PageReach;
 
+/** @brief The sheet a page is on (CSS Paged Media 3, `marks` and `bleed`), device px by ::GMARK_CSS_Side. */
+typedef struct GLAY_PageSheet {
+  GLAY_Unit room[4];  ///< How far the sheet goes past the page box: GLAY_PageInput::sheet_room.
+  GLAY_Unit bleed[4]; ///< How far what is on the page is shown past the page box, no farther than the sheet goes; negative: less than the page box is shown.
+  bool crop, cross;   ///< `marks`: crop marks, registration marks. They are outside the bleed area.
+} GLAY_PageSheet;
+
 /** @brief The propagated outputs of a layout besides its fragment (design.md §3). Zeroed: none. */
 typedef struct GLAY_LayoutOutputs {
   const GLAY_OutOfFlow * out_of_flow;  ///< Copied.
@@ -530,6 +537,7 @@ typedef struct GLAY_LayoutOutputs {
   size_t refusal_count;
   GLAY_ClampReport clamp;              ///< For a box laid out with an active line clamp.
   GLAY_PageReach page_reach;           ///< Of a page.
+  GLAY_PageSheet page_sheet;           ///< Of a page.
   /** Whether its block formatting context has an in-flow line box in the box, none where the box begins one of its own. */
   bool has_line_room;
   GLAY_Unit line_room; ///< With `has_line_room`: the least room left on those line boxes before alignment, never negative.

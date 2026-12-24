@@ -213,6 +213,7 @@ typedef struct Make {
   size_t child_count, child_cap;
   Sheet * sheets;  /* those of the pages listed, in order; none where the page is listed alone */
   size_t sheet_count, page;
+  const GLAY_PageSheet * sheet; /* what the page listed is printed on */
   Ptrs slices, line_slices; /* the boxes the page itself has a further slice of (GLAY_PaintItem::again), and those it has one of a line of */
   bool canvased;   /* the canvas is drawn */
   size_t root_box; /* the root element's BoxInfo, NONE */
@@ -2376,6 +2377,28 @@ done:
   return ok;
 }
 
+/* The page box, `by` larger on its sides. */
+static GLAY_PhysicalRect past(const Make * m, const GLAY_Unit by[4]) {
+  const PFrag * f = &m->frags[0];
+  const GLAY_PhysicalRect all = rect_of(f->x, f->y, f->width, f->height);
+  bool clamped = false;
+  GLAY_PhysicalRect out;
+  out.x = glay_unit_sub(all.x, by[GMARK_CSS_SIDE_LEFT], &clamped);
+  out.y = glay_unit_sub(all.y, by[GMARK_CSS_SIDE_TOP], &clamped);
+  out.width = glay_unit_max_of(glay_unit_zero(), glay_unit_add(glay_unit_add(all.width, by[GMARK_CSS_SIDE_LEFT], &clamped), by[GMARK_CSS_SIDE_RIGHT], &clamped));
+  out.height = glay_unit_max_of(glay_unit_zero(), glay_unit_add(glay_unit_add(all.height, by[GMARK_CSS_SIDE_TOP], &clamped), by[GMARK_CSS_SIDE_BOTTOM], &clamped));
+  return out;
+}
+
+/* Whether the sheet has room outside the bleed area and the page box, and marks to go there. */
+static bool marks_show(const GLAY_PageSheet * sheet) {
+  bool room = false;
+  for (int k = 0; k < 4; k++) {
+    room = room || glay_unit_cmp(sheet->room[k], glay_unit_max_of(sheet->bleed[k], glay_unit_zero())) > 0;
+  }
+  return room && (sheet->crop || sheet->cross);
+}
+
 /* CSS Positioned Layout 4, "paint a document": the root element's stacking context, then each element of the top layer
    in order, its ::backdrop first. A root element that is itself in the top layer is painted once, over its own
    ::backdrop. */
@@ -2413,18 +2436,22 @@ static bool walk(Make * m) {
     }
   }
   GLAY_PhysicalRect border;
-  ok = !page_of(m, &border) ||
-      page_item(m, GLAY_PAINT_PAGE_BACKGROUND, rect_of(m->frags[0].x, m->frags[0].y, m->frags[0].width, m->frags[0].height));
+  const bool page = page_of(m, &border);
+  ok = !page || page_item(m, GLAY_PAINT_PAGE_BACKGROUND, past(m, m->sheet->bleed));
   ok = ok && walk_margins(m, true);
+  if (page) {
+    /* "The document canvas background is drawn as the page box's background" (CSS Paged Media 3), so what the root element's style does to its group
+       does nothing to it, in both pinned browsers, nor to the page's borders; and both are on a page that is left blank. */
+    m->canvased = true;
+    ok = ok && canvas_items(m);
+  }
   for (size_t i = 0; ok && i < count; i++) {
     size_t piece = m->boxes[outer[i].unit].first_piece;
-    /* (Nothing of the root element is on a page that is left blank, and its background is.) */
-    ok = piece != NONE || outer[i].unit != m->root_box || !page_of(m, &border) || canvas_items(m);
     for (; ok && piece != NONE; piece = m->pieces[piece].next) {
       ok = walk_context(m, piece); /* (one for each page, where it is divided and has an effect) */
     }
   }
-  ok = ok && walk_margins(m, false);
+  ok = ok && walk_margins(m, false) && (!page || !marks_show(m->sheet) || page_item(m, GLAY_PAINT_PAGE_MARKS, past(m, m->sheet->room)));
 done:
   m->a->free_fn(m->a->ctx, outer);
   return ok;
@@ -2518,6 +2545,7 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.list->a = m.a;
   m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(pages[index])));
   m.page = count > 1 ? index : 0;
+  m.sheet = &glay_layout_result_outputs(pages[index])->page_sheet;
   if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && read_document(&m) && read_sheets(&m, pages, count, index) && read_fragments(&m) &&
       anchor_chains(&m) &&
       (!env->root_box || (read_pieces(&m) && read_entries(&m) && order(&m) && walk(&m)))) {

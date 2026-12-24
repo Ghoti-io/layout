@@ -458,6 +458,12 @@ typedef struct GLAY_PageInput {
    * sheet, all four are to be the largest.
    */
   GLAY_Unit safe_inset[4];
+  /**
+   * How far the sheet the page is printed on goes past the page box along each side, by ::GMARK_CSS_Side, in CSS px and not negative. Zero, as
+   * where the sheet has the size of the page: nothing is seen then of the `marks` of the page, nor of what bleeds. A caller that prints on a
+   * larger sheet draws the page's list with the page box so far inside (GLAY_LayoutOutputs::page_sheet).
+   */
+  GLAY_Unit sheet_room[4];
 } GLAY_PageInput;
 
 /** @brief One laid-out page. Zero it and set `size` before the call; glay_page_release() drops what it holds. */

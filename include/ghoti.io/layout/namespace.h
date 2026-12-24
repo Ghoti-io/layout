@@ -48,6 +48,7 @@
 #define GLAY_BreakPoint GHOTIIO_LAYOUT(GLAY_BreakPoint)
 #define GLAY_PlacedBoxes GHOTIIO_LAYOUT(GLAY_PlacedBoxes)
 #define GLAY_PageReach GHOTIIO_LAYOUT(GLAY_PageReach)
+#define GLAY_PageSheet GHOTIIO_LAYOUT(GLAY_PageSheet)
 #define GLAY_BreakToken GHOTIIO_LAYOUT(GLAY_BreakToken)
 #define GLAY_BreakTokenInit GHOTIIO_LAYOUT(GLAY_BreakTokenInit)
 #define GLAY_BreakWish GHOTIIO_LAYOUT(GLAY_BreakWish)

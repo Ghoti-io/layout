@@ -113,8 +113,9 @@ typedef enum GLAY_PaintKind {
    */
   GLAY_PAINT_FRAME_BORDERS,
   /**
-   * A page's `marks` and the edge of its `bleed` (CSS Paged Media 3, 7.2 and 7.3). `box` and `fragment` are the page
-   * box's, and `rect` is the sheet, which the marks lie in outside the page box and its bleed area.
+   * A page's `marks` (CSS Paged Media 3), where its sheet has room for them outside the bleed area. `box` and `fragment` are the page
+   * box's, and `rect` is the sheet; which marks they are is in GLAY_LayoutOutputs::page_sheet. It is the last of a page's list, and the one
+   * item that the bleed area does not clip.
    */
   GLAY_PAINT_PAGE_MARKS,
   /**
@@ -131,15 +132,15 @@ typedef enum GLAY_PaintKind {
   GLAY_PAINT_TABLE_PART,
   /**
    * The background of a page, under everything else on it (CSS Paged Media 3, "Page Backgrounds and Painting Order"). `box`
-   * and `fragment` are the page box's, and `rect` is the whole page, its margins too, which the background covers "regardless
+   * and `fragment` are the page box's, and `rect` is the bleed area, which without a larger sheet is the whole page, its margins too, and which the background covers "regardless
    * of `background-clip`"; it is positioned in the page box's padding area, which lies in the border box that
    * ::GLAY_PAINT_PAGE_BORDERS gives. It comes before the root element's group, and the first of a page's list.
    */
   GLAY_PAINT_PAGE_BACKGROUND,
   /**
    * The borders of a page, over its canvas and under all of the document's contents. `box` and `fragment` are the page box's
-   * and `rect` its border box. It follows ::GLAY_PAINT_CANVAS, and like that is no part of the root element, in whose group
-   * the two are.
+   * and `rect` its border box. It follows ::GLAY_PAINT_CANVAS, and like that, which "is drawn as the page box's background", it
+   * comes before the root element's group on a page and is no part of it.
    */
   GLAY_PAINT_PAGE_BORDERS
 } GLAY_PaintKind;

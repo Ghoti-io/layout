@@ -616,6 +616,69 @@ TEST(Page, ItsOrientationIsForDisplay) {
   EXPECT_EQ(sizes(all), "3 of 300x400");
 }
 
+// "Computes to 6pt if marks has crop and to zero otherwise"; no more of it is seen than the sheet has room for.
+TEST(Page, MarksAndBleedAreOfASheetLargerThanThePage) {
+  struct Case {
+    const char * sheet;
+    double room;
+    const char * want; // marks, bleed, the background's rectangle, and the marks' where they show
+  };
+  for (const Case & k : std::vector<Case>{
+           {"", 0, " 0 0,0+300x200"},
+           {"marks:crop", 0, "crop 0 0,0+300x200"},
+           {"marks:crop", 30, "crop 8 -8,-8+316x216 -30,-30+360x260"},
+           {"marks:cross", 30, "cross 0 0,0+300x200 -30,-30+360x260"},
+           {"marks:cross crop;bleed:auto", 30, "crop cross 8 -8,-8+316x216 -30,-30+360x260"},
+           {"marks:crop", 5, "crop 5 -5,-5+310x210"},
+           {"bleed:2em;font-size:10px", 30, " 20 -20,-20+340x240"},
+           {"bleed:12px;marks:none", 30, " 12 -12,-12+324x224"},
+           {"bleed:-10px", 0, " -10 10,10+280x180"},
+           {"marks:crop;bleed:-10px", 30, "crop -10 10,10+280x180 -30,-30+360x260"},
+           {"marks:crop;bleed:-10px", 0, "crop -10 10,10+280x180"},
+       }) {
+    Page p(block("i"), std::string("@page{size:300px 200px;margin:10px;") + k.sheet + "}");
+    Context cx(p);
+    GLAY_Environment env = viewport(480, 288);
+    GLAY_PageInput in{};
+    GLAY_Page page{};
+    GLAY_Error e{};
+    in.size = sizeof in;
+    page.size = sizeof page;
+    in.number = 1;
+    in.width = in.height = U(400);
+    for (GLAY_Unit & room : in.sheet_room) {
+      room = U(k.room);
+    }
+    ASSERT_EQ(glay_context_layout_page(cx.c, &in, &env, &page, &e), GLAY_OK) << said(e);
+    const GLAY_PageSheet & sheet = glay_layout_result_outputs(page.result)->page_sheet;
+    std::string got = std::string(sheet.crop ? sheet.cross ? "crop cross" : "crop" : sheet.cross ? "cross" : "") + " " + num(glay_unit_to_px(sheet.bleed[0]));
+    GLAY_PaintList * list = nullptr;
+    ASSERT_EQ(glay_context_paint_list(cx.c, page.result, &list, &e), GLAY_OK) << said(e);
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      if (it->kind == GLAY_PAINT_PAGE_BACKGROUND || it->kind == GLAY_PAINT_PAGE_MARKS) {
+        got += " " + num(glay_unit_to_px(it->rect.x)) + "," + num(glay_unit_to_px(it->rect.y)) + "+" + num(glay_unit_to_px(it->rect.width)) + "x" +
+            num(glay_unit_to_px(it->rect.height));
+        EXPECT_TRUE(it->kind != GLAY_PAINT_PAGE_MARKS || i + 1 == glay_paint_list_count(list)) << k.sheet;
+      }
+    }
+    EXPECT_EQ(got, k.want) << k.sheet << " " << k.room;
+    glay_paint_list_destroy(list);
+    // The page is the same after nothing, and another on another sheet.
+    GLAY_Page again{};
+    again.size = sizeof again;
+    in.was = &page;
+    ASSERT_EQ(glay_context_layout_page(cx.c, &in, &env, &again, &e), GLAY_OK) << said(e);
+    EXPECT_TRUE(again.stands);
+    glay_page_release(&again);
+    in.sheet_room[3] = U(k.room + 1);
+    ASSERT_EQ(glay_context_layout_page(cx.c, &in, &env, &again, &e), GLAY_OK) << said(e);
+    EXPECT_FALSE(again.stands);
+    glay_page_release(&again);
+    glay_page_release(&page);
+  }
+}
+
 // The page's fragment is its box's, with the page area where its margins, border and padding leave it.
 TEST(Page, ItsFragmentIsThePageBoxs) {
   Page p(block("i"), "@page{margin:10px;padding:1px 2px 3px 4px;border:5px solid}");
@@ -897,7 +960,7 @@ TEST(Page, ARelayoutHasThePagesOwnChanges) {
 // The page's background, the canvas over the page's border box, the page's borders, then the document (CSS Paged Media 3, "Page Backgrounds
 // and Painting Order"). A blank page has all but the document, which is drawn under a clip at the page area.
 TEST(Page, ItsPaintOrder) {
-  Page p(block("i") + block("j", "break-before:right"), "@page{margin:30px 20px;border:5px solid;padding:7px;background:red}");
+  Page p(block("i") + block("j", "break-before:right"), "html{opacity:.5}@page{margin:30px 20px;border:5px solid;padding:7px;background:red}");
   Context cx(p);
   Printed all = print(cx.c);
   ASSERT_EQ(all.pages.size(), 3u) << all.error;
@@ -905,8 +968,11 @@ TEST(Page, ItsPaintOrder) {
     GLAY_PaintList * list = nullptr;
     ASSERT_EQ(glay_context_paint_list(cx.c, all.pages[k].result, &list, nullptr), GLAY_OK);
     std::string order;
+    int depth = 0;
     for (size_t i = 0; i < glay_paint_list_count(list); i++) {
       const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      depth += (it->kind == GLAY_PAINT_CONTEXT_BEGIN) - (it->kind == GLAY_PAINT_CONTEXT_END);
+      EXPECT_TRUE(depth == 0 || (it->kind != GLAY_PAINT_CANVAS && it->kind != GLAY_PAINT_PAGE_BORDERS)) << "the root element's group holds the page's";
       const bool own = glay_box_pseudo(it->box) == GLAY_PSEUDO_PAGE;
       const std::string at = num(glay_unit_to_px(it->rect.x)) + "," + num(glay_unit_to_px(it->rect.y)) + "+" + num(glay_unit_to_px(it->rect.width)) +
           "x" + num(glay_unit_to_px(it->rect.height));
@@ -1038,6 +1104,9 @@ TEST(Page, TheEntryChecksItsInput) {
   in.safe_inset[2] = U(-1);
   EXPECT_EQ(fails(cx.c, in, GLAY_ERR_INVALID), "safe_inset");
   in.safe_inset[2] = U(0);
+  in.sheet_room[1] = U(-1);
+  EXPECT_EQ(fails(cx.c, in, GLAY_ERR_INVALID), "sheet_room");
+  in.sheet_room[1] = U(0);
   EXPECT_EQ(fails(nullptr, in, GLAY_ERR_INVALID), "context");
   GLAY_PageInput bad = in;
   bad.size = 1;
