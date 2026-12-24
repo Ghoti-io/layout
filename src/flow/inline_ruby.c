@@ -2373,7 +2373,8 @@ static GLAY_Result ann_content_on_line(RubyLine * o, const GLAYINLINE_LineAnnota
     }
     for (size_t i = 0; i < a->span_count && r == GLAY_OK; i++) {
       const AnnSpan * sp = &a->spans[i];
-      if (sp->atom && sp->atom_index < b->atom_count && sp->object && (const void *)&b->atoms[sp->atom_index] == run->object) {
+      /* (By what the paragraph was made with: one kept from the fragment before has its atomic inlines in another array since.) */
+      if (sp->atom && sp->atom_index < b->atom_count && sp->object && sp->object->user == run->object) {
         r = ann_across(o, la)
                 ? glay__inline_atom_place_column(b, &b->atoms[sp->atom_index], sp->object, o->l, run, o->content_px, o->lb, error)
                 : glay__inline_atom_place(b, &b->atoms[sp->atom_index], sp->object, o->l, run, o->content_px, o->lb, error);

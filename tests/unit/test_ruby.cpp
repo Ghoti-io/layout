@@ -303,6 +303,37 @@ TEST(Ruby, AnAnnotationOverBoxesAroundNoText) {
   }
 }
 
+// A paragraph that goes on in another column is the one that began: an annotation there has its atomic inlines too.
+TEST(Ruby, AnAtomicInlineInAnAnnotationInALaterColumn) {
+  const std::string i = "<i style='display:inline-block;width:5px;height:5px'></i>";
+  for (int before = 0; before < 4; before++) {
+    for (int rows = 1; rows < 4; rows++) {
+      std::string text;
+      for (int k = 0; k < before; k++) {
+        text += i;
+      }
+      for (int k = 0; k < rows; k++) {
+        text += "XXXX ";
+      }
+      Page p("<div id=c style='columns:2;column-gap:0;column-fill:auto;width:160px;height:" + std::to_string(rows * 30 + 5) + "px;line-height:30px'>" + text +
+              "<ruby id=r>XXX<rt id=t>p<i id=i style='display:inline-block;width:10px;height:5px'></i></rt></ruby></div>",
+          kBase);
+      Context cx(p, false);
+      for (int again = 0; again < 2; again++) {
+        SCOPED_TRACE(std::to_string(before) + " before, " + std::to_string(rows) + " rows, layout " + std::to_string(again));
+        Laid l;
+        ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+        const Rect at = l.at(p.el("#i")), rt = l.at(p.el("#t"));
+        EXPECT_GE(rt.x, 80 * 64) << "it is in the second column";
+        EXPECT_EQ(at.w, 10 * 64);
+        EXPECT_EQ(at.h, 5 * 64);
+        EXPECT_GE(at.x, rt.x);
+        EXPECT_LE(at.x + at.w, rt.x + rt.w);
+      }
+    }
+  }
+}
+
 // An annotation of font size 0 (`rt { font-size: 0 }`) takes no room of its own, so its base stands as it does alone.
 TEST(Ruby, AnAnnotationOfFontSizeZero) {
   Page p("<div id=a>Y<ruby>XX<rt id=t style='font-size:0'>pppppp</rt></ruby><span id=y>Y</span></div>", kBase);
