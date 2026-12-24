@@ -1028,6 +1028,73 @@ TEST(FragmentBoxes, TheCanvas) {
   };
   EXPECT_EQ(painted("A<br>B<br>C"), "canvas box box text text text text text ") << "a br is one of its own";
   EXPECT_EQ(painted("<p>A</p>B<br>C"), "canvas box box text text text text ") << "what has a negative `z-index` too";
+  EXPECT_EQ(painted("<p>A</p>B<br>C<p style='margin-top:-20px;background:blue'>Z</p>"), "canvas box box text text text text text ") << "under no box of the root";
+}
+
+// The first box's styles of its own reach what is made after the walk: the twins of a first line's boxes, and the white space of an element with no box.
+TEST(FragmentBoxes, TheFirstBoxsStylesAreThereAfterTheWalk) {
+  const std::string sheet = "#a{width:100px;height:20px} b{display:inline-block;vertical-align:top} ";
+  EXPECT_EQ(Seen("<div id=a><p><b id=q>x</b> y</p></div>", sheet + "p::first-line{color:red} #a::nth-fragment(1) b{font-size:20px;line-height:20px}").of("q"), "0,0 20x20 x|");
+  // Two atomic inlines in an element with no box that does not wrap: there is no room for both, and no break between them.
+  const std::string narrow = "#a{width:15px} b{width:10px} #a::nth-fragment(1) u{white-space:nowrap}";
+  EXPECT_EQ(Seen("<div id=a><u style='display:contents'><b>x</b><b id=q>y</b></u></div>", sheet + narrow).of("q"), "10,0 10x10 y|");
+}
+
+// The box after the first has its own direction, and what is in it its own styles, where those are not the element's.
+TEST(FragmentBoxes, ALaterBoxHasItsOwnDirectionAndInheritance) {
+  const std::string body = "<div id=a><p>A<br>B</p><p id=q style='width:50%;margin:1px 0 0 10%'>C</p></div>", base = "#a{width:100px;height:20px} ";
+  // (Offsets are logical: from the right in a box that is right to left, where the margin on the left is the one that gives way.)
+  EXPECT_EQ(Seen(body, base + "#a::nth-fragment(2){direction:rtl}").of("q"), "0,20 50x10 C|");
+  EXPECT_EQ(Seen(body, base + "#a::nth-fragment(1){direction:rtl}").of("q"), "10,20 50x10 C|");
+  // A `details` in a later box: its content inherits from it, not from the box.
+  const std::string sheet = "summary{list-style:none} details{font-size:12px} details::details-content{font-size:inherit;line-height:12px}"
+                            "#a::nth-fragment(2){font-size:20px;line-height:20px}";
+  EXPECT_EQ(Seen("<div id=a><section><details open><summary>S</summary><u style='display:contents'><p id=q>A</p></u></details></section></div>", base + sheet).of("q"), "0,20 100x12 A|");
+}
+
+// Lines and floats that go on in a box whose contents have other styles.
+TEST(FragmentBoxes, LinesAndFloatsGoOnInOtherStyles) {
+  const std::string sheet = "#a{width:100px;height:20px} p{text-wrap:balance} #a::nth-fragment(2){font-size:20px;line-height:20px}";
+  // What was chosen for lines balanced in one font is not for the lines in another.
+  EXPECT_EQ(Seen("<div id=a><p>aa aa aa aa aa aa aa</p></div>", sheet).of("a"), "0,0 100x20 aa aa aa|aa aa| 0,20 100x20 aa aa|");
+  const std::string narrow = "#a{width:30px;height:10px} ";
+  const auto of = [&](const std::string & body, const std::string & css) { return Seen("<div id=a>" + body + "</div>", narrow + css).of("a"); };
+  // A float of the first box's styles alone is in the line again after it.
+  EXPECT_EQ(of("<i>x</i>a<br>b<br><i>y</i>c<br>d", "#a::nth-fragment(1) i{float:left}"), "0,0 30x10 x|a| 0,10 30x10 b| 0,20 30x10 yc| 0,30 30x10 d|");
+  // One that floats in the second box alone is counted there.
+  EXPECT_EQ(of("a<i>x</i><br>b<br>c<i>y</i><br>d<br>e", "#a::nth-fragment(2) i{float:left}"), "0,0 30x10 ax| 0,10 30x10 b| 0,20 30x10 cy| 0,30 30x10 d| 0,40 30x10 e|");
+  // Two floats at the break: the text goes on after both.
+  EXPECT_EQ(of("ab<br><i>x</i><i>y</i>cd<br>ef", "#a::nth-fragment(2) i{float:left}"), "0,0 30x10 ab| 0,10 30x10 x|y| 0,20 30x10 cd| 0,30 30x10 ef|");
+  // The place is in a text that the first box has in two pieces, at another byte of the piece that goes on.
+  EXPECT_EQ(of("<p>ab cd ef gh</p>", "#a::nth-fragment(2) p::first-letter{float:left}"), "0,0 30x10 ab| 0,10 30x10 cd| 0,20 30x10 ef| 0,30 30x10 gh|");
+}
+
+// The root's boxes float as the element's one would, and are measured as a flex item's content is, with no height given to them yet.
+TEST(FragmentBoxes, FloatedRootsAndImposedHeights) {
+  EXPECT_EQ(Seen("A<br>B<br>C", "#a{continue:normal} html{continue:fragments;height:20px;float:left}").root(), "0,0 10x20 A|B| 10,0 10x20 C|");
+  // CSS Flexbox 1, 4.5: the automatic minimum size of the item is its content's, which is higher than the container.
+  EXPECT_EQ(Seen("<div style='display:flex;height:40px;flex-direction:column'><div id=a style='flex:1'>A<br>B<br>C<br>D<br>E<br>F<br>G</div></div>",
+                "#a{width:100px;height:auto;continue:fragments;display:flex;flex-direction:column} #a::nth-fragment(2){continue:collapse;max-lines:auto}").of("a"),
+      "0,0 100x70 A|B|C|D|E|F|G|");
+}
+
+// The viewport's scrollbars are as the root element says, whose boxes are in an anonymous box here.
+TEST(FragmentBoxes, TheRootsScrollbars) {
+  const struct {
+    const char * css;
+    double width;
+  } all[] = {{"overflow:scroll", 785}, {"overflow:scroll;scrollbar-width:none", 800}, {"overflow:scroll;scrollbar-width:thin", 792}, {"scrollbar-gutter:stable", 785}};
+  for (const auto & k : all) {
+    Seen r("A<br>B<br>C", std::string("#a{continue:normal} html{continue:fragments;height:20px;") + k.css + "}", false);
+    GLAY_Environment e = viewport(800);
+    e.scrollbar_thickness = glay_unit_from_raw(15 * 64, nullptr);
+    e.scrollbar_thin_thickness = glay_unit_from_raw(8 * 64, nullptr);
+    glay_layout_result_unref(r.r);
+    r.r = nullptr;
+    ASSERT_EQ(glay_context_layout(r.cx.c, &e, &r.r, nullptr), GLAY_OK) << k.css;
+    const std::string w = std::to_string(static_cast<int>(k.width)) + "x20 ";
+    EXPECT_EQ(r.root(), "0,0 " + w + "A|B| 0,20 " + w + "C|") << k.css;
+  }
 }
 
 TEST(FragmentBoxes, WhatIsRefused) {
