@@ -225,7 +225,7 @@ property	initial-letter-wrap	inline	3	-	none, first, all, grid and a length thro
 property	inline-sizing	inline	3	-	stretch of an inline box in its line: layout sizes its fragment to the line box (3), as layout-inline's inline-box rectangles do
 property	text-box-trim	inline	3	-	layout asks layout-inline for the trim amounts at a block's first and last line
 property	text-box-edge	inline	3	-	the edges of a block container's first and last lines and, with text-box-trim, of an inline box's content area (3)
-property	hanging-punctuation	inline	3	-	layout-inline hangs it (1b, built); layout passes its block container's value (3)
+property	hanging-punctuation	inline	3	-	layout-inline hangs it (1b, built); layout passes the value of the inline box the text is in (3)
 property	text-fit	inline	3	-	layout-inline measures each line's factor (1b, built); layout lays each scaled line again as a line of its own (3), off beside an initial letter (3)
 property	text-decoration-line	layout	3	5	propagation to descendants' inline boxes (3), recorded per text fragment; drawing is layout-paint's (5)
 property	text-emphasis-style	inline	3	5	emphasis marks can increase the line's height; layout passes the marks (3, built), which stand in their text's half-leading and the previous line's, the line growing by the rest on the marks' side (CSS Ruby 1, 3.6)
