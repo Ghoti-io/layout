@@ -150,6 +150,7 @@ typedef struct GLAY_InlineFloat {
   /* In a fragmentainer. It is laid out in none first; one that may be divided and does not end in it there, or that a forced break is in, is
      asked for once more where it came out, and the lines laid again round the answer. */
   bool breaks, forces;            ///< It may be divided; and a forced break is in it.
+  bool cut;                       ///< Not divided, but cut at a page's end where it stands rather than put off: it is in the other writing mode.
   bool asked;                     ///< `fragment` is of the fragmentainer, for a margin edge at `asked_at` in the context.
   bool late;                      ///< Then: it is to begin in the next one, for the want of `lacks`.
   bool goes_on;                   ///< What the fragmentainer has of it is not all.

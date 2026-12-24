@@ -1401,8 +1401,14 @@ bool glay__block_break_float_on(const BlockLocal * l) {
   return l->brk.on && !l->clamp_found && (!l->ifc || l->floats.asking || glay__block_break_float_kept(l));
 }
 
+/* Both browsers slice an orthogonal float at the end of a page, where they move any other monolith on. */
+static bool cut_at_page_end(const BlockLocal * l, const GLAY_Box * box) {
+  return l->brk.pages && !glay_box_anonymous(box) && gmark_css_computed_flow(glay__block_style_of(box)).writing_mode != l->flow.writing_mode;
+}
+
 void glay__block_break_float_kind(const BlockLocal * l, GLAY_InlineFloat * fl) {
   fl->breaks = l->brk.on && breaks(l, fl->box);
+  fl->cut = cut_at_page_end(l, fl->box);
   fl->forces = fl->breaks && glay__break_forces(l->data->props, &l->flow, l->brk.pages, fl->box);
 }
 
@@ -1513,7 +1519,7 @@ BlockFloatFate glay__block_break_float_judge(BlockLocal * l, const GLAY_LayoutRe
   if (!t.at_start && glay_unit_cmp(edge, b->end) >= 0 && glay__exclusions_go_on(l->floats.space)) {
     return BLOCK_FLOAT_LATER; /* below one that goes on is not here, whatever a negative margin would pull up */
   }
-  if (!t.roomy && !t.at_start && !(t.from && glay_unit_cmp(edge, b->end) < 0)) {
+  if (!t.roomy && !t.at_start && !((t.from || cut_at_page_end(l, glay_fragment_box(glay_layout_result_fragment(res)))) && glay_unit_cmp(edge, b->end) < 0)) {
     /* A break before it is better than any in it that is not perfect; one that has begun has none before it. */
     *lacks = t.kind != BREAKS || !t.token ? glay_unit_sub(t.reach, b->end, &l->clamped) : o->has_shortage ? o->shortage : zero;
     return BLOCK_FLOAT_LATER;

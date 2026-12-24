@@ -833,7 +833,7 @@ static bool bounds(const LineFloats * f, GLAY_InlineFloat * fl, GLAY_LogicalRect
     box->size.block_size = glay_unit_sub(glay_unit_min_of(all, glay_unit_max_of(bottom, edge)), edge, f->clamped);
     return false;
   }
-  if (over && glay_unit_cmp(edge, f->io->begin) > 0) {
+  if (over && glay_unit_cmp(edge, f->io->begin) > 0 && !(fl->cut && glay_unit_cmp(edge, bottom) < 0)) {
     fl->lacks = glay_unit_sub(reach, bottom, f->clamped);
     return true;
   }

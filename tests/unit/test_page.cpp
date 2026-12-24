@@ -2215,6 +2215,21 @@ TEST(Page, AnOrthogonalBoxKeepsItsSizeOnTheNextPage) {
   EXPECT_EQ(placed(p, all), "a 1:0,0+60x200 2:0,-200+60x200");
 }
 
+// A float in the other writing mode is cut at its page's end and goes on, where any other monolith moves to the next page.
+TEST(Page, AnOrthogonalFloatIsCutAtItsPagesEnd) {
+  struct Case {
+    const char * style, * want;
+  };
+  for (const Case & k : {Case{"writing-mode:vertical-rl", "a 1:0,180+30x60 2:0,-20+30x60"}, Case{"contain:size", "a 2:0,0+30x60"}}) {
+    Page p(std::string("<div style='height:180px'></div><div><div id=a style='float:left;width:30px;height:60px;") + k.style + "'></div></div>",
+        "@page{size:300px 200px;margin:0}html,body{margin:0}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 2u) << all.error << k.style;
+    EXPECT_EQ(placed(p, all), k.want) << k.style;
+  }
+}
+
 // A box that cuts its content off is divided on paged media, in the columns of a page too, and nowhere else in columns.
 TEST(Page, AHiddenBoxInTheColumnsOfAPageIsDivided) {
   Page p("<div id=m style='columns:2;column-gap:0'><div id=a style='overflow:hidden'><div style='height:60px'></div><div style='height:60px'></div></div></div>",
