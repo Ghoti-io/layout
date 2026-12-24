@@ -4951,7 +4951,11 @@ transform or an offset path moves neither an area nor what wraps.
 *Floats* avoid the areas: a float goes to the highest place with room for its
 margin box between them and the other floats, from its own side on. The search
 goes down a CSS px at a time, or to the end of an area where that is nearer,
-counted against `max_shape_steps`.
+counted against `max_shape_steps`. In a fragmentainer that may divide the float it
+needs room for what is there of it: an area past the end is not in its way. One in
+a paragraph is placed by the height it has undivided, whatever part of it is there;
+one between blocks goes only further down when it is asked for again. So neither
+moves back and forth between two places that ask for each other.
 
 *An inline box as the containing block.* An exclusion whose containing block is a
 positioned inline box affects "the inline flow content descended from" that box, and

@@ -111,6 +111,8 @@ typedef struct GLAY_FloatPlace {
   GLAY_Unit inline_start, inline_end; ///< The edges of its containing block's content box.
   GLAY_LogicalSize size;              ///< Its margin box.
   bool mirrored;                      ///< Its containing block's inline axis runs leftward (GLAY_ContextFrame::mirrored).
+  bool divided;                       ///< The fragmentainer ends at `end` and may divide it: there is nothing of it below that,
+  GLAY_Unit end;                      ///< and what is there is not in its way.
 } GLAY_FloatPlace;
 
 /**
@@ -152,6 +154,7 @@ typedef struct GLAY_InlineFloat {
   bool late;                      ///< Then: it is to begin in the next one, for the want of `lacks`.
   bool goes_on;                   ///< What the fragmentainer has of it is not all.
   GLAY_Unit asked_at, lacks;
+  GLAY_Unit whole;                ///< The height of its margin box undivided, which its place is found with, whatever is here of it.
   GLAY_Unit edge;                 ///< Where the lines put its margin edge.
   bool wanted;                    ///< An answer: it is to be asked for at `edge`.
 } GLAY_InlineFloat;

@@ -808,8 +808,10 @@ static bool bounds(const LineFloats * f, GLAY_InlineFloat * fl, GLAY_LogicalRect
   }
   fl->goes_on = false;
   if (fl->asked || (fl->breaks && (over || fl->forces))) {
+    /* (What it has now is of another place: until the answer it is as high as there is room.) */
+    const GLAY_Unit all = fl->breaks ? glay_unit_add(edge, fl->whole, f->clamped) : margins;
     fl->wanted = true;
-    box->size.block_size = glay_unit_sub(glay_unit_min_of(margins, glay_unit_max_of(bottom, edge)), edge, f->clamped);
+    box->size.block_size = glay_unit_sub(glay_unit_min_of(all, glay_unit_max_of(bottom, edge)), edge, f->clamped);
     return false;
   }
   if (over && glay_unit_cmp(edge, f->io->begin) > 0) {
@@ -831,7 +833,7 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   GLAY_InlineFloat * fl = &f->io->floats[i];
   GLAY_FloatPlace p;
   GLAY_Exclusion put;
-  GLAY_Unit above, high;
+  GLAY_Unit above, high, shown;
   GLAY_Result r;
   if (f->put_off) {
     return GLAY_OK; /* "The outer top of a floating box may not be higher than the outer top of any ... earlier" one: rule 5 of §9.5.1 */
@@ -852,6 +854,10 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   p.inline_end = content_end(f);
   p.size = glay__float_margin_box(glay_fragment_size_in(fl->fragment, f->flow), &fl->margins, f->clamped);
   p.mirrored = f->io->frame.mirrored;
+  p.divided = f->io->bounded && fl->breaks;
+  p.end = f->io->end;
+  shown = p.size.block_size;
+  p.size.block_size = p.divided ? fl->whole : shown;
   high = p.top;
   if (f->letter && (f->letter_ended || under)) {
     /* It is below the initial letter's own line: "that float must clear the initial letter" (CSS Inline 3, "Interaction with floats"),
@@ -874,6 +880,7 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
     return r;
   }
   put.shape = fl->shape;
+  put.rect.size.block_size = shown;
   if (beside) {
     /* "If there is not enough horizontal room for the float, it is shifted downward until either it fits or there are no more
        floats present" (§9.5): beside what is on the line before it, or below the line. */

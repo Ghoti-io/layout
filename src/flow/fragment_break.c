@@ -1334,6 +1334,15 @@ GLAY_Unit glay__block_break_shown(const BlockLocal * l) {
   return t && !breaks(l, l->child) ? glay_break_token_consumed_block_size(t) : glay_unit_zero();
 }
 
+bool glay__block_break_float_divided(const BlockLocal * l, GLAY_Unit * top, GLAY_Unit * end) {
+  if (!glay__block_break_float_on(l) || !breaks(l, l->child)) {
+    return false;
+  }
+  *top = l->brk.float_moved ? glay_unit_max_of(*top, l->brk.float_edge) : *top;
+  *end = l->brk.end;
+  return true;
+}
+
 void glay__block_break_float_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Unit edge, GLAY_Unit margin) {
   BlockBreak * b = &l->brk;
   GLAY_ConstraintSpace * cs = &l->child_space;
@@ -1417,7 +1426,7 @@ BlockFloatFate glay__block_break_float_judge(BlockLocal * l, const GLAY_LayoutRe
   bool goes_on;
   *lacks = zero;
   if (t.kind == BREAKS && !b->float_moved && glay_unit_cmp(edge, b->float_edge) != 0) {
-    /* What its own layout made of its width has moved it. */
+    /* What its own layout made of its width has moved it, or exclusions beside all it is high. (Further down it is no higher.) */
     b->float_moved = true;
     b->float_edge = edge;
     return BLOCK_FLOAT_AGAIN;

@@ -232,7 +232,11 @@ GLAY_Result glay__float_position_around(const GLAY_Allocator * a, const GLAY_Exc
   room.a = a;
   y = out->rect.offset.block_offset;
   while (!found && r == GLAY_OK && glay_unit_cmp(y, end) < 0) {
-    if ((r = glay__wrap_room(wrap, &line, glay_unit_to_px(y), glay_unit_to_px(place->size.block_size), line.from, line.to, &room, work, error)) ==
+    GLAY_Unit high = place->size.block_size;
+    if (place->divided && glay_unit_cmp(y, place->end) < 0) {
+      high = glay_unit_min_of(high, glay_unit_sub(place->end, y, clamped));
+    }
+    if ((r = glay__wrap_room(wrap, &line, glay_unit_to_px(y), glay_unit_to_px(high), line.from, line.to, &room, work, error)) ==
             GLAY_OK &&
         !(found = place_at(space, place, &room, y, out, visits, clamped))) {
       r = glay__wrap_lower(wrap, y, work, &y, error);

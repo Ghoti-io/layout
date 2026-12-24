@@ -966,6 +966,10 @@ void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats);
 GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error);
 /** Whether `box`, a float in the lines, may be divided, and whether a forced break is in it. */
 void glay__block_break_float_kind(const BlockLocal * l, GLAY_InlineFloat * fl);
+
+/** Whether the fragmentainer may divide the float that is the current child: then its `end`, and `top` no higher than where the float was asked for
+    again, since how high it comes to be there, and so where exclusions leave room for it, depends on the place. */
+bool glay__block_break_float_divided(const BlockLocal * l, GLAY_Unit * top, GLAY_Unit * end);
 /** Lay the inline formatting context out, its atomic inlines laid out: its lines are its content. A line box stops margins
     collapsing as a child box does; a phantom one is not there (CSS 2 §9.4.2). */
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);

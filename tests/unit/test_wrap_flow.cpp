@@ -1055,6 +1055,59 @@ TEST(WrapFlow, ALineInTwoPartsIsOneToABreak) {
   EXPECT_EQ(lay(33, 30, "#q::first-line{color:red}"), (L{{0, parted}, {10, parted}, {20, kFull}, {30, Row(0, 5)}}));
 }
 
+// A float that a region divides is where the areas leave room for what is there of it, in a paragraph and between blocks.
+TEST(WrapFlow, FloatsAreDivided) {
+  const auto lay = [](const std::string & flow, const std::string & areas, int high) {
+    const Laid l = Lay("<div id=q>" + flow + "</div><div class=s>" + areas + "<div id=r></div></div><div id=t></div>", "",
+        "#q{flow-into:n;orphans:1;widows:1} #q i{float:left} #r{flow-from:n;height:" + std::to_string(high) + "px} #t{flow-from:n}");
+    EXPECT_EQ(l.refused, std::vector<std::string>{});
+    return l;
+  };
+  const std::string block = "<div style='height:0'></div>";
+  // Under the first line there is room for 15 only from 25 on, which is in the next region. Nothing of it would have room at 10.
+  const std::string two = "<b class=x style='left:45px;top:5px;width:50px;height:20px'></b><b class=x style='left:5px;top:10px;width:30px;height:25px'></b>";
+  EXPECT_EQ(lay("<br><i style='width:15px;height:10px'></i>", two, 20).at, (L{{20, {0}}}));
+  EXPECT_EQ(lay("<div style='height:10px'></div><i style='width:15px;height:10px'></i>" + block, two, 20).at, (L{{20, {0}}}));
+  // An area past the end of the region is not in the way of what is in it.
+  for (const std::string & before : {std::string(), block}) {
+    const Laid l = lay(before + "<i style='width:15px;height:40px'></i>" + (before.empty() ? "X" : before), "<b class=x style='left:0;top:20px;width:50px;height:20px'></b>", 20);
+    EXPECT_EQ(l.at, (L{{0, {0}}, {20, {0}}})) << before;
+    ASSERT_EQ(l.boxes.size(), 2u);
+    EXPECT_EQ(l.boxes[0].h, 20);
+    EXPECT_EQ(l.boxes[1].h, 20);
+    // One in it is: from 20 on there are 10 of it here.
+    const Laid under = lay(before + "<i style='width:80px;height:40px'></i>" + (before.empty() ? "X" : before), "<b class=x style='left:0;top:10px;width:30px;height:10px'></b>", 30);
+    EXPECT_EQ(under.at, (L{{20, {0}}, {30, {0}}})) << before;
+    ASSERT_EQ(under.boxes.size(), 2u);
+    EXPECT_EQ(under.boxes[0].h, 10);
+    EXPECT_EQ(under.boxes[1].h, 30);
+  }
+  // Any page comes to an end, and no part of a float is in an area.
+  std::mt19937 random(3);
+  const auto any = [&](int n) { return static_cast<int>(random() % static_cast<unsigned>(n)); };
+  for (int k = 0; k < 3000 && !testing::Test::HasFailure(); k++) {
+    const char * const bits[] = {"X", " ", "<br>", "XX ", "<div style='height:5px'></div>"};
+    std::string flow, areas;
+    std::vector<Place> of;
+    for (int n = 1 + any(8); n > 0; n--) {
+      flow += any(5) < 2 ? "<i style='float:" + std::string(any(2) ? "left" : "right") + ";width:" + std::to_string(5 + 5 * any(8)) + "px;height:" + std::to_string(5 * any(10)) + "px'></i>"
+                         : std::string(bits[any(k % 2 ? 4 : 5)]);
+    }
+    for (int n = 1 + any(2); n > 0; n--) {
+      const Place p{5.0 * any(12), 5.0 * any(8), 5.0 + 5 * any(10), 5.0 + 5 * any(5), nullptr};
+      of.push_back(p);
+      areas += "<b class=x style='left:" + std::to_string(p.x) + "px;top:" + std::to_string(p.y) + "px;width:" + std::to_string(p.w) + "px;height:" + std::to_string(p.h) + "px'></b>";
+    }
+    const int high = 10 + 10 * any(4);
+    const Laid l = lay(flow, areas, high);
+    for (const Place & b : l.boxes) {
+      for (const Place & p : of) {
+        EXPECT_FALSE(b.y < high && b.h > 0 && b.x < p.x + p.w && p.x < b.x + b.w && b.y < p.y + p.h && p.y < b.y + b.h) << k << " " << b.x << "," << b.y << "\n" << flow << "\n" << areas << high;
+      }
+    }
+  }
+}
+
 TEST(WrapFlow, ARegionThatNoPlaceSettlesIsRefused) {
   const auto lay = [](int boxes) {
     return Lay("<div style='flow-into:n'>" + Boxes(boxes) + "</div><div class=s><b class=x style='left:0;bottom:10px;width:50px;height:10px'></b>"

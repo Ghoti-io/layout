@@ -770,6 +770,7 @@ static GLAY_Result float_where(GLAY_ModeStep * step, BlockLocal * l, GLAY_Exclus
   place.size = size;
   place.mirrored = f->frame.mirrored;
   *top = place.top;
+  place.divided = glay__block_break_float_divided(l, &place.top, &place.end);
   return glay__float_position_around(l->allocator, f->space, glay__block_wraps(l) ? glay__block_wrap_moved(l, glay__block_wrap_context(l)) : NULL, &place, put, NULL,
       &work, &l->clamped, error);
 }
@@ -1021,6 +1022,8 @@ static GLAY_Result text_float_laid_out(const GLAY_BlockModeData * data, GLAY_Mod
     return r;
   }
   glay__block_break_float_kind(l, one);
+  one->whole = f->asking ? to->whole
+                         : glay__float_margin_box(glay_fragment_size_in(one->fragment, &l->flow), &one->margins, &l->clamped).block_size;
   glay__shape_unref(to->shape);
   *to = *one;
   glay_layout_result_unref(f->held[at]);
