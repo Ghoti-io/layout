@@ -857,9 +857,10 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   if (f->put_off) {
     return GLAY_OK; /* "The outer top of a floating box may not be higher than the outer top of any ... earlier" one: rule 5 of §9.5.1 */
   }
-  if (f->letter && !f->letter_ended && !under && f->letter->top < 0) {
-    /* The line a raised initial letter is in begins at the letter's margin box, and a float on it there too. */
-    top += f->letter->top;
+  if (f->letter && !f->letter_ended && !under) {
+    /* The line a raised initial letter is in begins at the letter's margin box, or the lines it is raised by, and a float on it
+       there too. */
+    top -= glay__inline_letter_over(f->letter);
   }
   memset(&p, 0, sizeof p);
   p.side = fl->side;

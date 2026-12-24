@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>initial-letter-raised-lines</title>
+<meta name="spec" content="css-inline-3 #raised-sunken-caps; css-inline-3 #raise-initial">
+<meta name="assert" content="A letter larger than it sinks moves the block's lines down by the difference in whole line heights, as Chromium does, so that lines a line height apart stay where they would be; not by only as much as its glyphs reach over the first line.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; }
+body { font: 20px/32px Ahem; }
+div { width: 400px; display: flow-root; }
+</style>
+<style>#a::first-letter{initial-letter:2 1}</style><div id="a">xx <span id="a1">xx</span> xxxx xxxx xxxx xxxx xxxx xxxx xxxx</div>
+<style>#d::first-letter{initial-letter:4 2}</style><div id="d">xx <span id="d1">xx</span> xxxx xxxx xxxx xxxx xxxx xxxx xxxx</div>
+<style>#e::first-letter{initial-letter:2.5 1}</style><div id="e">xx <span id="e1">xx</span> xxxx xxxx xxxx xxxx xxxx xxxx xxxx</div>
+<style>#f::first-letter{initial-letter:1.5 1}</style><div id="f">xx <span id="f1">xx</span> xxxx xxxx xxxx xxxx xxxx xxxx xxxx</div>
+<style>#g::first-letter{initial-letter:2 raise}</style><div id="g">xx <span id="g1">xx</span> xxxx xxxx xxxx xxxx xxxx xxxx xxxx</div>
+<style>#h::first-letter{initial-letter:2.5 2}</style><div id="h">xx <span id="h1">xx</span> xxxx xxxx xxxx xxxx xxxx xxxx xxxx</div>

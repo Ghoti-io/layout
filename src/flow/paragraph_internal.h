@@ -464,6 +464,8 @@ typedef struct Letter {
   size_t lines;
   struct Para * wrap_para;
   double step;
+  /* A raised letter's size past its sink, in whole lines' height (px); 0 for a letter no taller than it sinks. */
+  double raised;
   bool start_on, auto_inline;
   double line_left, line_room;
   double need;
@@ -488,6 +490,13 @@ typedef struct Letter {
   struct Holder * mark_cut;
   bool mark_drops;
 } Letter;
+
+/** How far a letter on the first line moves every line down (px, never negative): as far as its margin box reaches over that
+    line's top, and no less than the lines it is raised by, so that lines a line height apart stay where they would be. */
+static inline double glay__inline_letter_over(const Letter * L) {
+  const double over = L->top < 0 ? -L->top : 0;
+  return over > L->raised ? over : L->raised;
+}
 
 /** CSS Overflow 4's block overflow ellipsis laid out as content (glay__inline_ellipsis_make()): its text put into the paragraph at byte
     `at` of the text without it, an inline box of its own whose parent is the root inline box, in the style `style` (the

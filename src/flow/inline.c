@@ -4808,8 +4808,8 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
   room.letter = letter->on && begins ? letter : NULL;
   room.text_indent = glay__inline_indented(&p.po, true, false) ? p.po.text_indent : 0;
   room.rtl = glay__inline_far_start(flow);
-  if (room.letter && letter->top < 0) {
-    shift = -letter->top;
+  if (room.letter) {
+    shift = glay__inline_letter_over(letter);
   }
   if (room.letter && letter->lines > 1) {
     /* A multi-line initial letter (letter_lines()): its lines before its last are line boxes of their own, and the
@@ -4904,7 +4904,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
          a raised letter's own room as far as that goes: the letter is where the line without them would have it (CSS Inline 3,
          7.4: aligned to that line, "not affected by line height inconsistencies"), and the lines are laid out again round it. */
       glay__inline_letter_lowered(letter, marks);
-      shift = above_letter + snapped + (letter->top < 0 ? -letter->top : 0);
+      shift = above_letter + snapped + glay__inline_letter_over(letter);
       glay__inline_unlay(&laid);
       continue;
     }
@@ -5054,7 +5054,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
       letter_kept = letter_kept ? letter_kept : pre;
       /* (The first line of the normal text is not shown, and its ruby moves nothing.) */
       glay__inline_letter_lowered(letter, 0);
-      shift = above_letter + (letter->top < 0 ? -letter->top : 0);
+      shift = above_letter + glay__inline_letter_over(letter);
       memset(&x, 0, sizeof x);
       x.env = env;
       x.box = box;

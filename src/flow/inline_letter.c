@@ -497,6 +497,7 @@ void glay__inline_letter_lowered(Letter * L, double by) {
   L->lowered = by;
   L->baseline += d;
   L->top += d;
+  L->raised -= d; /* (the room the first line takes before it is part of the lines it is raised by) */
   L->bottom += d;
   L->box_top += d;
   L->wrap.letter_baseline += d;
@@ -1203,6 +1204,7 @@ GLAY_Result glay__inline_initial_make(Para * p, const GMARK_CSS_Computed_Style *
     L->start_edges = bps + ms;
   }
   L->top = L->box_top - glay_unit_to_px(bs.value);
+  L->raised = in.size > (double)in.sink ? (in.size - (double)in.sink) * pitch : 0;
   L->bottom = L->box_top + L->box_height + glay_unit_to_px(be.value);
   memset(&L->wrap, 0, sizeof L->wrap);
   L->wrap.wrap = wrap;
@@ -1313,6 +1315,7 @@ GLAY_Result glay__inline_atomic_letter_make(Para * p, const GMARK_CSS_Computed_S
   L->ascent = under - top;
   L->descent = top + block - under;
   L->top = top - mbs;
+  L->raised = in.size > (double)in.sink ? (in.size - (double)in.sink) * fr.pitch : 0;
   L->bottom = top + block + mbe;
   L->text_width = width;
   memset(&L->wrap, 0, sizeof L->wrap);
