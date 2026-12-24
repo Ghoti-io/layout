@@ -308,6 +308,7 @@ typedef struct BlockBreak {
   bool push;                    /* the box does not begin here */
   bool pages;                   /* the fragmentainer is a page: a scroll container breaks, and what may not is sliced */
   bool region;                  /* ... or a region */
+  bool paged;                   /* it is a page, or lies in one: there a box that cuts its content off breaks, in columns too */
   bool sliced;                  /* a monolithic child ends in a later page than this one */
   bool slice_last;              /* nothing is placed after the last slice */
   GLAY_Unit after;              /* where the slices that began in earlier pages end: the box's own flow goes on under them */

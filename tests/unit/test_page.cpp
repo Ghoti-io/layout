@@ -2215,6 +2215,16 @@ TEST(Page, AnOrthogonalBoxKeepsItsSizeOnTheNextPage) {
   EXPECT_EQ(placed(p, all), "a 1:0,0+60x200 2:0,-200+60x200");
 }
 
+// A box that cuts its content off is divided on paged media, in the columns of a page too, and nowhere else in columns.
+TEST(Page, AHiddenBoxInTheColumnsOfAPageIsDivided) {
+  Page p("<div id=m style='columns:2;column-gap:0'><div id=a style='overflow:hidden'><div style='height:60px'></div><div style='height:60px'></div></div></div>",
+      "@page{size:300px 200px;margin:0}html,body{margin:0}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 1u) << all.error;
+  EXPECT_EQ(placed(p, all), "a 1:0,0+150x60 1:150,0+150x60 | m 1:0,0+300x60");
+}
+
 // A repeated header with no room for the first row of the body goes with it to the next page, unless a caption is above the table on
 // this one: then both pinned browsers leave the header under the caption.
 TEST(Page, AHeaderUnderACaptionStaysWithoutItsRows) {

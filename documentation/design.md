@@ -7388,6 +7388,10 @@ the fragmentainer cannot move. It then breaks inside, after its start edges, and
 a monolithic child that finds an empty fragmentainer overflows it. Every
 fragmentainer thus makes progress, start edges placed being progress too.
 
+A box that cuts off or scrolls what is in it is monolithic in columns of a continuous
+document, and breaks on a page, in the columns of a page too. CSS Fragmentation 3 leaves it to the UA, and this is
+what browsers do.
+
 **Held boxes.** A box whose own block size ends in the fragmentainer (a `height`,
 a `max-height`) stays there, and what begins it stays with it and overflows.
 Its content learns that from the space (`fragmentainer_held`), as how much lower

@@ -199,7 +199,7 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
 }
 
 static Kind kind_of(const BlockLocal * l, const GLAY_Box * box, Unbuilt * why) {
-  return kind_in(l->data->props, &l->flow, l->brk.pages, box, why);
+  return kind_in(l->data->props, &l->flow, l->brk.paged, box, why);
 }
 
 static bool breaks(const BlockLocal * l, const GLAY_Box * box) {
@@ -524,7 +524,7 @@ static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, co
     const bool own = b == box;
     /* A break between columns is the inner container's. What is positioned breaks in the flow of its containing block. */
     const bool closed = formula(b) || (glay__multicol_flow(b) && f->kind == GLAY_FRAGMENTATION_COLUMN && glay__multicol_on(l->data->props, glay__block_style_of(b))) ||
-        (!own && (glay__box_floats(b) || glay__box_out_of_flow(b) || glay__break_never(l->data->props, &l->flow, l->brk.pages, b)));
+        (!own && (glay__box_floats(b) || glay__box_out_of_flow(b) || glay__break_never(l->data->props, &l->flow, l->brk.paged, b)));
     if (!own && !glay_box_anonymous(b) && !glay__box_floats(b) && !glay__box_out_of_flow(b)) {
       for (int after = 0; after < 2; after++) {
         GLAY_BreakWish w = glay__break_wish(l->data->props, glay__block_style_of(b), after != 0);
@@ -660,6 +660,7 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   b->start = b->on ? glay_step_space(step)->fragmentainer_start : GLAY_FRAGMENTAINER_NOT_START;
   b->pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
   b->region = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_REGION;
+  b->paged = b->pages || (glay_step_space(step)->fragmentainer.enclosing & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE));
   b->cap = b->took = GLAY_BREAK_APPEAL_PERFECT;
   if (b->on && !glay_box_anonymous(l->box)) {
     b->inside = glay__break_inside(l->data->props, glay__block_style_of(l->box));
