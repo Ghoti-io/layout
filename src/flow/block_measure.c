@@ -647,9 +647,9 @@ GLAY_Result glay__block_grid_input(const GLAY_BlockModeData * data, GLAY_ModeSte
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   in->content_block = &l->content_block;
   in->containing_inline = l->orthogonal ? &glay_step_space(step)->percent_block : &glay_step_space(step)->percent_inline;
-  in->min_block = l->min_block;
+  in->min_block = glay__block_limit(l, l->min_block);
   in->has_max = l->has_max;
-  in->max_block = l->max_block;
+  in->max_block = glay__block_limit(l, l->max_block);
   in->calc = glay__block_calc(l);
   in->block_floor = !measuring && l->ratio_floor;
   in->scrollport = &l->scrollport;
@@ -709,9 +709,9 @@ static GLAY_Result flex_cross_trial(const GLAY_BlockModeData * data, GLAY_ModeSt
   in.inline_indefinite = true;
   in.percent_block = &l->child_percent_block;
   in.content_block = &l->content_block;
-  in.min_block = l->min_block;
+  in.min_block = glay__block_limit(l, l->min_block);
   in.has_max = l->has_max;
-  in.max_block = l->max_block;
+  in.max_block = glay__block_limit(l, l->max_block);
   in.calc = glay__block_calc(l);
   in.scrollport = &l->scrollport;
   in.absorb = glay__block_flex_absorb;

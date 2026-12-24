@@ -176,7 +176,8 @@ typedef struct GLAY_BlockCalc {
   const GLAY_SizeValue * sv;
   const GLAY_Unit * basis;
   bool border_box;
-  GLAY_Unit pb; ///< The block-axis padding and border.
+  GLAY_Unit pb;     ///< The block-axis padding and border.
+  GLAY_Unit gutter; ///< The block-axis scrollbar gutter, which the sizes a calc-size() is of have in them and those given and answered have not.
 } GLAY_BlockCalc;
 /** The content-box block size for the automatic one `content`: `calc` and the max and min applied, the max first (CSS 2, 10.7). */
 GLAY_Result glay__block_held(const GLAY_BlockCalc * calc, GLAY_Unit content, const GLAY_Unit * max, GLAY_Unit min, GLAY_Unit * out,

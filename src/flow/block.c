@@ -93,9 +93,14 @@ GLAY_Result glay__block_held(const GLAY_BlockCalc * calc, GLAY_Unit content, con
   GLAY_Unit v[3] = {content, content, content};
   GLAY_Result r;
   for (int i = 0; calc->sv && i < 3; i++) {
+    if (!calc->sv[i].calc) {
+      continue;
+    }
+    v[i] = glay_unit_add(content, calc->gutter, clamped);
     if ((r = glay__calc_content(&calc->sv[i], calc->basis, calc->border_box, calc->pb, &v[i], clamped, error)) != GLAY_OK) {
       return r;
     }
+    v[i] = glay_unit_max_of(glay_unit_sub(v[i], calc->gutter, clamped), glay_unit_zero());
   }
   *out = max ? glay_unit_min_of(v[0], *max) : v[0];
   *out = glay_unit_max_of(*out, min);
@@ -1570,7 +1575,12 @@ GLAY_BlockCalc glay__block_calc(BlockLocal * l) {
   c.border_box = l->calc_bb;
   c.pb = glay_unit_add(glay_unit_add(l->padding.block_start, l->border.block_start, &l->clamped),
       glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
+  c.gutter = l->gutter_block;
   return c;
+}
+
+GLAY_Unit glay__block_limit(BlockLocal * l, GLAY_Unit limit) {
+  return glay_unit_max_of(glay_unit_sub(limit, l->gutter_block, &l->clamped), glay_unit_zero());
 }
 
 /* The box's border-box block size for its automatic block size `content` (its content box's, the block-axis gutter in it):
@@ -2579,9 +2589,9 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   in.content_inline = l->content_inline;
   in.percent_block = &l->child_percent_block;
   in.content_block = &l->content_block;
-  in.min_block = l->min_block;
+  in.min_block = glay__block_limit(l, l->min_block);
   in.has_max = l->has_max;
-  in.max_block = l->max_block;
+  in.max_block = glay__block_limit(l, l->max_block);
   in.calc = glay__block_calc(l);
   in.scrollport = &l->scrollport;
   in.absorb = glay__block_flex_absorb;
@@ -2614,17 +2624,17 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
        its size before its items are laid out: they stretch to it, align in it and flex into it (both pinned browsers).
        Their percentages keep the basis they had. */
     if (l->has_max) {
-      contained.value = glay_unit_min_of(contained.value, l->max_block);
+      contained.value = glay_unit_min_of(contained.value, in.max_block);
     }
-    contained.value = glay_unit_max_of(contained.value, l->min_block);
+    contained.value = glay_unit_max_of(contained.value, in.min_block);
     in.content_block = &contained;
   }
   GLAY_Size whole = l->content_block;
   if (parts) {
     /* The lines are those of the whole box, whatever of its height is left. */
     whole.value = l->brk.whole[0];
-    in.min_block = l->brk.whole[1];
-    in.max_block = l->brk.whole[2];
+    in.min_block = glay__block_limit(l, l->brk.whole[1]);
+    in.max_block = glay__block_limit(l, l->brk.whole[2]);
     if (l->flex_item && !l->cell && (glay_step_space(step)->flex_block == GLAY_FLEX_BLOCK_LEAST || glay_step_space(step)->flex_block == GLAY_FLEX_BLOCK_REST) && l->child_percent_block.kind == GLAY_SIZE_DEFINITE) {
       whole = l->child_percent_block; /* the size it was flexed or stretched to, which is held to the limits already */
       in.min_block = glay_unit_zero();

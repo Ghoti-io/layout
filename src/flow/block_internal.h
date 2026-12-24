@@ -699,6 +699,9 @@ GLAY_Result glay__region_report(BlockLocal * l, GLAY_Error * error);
 
 /* What the box's automatic block size goes through: `l`'s calculations, borrowed. */
 GLAY_BlockCalc glay__block_calc(BlockLocal * l);
+/** A min or max block size `limit` as a flex or grid container's lines and tracks are held to it: less the block-axis scrollbar
+    gutter, as `content_block` is already (CSS Overflow 3, 5.1: "It is otherwise subtracted from space allotted to the content area"). */
+GLAY_Unit glay__block_limit(BlockLocal * l, GLAY_Unit limit);
 /** How high the box's content may be, where that is known before it is laid out: its content box, or as much as its `max-height` leaves that. */
 bool glay__block_height_limit(BlockLocal * l, GLAY_Unit * out);
 

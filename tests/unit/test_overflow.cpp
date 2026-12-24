@@ -181,6 +181,42 @@ TEST(Overflow, AGutterThatDoesNotFitLeavesTheSize) {
   }
 }
 
+// The lines and tracks of a flex or grid container held by a min or max height, or by calc-size(), are laid out in the content
+// box less the scrollbar's gutter, as they are under a height: two 50px items are not in one 100px column a 15px scrollbar
+// takes from (the pictures of both browsers; web-platform-tests' content-height-with-scrollbars).
+TEST(Overflow, AGutterIsTakenFromTheSizeAMinOrMaxHoldsLinesAndTracksTo) {
+  static const struct {
+    const char * css;
+    double x, y; // of the second item from the first's container
+    double h;    // the container's height
+  } rows[] = {
+      {"display:flex;flex-flow:column wrap;align-content:flex-start;max-height:100px", 40, 0, 65},
+      {"display:flex;flex-flow:column wrap;align-content:flex-start;max-height:115px", 0, 50, 115},
+      {"display:flex;flex-flow:column wrap;align-content:flex-start;box-sizing:border-box;padding:5px;max-height:120px", 45, 5, 75},
+      {"display:flex;flex-direction:column;justify-content:flex-end;min-height:200px", 0, 135, 200},
+      {"display:flex;align-content:flex-end;flex-wrap:wrap;min-height:120px", 40, 55, 120},
+      {"display:grid;justify-content:start;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,50px);max-height:100px", 40, 0, 65},
+      {"display:grid;justify-content:start;grid-auto-flow:column;grid-template-rows:repeat(auto-fill,50px);min-height:110px", 0, 50, 115},
+      {"display:grid;justify-content:start;grid-auto-flow:column;align-content:end;min-height:120px", 40, 55, 120},
+      {"display:flex;flex-direction:column;justify-content:flex-end;height:calc-size(auto, size + 30px)", 0, 80, 145},
+      {"display:flex;align-content:flex-end;flex-wrap:wrap;height:calc-size(auto, size * 2)", 40, 65, 130},
+      {"display:flex;flex-flow:column wrap;align-content:flex-start;contain:size;contain-intrinsic-size:100px;max-height:90px", 40, 0, 90}};
+  for (const auto & k : rows) {
+    SCOPED_TRACE(k.css);
+    Page p("<div id=a><div></div><div id=b></div></div>", kBase + "#a>div{width:40px;height:50px;flex:none}#a{width:200px;overflow:scroll;" + k.css + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    int32_t ax = 0, ay = 0, bx = 0, by = 0;
+    const GLAY_Fragment * a = l.find(p.el("#a"), &ax, &ay);
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(l.find(p.el("#b"), &bx, &by), nullptr);
+    EXPECT_EQ((bx - ax) / double(glay_unit_to_raw(U(1))), k.x);
+    EXPECT_EQ((by - ay) / double(glay_unit_to_raw(U(1))), k.y);
+    EXPECT_EQ(H(a), k.h);
+  }
+}
+
 // `auto` shows a scrollbar once the content overflows the scrollport, and the box is laid out again around it: a child
 // 200px tall in a 100px box makes the vertical scrollbar show, and the child's auto width becomes 100 - 15.
 TEST(Overflow, AutoShowsWhenTheContentOverflows) {
