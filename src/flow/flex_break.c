@@ -1138,7 +1138,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     avoid_start(space, l, w.avoid);
     b->leads_avoid = b->leads_avoid && !at->row;
     b->avoid = at->row && (w.avoid & GLAY_FRAGMENTATION_BIT(space->fragmentainer.kind));
-    if (glay__break_wish_here(&space->fragmentainer, &w)) {
+    if (glay__break_wish_here(&l->brk.within, &w)) {
       if (at->row) {
         b->at = stops_before(l);
         b->wish = w;
@@ -1333,7 +1333,7 @@ static bool goes_for(GLAY_ModeStep * step, BlockLocal * l, const GLAY_BreakWish 
 /* Whether only the end margins of items are past the end of the fragmentainer, in a row that ends there: the last one, or one before a forced
    break, where "adjoining margins before the break are truncated" (CSS Fragmentation 3, 5.2). They overflow it, and what is after the row
    begins the next one (after the last both browsers have it so; in a grid Chromium has the row go on). */
-static bool ends_in_margin(const GLAY_ConstraintSpace * space, BlockLocal * l) {
+static bool ends_in_margin(BlockLocal * l) {
   const GLAY_FlexBreak * b = l->flex_break;
   const FlowAt * at = &b->flows[b->flow];
   bool found = false;
@@ -1347,7 +1347,7 @@ static bool ends_in_margin(const GLAY_ConstraintSpace * space, BlockLocal * l) {
         wish_add(&w, &glay_layout_result_outputs(b->here[i].result)->break_after);
       }
     }
-    if (!glay__break_wish_here(&space->fragmentainer, &w)) {
+    if (!glay__break_wish_here(&l->brk.within, &w)) {
       return false;
     }
   }
@@ -1579,7 +1579,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       b->bottom = b->room; /* only its margin is past the end, and what is after it is after the break */
     }
     if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && !b->has_low) {
-      b->goes_on = !ends_in_margin(glay_step_space(step), l); /* what is left of it is blank */
+      b->goes_on = !ends_in_margin(l); /* what is left of it is blank */
     }
     for (size_t i = 0; i < b->here_count && overflows && !b->goes_on; i++) {
       /* One stretched to a row of a given height, which ends here, does too. */

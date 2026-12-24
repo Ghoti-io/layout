@@ -431,8 +431,8 @@ static GLAY_Result above_read(BlockLocal * l, GLAY_Multicol * m, const GLAY_Brea
   return r;
 }
 
-/* How far down the content of `f`, a fragment of the column flow, reaches, what overflows a box in it with it, and with `positioned` what a
-   box in it contains that is out of the flow: the boxes in one that is not divided are its own. Not what is left of one that began
+/* How far down the content of `f`, a fragment of the column flow, reaches, what overflows a box in it with it unless that clips, and with
+   `positioned` what a box in it contains that is out of the flow: the boxes in one that is not divided are its own. Not what is left of one that began
    above the box that spans the columns before this row, which makes the row no higher (both browsers). */
 typedef struct Reached {
   const GLAY_Fragment * f;
@@ -486,6 +486,10 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
     reach = glay_unit_max_of(reach, glay_unit_add(top, glay_fragment_size_in(k, &l->flow).block_size, &l->clamped));
     if (!own || !glay_fragment_child_count(k) || glay__break_never(props, &l->flow, false, box)) {
       continue;
+    }
+    const GLAY_FragmentScroll * scroll = glay_fragment_scroll(k);
+    if (scroll && (glay_flow_inline_is_horizontal(glay_fragment_flow(k)) == glay_flow_inline_is_horizontal(&l->flow) ? scroll->block_axis : scroll->inline_axis) != GLAY_OVERFLOW_VISIBLE) {
+      continue; /* what it clips needs no room (both browsers) */
     }
     if (count == cap) {
       const size_t more = cap ? cap * 2 : 16;
@@ -1263,7 +1267,8 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol
   /* (`continue: discard` alone makes no columns, which `column-fill` is of.) A row that something under it ends is balanced whatever that is: "the
      content that precedes it is balanced". */
   m->balanced = columns && (m->spanner || !glay__is_keyword(gmark_css_computed_root(style, props->column_fill), "auto") ||
-      (l->brk.on && l->brk.within.endless && !m->limited)); /* (what a balanced context around it is to share out: with an end they would fill it) */
+      (l->brk.on && l->brk.within.endless && !l->brk.within.unforced && !m->limited)); /* (what a balanced context around it is to share out: with
+      an end they would fill it. Where nothing goes on after it there is nothing to share.) */
   if (l->brk.from && glay_break_token_ended(l->brk.from)) {
     m->balanced = false; /* only what is positioned is left */
   }

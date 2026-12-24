@@ -75,7 +75,7 @@ bool glay__block_settle(BlockLocal * l, const GLAY_MarginStrut * inside) {
   f->settled = true;
   f->top = at;
   f->frame.at.block_offset = at;
-  if (f->state.settle_only || (f->has_estimate && (f->estimates_differ || glay_unit_cmp(f->estimate, at) != 0))) {
+  if (f->state.settle_only || glay__block_break_clip_moved(l, at) || (f->has_estimate && (f->estimates_differ || glay_unit_cmp(f->estimate, at) != 0))) {
     f->stopped = true;
     f->stopped_strut = *inside;
     return false;

@@ -62,4 +62,3 @@ scroll buttons or a marker group of a root element that is a multi-column contai
 scroll buttons or a marker group of a root element that is a table	7.T9
 target-text() of a ::before or an ::after that has its own text in it	7.P3b
 the text of the ::before, the ::after or the ::marker of an element that has no box where it is	7.P3b
-what a box clips after its end in a fragmentainer	7.B4b

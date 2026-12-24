@@ -931,6 +931,11 @@ static void in_fragmentainer(GLAY_ModeStep * step, BlockLocal * l, GLAY_Constrai
   space->fragmentainer.spanners = space->fragmentainer.contained = false;
   space->fragmentainer.spanner = NULL;
   space->fragmentainer_start = GLAY_FRAGMENTAINER_AFTER_EDGES;
+  if (clips_here(l)) {
+    glay__fragmentainer_endless(space); /* what is left of it is past the end, and not shown: it is not divided for that (Chromium) */
+    space->fragmentainer.unforced = true;
+    space->fragmentainer.enclosing = 0;
+  }
 }
 
 /* Whether a box with an anchor name goes back to an earlier fragment, here or in a box inside this one: the next layout has it there. */
@@ -972,7 +977,9 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
   }
   /* (A break that is forced in it is one where the column has no end too.) */
   const bool unending = b->within.endless && !glay__break_forces(l->data->props, &l->flow, b->pages, e->box);
-  if ((unending || b->within.discards) && !e->from && !earlier) {
+  /* (Where only the box that clips has none, what begins above the column begins in the one before.) */
+  const bool above = b->uncut && !glay_step_space(step)->fragmentainer.endless && glay_unit_cmp(top, zero) < 0;
+  if ((unending || b->within.discards) && !e->from && !earlier && !above) {
     if (parted) {
       parted_breaks(l, e, res);
     }
@@ -1010,9 +1017,6 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
         return glay__block_fail(error, GLAY_ERR_INTERNAL, "A positioned box began in a later fragmentainer than its place", NULL);
       }
       parted_breaks(l, e, res);
-      if (t && clips_here(l)) {
-        return GLAY_OK; /* what is left of it is past the end, and not shown (Chromium) */
-      }
       return t ? keep(l, e, position, rect->offset.block_offset, t, GOES_ON, error) : GLAY_OK;
     }
   }

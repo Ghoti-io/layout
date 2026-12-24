@@ -278,6 +278,7 @@ typedef struct BlockParted {
   const GLAY_Box * next;        /* the child after the break */
   bool has_shortage;
   GLAY_Unit shortage;
+  bool uncut;                   /* or, with no point: it clips, and ended here with something in it to go on, which is not divided (BlockBreak::uncut) */
 } BlockParted;
 
 /** What a block box knows of the fragmentainer it is in (fragment_break.c; design.md section 16). */
@@ -356,6 +357,9 @@ typedef struct BlockBreak {
   GLAY_BreakWish end_wish;      /* the same of its end; and while it lays its children out, that of the last one placed */
   GLAY_ClonedEdges cloned;      /* the edges it repeats in every fragment */
   GLAY_Fragmentainer within;    /* the fragmentainer as its content has it, between those */
+  GLAY_Unit stop;               /* `end` as it is for the box itself */
+  bool clips;                   /* it clips its overflow in the block axis and has a size of its own there */
+  bool uncut;                   /* and ends in this fragmentainer: what is in it has no end to it */
   /* The float being laid out: where its margin edge was taken to be, in the context, whether it was asked for again because it
      came out elsewhere, and the better break it is to end at. */
   GLAY_Unit float_edge;
@@ -1300,6 +1304,10 @@ GLAY_Unit glay__break_repeated(const GLAY_BreakToken * token);
 bool glay__block_break_was(GLAY_ModeStep * step, BlockBreakData * was);
 /** Read where the fragmentainer ends, the box's start known as far as it is (glay__block_floats_begin()). */
 void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l);
+
+/** Whether a box that clips ends in its fragmentainer from `at`, in its formatting context, and did not from where it was thought to
+ * start, or the other way round: its content is laid out again. */
+bool glay__block_break_clip_moved(BlockLocal * l, GLAY_Unit at);
 void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l);
 /** Before a child is asked for: whether a forced break comes before it. The box may be `floats.stopped` after it. */
 GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);

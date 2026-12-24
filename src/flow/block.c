@@ -3101,6 +3101,7 @@ stopped:
       BlockParted cut;
       memset(&cut, 0, sizeof cut);
       if (parted) {
+        glay_layout_result_unref(out);
         cut = l->brk.parted;
         l->brk.parted.point = NULL; /* (it is the next pass's) */
       }

@@ -844,7 +844,7 @@ const Probe kPositioned[] = {
     {"past the end of what clips it",
      R"x(<div id=p style="position:relative;overflow:clip;height:150px"><div id=f style="position:absolute;top:0;width:20px;height:400px">)x"
          R"x(</div></div>)x",
-     "p 0:0+100 1:0+50 | f 0:0+100 1:0+100"},
+     "p 0:0+100 1:0+50 | f 0:0+100 1:0+300"},
 };
 
 TEST(FragmentPositioned, BeginWhereTheWholeOfTheirContainerHasThem) {

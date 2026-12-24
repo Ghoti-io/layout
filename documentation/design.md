@@ -7317,7 +7317,9 @@ block box's. Block containers break, of block-level boxes and of lines, and tabl
 other content stays whole and is refused by name where it would cross a break,
 until it is built (§9): what is named with each kind of container below. It is refused too where it fits, but
 what overflows it does not or a break is forced in it: divided, it would be another box.
-So is a box that ends in a fragmentainer and clips what it has after its end.
+What a box clips after its end needs no other fragmentainer: in the one that such a box ends in, nothing in it is divided and no break is
+forced, as in both pinned browsers where the box has a `height`. One that is as high as its content, or that `max-height` ends, is so in
+Chromium alone; the text says nothing of it. The first is laid out twice, as its end is found by its content (`BlockBreak::uncut`).
 Multi-column containers make fragmentainers (§17); pages are not built yet.
 
 **Who breaks.** A box that does not begin in a fragmentainer answers with a token
@@ -7601,7 +7603,8 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
   empty fragments of those boxes (`GLAY_FRAGMENT_AHEAD`), so that their opacity and transforms are on it, these about where it begins, but not their
   clips; where it is in one, the piece is painted as if it were inside. A cell with such a box is laid out as one that a break divides. In regions,
   whose sizes differ, it is *refused by name*.
-- *What clips* its overflow and has ended divides nothing that is past its end, and a box that would go on there ends (Chromium).
+- *What clips* its overflow and ends in a fragmentainer has all that is left of the box there, undivided (both browsers, and Chromium where its
+  height is its content's).
 - *Rows of a grid* that bound its containing block may be moved by breaks, so it waits until the grid's last row is over. The tokens keep where the
   rows of their fragments are in the whole (`glay__grid_rows_note()`), and its area is between those (`GLAY_OofSolve::grid_rows`).
 - *Aligned in a flex or grid container* that breaks, a static position is in the whole of that container. What contains the box from inside the

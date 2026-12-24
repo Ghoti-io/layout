@@ -2668,16 +2668,75 @@ TEST(Multicol, ATableThatClipsEndsWhatItContains) {
     const char * style, * inner, * want;
   } rows[] = {
       {"", "", "0,0 20x100 100,0 20x100 200,0 20x100"},
-      {"overflow:clip", "", "0,0 20x100 100,0 20x100"},
-      {"contain:paint", "", "0,0 20x100 100,0 20x100"},
+      {"overflow:clip", "", "0,0 20x100 100,0 20x200"},
+      {"contain:paint", "", "0,0 20x100 100,0 20x200"},
       {"overflow-x:clip", "", "0,0 20x100 100,0 20x100 200,0 20x100"},
-      {"overflow:clip", "<div style='display:table-caption;height:20px'></div>", "0,20 20x80 100,0 20x100 200,0 20x100"},
+      {"overflow:clip", "<div style='display:table-caption;height:20px'></div>", "0,20 20x80 100,0 20x100 200,0 20x120"},
   };
   for (const auto & k : rows) {
     EXPECT_EQ(places(cols("columns:3;height:100px", std::string("<div style='display:table;position:relative;width:100%;height:200px;") + k.style + "'>" + k.inner + box + "</div>"), "a"),
         k.want)
         << k.style << k.inner;
   }
+}
+
+// Where a box that clips ends, nothing in it is divided and no break is forced. Both browsers for a `height`, and Chromium for the rest
+// (probes ce1 to ce3), but for where it reports the boxes after the first one.
+TEST(Multicol, WhatABoxClipsAfterItsEndIsNotDivided) {
+  const std::string blocks = high(40) + high(40) + "<div id=a style='height:40px'></div>";
+  const auto a = [](const std::string & style, const std::string & inner = "") { return "<div id=a style='" + style + "'>" + inner + "</div>"; };
+  const struct {
+    std::string style, inner, want;
+    const char * b;
+    int before = 0;
+  } rows[] = {
+      {"height:50px", a("height:250px"), "0,0 100x250", "0,0 100x50"},
+      {"height:150px", a("height:350px"), "0,0 100x100 100,0 100x250", "0,0 100x100 100,0 100x50"},
+      {"height:50px;overflow:visible", a("height:250px"), "0,0 100x100 100,0 100x100 200,0 100x50", "0,0 100x50 100,0 100x0 200,0 100x0"},
+      {"height:50px;overflow:visible clip", a("height:250px"), "0,0 100x250", "0,0 100x50"},
+      {"height:50px;overflow:clip visible", a("height:250px"), "0,0 100x100 100,0 100x100 200,0 100x50", "0,0 100x50 100,0 100x0 200,0 100x0"},
+      {"height:50px;overflow:visible;contain:paint", a("height:250px"), "0,0 100x250", "0,0 100x50"},
+      {"height:50px", blocks, "0,80 100x40", "0,0 100x50"},
+      {"height:50px", high(70) + a("height:30px;break-before:column"), "0,70 100x30", "0,0 100x50"},
+      {"height:50px", high(30) + a("height:90px;break-inside:avoid"), "0,30 100x90", "0,0 100x50"},
+      {"height:50px", a("height:250px;width:20px;float:left"), "0,0 20x250", "0,0 100x50"},
+      {"height:50px;position:relative", a("height:250px;width:20px;position:absolute;top:20px"), "0,20 20x250", "0,0 100x50"},
+      {"height:50px", "<div style='display:flex'>" + a("height:250px;width:20px") + "</div>", "0,0 20x250", "0,0 100x50"},
+      {"height:50px;display:flex;flex-direction:column", a("height:250px;flex:none"), "0,0 100x250", "0,0 100x50"},
+      {"height:50px;display:grid", a("height:250px"), "0,0 100x250", "0,0 100x50"},
+      {"height:50px;display:flex;flex-direction:column", "<div style='height:20px;flex:none'></div>" + a("height:20px;flex:none;break-before:column"), "0,20 100x20", "0,0 100x50"},
+      {"height:50px", "<div style='columns:2;column-gap:0;column-fill:auto'>" + a("height:250px") + "</div>", "0,0 50x250", "0,0 100x50"},
+      {"height:50px;padding-bottom:30px", a("height:250px"), "0,0 100x250", "0,0 100x80"},
+      {"height:130px;padding:10px 0;box-decoration-break:clone", a("height:350px"), "0,10 100x80 100,10 100x270", "0,0 100x100 100,0 100x70"},
+      {"max-height:50px", a("height:250px"), "0,0 100x250", "0,0 100x50"},
+      {"height:150px;position:relative", a("height:400px;width:20px;position:absolute;top:60px"), "0,60 20x40 100,0 20x360", "0,0 100x100 100,0 100x50"},
+      {"position:relative", a("height:400px;width:20px;position:absolute") + high(150), "0,0 20x100 100,0 20x300", "0,0 100x100 100,0 100x50"},
+      // It is where its content's margin takes it, and is found to fit there, or not to.
+      {"height:50px;margin-top:10px", a("height:250px;margin-top:15px"), "0,45 100x250", "0,45 100x50", 30},
+      {"height:50px;margin-top:10px", a("height:250px;margin-top:25px"), "0,65 100x35 100,0 100x215", "0,65 100x35 100,0 100x15", 40},
+      // It is as high as what is in it, of which something goes on.
+      {"", "<div style='height:50px'>" + a("height:250px") + "</div>", "0,0 100x250", "0,0 100x50"},
+      {"", "<div style='height:50px'>" + a("height:250px") + "</div>" + high(30), "0,0 100x250", "0,0 100x80"},
+      {"", "<div style='height:150px'>" + a("height:350px") + "</div>", "0,0 100x100 100,0 100x250", "0,0 100x100 100,0 100x50"},
+      {"", "<div style='height:300px'>" + high(300) + a("height:200px") + "</div>", "200,100 100x200", "0,0 100x100 100,0 100x100 200,0 100x100"},
+      {"", "<div style='display:flex;flex-direction:column;height:300px'>" + a("height:500px;flex-shrink:0") + "</div>",
+          "0,0 100x100 100,0 100x100 200,0 100x300", "0,0 100x100 100,0 100x100 200,0 100x100"},
+      {"", high(50) + a("height:250px;width:20px;float:left"), "0,50 20x250", "0,0 100x50"},
+      {"min-height:50px", "<div style='height:20px'>" + a("height:250px") + "</div>", "0,0 100x250", "0,0 100x50"},
+  };
+  for (const auto & k : rows) {
+    const std::string doc = cols("columns:4;width:400px;height:100px", (k.before ? high(k.before) : "") + "<div id=b style='overflow:clip;" + k.style + "'>" + k.inner + "</div>" + high(5));
+    EXPECT_EQ(places(doc, "a"), k.want) << k.style << " " << k.inner;
+    EXPECT_EQ(places(doc, "b"), k.b) << k.style << " " << k.inner;
+  }
+  // Nor is a break forced for the columns around these.
+  EXPECT_EQ(places(cols("columns:4;width:400px;height:100px", "<div class=m style='width:auto;columns:2;height:80px'><div style='overflow:clip;height:50px'>" + high(20) +
+                a("height:20px;break-before:column") + "</div></div>"), "a"), "0,20 50x20");
+  // Balanced columns need no room for it.
+  EXPECT_EQ(places(cols("columns:4;width:400px;column-fill:balance", "<div style='overflow:clip;height:50px'>" + a("height:250px;break-inside:avoid") + "</div>" + high(150)), "a"),
+      "0,0 100x250");
+  EXPECT_EQ(places(cols("columns:4;width:400px;column-fill:balance", "<div style='overflow:clip;height:50px'>" + a("height:250px;break-inside:avoid") + "</div>" + high(150, "c")), "c"),
+      "100,0 100x50 200,0 100x50 300,0 100x50");
 }
 
 // An outside marker stands beside the first line of its item, in whichever column that is.
@@ -2973,12 +3032,6 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
           "a positioned box in a ruby annotation that breaks (7.B4b)"},
       {"columns:2;height:100px", "<div style='position:relative'><div style='display:grid;align-items:end;grid-template-rows:80px 80px'><div style='position:absolute;height:50px;width:5px'></div></div></div>",
           "a positioned box that is aligned in a flex or grid container that breaks (7.B4n)"},
-      {"columns:3;height:100px", "<div style='overflow:clip;height:120px'><div style='height:250px'></div></div>",
-          "what a box clips after its end in a fragmentainer (7.B4b)"},
-      {"columns:5;height:100px", "<div style='overflow:clip'><div style='height:300px'><div style='height:300px'></div><div style='height:200px'></div></div></div>",
-          "what a box clips after its end in a fragmentainer (7.B4b)"},
-      {"columns:5;height:100px", "<div style='overflow:clip'><div style='display:flex;flex-direction:column;height:300px'><div style='height:500px;flex-shrink:0'></div></div></div>",
-          "what a box clips after its end in a fragmentainer (7.B4b)"},
   };
   for (const Case & k : rows) {
     const Page p(cols(k.style, k.inner), kBase);
