@@ -2188,6 +2188,13 @@ TEST(Page, NamedStringsAreWhatTheirTestsSay) {
   }
 }
 
+// Of an element with no box the text may be on the next page though the box before it is at its end on this one, and one that comes after it is there.
+TEST(Page, ANamedStringOfAnElementWithNoBoxIsWhereItsTextIs) {
+  Page p("<p style='break-after:page'></p><div id=a>X</div><u>Y</u>", "div{display:contents;string-set:t attr(id)}u{position:absolute;top:0}@page{@top-left{content:string(t)}}");
+  Context cx(p);
+  EXPECT_EQ(words(print(cx.c)), "[] [a]");
+}
+
 // It makes no room where it was, and is laid out in the margin box; in a layout that is not in pages it is where it was, as in both pinned browsers.
 TEST(Page, ARunningElementIsOutOfTheFlow) {
   Page p("<div id=a style='height:50px'></div>" + block("b"), "@page{size:400px;margin:100px;@top-left{width:200px;content:element(h)}}#a{position:running(h)}");
@@ -2580,6 +2587,25 @@ TEST(Page, FootnotesThatAreRefused) {
     Printed all = print(cx.c);
     EXPECT_NE(all.error.find("footnote"), std::string::npos) << sheet << all.error;
   }
+}
+
+// So is it where nothing else of the change makes the boxes again: the two that change places are blocks with no text.
+TEST(Page, ACrossReferenceFollowsAChangeOfItsTargetAlone) {
+  Page p("<a href='#x'></a><section id=x></section><section id=y style='break-before:page'></section>",
+      "section{height:20px}a::after{content:target-counter(attr(href),page)}a{string-set:t content(after)}@page{@top-left{content:string(t)}}");
+  GLAY_StyledTree bare = *p.t();
+  bare.viewport = nullptr;
+  p.tree = &bare;
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(words(all), "[1] [1]");
+  auto * const x = p.el("#x"), * const y = p.el("#y");
+  ASSERT_EQ(gmark_tree_element_set_attribute(x, nullptr, nullptr, "id", "y", 1), GMARK_TREE_OK);
+  ASSERT_EQ(gmark_tree_element_set_attribute(y, nullptr, nullptr, "id", "x", 1), GMARK_TREE_OK);
+  p.sync();
+  GLAY_Change changes[] = {{x, GLAY_CHANGE_STYLE}, {y, GLAY_CHANGE_STYLE}};
+  ASSERT_EQ(glay_context_changed(cx.c, changes, 2, nullptr), GLAY_OK);
+  EXPECT_EQ(words(print(cx.c)), "[2] [2]");
 }
 
 TEST(Page, WhatIsNotBuiltIsRefused) {
