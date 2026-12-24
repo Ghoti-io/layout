@@ -156,9 +156,9 @@ static GLAY_Result region_leaves(GLAY_ModeStep * step, const GLAY_RegionRecord *
           "7.Z2b", error);
       e->done = true;
     }
-    else if (!k->first && glay__box_position(k->data.props, e->box) == GLAY_POSITION_ABSOLUTE) {
+    else if (!k->first && !k->flow->own && glay__box_position(k->data.props, e->box) == GLAY_POSITION_ABSOLUTE) {
       r = glay__block_refusal_keep(a, refusals, refusal_count, &cap, e->box, "an absolutely positioned box that goes to the first region from a later one",
-          "7.Z2b", error);
+          "7.Z2b", error); /* (what contains a fragment box, which is no CSS Region, is the same for all of an element's) */
       e->done = true;
     }
   }

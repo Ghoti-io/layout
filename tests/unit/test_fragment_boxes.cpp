@@ -302,6 +302,12 @@ TEST(FragmentBoxes, ABoxIsDividedAsAnyOther) {
   for (int lines = 1; lines <= 24; lines++) {
     std::string text, a, b;
     for (int i = 0; i < lines; i++) {
+  // From a later box too: it is placed in what contains them all, or where it would have been in its box.
+  const Seen later("<div style='position:relative;padding:20px;width:100px'><div id=a style='width:50px;height:20px'>A<br>B<br>C"
+                   "<p id=b style='position:absolute;right:0;top:0;width:5px;height:5px'></p><p id=c style='position:absolute;width:5px;height:5px'></p></div></div>");
+  EXPECT_EQ(later.of("a"), "20,20 50x20 A|B| 20,40 50x20 C|");
+  EXPECT_EQ(later.of("b"), "135,0 5x5 ");
+  EXPECT_EQ(later.of("c"), "20,50 5x5 ");
       const std::string line(1, static_cast<char>('A' + i));
       text += (i ? "<br>" : "") + line;
       a += (i % 3 ? "" : (i ? " 0," : "0,") + std::to_string(i * 10) + " 100x30 ") + line + "|";
