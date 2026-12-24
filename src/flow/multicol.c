@@ -1064,8 +1064,7 @@ static void outside_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * 
     if (m->bounded) {
       m->height = left;
       m->limited = m->filling = true;
-      m->trial = l->brk.placed && glay_unit_cmp(left, glay_unit_zero()) == 0;
-      *stops = !l->brk.from && !l->brk.placed && glay_unit_cmp(left, glay_unit_zero()) == 0; /* (no room below the container's start edges) */
+      m->trial = (l->brk.placed || !l->brk.from) && glay_unit_cmp(left, glay_unit_zero()) == 0; /* (or none below the container's start edges) */
     }
   }
   if (at && glay_break_point_box(at) == l->box && glay_break_point_place(at) == GLAY_BREAK_BEFORE_CHILD && glay_break_point_index(at) == l->brk.index) {

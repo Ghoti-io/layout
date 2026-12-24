@@ -406,6 +406,21 @@ TEST(Multicol, ABoxBesideASpanningBoxCountsNoBlankAboveIt) {
   }
 }
 
+// A container with nothing in it is at the very end of a column, as any such box is; and so with a box in it that spans its columns (both browsers).
+TEST(Multicol, AnEmptyContainerAtTheEndOfAColumn) {
+  const std::string span = "<div style='column-span:all'></div>", ends = "<div style='column-span:all;break-after:column'></div>";
+  for (const std::string & in : {std::string(), span, ends}) {
+    const std::string s = cols("columns:3;column-gap:0;column-fill:auto;width:300px;height:60px", high(60) + "<div id=n style='columns:2'>" + in + "</div>" + high(10, "x"));
+    EXPECT_EQ(places(s, "n"), "0,60 100x0") << in;
+    EXPECT_EQ(places(s, "x"), "100,0 100x10") << in;
+  }
+  // One with something in it begins in the next.
+  const std::string s = cols("columns:3;column-gap:0;column-fill:auto;width:300px;height:60px", high(60) + "<div id=n style='columns:2;column-gap:0'>" + high(20, "x") + "</div>");
+  EXPECT_EQ(places(s, "n"), "100,0 100x10");
+  const std::string t = cols("columns:3;column-gap:0;column-fill:auto;width:300px;height:60px", high(60) + "<div id=n style='columns:2;column-gap:0'>" + high(20, "x", "column-span:all") + "</div>");
+  EXPECT_EQ(places(t, "n"), "100,0 100x20");
+}
+
 // A float fills the first column, so that what is under it is at the column's end and has no room: it is in the next column under the rest of the
 // float, or, where that has too little room for what no break divides, in the one after (both browsers).
 TEST(Multicol, WhatIsUnderAFloatThatFillsTheFirstColumn) {
