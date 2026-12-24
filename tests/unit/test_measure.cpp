@@ -660,6 +660,29 @@ TEST(MeasureCache, NothingChangedMeasuresNothing) {
   EXPECT_EQ(glay_context_stats(cx.c).measure_hits, s.measure_hits);
 }
 
+// CSS Sizing 4, 5.3: a size that came through the ratio has an automatic minimum, its content's, which a calc-size() of `auto`
+// calculates with, in both axes; for a scroll container it is zero.
+TEST(Measure, ACalculatedAutomaticMinimumWithARatio) {
+  const struct {
+    const char * sheet;
+    int width, height;
+  } cases[] = {
+      {"aspect-ratio:1/2;height:100px;min-width:calc-size(auto, size - 50px)", 100, 100},
+      {"aspect-ratio:1/2;height:100px;min-width:calc-size(auto, 210px - size)", 60, 100},
+      {"aspect-ratio:1/2;height:100px;min-width:calc-size(auto, size - 50px);max-width:120px", 70, 100},
+      {"aspect-ratio:1/2;height:100px;min-width:calc-size(auto, size + 60px);overflow:hidden", 60, 100},
+      {"aspect-ratio:2/1;width:100px;min-height:calc-size(auto, size - 50px)", 100, 100},
+      {"aspect-ratio:2/1;width:100px;min-height:calc-size(auto, 210px - size)", 100, 60},
+      {"aspect-ratio:2/1;width:100px;min-height:calc-size(auto, size + 60px);overflow:hidden", 100, 60},
+  };
+  for (const auto & k : cases) {
+    Widths t("<div id=r><div id=y><div id=z></div></div></div>",
+        std::string("#r{display:flow-root;width:500px} #z{width:150px;height:150px} #y{") + k.sheet + "}");
+    EXPECT_EQ(t.w("#y"), k.width) << k.sheet;
+    EXPECT_EQ(t.h("#y"), k.height) << k.sheet;
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -1608,9 +1608,9 @@ static void hold_indefinite(Limit * lim, const GLAY_Unit * min, const GLAY_Unit 
    transferred minimum". A content keyword is indefinite (CSS Sizing 3, 2.1), so as a minimum or a maximum it is held by
    what is transferred, and neither caps nor floors it. 5.3: where the size came through the ratio (`through`), the automatic
    minimum size of a box that is not a scroll container in that axis is "its min-content size capped by its maximum size",
-   the max size property's and not the transferred one. */
-static void ratio_limits(Axis * x, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
-    const GLAY_SizeValue sv[3], const Transfer * t, bool through, Limit lim[3]) {
+   the max size property's and not the transferred one. It is what a calc-size() with the basis `auto` calculates with. */
+static GLAY_Result ratio_limits(Axis * x, const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GLAY_SizeValue sv[3], const Transfer * t, bool through, Limit lim[3], GLAY_Error * error) {
   const Limit own_max = lim[2];
   const bool keyword[3] = {false, lim[1].has && glay__size_is_intrinsic(sv[1].kind),
       lim[2].has && glay__size_is_intrinsic(sv[2].kind)};
@@ -1637,14 +1637,24 @@ static void ratio_limits(Axis * x, const GLAY_FlowProps * props, const GMARK_CSS
     lim[1].value = lim[1].has ? glay_unit_max_of(lim[1].value, min) : min;
     lim[1].has = true;
   }
-  if (through && sv[1].kind == GLAY_SV_AUTO && !sv[1].calc && !scrolls_inline(props, style)) {
+  if (through && sv[1].kind == GLAY_SV_AUTO && !scrolls_inline(props, style)) {
     const GLAY_Intrinsic * s = sizes_of(x);
     if (s) {
       GLAY_Unit v = own_max.has ? glay_unit_min_of(s->min_content, own_max.value) : s->min_content;
+      if (sv[1].calc) {
+        /* (limit() put a minimum of zero through it) */
+        GLAY_Result r = calc_border_box(x, &sv[1], v, &v, error);
+        if (r != GLAY_OK) {
+          return r;
+        }
+        lim[1].has = t->min.has;
+        lim[1].value = min;
+      }
       lim[1].value = lim[1].has ? glay_unit_max_of(lim[1].value, v) : v;
       lim[1].has = true;
     }
   }
+  return GLAY_OK;
 }
 
 /* limits(), with the content keywords of a box whose ratio gives its inline size (`t->size`) reading that size: it is the
@@ -1838,7 +1848,9 @@ static GLAY_Result block_inline_size(const GLAY_FlowProps * props, const GMARK_C
     return r;
   }
   if (ratio_held(&sv[0], &lim[0])) {
-    ratio_limits(&x, props, style, sv, &t, t.size.has, lim);
+    if ((r = ratio_limits(&x, props, style, sv, &t, t.size.has, lim, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (x.needed) {
     return report_needed(needs, error);
@@ -1998,7 +2010,9 @@ static GLAY_Result fit_inline_size(const GLAY_FlowProps * props, const GLAY_Box 
   }
   if ((held || ratio_held(&sv[0], &lim[0])) && !(letter_inline && letter_inline->kind == GLAY_SIZE_DEFINITE)) {
     /* An automatic size that stretches is held by the transferred limits too; it did not come through the ratio. */
-    ratio_limits(&x, props, style, sv, &t, t.size.has && !held, lim);
+    if ((r = ratio_limits(&x, props, style, sv, &t, t.size.has && !held, lim, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (lim[0].has && sv[0].kind == GLAY_SV_CONTAIN &&
       (r = contain_inline(props, box, style, flow, block_basis, &block_room, glay_unit_add(bs.value, be.value, clamped), x.pb,
@@ -2156,7 +2170,9 @@ GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_C
       return r;
     }
     if (ratio_held(&sv[0], &lim[0])) {
-      ratio_limits(&x, props, style, sv, &t, t.size.has, lim);
+      if ((r = ratio_limits(&x, props, style, sv, &t, t.size.has, lim, error)) != GLAY_OK) {
+        return r;
+      }
     }
     v[c] = lim[0].value;
     if (!lim[0].has && t.size.has) {
@@ -2270,7 +2286,9 @@ static GLAY_Result table_size(const GLAY_FlowProps * props, const GLAY_Box * box
   }
   if (t->style && ratio_held(&t->sv[0], &lim[0])) {
     /* (that it is as wide as its columns at the least is seen to below) */
-    ratio_limits(&t->x, props, t->style, t->sv, &through, false, lim);
+    if ((r = ratio_limits(&t->x, props, t->style, t->sv, &through, false, lim, error)) != GLAY_OK) {
+      return r;
+    }
   }
   if (lim[0].has && t->sv[0].kind == GLAY_SV_CONTAIN && t->x.available.kind == GLAY_SIZE_DEFINITE &&
       (r = contain_inline(props, box, t->style, flow, block_basis, &t->block_room, t->block_margins, t->x.pb, t->pb_block,

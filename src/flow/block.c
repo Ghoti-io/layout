@@ -889,6 +889,11 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
       /* 5.3: its automatic minimum size (a `min-height` of `auto`) is its content's size, capped by its max, unless it
          is a scroll container in that axis. A box with `overflow: clip` in it is not one, and keeps the floor. */
       l->ratio_floor = l->ratio_block && min.kind == GLAY_SV_AUTO && !glay__scroll_overflow(props, style, &l->flow, false);
+      if (l->ratio_floor && min.calc) {
+        /* calc-size() with that for its basis: its content's size goes through it, once it is laid out (used_block()). */
+        l->min_block = glay_unit_zero();
+        l->content_calc[1] = min;
+      }
     }
   }
   if (size.calc && automatic && definite) {
@@ -1528,6 +1533,9 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
     if (l->ratio_floor) {
       /* CSS Sizing 4, 5.3: never below its content, which its max caps. */
       GLAY_Unit floor = l->has_max ? glay_unit_min_of(content, l->max_block) : content;
+      if (l->content_calc[1].calc && (r = content_size(l, 1, floor, &floor, error)) != GLAY_OK) {
+        return r;
+      }
       block_size = glay_unit_max_of(block_size, floor);
     }
   }
