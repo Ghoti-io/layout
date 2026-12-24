@@ -33,6 +33,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <numeric>
 #include <random>
 #include <set>
 #include <string>
@@ -408,8 +409,31 @@ class RandomEdits : public ::testing::TestWithParam<unsigned> {};
 
 TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   size_t compared = 0, one_build = 0, changed[kKinds][kDepths] = {};
-  for (unsigned seq = 0; seq < 30; seq++) {
-    std::mt19937 rng(GetParam() * 30 + seq + 7001);
+  // The population: edits that changed what is laid out, of each kind, and of the content at every depth. (Deep edits are rare: a series
+  // that has not met enough of them goes on.)
+  const auto of_kind = [&](int kind) {
+    return std::accumulate(changed[kind], changed[kind] + kDepths, size_t{0});
+  };
+  const auto content = [&](size_t depth) {
+    size_t of = 0;
+    for (int kind = 0; kind < kKinds; kind++) {
+      of += kind == kClass ? 0 : changed[kind][depth];
+    }
+    return of;
+  };
+  constexpr size_t kOfKind = 10, kOfText = 2, kContent = 12;
+  const auto enough = [&] {
+    bool all = true;
+    for (int kind = 0; kind < kKinds; kind++) {
+      all = all && of_kind(kind) >= kOfKind;
+    }
+    for (size_t depth = 0; depth < kDepths; depth++) {
+      all = all && changed[kText][depth] >= kOfText && content(depth) >= kContent;
+    }
+    return all;
+  };
+  for (unsigned seq = 0; seq < 30 || (seq < 120 && !enough()); seq++) {
+    std::mt19937 rng(seq < 30 ? GetParam() * 30 + seq + 7001 : seq * 1000003u + GetParam());
     Page p("", kSheet);
     int left = 45;
     while (left > 0) {
@@ -455,22 +479,16 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       compared++;
     }
   }
-  EXPECT_EQ(compared, 600u);
+  EXPECT_GE(compared, 600u);
   EXPECT_GE(one_build, 100u);
-  // The population: edits that changed what is laid out, of each kind, and of the content at every depth.
-  size_t content[kDepths] = {}, all = 0;
+  size_t all = 0;
   for (int kind = 0; kind < kKinds; kind++) {
-    size_t of = 0;
-    for (size_t depth = 0; depth < kDepths; depth++) {
-      of += changed[kind][depth];
-      content[depth] += kind == kClass ? 0 : changed[kind][depth];
-    }
-    EXPECT_GE(of, 10u) << kKindNames[kind];
-    all += of;
+    EXPECT_GE(of_kind(kind), kOfKind) << kKindNames[kind];
+    all += of_kind(kind);
   }
   for (size_t depth = 0; depth < kDepths; depth++) {
-    EXPECT_GE(changed[kText][depth], 2u) << "text at depth " << depth;
-    EXPECT_GE(content[depth], 12u) << "content at depth " << depth;
+    EXPECT_GE(changed[kText][depth], kOfText) << "text at depth " << depth;
+    EXPECT_GE(content(depth), kContent) << "content at depth " << depth;
   }
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
