@@ -135,6 +135,23 @@ GLAY_Unit glay__exclusions_letters_end(const GLAY_ExclusionSpace * space, unsign
  */
 GLAY_Result glay__exclusions_mark(const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space, unsigned sides, bool barred,
     GLAY_ExclusionSpace ** out, GLAY_Error * error);
+/** The side of `e` that lines go up to. */
+static inline GLAY_Unit glay__exclusion_edge(const GLAY_Exclusion * e) {
+  return e->side == GLAY_EXCLUSION_INLINE_START ? glay_unit_add(e->rect.offset.inline_offset, e->rect.size.inline_size, NULL) : e->rect.offset.inline_offset;
+}
+/** What is told of a float that goes on: how much of its margin box is still to come, and the side of it that lines go up to. */
+typedef struct GLAY_ExclusionRest {
+  GLAY_Unit high; ///< 0: nothing goes on.
+  GLAY_Unit edge;
+} GLAY_ExclusionRest;
+/**
+ * `space` marked for a float on `side` that goes on, with what is still to come of it. It takes no room here: lines that are to be in the next
+ * fragmentainer, which are laid out in this one only to be counted, are beside it there (glay__exclusions_next_room()).
+ */
+GLAY_Result glay__exclusions_rest(const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space, GLAY_ExclusionSide side,
+    GLAY_ExclusionRest rest, GLAY_ExclusionSpace ** out, GLAY_Error * error);
+/** The room `at` far down the next fragmentainer beside the floats that go on there; `same_to` as in glay__exclusions_room(). */
+void glay__exclusions_next_room(const GLAY_ExclusionSpace * space, GLAY_Unit at, GLAY_ExclusionRoom * out);
 /** The sides so marked. */
 unsigned glay__exclusions_go_on(const GLAY_ExclusionSpace * space);
 /** Whether it is marked as barred. */

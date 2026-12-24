@@ -467,6 +467,37 @@ TEST(Exclusion, FloatsThatGoOnAreMarked) {
   }
 }
 
+// What is still to come of them is no room here either, but in the next fragmentainer it is, beside the highest and as far as the widest.
+TEST(Exclusion, WhatGoesOnIsBesideLinesInTheNextFragmentainer) {
+  const Space s = Space().plus(Ex(0, 0, 10, 10, kStart));
+  const GLAY_ExclusionRest a = {R(30), R(10)}, b = {R(20), R(25)}, c = {R(5), R(70)};
+  GLAY_ExclusionSpace * one = nullptr, * two = nullptr, * all = nullptr;
+  ASSERT_EQ(glay__exclusions_rest(nullptr, s.s, kStart, a, &one, nullptr), GLAY_OK);
+  ASSERT_EQ(glay__exclusions_rest(nullptr, one, kStart, b, &two, nullptr), GLAY_OK);
+  ASSERT_EQ(glay__exclusions_rest(nullptr, two, kEnd, c, &all, nullptr), GLAY_OK);
+  EXPECT_EQ(glay__exclusions_go_on(two), unsigned(GLAY_EXCLUSION_SIDE_START));
+  EXPECT_EQ(glay__exclusions_go_on(all), unsigned(GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END));
+  EXPECT_EQ(Raw(glay__exclusions_end(all, 3)), 10);
+  const struct {
+    int at;
+    std::int64_t start, end, same;
+  } want[] = {{0, 25, 70, 4}, {5, 25, kMax, 29}, {29, 25, kMax, 29}, {30, -kMax, kMax, kMax}};
+  for (const auto & k : want) {
+    GLAY_ExclusionRoom room;
+    glay__exclusions_next_room(all, R(k.at), &room);
+    EXPECT_EQ(Raw(room.start), k.start) << k.at;
+    EXPECT_EQ(Raw(room.end), k.end) << k.at;
+    EXPECT_EQ(Raw(room.same_to), k.same) << k.at;
+  }
+  // Spaces that differ by it alone are not the same.
+  EXPECT_FALSE(glay_exclusions_equal(one, two));
+  EXPECT_NE(glay__exclusions_hash(one), glay__exclusions_hash(two));
+  EXPECT_TRUE(glay_exclusions_equal(two, two));
+  for (GLAY_ExclusionSpace * x : {one, two, all}) {
+    glay_exclusions_unref(x);
+  }
+}
+
 TEST(Exclusion, AnEmptySpaceAnswers) {
   Rooms none;
   GLAY_ExclusionRoom r;

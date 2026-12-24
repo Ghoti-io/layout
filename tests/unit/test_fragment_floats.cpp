@@ -1589,6 +1589,37 @@ const Probe kFloats[] = {
      R"(<div id=f style="float:left;width:50%;height:250px"></div><div id=b style="clear:left;border:5px solid;height:)"
          R"(60px"><div id=c style="height:30px"></div></div>)",
      "f 0:0+100 1:0+100 2:0+50 | b 2:50+50 3:0+20 | c 2:5,55+30"},
+    // By the text alone: `widows` is of the lines there are in the next fragmentainer, beside what goes on there.
+    {"lines left beside a float that goes on, in the text",
+     R"(<div id=z style="height:60px"></div><div style="line-height:20px;orphans:1;widows:2"><b id=f style=")"
+         R"(float:left;width:50%;height:60px"></b><b id=b style="display:inline-block;vertical-align:top;width:4)"
+         R"(0px;height:20px"></b> <b id=c style="display:inline-block;vertical-align:top;width:40px;height:20px")"
+         R"(></b> <b id=d style="display:inline-block;vertical-align:top;width:40px;height:20px"></b> <b id=e st)"
+         R"(yle="display:inline-block;vertical-align:top;width:40px;height:20px"></b> </div>)",
+     "z 0:0+60 | f 0:60+40 1:0+20 | b 0:50,60+20 | c 0:50,80+20 | d 1:50,0+20 | e 1:20+20"},
+    {"lines left beside a float that goes on, before the text",
+     R"(<div id=z style="height:60px"></div><div id=f style="float:left;width:50%;height:60px"></div><div st)"
+         R"(yle="line-height:20px;orphans:1;widows:2"><b id=b style="display:inline-block;vertical-align:top;wid)"
+         R"(th:40px;height:20px"></b> <b id=c style="display:inline-block;vertical-align:top;width:40px;height:2)"
+         R"(0px"></b> <b id=d style="display:inline-block;vertical-align:top;width:40px;height:20px"></b> <b id=)"
+         R"(e style="display:inline-block;vertical-align:top;width:40px;height:20px"></b> </div>)",
+     "z 0:0+60 | f 0:60+40 1:0+20 | b 0:50,60+20 | c 0:50,80+20 | d 1:50,0+20 | e 1:20+20"},
+    {"lines left beside a float that goes on, as high as what is in it",
+     R"(<div id=z style="height:60px"></div><div id=f style="float:left;width:50%"><div style="height:60px">)"
+         R"(</div></div><div style="line-height:20px;orphans:1;widows:2"><b id=b style="display:inline-block;ver)"
+         R"(tical-align:top;width:40px;height:20px"></b> <b id=c style="display:inline-block;vertical-align:top;)"
+         R"(width:40px;height:20px"></b> <b id=d style="display:inline-block;vertical-align:top;width:40px;heigh)"
+         R"(t:20px"></b> <b id=e style="display:inline-block;vertical-align:top;width:40px;height:20px"></b> </d)"
+         R"(iv>)",
+     "z 0:0+60 | f 0:60+40 1:0+20 | b 0:50,60+20 | c 0:50,80+20 | d 1:50,0+20 | e 1:20+20"},
+    {"fewer lines left where such a float ends",
+     R"(<div id=z style="height:60px"></div><div style="line-height:20px;orphans:1;widows:3"><b id=f style=")"
+         R"(float:left;width:50%;height:50px"></b><b id=b style="display:inline-block;vertical-align:top;width:4)"
+         R"(0px;height:20px"></b> <b id=c style="display:inline-block;vertical-align:top;width:40px;height:20px")"
+         R"(></b> <b id=d style="display:inline-block;vertical-align:top;width:40px;height:20px"></b> <b id=e st)"
+         R"(yle="display:inline-block;vertical-align:top;width:40px;height:20px"></b> <b id=g style="display:inl)"
+         R"(ine-block;vertical-align:top;width:40px;height:20px"></b> </div>)",
+     "z 0:0+60 | f 0:60+40 1:0+10 | b 0:50,60+20 | c 1:50,0+20 | d 1:20+20 | e 1:60,20+20 | g 1:40+20"},
 };
 
 TEST(FragmentFloats, OfBlocksGoOnBesideTheFlow) {

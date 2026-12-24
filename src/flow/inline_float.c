@@ -578,15 +578,11 @@ GLAYINLINE_Result glay__inline_floats_lower(LineFloats * f, double top, double h
   return GLAYINLINE_OK;
 }
 
-bool glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below) {
-  GLAY_Unit from = f->io->content.offset.inline_offset, to = content_end(f), size = glay_unit_zero();
-  GLAY_ExclusionRoom room;
+/* What `room`, in the context, leaves of a line. */
+static bool line_between(LineFloats * f, GLAY_ExclusionRoom room, double * start, double * width, double * below) {
+  GLAY_Unit from = f->io->content.offset.inline_offset, to = content_end(f);
   double full = glay_unit_to_px(f->io->content.size.inline_size), lo = 0, hi = full;
   bool cross, stays = line_stays(f);
-  if (!glay_unit_from_measure(height, &size, f->clamped)) {
-    *f->clamped = true;
-  }
-  glay__exclusions_line_room(f->space, in_context(f, top), size, &room, &f->io->steps);
   if (glay_unit_cmp(room.start, from) > 0) {
     lo = glay_unit_to_px(glay_unit_sub(stays ? room.start : glay_unit_min_of(room.start, to), from, f->clamped));
     f->io->reads = true;
@@ -623,6 +619,29 @@ bool glay__inline_floats_room(LineFloats * f, double top, double height, double 
                ? in_flow(f, room.same_to) + GLAY_UNIT_LEAST_PX
                : 0;
   return cross;
+}
+
+bool glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below) {
+  GLAY_Unit size = glay_unit_zero();
+  GLAY_ExclusionRoom room;
+  if (!glay_unit_from_measure(height, &size, f->clamped)) {
+    *f->clamped = true;
+  }
+  glay__exclusions_line_room(f->space, in_context(f, top), size, &room, &f->io->steps);
+  return line_between(f, room, start, width, below);
+}
+
+void glay__inline_floats_next_room(LineFloats * f, double top, double begins, double * start, double * width, double * below) {
+  const GLAY_Unit edge = in_context(f, begins);
+  GLAY_ExclusionRoom room;
+  if (!glay__exclusions_go_on(f->space)) {
+    return;
+  }
+  glay__exclusions_next_room(f->space, glay_unit_sub(in_context(f, top), edge, f->clamped), &room);
+  if (glay_unit_cmp(room.same_to, glay_unit_max()) < 0) {
+    room.same_to = glay_unit_add(room.same_to, edge, f->clamped);
+    (void)line_between(f, room, start, width, below);
+  }
 }
 
 bool glay__inline_floats_letter_room(LineFloats * f, double top, double height, double * start, double * width, double * below) {
@@ -903,6 +922,19 @@ static GLAY_Result place(LineFloats * f, size_t i, double top, const GLAYINLINE_
   f->gone[fl->side == GLAY_EXCLUSION_INLINE_END] += fl->goes_on;
   if ((r = glay__float_add(f->io->limits, f->a, f->space, &put, &after, f->error)) != GLAY_OK) {
     return r;
+  }
+  if (fl->goes_on) {
+    /* (No more of it is here than has room.) */
+    const GLAY_Unit here = glay_unit_sub(f->io->end, put.rect.offset.block_offset, f->clamped);
+    const GLAY_Unit left = glay_unit_sub(fl->breaks ? fl->whole : put.rect.size.block_size, here, f->clamped);
+    const GLAY_ExclusionRest rest = {glay_unit_max_of(left, glay_unit_from_raw(1, NULL)), glay__exclusion_edge(&put)};
+    GLAY_ExclusionSpace * more = NULL;
+    r = glay__exclusions_rest(f->a, after, fl->side, rest, &more, f->error);
+    glay_exclusions_unref(after);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    after = more;
   }
   if (!beside && !under && f->ended == SIZE_MAX) {
     f->lead = i + 1;

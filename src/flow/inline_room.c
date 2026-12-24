@@ -183,8 +183,13 @@ static GLAYINLINE_Result room_box(void * ctx, double top, double height, GLAYINL
   segments[0].start = room->rtl ? 0 : take;
   segments[0].width = room->width - take;
   *count = 1;
-  if (room->floats && !(room->stop && !room->stop->exact && room->floats->ended != SIZE_MAX && top + height - room->floats->lift > room->stop->limit)) {
-    /* (A line past the first that does not end in the fragmentainer is not in it, nor beside its floats.) */
+  if (room->floats && room->stop && !room->stop->exact && room->floats->ended != SIZE_MAX && top + height - room->floats->lift > room->stop->limit) {
+    /* A line past the first that does not end in the fragmentainer is not in it, nor beside its floats, but for what goes on of them in the
+       next one, which begins with the first of these lines. */
+    glay__inline_floats_next_room(room->floats, top, room->stop->fits_end, &segments[0].start, &segments[0].width, &hint);
+    hint = segments[0].width > 0 ? hint : 0;
+  }
+  else if (room->floats) {
     bool cross = glay__inline_floats_room(room->floats, top, height, &segments[0].start, &segments[0].width, &hint);
     if (!(segments[0].width > 0) && hint > 0) {
       /* No room at all: layout-inline goes to the hint before it has a piece to ask a place for. */

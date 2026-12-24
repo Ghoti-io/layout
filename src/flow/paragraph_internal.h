@@ -1136,6 +1136,9 @@ void glay__inline_floats_free(LineFloats * f);
     where below it there is another room, 0 for nowhere (just below, beside a shape). Whether floats of the two sides cross
     there, which is less than no room. */
 bool glay__inline_floats_room(LineFloats * f, double top, double height, double * start, double * width, double * below);
+/** The same of a line at `top` that is to be in the next fragmentainer, whose first line is the one at `begins` here: beside what goes on there
+    of the floats. Unchanged where nothing is beside it. */
+void glay__inline_floats_next_room(LineFloats * f, double top, double begins, double * start, double * width, double * below);
 
 /** Where a line goes, below `top`, whose `width` and `height` do not fit there (glay__exclusions_line_fit()), `taken` of the content
     box being the initial letter's at the lines' start: `*next_top`,

@@ -942,8 +942,8 @@ static GLAY_Result float_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_
   f->space = after;
   if (goes_on) {
     after = NULL;
-    if ((r = glay__exclusions_mark(l->allocator, f->space, fl->side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END,
-             false, &after, error)) != GLAY_OK) {
+    const GLAY_ExclusionRest rest = {glay__block_break_float_left(l, res, glay_unit_add(put.rect.offset.block_offset, put.rect.size.block_size, &l->clamped)), glay__exclusion_edge(&put)};
+    if ((r = glay__exclusions_rest(l->allocator, f->space, fl->side, rest, &after, error)) != GLAY_OK) {
       return r;
     }
     glay_exclusions_unref(f->space);

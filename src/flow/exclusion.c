@@ -107,6 +107,7 @@ struct GLAY_ExclusionSpace {
   List * list;
   unsigned level;      /* the list's root's */
   uint8_t marks;       /* glay__exclusions_mark(): the sides, and BARRED */
+  GLAY_ExclusionRest rest[2]; /* by side: glay__exclusions_rest(), the highest and the widest of them */
 };
 
 #define BARRED 4u
@@ -712,6 +713,7 @@ static GLAY_ExclusionSpace * space_new(Build * b, const GLAY_ExclusionSpace * fr
     s->letter[1] = from->letter[1];
     s->level = from->level;
     s->marks = from->marks;
+    memcpy(s->rest, from->rest, sizeof s->rest);
     s->steps = step_ref(from->steps);
     s->list = from->list;
     if (s->list) {
@@ -796,6 +798,35 @@ GLAY_Result glay__exclusions_mark(const GLAY_Allocator * allocator, const GLAY_E
   return space_done(&b, s, out, error);
 }
 
+GLAY_Result glay__exclusions_rest(const GLAY_Allocator * allocator, const GLAY_ExclusionSpace * space, GLAY_ExclusionSide side,
+    GLAY_ExclusionRest rest, GLAY_ExclusionSpace ** out, GLAY_Error * error) {
+  Build b = {space ? space->allocator : allocator ? allocator : glay_allocator_default(), false};
+  GLAY_ExclusionSpace * s = space_new(&b, space);
+  if (s) {
+    GLAY_ExclusionRest * had = &s->rest[side];
+    const bool first = glay_unit_cmp(had->high, glay_unit_zero()) <= 0;
+    had->edge = first ? rest.edge : side == GLAY_EXCLUSION_INLINE_START ? glay_unit_max_of(had->edge, rest.edge) : glay_unit_min_of(had->edge, rest.edge);
+    had->high = glay_unit_max_of(had->high, rest.high);
+    s->marks |= (uint8_t)(side == GLAY_EXCLUSION_INLINE_START ? GLAY_EXCLUSION_SIDE_START : GLAY_EXCLUSION_SIDE_END);
+  }
+  return space_done(&b, s, out, error);
+}
+
+void glay__exclusions_next_room(const GLAY_ExclusionSpace * space, GLAY_Unit at, GLAY_ExclusionRoom * out) {
+  const Room all = room_all();
+  out->start = all.start;
+  out->end = all.end;
+  out->same_from = at;
+  out->same_to = glay_unit_max();
+  for (int side = 0; space && side < 2; side++) {
+    const GLAY_ExclusionRest * rest = &space->rest[side];
+    if (glay_unit_cmp(at, rest->high) < 0) {
+      *(side == GLAY_EXCLUSION_INLINE_START ? &out->start : &out->end) = rest->edge;
+      out->same_to = glay_unit_min_of(out->same_to, glay_unit_sub(rest->high, glay_unit_from_raw(1, NULL), NULL));
+    }
+  }
+}
+
 unsigned glay__exclusions_go_on(const GLAY_ExclusionSpace * space) {
   return space ? space->marks & ~BARRED : 0;
 }
@@ -836,7 +867,17 @@ const GLAY_Exclusion * glay_exclusions_at(const GLAY_ExclusionSpace * space, siz
 }
 
 uint64_t glay__exclusions_hash(const GLAY_ExclusionSpace * space) {
-  return space ? space->hash + space->marks : 0;
+  uint64_t h;
+  if (!space) {
+    return 0;
+  }
+  h = space->hash + space->marks;
+  for (int side = 0; side < 2; side++) {
+    if (glay_unit_cmp(space->rest[side].high, glay_unit_zero()) > 0) {
+      h = hash_step(hash_step(h, space->rest[side].high), space->rest[side].edge);
+    }
+  }
+  return h;
 }
 
 bool glay__exclusions_same(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSpace * b, size_t * visits) {
@@ -846,6 +887,11 @@ bool glay__exclusions_same(const GLAY_ExclusionSpace * a, const GLAY_ExclusionSp
   }
   if (n != glay_exclusions_count(b) || (a ? a->marks : 0) != (b ? b->marks : 0) || glay__exclusions_hash(a) != glay__exclusions_hash(b)) {
     return false;
+  }
+  for (int side = 0; a && b && side < 2; side++) {
+    if (glay_unit_cmp(a->rest[side].high, b->rest[side].high) != 0 || glay_unit_cmp(a->rest[side].edge, b->rest[side].edge) != 0) {
+      return false;
+    }
   }
   return n == 0 || list_equal(a->list, b->list, a->level, n, visits);
 }

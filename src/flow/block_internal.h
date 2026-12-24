@@ -1369,6 +1369,9 @@ typedef enum BlockFloatFate {
 /** The float l->child, `res`, whose margin edge would be at `edge`: its fate, and nothing more. Its block-end margin is cut at a break.
     `*lacks`: with ::BLOCK_FLOAT_LATER, the least room more that would let more of it in. */
 BlockFloatFate glay__block_break_float_judge(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit edge, GLAY_Edges * margins, GLAY_Unit * lacks);
+/** How much is still to come of a float that goes on, `res`, whose margin box is laid out as far as `end`: what its height says, and for one whose
+    height is its content's no more than that there is something. */
+GLAY_Unit glay__block_break_float_left(const BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit end);
 /** What follows from that for the box, but for one that is asked for again; ::BLOCK_FLOAT_LATER moves l->child on. */
 GLAY_Result glay__block_break_float(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit edge, GLAY_ExclusionSide side,
     const GLAY_Edges * margins, BlockFloatFate fate, GLAY_Error * error);

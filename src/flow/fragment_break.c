@@ -1485,6 +1485,19 @@ BlockFloatFate glay__block_break_float_judge(BlockLocal * l, const GLAY_LayoutRe
   return goes_on ? BLOCK_FLOAT_GOES_ON : BLOCK_FLOAT_HERE;
 }
 
+GLAY_Unit glay__block_break_float_left(const BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit end) {
+  const GLAY_BreakToken * token = glay_fragment_break_token(glay_layout_result_fragment(res));
+  BlockBreakData data;
+  size_t size = 0;
+  const void * held = token ? glay_break_token_data(token, &size) : NULL;
+  GLAY_Unit left = token ? glay_unit_zero() : glay_unit_sub(end, l->brk.end, NULL);
+  if (held && size == sizeof data) {
+    memcpy(&data, held, sizeof data);
+    left = glay_unit_sub(glay_unit_from_raw(data.of[SIZE], NULL), glay_unit_from_raw(data.done[SIZE], NULL), NULL);
+  }
+  return glay_unit_max_of(left, glay_unit_from_raw(1, NULL));
+}
+
 GLAY_Result glay__block_break_float(BlockLocal * l, const GLAY_LayoutResult * res, GLAY_Unit edge, GLAY_ExclusionSide side,
     const GLAY_Edges * margins, BlockFloatFate fate, GLAY_Error * error) {
   const GLAY_LayoutOutputs * o = glay_layout_result_outputs(res);
