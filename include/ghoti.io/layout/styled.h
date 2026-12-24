@@ -291,8 +291,16 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_MATH_LENGTH,
   GLAY_STYLED_CB_VIEWPORT,
   GLAY_STYLED_CB_FRAGMENT_STYLE,
+  GLAY_STYLED_CB_STYLE_IN_FRAGMENTS,
+  GLAY_STYLED_CB_FRAGMENTS_ALIKE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
+
+/** @brief A fragment box: number `index`, from 1, of those of an `element` with `continue: fragments`. */
+typedef struct GLAY_InFragment {
+  GLAY_Node element;
+  uint64_t index;
+} GLAY_InFragment;
 
 /**
  * @struct GLAY_StyledTree
@@ -680,6 +688,21 @@ typedef struct GLAY_StyledTree {
    */
   GLAY_Result (*fragment_style)(void * user, GLAY_Node element, uint64_t index, GMARK_CSS_Computed_Style ** out, uint64_t * version,
       bool * inside, GLAY_Error * error);
+  /**
+   * The style of what is in fragment boxes: that `style_with_parents` gives `element` and `pseudo` for these parents, with the rules that
+   * apply in the `count` boxes `places` (one for each element above it that has such boxes, in any order). With an `index` that is not 0 it
+   * is that of the element's own fragment box of that number, as `fragment_style` gives it, and `pseudo` is ::GLAY_PSEUDO_NONE. Without the
+   * callback a fragment box whose contents have other styles than the element's have is refused naming the caller (`-`).
+   */
+  GLAY_Result (*style_in_fragments)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, uint64_t index, const GLAY_InFragment * places,
+      size_t count, const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * first_line_parent,
+      GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error);
+  /**
+   * Whether the same rules with `::nth-fragment()` before their subject are for what is in the fragment boxes of numbers `a` and `b` of any
+   * element, into `*alike`; false where that is not known. Without the callback they are taken not to be, but where `fragment_style` says
+   * of both that there is none (`inside`).
+   */
+  GLAY_Result (*fragments_alike)(void * user, uint64_t a, uint64_t b, bool * alike, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -697,7 +720,7 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
  * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option`,
  * `highlight_style`, `anonymous_style`, `cell_spans`, `image_alpha`, `page_style`, `page_descriptor`, `link_target`,
- * `math_attribute`, `math_length`, `viewport` and `fragment_style`) is present, those for MathML both or neither.
+ * `math_attribute`, `math_length`, `viewport`, `fragment_style`, `style_in_fragments` and `fragments_alike`) is present, those for MathML both or neither.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

@@ -210,100 +210,123 @@ GLAY_Result glay__gen_fragments_judge(GLAY_Context * c, bool * again, GLAY_Error
 
 /* ---- the styles ---- */
 
-static GLAY_Result value_hash(const GMARK_CSS_Computed_Style * style, unsigned char * out, GLAY_Error * error) {
-  return gmark_css_computed_hash(style, out) == GMARK_CSS_OK ? GLAY_OK
-      : glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup could not hash a style", "markup");
+/* Whether the same rules are for what is in the boxes of numbers `a` and `b` (0: in the element itself). */
+static GLAY_Result alike(const GLAY_Context * c, uint64_t a, uint64_t b, bool * out, GLAY_Error * error) {
+  *out = a == b;
+  return a == b || !glay_styled_tree_has(c->tree, GLAY_STYLED_CB_FRAGMENTS_ALIKE) ? GLAY_OK : c->tree->fragments_alike(c->tree->user, a, b, out, error);
 }
 
-static GLAY_Result same_value(const GMARK_CSS_Computed_Style * a, const GMARK_CSS_Computed_Style * b, bool * out, GLAY_Error * error) {
-  unsigned char x[GMARK_CSS_COMPUTED_HASH_LENGTH], y[GMARK_CSS_COMPUTED_HASH_LENGTH];
-  GLAY_Result r = value_hash(a, x, error);
-  if (r == GLAY_OK && (r = value_hash(b, y, error)) == GLAY_OK) {
-    *out = memcmp(x, y, sizeof x) == 0;
-  }
-  return r;
-}
-
-/* Whether what is directly in the box of style `box` has the styles it has in one of style `own`, the element's: `*same`. What is in that
-   again then has them too. */
-static GLAY_Result inherits_same(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * own, const GMARK_CSS_Computed_Style * box,
-    bool * same, GLAY_Error * error) {
-  static const GLAY_Pseudo kPseudo[] = {GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER, GLAY_PSEUDO_MARKER, GLAY_PSEUDO_FIRST_LINE, GLAY_PSEUDO_FIRST_LETTER};
-  const size_t pseudos = sizeof kPseudo / sizeof kPseudo[0];
-  const GLAY_StyledTree * t = c->tree;
-  GMARK_CSS_Computed_Style * mixed = NULL;
-  GMARK_CSS_Status st;
-  GLAY_Node k = t->first_child(t->user, n);
-  GLAY_Result r;
-  *same = false;
-  /* Its text: the inherited properties. */
-  if ((st = gmark_css_computed_with_inherited(own, box, &mixed)) != GMARK_CSS_OK) {
-    return st == GMARK_CSS_E_OOM ? glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory comparing styles", NULL)
-        : glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup could not compare the styles of an element and its fragment box", "markup");
-  }
-  r = same_value(own, mixed, same, error);
-  gmark_css_computed_free(mixed);
-  /* Its elements and pseudo-elements, which may say `inherit` of any other. */
-  for (size_t i = 0; r == GLAY_OK && *same && (i < pseudos || k); i++) {
-    const GLAY_Pseudo pseudo = i < pseudos ? kPseudo[i] : GLAY_PSEUDO_NONE;
-    const GLAY_Node of = i < pseudos ? n : k;
-    GMARK_CSS_Computed_Style * now = NULL, * in = NULL;
-    uint64_t v = 0;
-    if (i >= pseudos) {
-      k = t->next_sibling(t->user, k);
-      if (t->kind(t->user, of) != GLAY_NODE_ELEMENT) {
-        continue;
-      }
+/* Add boxes of the content for `as`, whose style has the hash `value`, which are made when the walk goes into it. */
+static GLAY_Result tree_add(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_GenWithin * as, bool plain, const unsigned char * value, GLAY_Error * error) {
+  if (f->tree_count == f->tree_cap) {
+    const size_t cap = f->tree_cap ? f->tree_cap * 2 : 4;
+    GLAY_FlowTree * grown = cap > SIZE_MAX / sizeof *grown ? NULL : (GLAY_FlowTree *)c->a->realloc_fn(c->a->ctx, f->trees, cap * sizeof *grown);
+    if (!grown) {
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory making the content of fragment boxes", NULL);
     }
-    if ((r = glay__gen_style(c, of, pseudo, &now, &v, error)) == GLAY_OK && now &&
-        (r = c->tree->style_with_parents(c->tree->user, of, pseudo, box, NULL, &in, &v, error)) == GLAY_OK) {
-      if (in) {
-        r = same_value(now, in, same, error);
-      }
-      else {
-        *same = false;
-      }
-    }
-    gmark_css_computed_free(now);
-    gmark_css_computed_free(in);
+    f->trees = grown;
+    f->tree_cap = cap;
   }
-  return r;
+  GLAY_FlowTree * t = &f->trees[f->tree_count];
+  memset(t, 0, sizeof *t);
+  t->as = as;
+  t->plain = plain;
+  memcpy(t->value, value, sizeof t->value);
+  f->tree_next = f->tree_count++;
+  return GLAY_OK;
 }
 
-GLAY_Result glay__gen_fragment_check(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Node n, const GMARK_CSS_Computed_Style * box, GLAY_Error * error) {
-  const size_t kept = sizeof f->checked / sizeof f->checked[0];
-  unsigned char value[GMARK_CSS_COMPUTED_HASH_LENGTH];
+/* Which boxes of the content of `f` fragment box `number` of `n` shows, of style `box`: those made for a box whose contents have the styles they
+   have in this one, or new ones. `inside`: some rule is for what is in this one. */
+static GLAY_Result tree_find(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Node n, const GMARK_CSS_Computed_Style * box, uint64_t number, bool inside,
+    const unsigned char * value, GLAY_Error * error) {
+  unsigned char own_value[GMARK_CSS_COMPUTED_HASH_LENGTH];
   GMARK_CSS_Computed_Style * own = NULL;
-  GMARK_CSS_Container_Info info;
+  GLAY_GenWithin * as = NULL, * self = NULL;
   uint64_t v = 0;
+  size_t plain = SIZE_MAX;
   bool same = false;
-  GLAY_Result r = value_hash(box, value, error);
-  if (r != GLAY_OK) {
+  GLAY_Result r;
+  for (size_t i = 0; i < f->tree_count; i++) {
+    plain = f->trees[i].plain ? i : plain;
+    if (!memcmp(f->trees[i].value, value, sizeof own_value) &&
+        ((r = alike(c, number, f->trees[i].plain ? 0 : glay__gen_within_number(f->trees[i].as), &same, error)) != GLAY_OK || same)) {
+      f->tree_next = i;
+      return r;
+    }
+  }
+  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &own, &v, error)) != GLAY_OK) {
     return r;
+  }
+  if (gmark_css_computed_hash(own, own_value) != GMARK_CSS_OK) {
+    r = glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup could not hash a style", "markup");
+    goto done;
+  }
+  same = !inside && !memcmp(own_value, value, sizeof own_value);
+  if (plain != SIZE_MAX) {
+    self = f->trees[plain].as;
+  }
+  else if ((r = glay__gen_within_make(c, n, 0, own, &self, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (!same && !glay_styled_tree_has(c->tree, GLAY_STYLED_CB_STYLE_IN_FRAGMENTS)) {
+    same = true;
+    r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "style_in_fragments", "-", error);
+  }
+  if (r == GLAY_OK && !same && (r = glay__gen_within_make(c, n, number, box, &as, error)) == GLAY_OK && !inside) {
+    r = glay__gen_within_same(c, self, as, &same, error);
+  }
+  if (r != GLAY_OK) {
+    goto done;
+  }
+  if (same) {
+    f->tree_next = plain;
+    r = plain == SIZE_MAX ? tree_add(c, f, self, true, own_value, error) : GLAY_OK;
+    goto done;
+  }
+  /* (Not with every one there is: what is found to be the same saves its boxes, and is asked of each of the element's children.) */
+  if (f->tree_count && !f->trees[f->tree_count - 1].plain) {
+    GLAY_GenWithin * last = f->trees[f->tree_count - 1].as;
+    if ((r = alike(c, number, glay__gen_within_number(last), &same, error)) != GLAY_OK ||
+        (same && (r = glay__gen_within_same(c, last, as, &same, error)) != GLAY_OK)) {
+      goto done;
+    }
+    f->tree_next = f->tree_count - 1;
+  }
+  r = same ? GLAY_OK : tree_add(c, f, as, false, value, error);
+done:
+  gmark_css_computed_free(own);
+  return r;
+}
+
+GLAY_Result glay__gen_fragment_tree(GLAY_Context * c, GLAY_NamedFlow * f, GLAY_Node n, const GMARK_CSS_Computed_Style * box, uint64_t number, bool inside,
+    GLAY_Error * error) {
+  const size_t kept = sizeof f->checked / sizeof f->checked[0];
+  GMARK_CSS_Container_Info info;
+  GLAY_FlowChecked now;
+  bool same = false;
+  GLAY_Result r = GLAY_OK;
+  memset(&now, 0, sizeof now);
+  now.number = number;
+  if (gmark_css_computed_hash(box, now.value) != GMARK_CSS_OK) {
+    return glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup could not hash a style", "markup");
   }
   for (size_t i = 0; i < kept && i < f->check_count; i++) {
-    if (memcmp(f->checked[i], value, sizeof value) == 0) {
-      return GLAY_OK;
+    const GLAY_FlowChecked * k = &f->checked[i];
+    if (memcmp(k->value, now.value, sizeof now.value) == 0 && ((r = alike(c, number, k->number, &same, error)) != GLAY_OK || same)) {
+      f->tree_next = k->tree;
+      return r;
     }
   }
-  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &own, &v, error)) != GLAY_OK || (r = same_value(own, box, &same, error)) != GLAY_OK) {
-    gmark_css_computed_free(own);
+  if (f->own && (r = tree_find(c, f, n, box, number, inside, now.value, error)) != GLAY_OK) { /* (what is in a named flow has another parent) */
     return r;
   }
-  same = same || !f->own; /* (what is in a named flow has another parent) */
-  if (r == GLAY_OK && !same) {
-    r = c->tree->style_with_parents ? inherits_same(c, n, own, box, &same, error)
-                                    : glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "style_with_parents", "-", error);
-  }
-  gmark_css_computed_free(own);
-  if (r == GLAY_OK && !same && c->tree->style_with_parents) {
-    r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a ::nth-fragment() whose style its contents inherit", "7.Z1b", error);
-  }
-  if (r == GLAY_OK && ((gmark_css_container_info(box, &info) == GMARK_CSS_OK && info.types) || gmark_css_computed_position_option_count(box))) {
+  if ((gmark_css_container_info(box, &info) == GMARK_CSS_OK && info.types) || gmark_css_computed_position_option_count(box)) {
     r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a fragment box that is a query container or has position options", "7.Z1b", error);
   }
   if (r == GLAY_OK) {
-    memcpy(f->checked[f->check_count++ % kept], value, sizeof value);
+    now.tree = f->tree_next;
+    f->checked[f->check_count++ % kept] = now;
   }
   return r;
 }

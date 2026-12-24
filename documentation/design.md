@@ -661,7 +661,9 @@ says what viewport units are to be of in the styles asked for next (§18). `link
 only the caller has the font and the containers its units are of. Without them a
 formula has no attributes. `fragment_style` gives a fragment box of an element
 with `continue: fragments` its style, and says whether a rule is for what is in
-it; without it that value is refused (`-`). The adapter over markup answers the
+it; without it that value is refused (`-`). `style_in_fragments` gives the style of
+what is in such boxes, for the parent and the boxes it is given, and `fragments_alike`
+says of two numbers whether the same rules are for what is in them. The adapter over markup answers the
 spans, the pair and the fragment boxes itself, the pages from the document's
 rules, and the image through its options; it has no `link_target` yet. A page's
 style is a cascade of its own, since no selector matches a page: each `@page`
@@ -8928,10 +8930,20 @@ that would lead to the creation of overflow columns" going into the next box.
 Display 3), which a fragmentation container does: it stays an inline box in a line before
 the first box. One that is in the element's content joins the block after it there.
 
-**Styles that differ.** The content inherits from the box it is in, so where two boxes of one
-element give it other styles it is not one content. A box whose style changes nothing for what is
-in it is laid out; whether it does is asked of `style_with_parents`, for the text, the
-pseudo-elements and the children. Any other is refused by name.
+**Styles that differ.** What is in a box inherits from it, and a rule with `::nth-fragment()`
+before its subject is for what is in that box (CSS Overflow 5, "Styling inside fragments"). So
+the styles of the content may be others in one box than in the next. The content then has boxes
+more than once (`GLAY_NamedFlow::trees`), each time all of it, with the styles it has in one
+fragment box, and that box shows its part of them. Boxes of the content are shared by the
+fragment boxes that give it the same styles: where the same rules are for what is in both
+(`fragments_alike`), and the text, the pseudo-elements and the children of the element have
+equal styles in both, which is asked of `style_in_fragments`. What makes the content's boxes asks
+`glay__gen_style()` for styles, which knows what it is in (`gen_within.h`).
+
+Where the flow goes on in other boxes of the content, its break token is made again of those
+(`region_tree.c`): the same child after the same children, and in lines the same place in the same
+text. The counters stand where they stood before the content each time it is walked, and after it
+as the first time left them.
 
 **In a table.** The boxes of a cell are cells of its row, each with the cell's spans and in
 a column of its own, and those of a caption are captions. The height of a cell is only the
@@ -8966,8 +8978,10 @@ container (§12, "Line clamping") whose content is what is left of the flow. The
 the flow clamps in its place: the box tells it how many lines, and the height its
 automatic clamp point is found for. A flex or grid container clamps none.
 
-*Refused by name:* a `::nth-fragment()` whose style its contents inherit, and one before
-the subject of a selector; `continue: fragments` on the root, on
+*Refused by name:* where the contents have other styles in one fragment box than in
+another, a flex, grid or table container or a positioned box that goes on from one to
+the other, content that has other boxes or other text before the break, a named
+flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root, on
 scroll markers, their groups and scroll buttons; a positioned child of a grid container
 whose fragment boxes contain it, which its lines would place; and a fragment box that is
 a query container or has position options. `continue: paginate` has no text: its section says only

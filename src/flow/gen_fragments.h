@@ -63,8 +63,10 @@ GLAY_FragmentCount * glay__gen_count_of(const GLAY_Allocator * allocator, GLAY_F
 /** Whether `style` is one of an element with fragment boxes. */
 bool glay__gen_fragments_on(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 
-/** Refuse what the style `box` of a fragment box of `n` asks that is not built. */
-GLAY_Result glay__gen_fragment_check(GLAY_Context * c, GLAY_NamedFlow * flow, GLAY_Node n, const GMARK_CSS_Computed_Style * box, GLAY_Error * error);
+/** Find which boxes of the content of `flow` (GLAY_NamedFlow::trees) fragment box `number` of `n`, whose style is `box`, is to show: into its
+    `tree_next`. `inside`: some rule is for what is in that box. What the style asks that is not built is refused. */
+GLAY_Result glay__gen_fragment_tree(GLAY_Context * c, GLAY_NamedFlow * flow, GLAY_Node n, const GMARK_CSS_Computed_Style * box, uint64_t number, bool inside,
+    GLAY_Error * error);
 
 /** Whether pseudo-element `pseudo` may have fragment boxes. */
 bool glay__gen_fragments_pseudo(GLAY_Pseudo pseudo);

@@ -1192,6 +1192,10 @@ struct GLAY_LangTable; /* text_internal.h */
 GLAY_Result glay__gen_style(struct GLAY_Context * context, GLAY_Node node, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version,
     GLAY_Error * error);
 
+/** The same where `box` is, once the boxes are made: what is in a fragment box may have other styles there. */
+GLAY_Result glay__gen_style_at(struct GLAY_Context * context, const GLAY_Box * box, GLAY_Node node, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
+    uint64_t * version, GLAY_Error * error);
+
 /** One pseudo-element's generated content. */
 typedef struct GLAY_GenContent {
   GLAY_Node node;                               ///< The originating element.
@@ -1272,6 +1276,15 @@ typedef GLAY_Result (*GLAY_CounterImagesFn)(void * user, GLAY_Box * run, const G
 /** The end of the walk: every counter's values, and each recorded box's text (glay_box_text()); a text with images in it
     goes to `images`. */
 GLAY_Result glay__counters_finish(GLAY_Counters * counters, GLAY_CounterImagesFn images, void * user, GLAY_Error * error);
+/** Where the walk stands before content that it may go into again, for boxes that hold it with other styles. */
+typedef struct GLAY_CounterMark GLAY_CounterMark;
+GLAY_Result glay__counters_mark(const GLAY_Counters * counters, GLAY_CounterMark ** out, GLAY_Error * error);
+/** The walk goes into that content again: the counters in scope and the quote depth are as they were at `mark`, and what is done to them is
+    of this time alone; until glay__counters_back(), after which they stand as they did before. */
+GLAY_Result glay__counters_again_from(GLAY_Counters * counters, GLAY_CounterMark * mark, GLAY_Error * error);
+void glay__counters_back(GLAY_Counters * counters, GLAY_CounterMark * mark);
+void glay__counters_mark_free(const GLAY_Allocator * allocator, GLAY_CounterMark * mark);
+
 /** A point in the walk: what has happened so far, and nothing after it (glay__counters_at()). */
 uint64_t glay__counters_now(const GLAY_Counters * counters);
 /** A point of its own, for an element that does nothing to the counters. */

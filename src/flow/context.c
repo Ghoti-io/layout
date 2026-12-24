@@ -687,8 +687,11 @@ static void free_boxes(GLAY_Context * c) {
     glay__gen_free_styles(b);
   }
   for (size_t i = 0; i < c->regions.flow_count; i++) {
-    if (c->regions.flows[i].root) {
-      glay__gen_free_styles(c->regions.flows[i].root);
+    GLAY_Box * root;
+    for (size_t k = 0; (root = glay__gen_flow_root(&c->regions.flows[i], k)) != NULL || k < c->regions.flows[i].tree_count; k++) {
+      if (root) {
+        glay__gen_free_styles(root);
+      }
     }
   }
   glay__gen_regions_free(c->a, &c->regions);
@@ -705,6 +708,8 @@ static void free_boxes(GLAY_Context * c) {
   c->boxes = NULL;
   c->twin_count = 0;
   c->parented = false;
+  c->within = NULL;
+  c->walked_again = false;
   map_clear(c->a, &c->map);
   glay__inline_parts_clear(&c->inl);
   glay__inline_first_lines_clear(&c->inl);
@@ -1958,6 +1963,14 @@ static bool running_content(const GMARK_CSS_Value * v) {
   return v && glay__content_function(v) == GLAY_CONTENT_FN_RUNNING;
 }
 
+/* Refuse what is told of an element by its one box, where it is in fragment boxes whose contents have styles of their own: it may have several. */
+static GLAY_Result one_box(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
+  if (gmark_css_computed_position_option_count(style) || (pseudo == GLAY_PSEUDO_NONE && glay__gen_top_index(c, n))) {
+    return glay__gen_refuse(c, n, pseudo, "position options or the top layer in fragment boxes whose contents have other styles", "7.Z1b", error);
+  }
+  return GLAY_OK;
+}
+
 /* (`given`, NULL but for a floated ::first-letter: its style, of `version`, which is not asked of the styled tree. It has no
    `content`: its box is there because its text is.) */
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * given, uint64_t version,
@@ -1977,9 +1990,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   else if (pseudo == GLAY_PSEUDO_NONE && c->fragment_node == n && n) {
     GLAY_NamedFlow * flow = &c->regions.flows[flowed(c, n, pseudo)->from];
     bool inside = false;
-    if ((r = c->tree->fragment_style(c->tree->user, n, c->fragment_number, &style, &version, &inside, error)) != GLAY_OK ||
-        (style && (r = glay__gen_fragment_check(c, flow, n, style, error)) != GLAY_OK) ||
-        (inside && flow->own && (r = glay__gen_refuse(c, n, pseudo, "::nth-fragment() before the subject of a selector", "7.Z1b", error)) != GLAY_OK)) {
+    if ((r = glay__gen_fragment_style(c, n, c->fragment_number, &style, &version, &inside, error)) != GLAY_OK ||
+        (style && (r = glay__gen_fragment_tree(c, flow, n, style, c->fragment_number, inside, error)) != GLAY_OK)) {
       gmark_css_computed_free(style);
       return r;
     }
@@ -2011,6 +2023,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       }
       goto done;
     }
+  }
+  if ((c->within || c->walked_again) && (r = one_box(c, n, pseudo, style, error)) != GLAY_OK) {
+    goto done;
   }
   if ((r = glay__read_display(&c->props, style, &display, error)) != GLAY_OK) {
     goto done;
@@ -4392,7 +4407,7 @@ static GLAY_Result kids_enter(GLAY_Context * c, size_t count, GLAY_Node * n, GLA
 /* Exchange what the context keeps between two items and `p`. */
 static void pending_swap(GLAY_Context * c, GenPending * p) {
   const GenPending was = {c->leads, c->lead_count, c->lead_cap, c->lead_box, c->spaces, c->space_count, c->space_cap, c->runin, c->runin_text,
-      c->runin_before, c->runin_count, c->runin_cap, c->runin_frame, c->runin_target, c->runin_target_pseudo};
+      c->runin_before, c->runin_count, c->runin_cap, c->runin_frame, c->runin_target, c->runin_target_pseudo, false, NULL, NULL};
   c->leads = p->leads;
   c->lead_count = p->lead_count;
   c->lead_cap = p->lead_cap;
@@ -4418,6 +4433,13 @@ static void flow_leave(GLAY_Context * c, size_t fi) {
   FlState * letter = f->fl_saved;
   GenPending * p = f->pending;
   const size_t was_at = f->flow_was_at;
+  if (p->of_boxes) {
+    c->within = p->within;
+    if (p->mark) {
+      glay__counters_back(c->counters, p->mark);
+      c->walked_again = false;
+    }
+  }
   f->fl_saved = NULL;
   f->pending = NULL;
   /* White space between parts of tables that still waits is of this flow alone: it is between two of its elements, where none is. */
@@ -4452,7 +4474,18 @@ static void flow_leave(GLAY_Context * c, size_t fi) {
 }
 
 /* Make the root of flow `w`, and the frame that is kept of it. */
+/* The style that what is in flow `w` is in: its first region's, or that of the fragment box that its boxes are now made for. */
+static GLAY_Result flow_style(GLAY_Context * c, const GLAY_NamedFlow * w, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
+  if (w->tree_count && !w->trees[w->tree_next].plain) {
+    *version = 0;
+    *out = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(glay__gen_within_box(w->trees[w->tree_next].as)));
+    return GLAY_OK;
+  }
+  return glay__gen_style(c, w->first_region, w->first_pseudo, out, version, error);
+}
+
 static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, GLAY_Error * error) {
+  const GLAY_Box * like = w->tree_count ? glay__gen_flow_root(w, 0) : NULL; /* (the boxes made of one content are of one kind) */
   GLAY_BoxInit init;
   GLAY_DisplayRead display;
   GMARK_CSS_Computed_Style * style = NULL;
@@ -4463,7 +4496,7 @@ static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, 
   }
   memset(&display, 0, sizeof display);
   /* An anonymous box, so it has what it inherits, and no text says from what: its first region (which also gives its writing mode). */
-  if ((r = glay__gen_style(c, w->first_region, w->first_pseudo, &style, &version, error)) != GLAY_OK) {
+  if ((r = flow_style(c, w, &style, &version, error)) != GLAY_OK) {
     return r;
   }
   if (!style) {
@@ -4478,19 +4511,22 @@ static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, 
   }
   memset(&init, 0, sizeof init);
   init.anonymous = true;
-  init.mode = display.grid ? &c->run_grid_mode : display.flex ? &c->run_flex_mode : &c->run_mode;
+  init.mode = like ? glay_box_mode(like) : display.grid ? &c->run_grid_mode : display.flex ? &c->run_flex_mode : &c->run_mode;
   init.style = style;
   init.style_version = version;
   if ((r = glay__box_tree_append_detached(c->boxes, glay_box_tree_root(c->boxes), &init, &w->root, error)) != GLAY_OK) {
     gmark_css_computed_free(style);
     return r;
   }
+  if (w->tree_count) {
+    w->trees[w->tree_next].root = w->root;
+  }
   w->frame->kind = FRAME_BLOCK;
   w->frame->box = w->root;
   w->frame->style = style;
   w->frame->mixed = true; /* what its later elements are is not asked: its inline content is in anonymous blocks */
-  w->frame->flex = display.flex;
-  w->frame->legacy = display.flex && glay__legacy_box(&c->props, style);
+  w->frame->flex = init.mode != &c->run_mode;
+  w->frame->legacy = w->frame->flex && glay__legacy_box(&c->props, style);
   w->frame->aside = FRAME_FLOW;
   w->frame->flow = flow;
   w->frame->pseudo = w->first_pseudo;
@@ -4565,7 +4601,9 @@ static GLAY_Result flow_enter(GLAY_Context * c, size_t * count, const GLAY_Regio
   fr.aside_last = shown || last;
   if (shown) {
     uint64_t version = 0;
-    if ((r = glay__gen_style(c, node, e->pseudo, &fr.contents, &version, error)) != GLAY_OK) {
+    const GLAY_NamedFlow * w = &c->regions.flows[e->into];
+    r = w->tree_count ? flow_style(c, w, &fr.contents, &version, error) : glay__gen_style(c, node, e->pseudo, &fr.contents, &version, error);
+    if (r != GLAY_OK) {
       return r;
     }
     fr.style = fr.contents;
@@ -4616,6 +4654,8 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
     return GLAY_OK;
   }
   GLAY_RegionRecord * region = NULL;
+  GLAY_NamedFlow * w = e->own && e->from == e->boxes ? &c->regions.flows[e->boxes] : NULL;
+  GLAY_GenWithin * const outer = c->within;
   if (e->region) {
     GLAY_Box * parent = NULL;
     if (f->kind != FRAME_BLOCK) {
@@ -4634,13 +4674,46 @@ static GLAY_Result hollow_enter(GLAY_Context * c, size_t * count, GLAY_Node * n,
   inner.into = e->content ? e->into : e->boxes;
   inner.content = true;
   if (e->own) {
-    if (e->first_box) {
+    if (e->first_box && w && w->tree_count && !w->trees[w->tree_next].root && glay__gen_region_in(c, e->node)) {
+      if ((r = glay__gen_refuse(c, e->node, e->pseudo, "a named flow, a region or fragment boxes in fragment boxes whose contents have other styles", "7.Z1b", error)) != GLAY_OK) {
+        return r;
+      }
+      w->tree_next = 0; /* (where refusals are only told, it shows what the first does) */
+    }
+    region->tree = w && w->tree_count ? w->tree_next : SIZE_MAX;
+    if (e->first_box && (!w || !w->tree_count || w->trees[w->tree_next].root)) {
       *n = NULL; /* its content is there from an earlier box */
       return GLAY_OK;
     }
-    glay__gen_region_at(&c->regions, f->node, f->pseudo)->first_box = region;
+    if (!e->first_box) {
+      glay__gen_region_at(&c->regions, f->node, f->pseudo)->first_box = region;
+      if (w && w->tree_count && glay__gen_fragment_more(c, e->node, e->pseudo, f->fragment) &&
+          (r = glay__counters_mark(c->counters, &w->mark, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    else {
+      /* What is in it has other styles here than in the boxes before: it is walked again, for boxes of its own. */
+      c->a->free_fn(c->a->ctx, w->frame);
+      w->frame = NULL;
+      w->root = NULL;
+      if ((r = glay__counters_again_from(c->counters, w->mark, error)) != GLAY_OK) {
+        return r;
+      }
+      c->walked_again = true;
+    }
+    if (w && w->tree_count && !w->trees[w->tree_next].plain) {
+      c->within = w->trees[w->tree_next].as;
+    }
   }
-  if ((r = flow_enter(c, count, &inner, true, n, np, error)) != GLAY_OK || inner.into != e->boxes || inner.into == GLAY_NO_FLOW ||
+  r = flow_enter(c, count, &inner, true, n, np, error);
+  if (r == GLAY_OK && c->frames[*count - 1].aside == FRAME_FLOWED && e->own && w) {
+    GenPending * p = c->frames[*count - 2].pending;
+    p->of_boxes = true;
+    p->within = outer;
+    p->mark = c->walked_again ? w->mark : NULL;
+  }
+  if (r != GLAY_OK || inner.into != e->boxes || inner.into == GLAY_NO_FLOW ||
       !c->regions.flows[inner.into].shown) {
     return r;
   }
@@ -5766,17 +5839,26 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   }
   for (size_t i = 0; i < c->regions.flow_count; i++) {
     /* CSS Regions 1, 3.2: what is around a flow's boxes is the first region, whichever they come to be in. */
-    if (c->regions.flows[i].root && c->regions.flows[i].regions) {
-      glay__box_set_around(c->regions.flows[i].root, c->regions.flows[i].regions->box);
-    }
-    if (c->regions.flows[i].root && (r = glay__gen_check_boxes(c, c->regions.flows[i].root, true, error)) != GLAY_OK) {
-      return r;
+    GLAY_NamedFlow * f = &c->regions.flows[i];
+    for (GLAY_RegionRecord * k = f->regions; k; k = k->next) {
+      GLAY_Box * root = glay__gen_flow_root(f, k->tree == SIZE_MAX ? 0 : k->tree);
+      if (!root || glay__box_flow_root(root)) {
+        continue;
+      }
+      glay__box_set_around(root, k->box);
+      c->within = glay__region_within(root);
+      if ((r = glay__gen_check_boxes(c, root, true, error)) != GLAY_OK) {
+        return r;
+      }
+      c->within = NULL;
     }
   }
   /* The line twins (line_twin()), made once their originals are checked; what is refused of both is reported once
      (report()), and a twin's own blocks may add more. */
   for (size_t i = 0; i < c->twin_count && r == GLAY_OK; i++) {
+    c->within = glay__gen_within_of(c, c->twin_blocks[i]);
     r = glay__gen_line_twins(c, c->twin_blocks[i], error);
+    c->within = NULL;
   }
   return r;
 }

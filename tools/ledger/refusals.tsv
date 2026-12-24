@@ -1,12 +1,11 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
-::nth-fragment() before the subject of a selector	7.Z1b
 a ::column::scroll-marker of a container in pages or with fragment boxes	7.M5
-a ::nth-fragment() whose style its contents inherit	7.Z1b
 a ::scroll-marker in a named flow	7.Z2b
 a box whose place in a wrapping context does not settle	7.Z9
 a column-span of some of the columns	7.M5
 a divided region that does not end where it did undivided	7.Z2b
+a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles	7.Z1b
 a footnote area as wide as its content	7.Z5b
 a footnote area of vertical text	7.Z5b
 a footnote area that is floated or positioned elsewhere	7.Z5b
@@ -14,6 +13,7 @@ a fragment box that is a query container or has position options	7.Z1b
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
+a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1b
 a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4b
 a positioned box that is aligned in a flex or grid container that breaks	7.B4n
@@ -35,6 +35,7 @@ clear of page floats	7.Z4
 column-height or column-wrap in a region	7.M5
 column-span in a region with columns	7.M5
 columns that move in a wrapping context	7.Z9
+contents with other boxes, or lines of other text, in a fragment box than in the one before it	7.Z1b
 continue: fragments on a scroll marker, a marker group or a scroll button	7.Z1b
 continue: fragments on the root	7.Z1b
 continue: paginate	7.Z1
@@ -53,6 +54,7 @@ line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
 line-grid: a region with an end in a fragmentainer	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 offset-path on a frameset or a frame	7.T9
+position options or the top layer in fragment boxes whose contents have other styles	7.Z1b
 position: running() on the root or on a pseudo-element	7.P3b
 regions in pages	7.Z2b
 scroll buttons or a marker group of a root element that is a multi-column container	7.M5

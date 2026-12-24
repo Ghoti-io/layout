@@ -415,4 +415,10 @@ bool glay__break_token_holds(const GLAY_BreakToken * token);
     glay__break_token_holds(). */
 GLAY_Result glay__break_token_renew(const GLAY_BreakToken * token, GLAY_BreakToken ** out, GLAY_Error * error);
 
+/** For glay__break_token_move(): the box that `token` is to be of, where the token it is in was of `was` and is to be of `now` (both NULL for
+    the first); NULL: there is none, or none it can be of. `data`, the token's own copy of its data, may be changed. */
+typedef const GLAY_Box * (*GLAY_TokenMove)(void * user, const GLAY_BreakToken * token, const GLAY_Box * was, const GLAY_Box * now, void * data);
+/** `token` made again of the boxes that `move` says, into `*out`; NULL there: it cannot be. Records and what tokens hold are kept. */
+GLAY_Result glay__break_token_move(const GLAY_BreakToken * token, GLAY_TokenMove move, void * user, GLAY_BreakToken ** out, GLAY_Error * error);
+
 #endif // GHOTI_IO_GLAY_FRAGMENT_INTERNAL_H

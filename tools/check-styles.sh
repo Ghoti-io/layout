@@ -18,12 +18,10 @@
 
 set -u
 
-PATTERNS='(->|\.)[[:space:]]*(style|style_with_parents|fragment_style)[[:space:]]*\('
+PATTERNS='(->|\.)[[:space:]]*(style|style_with_parents|fragment_style|style_in_fragments)[[:space:]]*\('
 
 # file<TAB>text of the line
-ALLOWED='context.c	c->tree->fragment_style(c->tree->user, n, c->fragment_number, &style
-fallback.c	t->style_with_parents(t->user, node, glay_box_pseudo(b)
-gen_fragments.c	c->tree->style_with_parents(c->tree->user, of, pseudo, box, NULL'
+ALLOWED='fallback.c	t->style_with_parents(t->user, node, glay_box_pseudo(b)'
 
 # strip_comments <file>: the file with every comment blanked and string and character
 # literals emptied (so neither a comment nor a string is matched), one output
@@ -106,7 +104,7 @@ ok.c${TAB}t->style(t->user" "$fx/control" > /dev/null; rc=$?
   n=0
   for plant in 'int f(C * c) { return c->tree->style(c->tree->user, n, p, &s, &v, e); }' 'int f(T * t) { return t->style (t->user, n); }' \
       'int f(T t) { return t.style(t.user, n); }' 'int f(T * t) { return t->style_with_parents(t->user, n); }' \
-      'int f(T * t) { return t->fragment_style(t->user, n, 1); }'; do
+      'int f(T * t) { return t->fragment_style(t->user, n, 1); }' 'int f(T * t) { return t->style_in_fragments(t->user, n, p, 1); }'; do
     n=$((n + 1))
     mkdir -p "$fx/p$n"
     printf '%s\n' "$plant" > "$fx/p$n/bad.c"

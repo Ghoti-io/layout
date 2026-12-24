@@ -63,7 +63,7 @@
  *   markup, from the grammar and the units of CSS, with the document's environment and, for a container-relative
  *   unit, the element's query containers, whose reports of who read them have the element.
  * - **The fragment boxes** of an element with `continue: fragments` (`fragment_style`) have the styles of its
- *   `::nth-fragment()`, as markup numbers them.
+ *   `::nth-fragment()`, as markup numbers them, and what is in one the style it has there (`style_in_fragments`).
  * - **The HTML rendering rules** (`html_rendering`) are markup's where markup reports them: the alignment of
  *   gmark_css_html_alignment(), a `marquee`'s `direction`, the attributes of frames and the
  *   `type` of an `input`. Whether an `img` represents text depends on whether its

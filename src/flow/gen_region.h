@@ -32,6 +32,7 @@
 
 #include "flow_internal.h"
 #include "fragment_feed.h"
+#include "gen_within.h"
 #include "region_graph.h"
 
 #ifdef __cplusplus
@@ -58,6 +59,22 @@ typedef struct GLAY_RegionElement {
   bool walked;        ///< Such: box generation has come to it, and it does not skip its contents.
 } GLAY_RegionElement;
 
+/** The boxes made of the content of a flow. An element with `continue: fragments` has them more than once where what is in it has other styles
+    in one of its fragment boxes than in another: each holds all of the content, of which a layout shows what is in those boxes. */
+typedef struct GLAY_FlowTree {
+  GLAY_GenWithin * as; ///< The first fragment box they are for.
+  bool plain;          ///< What is in it has the styles it has in the element itself: nothing asks for them in the box.
+  GLAY_Box * root;     ///< GLAY_NamedFlow::root of these; NULL while no box of the element is made.
+  unsigned char value[GMARK_CSS_COMPUTED_HASH_LENGTH]; ///< The box's style.
+} GLAY_FlowTree;
+
+/** A fragment box's style that was compared (glay__gen_fragment_tree()). */
+typedef struct GLAY_FlowChecked {
+  unsigned char value[GMARK_CSS_COMPUTED_HASH_LENGTH];
+  uint64_t number;
+  size_t tree;
+} GLAY_FlowChecked;
+
 /** A named flow. */
 typedef struct GLAY_NamedFlow {
   char * name; ///< Owned, NUL-terminated.
@@ -80,7 +97,12 @@ typedef struct GLAY_NamedFlow {
   GLAY_FragmentWithin within; ///< What its first region says of the root.
   bool left;            ///< The last layout of it had no more regions for all that is in it.
   bool own;             ///< It is the content of an element with `continue: fragments`, which is `first_region`; it has no name.
-  unsigned char checked[4][GMARK_CSS_COMPUTED_HASH_LENGTH]; ///< Such: values of box styles that glay__gen_fragment_check() has seen.
+  /* Such, of an element and no pseudo-element: */
+  GLAY_FlowTree * trees; ///< its boxes, once a fragment box of it was met; `root` is of the last that was made.
+  size_t tree_count, tree_cap;
+  size_t tree_next;     ///< Which are for the fragment box being made.
+  struct GLAY_CounterMark * mark; ///< Where the counters stand before the content, for each but the first; NULL while none is to come.
+  GLAY_FlowChecked checked[4];
   size_t check_count;   ///< How many it has seen.
 } GLAY_NamedFlow;
 
@@ -100,6 +122,7 @@ typedef struct GLAY_Regions {
   size_t flow_slot_cap;
   GLAY_Region * facts; ///< glay_context_regions(): made when first laid out.
   size_t fact_count;
+  GLAY_GenWithin * within; ///< All that styles were asked for in.
 } GLAY_Regions;
 
 /** Whether `style` has a `flow-from` that names a flow. */
@@ -110,6 +133,12 @@ bool glay__gen_region_wanted(const GLAY_FlowProps * props, const GMARK_CSS_Compu
 
 /** Find the flows and regions of the tree under `root`, into the context's. Nothing is found when it fails. */
 GLAY_Result glay__gen_regions_find(GLAY_Context * c, GLAY_Node root, GLAY_Error * error);
+
+/** The root of the `i`th boxes made of `flow`'s content, from 0; NULL for none. */
+GLAY_Box * glay__gen_flow_root(const GLAY_NamedFlow * flow, size_t i);
+
+/** Whether something in `element` goes into a flow, shows one or has fragment boxes. */
+bool glay__gen_region_in(const GLAY_Context * c, GLAY_Node element);
 
 void glay__gen_regions_free(const GLAY_Allocator * allocator, GLAY_Regions * regions);
 

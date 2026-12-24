@@ -600,10 +600,31 @@ done:
   return r;
 }
 
+GLAY_Box * glay__gen_flow_root(const GLAY_NamedFlow * flow, size_t i) {
+  return flow->tree_count ? (i < flow->tree_count ? flow->trees[i].root : NULL) : i ? NULL : flow->root;
+}
+
+bool glay__gen_region_in(const GLAY_Context * c, GLAY_Node element) {
+  for (size_t i = 0; i < c->regions.element_count; i++) {
+    GLAY_Node n = c->regions.elements[i].node;
+    bool in = n == element && c->regions.elements[i].pseudo != GLAY_PSEUDO_NONE;
+    while (!in && n && n != element) {
+      n = c->tree->parent(c->tree->user, n);
+      in = n == element;
+    }
+    if (in) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void glay__gen_regions_free(const GLAY_Allocator * a, GLAY_Regions * g) {
   for (size_t i = 0; i < g->flow_count; i++) {
     a->free_fn(a->ctx, g->flows[i].name);
     a->free_fn(a->ctx, g->flows[i].frame);
+    a->free_fn(a->ctx, g->flows[i].trees);
+    glay__counters_mark_free(a, g->flows[i].mark);
     glay__region_records_free(a, &g->flows[i]);
   }
   a->free_fn(a->ctx, g->flows);
@@ -611,6 +632,7 @@ void glay__gen_regions_free(const GLAY_Allocator * a, GLAY_Regions * g) {
   a->free_fn(a->ctx, g->facts);
   a->free_fn(a->ctx, g->elements);
   a->free_fn(a->ctx, g->slots);
+  glay__gen_within_free(a, g->within);
   memset(g, 0, sizeof *g);
 }
 

@@ -717,6 +717,76 @@ static GLAY_Result cb_fragment_style(void * user, GLAY_Node element, uint64_t in
   return GLAY_OK;
 }
 
+static GLAY_Result cb_style_in_fragments(void * user, GLAY_Node element, GLAY_Pseudo pseudo, uint64_t index, const GLAY_InFragment * places,
+    size_t count, const GMARK_CSS_Computed_Style * parent, const GMARK_CSS_Computed_Style * first_line_parent, GMARK_CSS_Computed_Style ** out,
+    uint64_t * version, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  if (pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY || pseudo == GLAY_PSEUDO_DEFAULT_SUMMARY_MARKER) {
+    return cb_style_with_parents(user, element, pseudo, parent, first_line_parent, out, version, error); // (no rule of the document is for it)
+  }
+  if (!out || !version || (count && !places) || (index && pseudo != GLAY_PSEUDO_NONE)) {
+    return fail(error, GLAY_ERR_INVALID, "A style in fragment boxes needs them, an output and a version, and a fragment box is no pseudo-element's here", "index");
+  }
+  if ((int)pseudo < (int)GLAY_PSEUDO_NONE || (int)pseudo > (int)GLAY_PSEUDO_LAST) {
+    return fail(error, GLAY_ERR_INVALID, "A pseudo-element kind is outside the enumeration", "pseudo");
+  }
+  if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
+    return fail(error, GLAY_ERR_INVALID, "A style is asked of an element, and this node is not one", "node");
+  }
+  *out = NULL;
+  *version = 0;
+  if (never_styled(pseudo) || (pseudo == GLAY_PSEUDO_BACKDROP && !in_top_layer(a, n)) || (details_content(pseudo) && !html_details(n))) {
+    return GLAY_OK; // as cb_style_with_parents
+  }
+  GMARK_CSS_Fragment_Place few[4], * in = few;
+  if (count > sizeof few / sizeof few[0] &&
+      (count > SIZE_MAX / sizeof *in || !(in = (GMARK_CSS_Fragment_Place *)a->allocator->malloc_fn(a->allocator->ctx, count * sizeof *in)))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory naming the fragment boxes of a style", NULL);
+  }
+  for (size_t i = 0; i < count; i++) {
+    in[i].element = gmark_css_markup_handle((const GMARK_Tree_Node *)places[i].element);
+    in[i].index = places[i].index;
+  }
+  char box[48];
+  size_t length = 0;
+  const char * selector = glay__pseudo_selector(pseudo, &length);
+  if (index) {
+    length = (size_t)snprintf(box, sizeof box, "::nth-fragment(%" PRIu64 ")", index);
+    selector = box;
+  }
+  GMARK_CSS_Computed_Style * s = NULL;
+  uint64_t v = 0;
+  GMARK_CSS_Status st = gmark_cssom_document_computed_style_document_version(a->document, &v);
+  if (st == GMARK_CSS_OK) {
+    st = gmark_cssom_document_computed_style_in_fragments(a->document, gmark_css_markup_handle(n), selector, length, in, count, parent,
+        first_line_parent, &s);
+  }
+  if (in != few) {
+    a->allocator->free_fn(a->allocator->ctx, in);
+  }
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  if (!s && pseudo == GLAY_PSEUDO_NONE) {
+    return fail(error, GLAY_ERR_INVALID, "markup says the element is not rendered (its element_state), so it is not laid out", "element_state");
+  }
+  *out = s;
+  *version = v;
+  return GLAY_OK;
+}
+
+static GLAY_Result cb_fragments_alike(void * user, uint64_t a_index, uint64_t b_index, bool * alike, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_CSS_Rule_Index * rules = NULL;
+  GMARK_CSS_Status st = gmark_cssom_document_index(a->document, &rules);
+  if (st != GMARK_CSS_OK) {
+    return markup_failed(a, st, error);
+  }
+  *alike = gmark_css_rule_index_fragments_alike(rules, a_index, b_index);
+  return GLAY_OK;
+}
+
 // An anonymous box's style: computed from no declarations in the context the document's own styles are computed in, the
 // only one a style of the document can be the parent in. (The quirks mode decides only the font-size keywords.)
 static GLAY_Result cb_anonymous_style(void * user, const GMARK_CSS_Computed_Style * parent, GMARK_CSS_Computed_Style ** out,
@@ -1841,6 +1911,8 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.math_length = cb_math_length;
   a->table.viewport = cb_viewport;
   a->table.fragment_style = cb_fragment_style;
+  a->table.style_in_fragments = cb_style_in_fragments;
+  a->table.fragments_alike = cb_fragments_alike;
   a->table.image_alpha = a->image_alpha ? cb_image_alpha : NULL;
   a->table.top_layer = a->top_layer ? cb_top_layer : NULL;
   a->table.implicit_anchor = a->implicit_anchor ? cb_implicit_anchor : NULL;

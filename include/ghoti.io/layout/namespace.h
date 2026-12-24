@@ -109,6 +109,7 @@
 #define GLAY_PropertyRole GHOTIIO_LAYOUT(GLAY_PropertyRole)
 #define GLAY_Pseudo GHOTIIO_LAYOUT(GLAY_Pseudo)
 #define GLAY_ContainingBlock GHOTIIO_LAYOUT(GLAY_ContainingBlock)
+#define GLAY_InFragment GHOTIIO_LAYOUT(GLAY_InFragment)
 #define GLAY_FragmentTable GHOTIIO_LAYOUT(GLAY_FragmentTable)
 #define GLAY_RememberedScroll GHOTIIO_LAYOUT(GLAY_RememberedScroll)
 #define GLAY_RememberedSize GHOTIIO_LAYOUT(GLAY_RememberedSize)

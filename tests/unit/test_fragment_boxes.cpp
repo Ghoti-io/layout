@@ -424,33 +424,120 @@ TEST(FragmentBoxes, AChangeOfOneBox) {
   }
 }
 
-// A styled tree may have no style for a pseudo-element that nothing is declared for: the text's is compared by itself.
-TEST(FragmentBoxes, TextIsComparedByItself) {
+// Without the callback for the styles of what is in fragment boxes, one whose contents have others than the element's have is refused for the caller.
+// Of a pseudo-element that nothing is declared for the tree may have none: the text's is compared by itself.
+TEST(FragmentBoxes, ATreeWithoutTheirStyles) {
   static const GLAY_StyledTree * of;
   Page p("<div id=a>a</div>", kBase + "#a::nth-fragment(1){color:red}");
   of = p.t();
-  GLAY_StyledTree bare = *of;
-  bare.style = [](void * user, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
-    if (pseudo == GLAY_PSEUDO_NONE) {
-      return of->style(user, n, pseudo, out, version, error);
+  for (const bool has : {false, true}) {
+    GLAY_StyledTree bare = *of;
+    bare.style = [](void * user, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
+      if (pseudo == GLAY_PSEUDO_NONE) {
+        return of->style(user, n, pseudo, out, version, error);
+      }
+      *out = nullptr;
+      *version = 0;
+      return GLAY_OK;
+    };
+    bare.fragments_alike = nullptr;
+    if (!has) {
+      bare.style_in_fragments = nullptr;
     }
-    *out = nullptr;
-    *version = 0;
-    return GLAY_OK;
+    GLAY_ContextOptions o = glay_context_options_default();
+    o.fonts = glay_test_fonts(true);
+    o.tree = &bare;
+    o.registry = registry();
+    GLAY_Context * c = nullptr;
+    ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
+    GLAY_Environment env = viewport();
+    GLAY_LayoutResult * res = nullptr;
+    GLAY_Error e{};
+    EXPECT_EQ(glay_context_layout(c, &env, &res, &e), has ? GLAY_OK : GLAY_ERR_UNSUPPORTED);
+    EXPECT_STREQ(e.field, has ? nullptr : "style_in_fragments");
+    glay_layout_result_unref(res);
+    glay_context_destroy(c);
+  }
+}
+
+// "Must inherit from the fragment box's style ... rather than directly from the element": what is in a box has the styles it has there, and goes
+// on in the next box with those it has in that one.
+TEST(FragmentBoxes, WhatIsInABoxInheritsFromIt) {
+  const std::string base = "#a{width:100px;height:20px}", big = "{font-size:20px;line-height:20px}";
+  const std::string first = base + "#a::nth-fragment(1)" + big, second = base + "#a::nth-fragment(2)" + big;
+  rows({{"", "A<br>B<br>C<br>D", "0,0 100x20 A| 0,20 100x20 B|C| 0,40 100x20 D|"},
+           {"", "<p>A</p><p>B<br><i>C</i></p><p>D</p>", "0,0 100x20 A| 0,20 100x20 B|C| 0,40 100x20 D|"},
+           // A line that goes on is as long as the letters of its box let it be.
+           {"", "AAAA BBBB CCCC DDDD", "0,0 100x20 AAAA| 0,20 100x20 BBBB CCCC|DDDD|"},
+           {"", "<p>AAAA <i>BBBB</i> <i>CCCC DDDD</i></p>", "0,0 100x20 AAAA| 0,20 100x20 BBBB CCCC|DDDD|"},
+           {"", "A", "0,0 100x20 A|"}}, first);
+  rows({{"", "A<br>B<br>C<br>D<br>E", "0,0 100x20 A|B| 0,20 100x20 C| 0,40 100x20 D|E|"}}, second);
+  // Any two that are alike show the same boxes of the content, others between them or not.
+  rows({{"", "A<br>B<br>C<br>D<br>E<br>F<br>G", "0,0 100x20 A| 0,20 100x20 B|C| 0,40 100x20 D| 0,60 100x20 E|F| 0,80 100x20 G|"}},
+      base + "#a::nth-fragment(odd)" + big);
+  // Three that differ.
+  rows({{"", "A<br>B<br>C<br>D<br>E<br>F<br>G<br>H", "0,0 100x20 A|B| 0,20 100x20 C| 0,40 100x20 D|E|F|G| 0,60 100x20 H|"}},
+      base + "#a::nth-fragment(2)" + big + "#a::nth-fragment(3){font-size:5px;line-height:5px}");
+  // The last takes the rest, and one that is not displayed holds nothing.
+  rows({{"", "A<br>B<br>C<br>D", "0,0 100x20 A|B| 0,20 100x40 C|D|"}},
+      base + "#a::nth-fragment(2){font-size:20px;line-height:20px;continue:normal;height:auto}");
+  rows({{"", "A<br>B<br>C<br>D", "0,0 100x20 A|B| 0,20 100x20 C|D|"}}, second + "#a::nth-fragment(2){display:none}");
+  rows({{"", "A<br>B", "0,0 100x20 A|B|"}}, first + "#a::nth-fragment(1){display:none}");
+  // What is not inherited goes to what asks for it.
+  const Seen r("<div id=a><p id=q>A<br>B<br>C</p></div>", base + "#a::nth-fragment(2){margin-left:7px} p{margin-left:inherit}");
+  EXPECT_EQ(r.of("q"), "0,0 100x20 A|B| 14,20 93x10 C|");
+}
+
+// "Styling inside fragments": a rule with `::nth-fragment()` before its subject is for what is in that box, however deep.
+TEST(FragmentBoxes, RulesForWhatIsInABox) {
+  const std::string base = "#a{width:100px;height:20px}", text = "<div id=a><section><p id=q>A<br>B<br>C<br>D<br>E</p></section></div>";
+  const auto q = [&](const std::string & css) { return Seen(text, base + css).of("q"); };
+  EXPECT_EQ(q("#a::nth-fragment(1) p{margin-left:5px}"), "5,0 95x20 A|B| 0,20 100x20 C|D| 0,40 100x10 E|");
+  EXPECT_EQ(q("#a::nth-fragment(2) p{margin-left:5px}"), "0,0 100x20 A|B| 5,20 95x20 C|D| 0,40 100x10 E|");
+  EXPECT_EQ(q("#a::nth-fragment(n+2) p{margin-left:5px}"), "0,0 100x20 A|B| 5,20 95x20 C|D| 5,40 95x10 E|");
+  EXPECT_EQ(q("#a::nth-fragment(2) section p{line-height:20px}"), "0,0 100x20 A|B| 0,20 100x20 C| 0,40 100x20 D|E|");
+  EXPECT_EQ(q("#a::nth-fragment(9) p{margin-left:5px}"), "0,0 100x20 A|B| 0,20 100x20 C|D| 0,40 100x10 E|");
+  // "The only CSS properties applied ... are those that apply to the ::first-letter pseudo-element".
+  EXPECT_EQ(q("#a::nth-fragment(2) p{display:none;width:9px;padding-left:5px}"), "0,0 100x20 A|B| 0,20 100x20 C|D| 0,40 100x10 E|");
+  // Its pseudo-elements too, and a `details` inherits through its slot.
+  EXPECT_EQ(Seen("<div id=a><p>A</p><p>B</p><p id=q>C</p></div>", base + "p::before{content:'x';float:left} #a::nth-fragment(2) p::before{margin-left:5px}")
+                .of("q", GLAY_PSEUDO_BEFORE), "5,20 10x10 x|");
+  rows({{"", "<details open><summary>A</summary>B<br>C<br>D</details>", "0,0 100x20 A| 0,20 100x20 B|C| 0,40 100x20 D|"}},
+      base + "summary{list-style:none} #a::nth-fragment(1) details{font-size:20px;line-height:20px}");
+}
+
+// Its lines are what they would be in a box of that style: their direction, their first line and what is on it, and white space in an element
+// without a box.
+TEST(FragmentBoxes, LinesInABoxOfAnotherStyle) {
+  const std::string base = "#a{width:100px;height:20px}", big = "#a::nth-fragment(2){font-size:20px;line-height:20px}";
+  const auto of = [&](const std::string & id, const std::string & body, const std::string & css) { return Seen("<div id=a>" + body + "</div>", base + css).of(id); };
+  EXPECT_EQ(of("b", "A<br>B<br><b id=b style='display:inline-block;width:1em'>C</b>", big), "0,20 20x20 C|");
+  EXPECT_EQ(of("b", "<p>A<br>B</p><p><b id=b style='display:inline-block;width:1em'>C</b></p>", "#a::nth-fragment(2){direction:rtl;text-align:left}"), "90,20 10x10 C|") << "from the right";
+  // The first line's style is made from the block's, which is that of the box it is in.
+  EXPECT_EQ(of("a", "<p>A<br>B</p><p>CCCC CCCC DD</p>", big + "p::first-line{font-size:.5em}"), "0,0 100x20 A|B| 0,20 100x20 CCCC CCCC| 0,40 100x20 DD|");
+  EXPECT_EQ(of("b", "A<br>B<br><u style='display:contents'><b id=b style='display:inline-block;width:1em'>C</b></u>", big), "0,20 20x20 C|");
+  EXPECT_EQ(of("b", "<p>A<br>B</p><b id=b style='float:right;width:1em'>C</b>", big), "80,20 20x20 C|");
+}
+
+// The content is counted once, whichever of its boxes are shown.
+TEST(FragmentBoxes, CountersInBoxesOfOtherStyles) {
+  const std::string base = "#a{width:100px;height:20px} #a::nth-fragment(1){font-size:20px;line-height:20px} p{counter-increment:k} p::before{content:counter(k)}";
+  const std::string three = "<div id=a><p></p><p></p><p></p></div><p id=z></p>";
+  const auto two = [&](const std::string & css, const std::string & body) {
+    const Seen r(body, base + css);
+    return r.of("a") + "/" + r.of("z");
   };
-  GLAY_ContextOptions o = glay_context_options_default();
-  o.fonts = glay_test_fonts(true);
-  o.tree = &bare;
-  o.registry = registry();
-  GLAY_Context * c = nullptr;
-  ASSERT_EQ(glay_context_create(&o, &c, nullptr), GLAY_OK);
-  GLAY_Environment env = viewport();
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error e{};
-  EXPECT_EQ(glay_context_layout(c, &env, &res, &e), GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(e.field, "a ::nth-fragment() whose style its contents inherit");
-  glay_layout_result_unref(res);
-  glay_context_destroy(c);
+  EXPECT_EQ(two("", three), "0,0 100x20 1| 0,20 100x20 2|3|/0,40 1280x10 1|") << "the first makes one, for its siblings";
+  EXPECT_EQ(two("body{counter-reset:k 4}", three), "0,0 100x20 5| 0,20 100x20 6|7|/0,40 1280x10 8|");
+  EXPECT_EQ(two("#a{counter-reset:k}", three), "0,0 100x20 1| 0,20 100x20 2|3|/0,40 1280x10 4|");
+  EXPECT_EQ(two("body{counter-reset:reversed(k)} p{counter-increment:k -1}", three), "0,0 100x20 4| 0,20 100x20 3|2|/0,40 1280x10 1|");
+  // Quotes are as deep as they are there.
+  EXPECT_EQ(two("p::before{content:open-quote} p{quotes:'a' 'b' 'c' 'd' 'e' 'f'}", three), "0,0 100x20 a| 0,20 100x20 c|e|/0,40 1280x10 e|");
+  // A list's numbers, and one that asks for text before the end of the walk.
+  EXPECT_EQ(of("a", "<p>A<br>B</p><p><b>CCCC CCCC DD</b></p>", "p::first-line{font-size:5px} #a::nth-fragment(2) b{font-size:20px;line-height:10px}"),
+      "0,0 100x20 A|B| 0,20 100x20 CCCC| 0,40 100x20 CCCC DD|") << "a line of it is 13px high";
+  EXPECT_EQ(of("a", "<p>A<br>B</p><p><u style='display:contents'>C  D</u></p>", "#a::nth-fragment(2){white-space:pre}"), "0,0 100x20 A|B| 0,20 100x20 C  D|");
+  EXPECT_EQ(Seen("<ol id=a><li>A<li>B<li>C</ol>", "ol{list-style-position:inside;padding:0;margin:0}" + base).of("a"), "0,0 100x20 1. A| 0,20 100x20 2. B|3. C|");
 }
 
 // A run-in goes into a block "that does not establish a new block formatting context" (CSS Display 3, 5), which a fragmentation container
@@ -684,6 +771,12 @@ TEST(FragmentBoxes, FlexAndGridContainers) {
   const Seen in("<div style='display:flex;width:200px;height:40px'><div id=a style='display:flex;height:auto'><p id=q>A</p></div></div>", "#a{width:100px}");
   EXPECT_EQ(in.of("a"), "0,0 100x40 A|");
   EXPECT_EQ(in.of("q"), "0,0 10x40 A|");
+  // That height is not taken for its own where the other is laid out anew.
+  Seen beside("<div style='display:flex'><div style='width:25%'>AAAA BBBB</div><div id=a style='display:flex;height:auto'><p id=q>A</p></div></div>", "#a{width:20px}");
+  for (const double width : {200, 400, 200}) {
+    beside.layout(width);
+    EXPECT_EQ(beside.of("q"), width > 200 ? "100,0 10x10 A|" : "50,0 10x20 A|") << width;
+  }
   // The content of a fieldset is one, and its legend is not in that.
   const Seen set("<fieldset id=a style='display:flex;flex-direction:column;margin:0;padding:0;border:0'><legend id=l style='padding:0'>L</legend>" + three + "</fieldset>", "#a{width:100px;height:30px}");
   EXPECT_EQ(set.of("l"), "0,0 10x10 L|");
@@ -700,23 +793,36 @@ TEST(FragmentBoxes, WhatIsRefused) {
     }
     return all;
   };
-  const std::string inherits = "a ::nth-fragment() whose style its contents inherit (7.Z1b);";
   EXPECT_EQ(refused("#a{display:grid;position:relative} #a > *{position:absolute}"),
       "a positioned child of a grid container whose fragment boxes contain it (7.Z1b);");
   EXPECT_EQ(refused(""), "");
   EXPECT_EQ(refused("#a::nth-fragment(1){background:red;margin:3px}"), "");
-  EXPECT_EQ(refused("#a::nth-fragment(1){color:red}"), inherits);
-  EXPECT_EQ(refused("#a::nth-fragment(1){font-size:12px}"), inherits);
-  EXPECT_EQ(refused("#a::nth-fragment(1){direction:rtl}"), inherits);
-  EXPECT_EQ(refused("#a::nth-fragment(2){color:red}"), "") << "there is no second";
-  // Text alone, and no text.
-  for (const char * set : {"color:red", "direction:rtl", "writing-mode:vertical-rl", "text-orientation:upright"}) {
-    EXPECT_EQ(refused("#a::nth-fragment(1){" + std::string(set) + "}", "<div id=a>a</div>"), inherits) << set;
+  // A box whose contents have other styles goes on with the same content, where that is known to be the same.
+  const std::string high = "#a{height:10px;width:100px} #a::nth-fragment(2){color:red}", three = "a<br>b<br>c";
+  const auto in = [&](const std::string & css, const std::string & body) { return refused(high + css, "<div id=a>" + body + "</div>"); };
+  EXPECT_EQ(in("", three), "");
+  const std::string other = "contents with other boxes, or lines of other text, in a fragment box than in the one before it (7.Z1b);";
+  EXPECT_EQ(in("#a::nth-fragment(2){white-space:pre}", three), other);
+  EXPECT_EQ(in("#a::nth-fragment(2){text-transform:uppercase}", three), other);
+  EXPECT_EQ(in("#a::nth-fragment(2){direction:rtl}", three), other);
+  EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<i>x</i>" + three), other);
+  EXPECT_EQ(in("#a::nth-fragment(2) h1{float:left}", "<h1></h1><p>a</p><p>b</p>"), other);
+  EXPECT_EQ(in("#a::nth-fragment(2) i{float:left}", "<p>a</p><p><i>b</i></p>"), "") << "it is after what is taken";
+  EXPECT_EQ(in("#a::nth-fragment(2){text-transform:uppercase}", "<p>a</p><p>b</p>"), "") << "a line that begins there";
+  const std::string kept = "a flex, grid or table container, or a positioned box, that goes on in a fragment box whose contents have other styles (7.Z1b);";
+  for (const char * display : {"flex", "grid", "table"}) {
+    const std::string box = "<div style='display:" + std::string(display) + "'>";
+    EXPECT_EQ(in("", box + three + "</div>"), kept) << display;
+    EXPECT_EQ(in("", "<p>a</p>" + box + "b</div>"), "") << display;
   }
-  EXPECT_EQ(refused("#a::nth-fragment(1){margin:3px} i{margin:inherit}"), inherits);
-  EXPECT_EQ(refused("#a::nth-fragment(1){margin:3px} #a::before{content:'x';margin:inherit}"), inherits);
-  EXPECT_EQ(refused("#a::nth-fragment(1) i{color:red}"), "::nth-fragment() before the subject of a selector (7.Z1b);");
-  EXPECT_EQ(refused("#a::nth-fragment(2) i{color:red}"), "");
+  EXPECT_EQ(in("", "<div style='position:relative'><div style='position:absolute'>" + three + "</div></div>"), kept);
+  const std::string flows = "a named flow, a region or fragment boxes in fragment boxes whose contents have other styles (7.Z1b);";
+  EXPECT_EQ(in("p{continue:fragments}", "<p>a</p><p>b</p>"), flows);
+  EXPECT_EQ(in("u{flow-into:x} #z{flow-from:x}", "<u>a</u><p>b</p><p>c</p></div><div id=z>"), flows);
+  const std::string one = "position options or the top layer in fragment boxes whose contents have other styles (7.Z1b);";
+  EXPECT_EQ(in("p{container-type:inline-size}", "<p>a</p><p>b</p>"), "");
+  EXPECT_NE(refused("#a::nth-fragment(1){color:red} i{position:absolute;position-try-fallbacks:flip-block}").find(one), std::string::npos);
+  EXPECT_EQ(refused("#a::nth-fragment(1){writing-mode:vertical-rl}"), "");
   const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1b);";
   EXPECT_EQ(refused("html{continue:fragments} #a{continue:normal}"), "continue: fragments on the root (7.Z1b);");
   EXPECT_EQ(refused("#a{continue:normal;overflow:scroll;height:9px} #a::scroll-button(down){content:'x';display:block;continue:fragments}"), scrolls);

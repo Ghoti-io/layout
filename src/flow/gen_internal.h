@@ -189,6 +189,8 @@ struct GLAY_Context {
   GLAY_Node fragment_node;
   uint64_t fragment_number;
   bool fragment_last; /* its style makes it the last */
+  GLAY_GenWithin * within; /* styles are asked for in it (gen_within.h); NULL: what is made is in none whose contents have styles of their own */
+  bool walked_again; /* the walk is in the content of an element for boxes of it after the first (GLAY_NamedFlow::trees) */
   GLAY_Mode run_mode; /* an anonymous item that holds blocks (Frame::run): an item is an independent formatting context */
   GLAY_Mode run_flex_mode, run_grid_mode; /* the content of a flex or grid container that fragment boxes divide */
   GLAY_LangTable langs;
@@ -458,6 +460,10 @@ typedef struct GenPending {
   size_t runin_count, runin_cap, runin_frame;
   GLAY_Node runin_target;
   GLAY_Pseudo runin_target_pseudo;
+  /* Where the flow is of fragment boxes: what the context is `within` outside it, and the counters to go back to. */
+  bool of_boxes;
+  GLAY_GenWithin * within;
+  GLAY_CounterMark * mark;
 } GenPending;
 
 typedef struct Frame {

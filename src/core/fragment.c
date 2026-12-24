@@ -442,6 +442,65 @@ GLAY_Result glay__break_token_renew(const GLAY_BreakToken * token, GLAY_BreakTok
   return GLAY_OK;
 }
 
+GLAY_Result glay__break_token_move(const GLAY_BreakToken * token, GLAY_TokenMove move, void * user, GLAY_BreakToken ** out, GLAY_Error * error) {
+  /* The copies whose children are still the old ones, with the box each was of. */
+  typedef struct Moved {
+    GLAY_BreakToken * copy;
+    const GLAY_Box * was;
+  } Moved;
+  const GLAY_Allocator * a = token->allocator;
+  GLAY_BreakToken * top = token_copy(token);
+  Moved * todo = NULL;
+  size_t count = 0, cap = 0;
+  bool oom = !top;
+  *out = NULL;
+  if (top && (top->box = move(user, token, NULL, NULL, top->data)) != NULL) {
+    top->serial = glay__box_serial(top->box);
+    if ((oom = !(todo = (Moved *)a->malloc_fn(a->ctx, 16 * sizeof *todo))) == false) {
+      cap = 16;
+      todo[count++] = (Moved){top, token->box};
+    }
+  }
+  else {
+    glay_break_token_unref(top);
+    top = NULL;
+  }
+  while (count && top && !oom) {
+    const Moved t = todo[--count];
+    for (size_t i = 0; i < t.copy->child_count && top; i++) {
+      const GLAY_BreakToken * old = t.copy->children[i];
+      GLAY_BreakToken * c = token_copy(old);
+      const GLAY_Box * box = c ? move(user, old, t.was, t.copy->box, c->data) : NULL;
+      if (box && count == cap) {
+        Moved * grown = cap > SIZE_MAX / sizeof *grown / 2 ? NULL : (Moved *)a->realloc_fn(a->ctx, todo, cap * 2 * sizeof *grown);
+        cap = grown ? cap * 2 : cap;
+        todo = grown ? grown : todo;
+        oom = !grown;
+      }
+      oom = oom || !c;
+      if (!box || oom) {
+        glay_break_token_unref(c);
+        glay_break_token_unref(top);
+        top = NULL;
+        break;
+      }
+      todo[count++] = (Moved){c, old->box};
+      c->box = box;
+      c->serial = glay__box_serial(box);
+      t.copy->children[i] = c;
+      glay_break_token_unref((GLAY_BreakToken *)glay__mutable(old));
+    }
+  }
+  a->free_fn(a->ctx, todo);
+  if (oom) {
+    glay_break_token_unref(top);
+    fail(error, GLAY_ERR_OOM, "Out of memory making a break token", NULL);
+    return GLAY_ERR_OOM;
+  }
+  *out = top;
+  return GLAY_OK;
+}
+
 /* ---- fragment ---- */
 
 typedef struct Child {

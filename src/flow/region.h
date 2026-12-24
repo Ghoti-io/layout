@@ -64,6 +64,7 @@ typedef struct GLAY_RegionRecord {
   GLAY_NamedFlow * flow; ///< Which it shows.
   bool first;         ///< Of its chain.
   uint64_t number;    ///< A fragment box's, from 1.
+  size_t tree;        ///< Which of the flow's boxes it shows (GLAY_NamedFlow::trees); SIZE_MAX: there is one root.
   /* What the layout of its box found. */
   bool seen;          ///< It has a fragment.
   bool placed;        ///< It has one that does not only say that the box begins in the next fragmentainer.
@@ -83,6 +84,10 @@ typedef struct GLAY_RegionRecord {
   /* What the layout of its flow found. */
   GLAY_RegionRoom asked; ///< With what `held` was laid out,
   GLAY_RegionAround * told; ///< and with what round it.
+  const GLAY_Box * shown; ///< The root whose boxes it shows,
+  GLAY_BreakToken * begins; ///< and where in them, a reference; NULL: at the start.
+  const GLAY_BreakToken * met; ///< That, as the fragment before it says it: GLAY_Feed holds it.
+  uint8_t lost;       ///< GLAY_TokenLost: where it goes on has no place in its own boxes, so that it shows those of the one before it.
   bool open;          ///< It had no end; then
   GLAY_ConstraintSpace space; ///< the flow was laid out in this, but for what was round it.
   bool unsettled;     ///< No layout has it where the flow was laid out for.
@@ -114,6 +119,8 @@ const GLAY_Box * glay__region_flex(const GLAY_Box * box);
 bool glay__region_clamped(const GLAY_Box * box);
 /** Whether `child` is a child of the grid container that `box` is a fragment box of. */
 bool glay__region_grid_child(const GLAY_Box * box, const GLAY_Box * child);
+/** What styles are asked for in for what is in `root`, the root of a flow whose glay__box_set_around() was called: NULL for nothing. */
+GLAY_GenWithin * glay__region_within(const GLAY_Box * root);
 void glay__region_records_free(const GLAY_Allocator * allocator, GLAY_NamedFlow * flow);
 
 /** Lay the box tree out, and the named flows in it. Each flow is laid out at most four times, however deep regions are in other flows.

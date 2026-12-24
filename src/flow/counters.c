@@ -77,6 +77,8 @@ typedef struct Instance {
   uint64_t born; /* how many counters were instantiated before it, and it (a style containment boundary compares) */
   uint64_t from, to; /* the sequence numbers it came into scope and went out of it at; `to` 0: it did not */
   bool implicit;  /* instantiated by counter-increment or counter-set finding none (4.4.2), not by counter-reset */
+  size_t of;      /* it stands for this one, before it in the list, from that one's value after `of_ops` operations (glay__counters_again_from()); */
+  size_t of_ops;  /* else SIZE_MAX */
 } Instance;
 
 typedef struct Op {
@@ -164,6 +166,7 @@ struct GLAY_Counters {
      at the end (`unsure`): the generation is done again (`again`), with each counter's starting value from this one
      (`known`, by the order the counters were instantiated in, which the same tree and styles give again). */
   bool unsure, again;
+  bool forked; /* some counter stands for another */
   int64_t * known;
   size_t known_count;
   GLAY_CounterRefFn refs; /* what cross-references show, asked with `refs_user`; NULL: nothing */
@@ -256,7 +259,7 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   c->bound_count = 0;
   c->note = c->notes = false;
   c->inst_count = c->op_count = c->scope_count = c->snap_count = c->piece_count = c->target_count = 0;
-  c->unsure = false;
+  c->unsure = c->forked = false;
   if (c->again) {
     c->again = false; /* the second generation: `known` holds the first's starting values */
   }
@@ -270,6 +273,91 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
 void glay__counters_refs(GLAY_Counters * c, GLAY_CounterRefFn fn, void * user) {
   c->refs = fn;
   c->refs_user = user;
+}
+
+/* ---- content that is walked again ---- */
+
+typedef struct Open {
+  Scope scope;
+  size_t ops; /* of the counter, then */
+} Open;
+
+/* What of the counters is of where the walk is. */
+typedef struct Stand {
+  Open * open;
+  size_t open_count;
+  uint64_t quote_depth;
+} Stand;
+
+struct GLAY_CounterMark {
+  Stand then; /* at the mark */
+  Stand now;  /* and where the walk was before it went back there */
+};
+
+static GLAY_Result stand_take(const GLAY_Counters * c, Stand * s, GLAY_Error * error) {
+  s->open_count = c->scope_count;
+  s->quote_depth = c->quote_depth;
+  if (c->scope_count && !(s->open = (Open *)c->a->calloc_fn(c->a->ctx, c->scope_count, sizeof *s->open))) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping the counters in scope", NULL);
+  }
+  for (size_t i = 0; i < c->scope_count; i++) {
+    s->open[i] = (Open){c->scope[i], c->inst[c->scope[i].inst].ops};
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__counters_mark(const GLAY_Counters * c, GLAY_CounterMark ** out, GLAY_Error * error) {
+  GLAY_CounterMark * m = (GLAY_CounterMark *)c->a->calloc_fn(c->a->ctx, 1, sizeof *m);
+  if (!m) {
+    return fail(error, GLAY_ERR_OOM, "Out of memory keeping the counters in scope", NULL);
+  }
+  *out = m; /* (freed with what it is kept in) */
+  return stand_take(c, &m->then, error);
+}
+
+void glay__counters_mark_free(const GLAY_Allocator * a, GLAY_CounterMark * m) {
+  if (m) {
+    a->free_fn(a->ctx, m->then.open);
+    a->free_fn(a->ctx, m->now.open);
+    a->free_fn(a->ctx, m);
+  }
+}
+
+GLAY_Result glay__counters_again_from(GLAY_Counters * c, GLAY_CounterMark * m, GLAY_Error * error) {
+  GLAY_Result r = stand_take(c, &m->now, error);
+  c->scope_count = 0;
+  for (size_t i = 0; r == GLAY_OK && i < m->then.open_count; i++) {
+    const Open * at = &m->then.open[i];
+    GROW(c, inst, inst_count, inst_cap);
+    GROW(c, scope, scope_count, scope_cap);
+    Instance * in = &c->inst[c->inst_count];
+    *in = c->inst[at->scope.inst];
+    in->of = at->scope.inst;
+    in->of_ops = at->ops;
+    in->ops = 0;
+    in->from = c->seq;
+    in->to = 0;
+    c->scope[c->scope_count] = at->scope;
+    c->scope[c->scope_count++].inst = c->inst_count++;
+  }
+  c->quote_depth = m->then.quote_depth;
+  c->forked = true;
+  return r;
+}
+
+void glay__counters_back(GLAY_Counters * c, GLAY_CounterMark * m) {
+  c->seq++;
+  for (size_t i = 0; i < c->scope_count; i++) {
+    c->inst[c->scope[i].inst].to = c->seq;
+  }
+  /* (There was room for them.) */
+  for (size_t i = 0; i < m->now.open_count; i++) {
+    c->scope[i] = m->now.open[i].scope;
+  }
+  c->scope_count = m->now.open_count;
+  c->quote_depth = m->now.quote_depth;
+  c->a->free_fn(c->a->ctx, m->now.open);
+  memset(&m->now, 0, sizeof m->now);
 }
 
 uint64_t glay__counters_now(const GLAY_Counters * c) {
@@ -420,6 +508,8 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
   c->inst[c->inst_count].from = c->seq;
   c->inst[c->inst_count].to = 0;
   c->inst[c->inst_count].implicit = false;
+  c->inst[c->inst_count].of = SIZE_MAX;
+  c->inst[c->inst_count].of_ops = 0;
   c->scope[c->scope_count].inst = c->inst_count;
   c->scope[c->scope_count].depth = c->depth;
   c->scope[c->scope_count].closed = false;
@@ -1439,7 +1529,14 @@ static bool value_now(const GLAY_Counters * c, const Snap * sn, int64_t * out) {
     return true;
   }
   in = &c->inst[sn->inst];
-  if (in->has_initial) {
+  if (in->of != SIZE_MAX) {
+    /* (That one stands for none itself but in fragment boxes in fragment boxes, so this is as deep as they are.) */
+    const Snap of = {in->of, in->of_ops, 0};
+    if (!value_now(c, &of, &v)) {
+      return false;
+    }
+  }
+  else if (in->has_initial) {
     v = in->initial;
   }
   else if (sn->inst < c->known_count) {
@@ -1571,7 +1668,8 @@ GLAY_Result glay__counters_finish(GLAY_Counters * c, GLAY_CounterImagesFn images
   }
   for (size_t i = 0; i < c->inst_count; i++) {
     const Instance * in = &c->inst[i];
-    int64_t v = in->has_initial ? in->initial : computed_initial(c, &order[offset[i]], in->ops);
+    int64_t v = in->of != SIZE_MAX ? values[offset[in->of] + in->of + in->of_ops]
+        : in->has_initial          ? in->initial : computed_initial(c, &order[offset[i]], in->ops);
     int64_t * out = &values[offset[i] + i];
     out[0] = v;
     for (size_t k = 0; k < in->ops; k++) {
@@ -1731,10 +1829,16 @@ GLAY_Result glay__counters_page(GLAY_Counters * c, const GLAY_FlowProps * props,
 }
 
 /* The operations of counter `inst` up to `at`, replayed from its starting value. */
-static GLAY_Result replay(const GLAY_Counters * c, size_t inst, uint64_t at, int64_t * out, GLAY_Error * error) {
+static GLAY_Result replay(const GLAY_Counters * c, size_t inst, uint64_t at, size_t most, int64_t * out, GLAY_Error * error) {
   const Instance * in = &c->inst[inst];
   int64_t v = in->initial;
-  if (!in->has_initial) {
+  if (in->of != SIZE_MAX) {
+    const GLAY_Result r = replay(c, in->of, UINT64_MAX, in->of_ops, &v, error); /* (as deep as fragment boxes are in one another) */
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  else if (!in->has_initial) {
     size_t * order = (size_t *)c->a->malloc_fn(c->a->ctx, (in->ops + 1) * sizeof *order), n = 0;
     if (!order) {
       return fail(error, GLAY_ERR_OOM, "Out of memory resolving counters", NULL);
@@ -1747,8 +1851,9 @@ static GLAY_Result replay(const GLAY_Counters * c, size_t inst, uint64_t at, int
     v = computed_initial(c, order, n);
     c->a->free_fn(c->a->ctx, order);
   }
-  for (size_t i = 0; i < c->op_count && c->ops[i].seq <= at; i++) {
+  for (size_t i = 0; i < c->op_count && c->ops[i].seq <= at && most; i++) {
     if (c->ops[i].inst == inst) {
+      most--;
       v = c->ops[i].set ? clamp32(c->ops[i].amount) : clamp32(v + c->ops[i].amount);
     }
   }
@@ -1766,12 +1871,19 @@ GLAY_Result glay__counters_at(const GLAY_Counters * c, uint64_t at, const char *
     if ((name && (in->name_length != length || (length && memcmp(in->name, name, length) != 0))) || in->from > at || (in->to && in->to <= at)) {
       continue;
     }
+    bool stood_for = false;
+    for (size_t k = i + 1; k < c->inst_count && !stood_for && c->forked; k++) {
+      stood_for = c->inst[k].of == i && c->inst[k].from <= at && (!c->inst[k].to || c->inst[k].to > at);
+    }
+    if (stood_for) {
+      continue;
+    }
     last = i;
-    if (!innermost_only && (r = replay(c, i, at, &v, error)) == GLAY_OK) {
+    if (!innermost_only && (r = replay(c, i, at, SIZE_MAX, &v, error)) == GLAY_OK) {
       r = fn(user, in->name, in->name_length, v, error);
     }
   }
-  if (innermost_only && last != SIZE_MAX && (r = replay(c, last, at, &v, error)) == GLAY_OK) {
+  if (innermost_only && last != SIZE_MAX && (r = replay(c, last, at, SIZE_MAX, &v, error)) == GLAY_OK) {
     r = fn(user, name, length, v, error);
   }
   return r;
@@ -1785,7 +1897,7 @@ GLAY_Result glay__counters_values(const GLAY_Counters * c, bool seeds, GLAY_Coun
     if (seeds ? in->from != 0 : innermost(c, in->name, in->name_length) == SIZE_MAX || c->scope[innermost(c, in->name, in->name_length)].inst != i) {
       continue;
     }
-    if ((r = replay(c, i, c->seq, &v, error)) == GLAY_OK) {
+    if ((r = replay(c, i, c->seq, SIZE_MAX, &v, error)) == GLAY_OK) {
       r = fn(user, in->name, in->name_length, v, error);
     }
   }
