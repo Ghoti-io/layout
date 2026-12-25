@@ -47,7 +47,9 @@ inline void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy, std::map<co
     bool c = false;
     EXPECT_EQ(glay_logical_to_physical(flow, horizontal ? own.inline_size : own.block_size,
                   horizontal ? own.block_size : own.inline_size, &lr, &pr, &c), GLAY_OK);
-    const Rect r{ox + glay_unit_to_raw(pr.x), oy + glay_unit_to_raw(pr.y), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
+    // Clamped heights are as large as the unit has them: the sum is taken wide, so that it wraps and does not overflow.
+    const auto at = [](int32_t o, int32_t d) { return static_cast<int32_t>(static_cast<int64_t>(o) + d); };
+    const Rect r{at(ox, glay_unit_to_raw(pr.x)), at(oy, glay_unit_to_raw(pr.y)), glay_unit_to_raw(pr.width), glay_unit_to_raw(pr.height)};
     if (const GLAY_Box * b = glay_fragment_box(k); b && glay_box_node(b) && glay_box_pseudo(b) == GLAY_PSEUDO_NONE) {
       out.emplace(glay_box_node(b), r); // a table's wrapper, which is before its grid
     }
