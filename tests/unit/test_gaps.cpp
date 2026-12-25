@@ -238,6 +238,16 @@ TEST(Gaps, GridLanesASpanningItemsOwnJunction) {
   EXPECT_EQ(f.col(0), "60+20 along 0+200 0-0>. 40-60>. | 2:7 3:0");
 }
 
+// A spanning item whose margin box is less than nothing leaves its junction nothing to cross: the junction is taken
+// twice, with a crossed segment of no length between, and reaches from the gap before the item to the gap after its
+// margin box, which ends above where it starts.
+TEST(Gaps, GridLanesASpanningItemOfNegativeMargin) {
+  GapPage f("<div id=g class=g style='display:grid-lanes;width:140px;column-gap:20px;row-gap:20px;"
+            "grid-template-columns:60px 60px'><div style='height:40px'></div><div style='height:40px'></div>"
+            "<div style='grid-column:1/-1;height:20px;margin-bottom:-30px'></div><div style='height:40px'></div><div style='height:40px'></div></div>");
+  EXPECT_EQ(f.col(0), "60+20 along 0+110 40-70>0 40-70>0 | 1:6 2:7 3:6");
+}
+
 // Two items in the first lane, 20 px apart, beside one of 100 px: the lanes' own gutter does not part where both have one.
 TEST(Gaps, GridLanesAGutterDoesNotPartTheSides) {
   GapPage f("<div id=g class=g style='display:grid-lanes;width:140px;grid-template-columns:60px 60px'>"

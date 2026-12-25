@@ -928,8 +928,11 @@ GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocat
     to->end = live[g->areas[i].end[x]];
     to->at = glay_unit_add(origin[s], glay_unit_add(shift, glay_unit_from_raw(it->lane_at, &clamped), &clamped), &clamped);
     to->margin.start = glay_unit_add(origin[s], glay_unit_sub(offset[s], it->margin[2 * s], &clamped), &clamped);
-    to->margin.end = glay_unit_add(to->margin.start,
-        glay_unit_from_raw(it->lane_size + (it->lane_fill ? it->lane_free : 0), &clamped), &clamped);
+    /* (where negative margins leave less than nothing, the end lies before the start) */
+    const GLAY_Unit outer = it->lane_fill ? glay_unit_from_raw(it->lane_size + it->lane_free, &clamped)
+                                          : glay_unit_add(it->lane_box[s],
+                                                glay_unit_add(it->margin[2 * s], it->margin[2 * s + 1], &clamped), &clamped);
+    to->margin.end = glay_unit_add(to->margin.start, outer, &clamped);
     const GLAY_Unit ax = glay_unit_add(origin[x], offset[x], &clamped), al = glay_unit_add(origin[s], offset[s], &clamped);
     to->across = (GLAY_GapSpan){ax, glay_unit_add(ax, it->lane_box[x], &clamped)};
     to->along = (GLAY_GapSpan){al, glay_unit_add(al, it->lane_box[s], &clamped)};

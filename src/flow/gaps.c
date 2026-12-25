@@ -331,6 +331,11 @@ static void lane_junction(LaneGap * g, GLAY_Unit start, GLAY_Unit end, GLAY_GapS
   }
 }
 
+/* Whether junction `i` of `g` and the one after it are one place, taken twice. */
+static bool twice(const LaneGap * g, size_t i) {
+  return i + 1 < g->met_count && glay_unit_cmp(g->met[i].start, g->met[i + 1].start) == 0;
+}
+
 /* Gather gap `t`, between tracks `t` and `t + 1`. `base[u]` is the first stacking gap of track `u`. */
 static void lane_gap_of(LaneGap * g, size_t t, const LaneEntry * entries, const size_t * first, const size_t * base,
     const GLAY_LaneItem * items, const GLAY_GapSpan * sides, GLAY_GapSpan range, GLAY_Unit gap) {
@@ -374,6 +379,23 @@ static void lane_gap_of(LaneGap * g, size_t t, const LaneEntry * entries, const 
     }
     g->met_count = out + 1;
   }
+  /* A spanning item whose margin box is nothing or less (a negative margin) has its two junctions in one, with no
+     segment for the item to cross: the junction is two, of one place, and the empty segment between them is crossed. */
+  for (size_t k = first[t]; k < first[t + 1]; k++) {
+    const GLAY_LaneItem * it = &items[entries[k].item];
+    if (it->start > t || it->end <= t + 1 || glay_unit_cmp(it->margin.end, it->margin.start) > 0) {
+      continue;
+    }
+    for (size_t i = 0; i < g->met_count; i++) {
+      if (glay_unit_cmp(g->met[i].start, it->margin.start) <= 0 && glay_unit_cmp(g->met[i].end, it->margin.start) >= 0) {
+        if (!twice(g, i) && !(i && twice(g, i - 1))) {
+          memmove(&g->met[i + 1], &g->met[i], (g->met_count - i) * sizeof *g->met);
+          g->met_count++;
+        }
+        break;
+      }
+    }
+  }
   g->gutter_count = joined(g->gutters, g->gutter_count);
   g->over_count = joined(g->over, g->over_count);
   g->side_count[0] = joined(g->side[0], g->side_count[0]);
@@ -408,7 +430,7 @@ static size_t lane_runs(const LaneGap * g, GLAY_GapSpan range, GLAY_GapRun * run
       from = g->met[0].end;
       to = g->met_count > 1 ? g->met[1].start : range.end;
     }
-    if (lies(g->over, g->over_count, &c, from, to)) {
+    if ((s && s < g->met_count && twice(g, s - 1)) || lies(g->over, g->over_count, &c, from, to)) {
       flags = (unsigned)GLAY_GAP_CROSSED | GLAY_GAP_BEFORE | GLAY_GAP_AFTER;
     }
     else {
@@ -477,12 +499,12 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
     base[t] = within;
     within += here ? here - 1 : 0;
   }
-  /* A gap of the grid axis is beside two tracks, and an item of them gives it at most three junctions. */
+  /* A gap of the grid axis is beside two tracks, and an item of them gives it at most four junctions. */
   for (size_t t = 0; t < grid_gaps; t++) {
     const size_t n = first[t + 2] - first[t];
     most = n > most ? n : most;
   }
-  if (most && (!(met = (GLAY_GapJunction *)a->malloc_fn(a->ctx, most * 3 * sizeof *met)) ||
+  if (most && (!(met = (GLAY_GapJunction *)a->malloc_fn(a->ctx, most * 4 * sizeof *met)) ||
                   !(scratch = (GLAY_GapStretch *)a->malloc_fn(a->ctx, most * 8 * sizeof *scratch)))) {
     goto oom;
   }
