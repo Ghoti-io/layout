@@ -38,6 +38,8 @@
 
 #include "flow_internal.h"
 #include "outline.h"
+#include "shape_outside.h"
+#include "../style/length_internal.h"
 
 #include <string.h>
 
@@ -447,6 +449,33 @@ typedef struct Ray {
   bool contain;
 } Ray;
 
+/* `offset-distance` along a path of length `basis`. It is a place on a path and not a box's size, so a length keeps its fraction
+   and is not cut to a layout unit. One past a layout unit's range is taken as the range's end and flagged, as everywhere. */
+static GLAY_Result offset_length(const GMARK_CSS_Value * v, double basis, double zoom, double * out, bool * clamped,
+    GLAY_Error * error) {
+  if (glay__outline_is_number(v) && v->kind != GMARK_CSS_VAL_PERCENTAGE &&
+      !(v->kind == GMARK_CSS_VAL_FUNCTION && (v->flags & GMARK_CSS_VFLAG_MATH_PERCENT) != 0)) {
+    GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+    GLAY_Result r = glay__length_px(v, NULL, zoom, out, &kind, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    if (kind == GLAY_LENGTH_RESOLVED && *out == *out) {
+      GLAY_Unit u;
+      bool cut = false;
+      if (!glay_unit_from_px(*out, &u, &cut)) {
+        return glay__outline_length(v, basis, zoom, out, clamped, "offset-path", error);
+      }
+      if (cut) {
+        *clamped = true;
+        *out = glay__outline_px(u);
+      }
+      return GLAY_OK;
+    }
+  }
+  return glay__outline_length(v, basis, zoom, out, clamped, "offset-path", error);
+}
+
 static GLAY_Result read_ray(const GLAY_OutlineFrame * at, const GMARK_CSS_Value * fn, Ray * ray, GLAY_Error * error) {
   const GMARK_CSS_Value * v;
   const GMARK_CSS_Value * size = NULL;
@@ -624,7 +653,7 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
     total = ray.length;
     unbounded = !ray.contain;
     v = gmark_css_computed_root(style, props->offset_distance);
-    if ((r = glay__outline_length(v, total, zoom, &d, clamped, "offset-path", error)) != GLAY_OK) {
+    if ((r = offset_length(v, total, zoom, &d, clamped, error)) != GLAY_OK) {
       return r;
     }
     if (!unbounded) {
@@ -672,7 +701,17 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
           }
         }
       }
-      r = glay__outline_rounded_rect(&p, at.rb.x, at.rb.y, at.rb.x + at.rb.w, at.rb.y + at.rb.h, radii, error);
+      {
+        /* The corners as `corner-shape` shapes them (CSS Borders 4, "corner-shape"). */
+        double k[4];
+        GLAY_Result shaped_result = GLAY_OK;
+        if (frame->style && glay__shape_corners_shaped(&props->shape, frame->style, radii, k, &shaped_result, error)) {
+          r = glay__shape_box_outline(&p, &at.rb, radii, k, error);
+        }
+        else if ((r = shaped_result) == GLAY_OK) {
+          r = glay__outline_rounded_rect(&p, at.rb.x, at.rb.y, at.rb.x + at.rb.w, at.rb.y + at.rb.h, radii, error);
+        }
+      }
     }
     else {
       GLAY_OutlineFrame own = at;
@@ -694,7 +733,7 @@ static GLAY_Result offset_matrix(const GLAY_MotionFrame * frame, GLAY_Node eleme
     memset(&tol, 0, sizeof tol);
     total = measure(&p, &tol);
     v = gmark_css_computed_root(style, props->offset_distance);
-    if ((r = glay__outline_length(v, total, zoom, &d, clamped, "offset-path", error)) != GLAY_OK) {
+    if ((r = offset_length(v, total, zoom, &d, clamped, error)) != GLAY_OK) {
       glay__outline_free(&p);
       return r;
     }

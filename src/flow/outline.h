@@ -154,6 +154,11 @@ void glay__outline_arc_point(const GLAY_OutlineSeg * s, double t, double * x, do
 GLAY_Result glay__outline_path_data(
     GLAY_Outline * p, const char * s, size_t n, double ox, double oy, double zoom, GLAY_Error * error);
 
+/** Start a subpath at (x, y); add a line to (x, y); close the subpath. */
+void glay__outline_move_to(GLAY_Outline * p, double x, double y);
+GLAY_Result glay__outline_line_to(GLAY_Outline * p, double x, double y, GLAY_Error * error);
+GLAY_Result glay__outline_close(GLAY_Outline * p, GLAY_Error * error);
+
 /** Add a rectangle's outline, its corners rounded by radii[corner][axis] (top-left, top-right, bottom-right, bottom-left;
     horizontal, vertical), which are reduced so that they do not overlap. */
 GLAY_Result glay__outline_rounded_rect(

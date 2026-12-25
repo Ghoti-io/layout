@@ -774,6 +774,18 @@ static GLAY_Result radial_shape(
       glay__outline_bounded(gmath_fabs(ry), at->clamped), error);
 }
 
+void glay__outline_move_to(GLAY_Outline * p, double x, double y) {
+  path_move(p, x, y);
+}
+
+GLAY_Result glay__outline_line_to(GLAY_Outline * p, double x, double y, GLAY_Error * error) {
+  return path_line(p, x, y, error);
+}
+
+GLAY_Result glay__outline_close(GLAY_Outline * p, GLAY_Error * error) {
+  return path_close(p, error);
+}
+
 /* A rectangle's outline, its corners rounded by radii[corner][axis] (top-left, top-right, bottom-right, bottom-left;
    horizontal, vertical) reduced as CSS Backgrounds 3, 5.5 "Overlapping Curves" reduces a border's: from the left end
    of the top straight edge, right of its rounded corner, clockwise, then a segment-completing close. A corner with

@@ -4784,7 +4784,8 @@ is no shape, which no grammar allows but a caller's own style can hold (an
 `at` is omitted takes the offset starting position when `offset-position`
 gives one, else its own default. A `<coord-box>` alone is `inset(0 round X)`
 on that box, X the `border-radius` of the element establishing the containing
-block (none for an anonymous box or the initial containing block). A `url()`
+block (none for an anonymous box or the initial containing block), its corners as
+that element's `corner-shape` shapes them. A `url()`
 is "the referenced element's equivalent path": the styled tree's `url_shape`
 gives it, in the reference box's coordinates and before `zoom`, its percentages
 of that box (markup's `gmark_cssom_document_svg_shape()` for a markup tree), or

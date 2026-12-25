@@ -667,6 +667,25 @@ TEST(Motion, AShapeThatChangesMovesTheBox) {
   EXPECT_EQ(at(l2, p.el("#b")), (P{40, 50}));
 }
 
+// A <coord-box> alone follows the corner-shape of the containing block's corners (CSS Borders 4, the border contour path):
+// the border box is 420 by 420, its radii 105. Along a bevel 273.63961 = 210 of the top side and 45 root 2 of the chord; in a
+// notch 367 = 210 of the top side, the 105 down to (315, 105) and 52 back out. The box starts at (10, 10).
+TEST(Motion, ACoordBoxFollowsItsCornerShape) {
+  const std::pair<const char *, std::pair<double, P>> cases[] = {
+      {"bevel", {273.63961, {350, 35}}}, {"notch", {367, {357, 95}}}, {"square", {420, {410, -10}}}};
+  for (const auto & c : cases) {
+    Page p("<div id=c><div id=b></div></div>",
+        kBase + " #c{width:400px;height:400px;border:10px solid;border-radius:105px;corner-shape:" + c.first +
+            "} #b{offset-path:border-box;offset-distance:" + std::to_string(c.second.first) + "px}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    P got = at(l, p.el("#b"));
+    EXPECT_NEAR(got[0], c.second.second[0], 0.01) << c.first;
+    EXPECT_NEAR(got[1], c.second.second[1], 0.01) << c.first;
+  }
+}
+
 // A styled tree without url_shape cannot say what a url() names.
 TEST(Motion, AShapeWithoutUrlShapeIsRefused) {
   Page p("<div id=c><div id=b></div></div>", kBase + " #b{offset-path:url(#p);offset-distance:50%}");

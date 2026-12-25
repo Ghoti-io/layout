@@ -32,6 +32,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "flow_internal.h"
+#include "outline.h"
 #include "shape_image.h"
 
 #include <stdbool.h>
@@ -94,6 +95,16 @@ GLAY_Result glay__shape_create_image(const GLAY_Allocator * allocator, const GLA
  */
 GLAY_Result glay__shape_create_bands(const GLAY_Allocator * allocator, double width, double height, const double * reach, size_t count,
     bool right, GLAY_ShapeContour ** out, GLAY_Error * error);
+
+/** The `corner-shape` of each corner of `style` that has radii (its `K`; 1, round, for one that has none). True when one
+    is not round. */
+bool glay__shape_corners_shaped(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, double radii[4][2],
+    double k[4], GLAY_Result * result, GLAY_Error * error);
+
+/** Add the border contour path of `box` with no insets (CSS Borders 4) as lines, clockwise from the left end of its top
+    side, and closed. `radii` are by corner, horizontal and vertical, and are reduced so that no two corners overlap. */
+GLAY_Result glay__shape_box_outline(GLAY_Outline * p, const GLAY_OutlineRect * box, double radii[4][2], const double k[4],
+    GLAY_Error * error);
 
 /** What glay__float_shape() reads of a float that is laid out. */
 typedef struct GLAY_FloatShapeAsk {

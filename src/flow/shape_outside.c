@@ -351,6 +351,7 @@ typedef struct Piece {
 } Piece;
 
 #define NO_CURVE ((size_t)-1)
+#define CHORDS_MAX 1024
 
 /* The box around the pieces from lo to hi. A node's first child follows it, and its second comes after the first's
    2 (mid - lo) - 1 nodes. */
@@ -1012,6 +1013,98 @@ static GLAY_Result add_box(GLAY_ShapeContour * s, const GLAY_OutlineRect * box, 
   return GLAY_OK;
 }
 
+static GLAY_Result read_corner(const GMARK_CSS_Value * v, double * k, GLAY_Error * error);
+
+/* A corner's cut as lines, from its end on the horizontal edge to its end on the vertical one, or the other way. */
+static GLAY_Result cut_outline(const Cut * cut, bool forward, GLAY_Outline * p, GLAY_Error * error) {
+  Map out = {cut->sx, 0, cut->corner.x, 0, cut->sy, cut->corner.y};
+  GLAY_Result r = GLAY_OK;
+  for (int n = 0; n < cut->n && r == GLAY_OK; n++) {
+    int i = forward ? n : cut->n - 1 - n;
+    Curve c = map_curve(&out, &cut->curve[i]);
+    At a = cut->a[i], b = cut->b[i];
+    size_t steps = cut->curve[i].kind == CURVE_LINE ? 1 : CHORDS_MAX / 4;
+    a.pt = map_pt(&out, a.pt);
+    b.pt = map_pt(&out, b.pt);
+    for (size_t j = 0; j <= steps && r == GLAY_OK; j++) {
+      double t = (double)(forward ? j : steps - j) / (double)steps;
+      Pt at = j == 0 ? (forward ? a.pt : b.pt) : j == steps ? (forward ? b.pt : a.pt) : curve_at(&c, a.u + (b.u - a.u) * t).pt;
+      r = glay__outline_line_to(p, at.x, at.y, error);
+    }
+  }
+  return r;
+}
+
+bool glay__shape_corners_shaped(const GLAY_ShapeProps * props, const GMARK_CSS_Computed_Style * style, double radii[4][2],
+    double k[4], GLAY_Result * result, GLAY_Error * error) {
+  bool shaped = false;
+  *result = GLAY_OK;
+  for (int c = 0; c < 4; c++) {
+    k[c] = 1;
+    if (radii[c][0] > 0 && radii[c][1] > 0) {
+      if ((*result = read_corner(gmark_css_computed_root(style, props->corner_shape[c]), &k[c], error)) != GLAY_OK) {
+        return false;
+      }
+      shaped = shaped || k[c] != 1;
+    }
+  }
+  return shaped;
+}
+
+GLAY_Result glay__shape_box_outline(GLAY_Outline * p, const GLAY_OutlineRect * box, double radii[4][2], const double k[4],
+    GLAY_Error * error) {
+  Cut cut[4];
+  double f = 1;
+  GLAY_Result r = GLAY_OK;
+  memset(cut, 0, sizeof cut);
+  for (int c = 0; c < 4; c++) {
+    cut[c].sx = c == 0 || c == 3 ? 1 : -1;
+    cut[c].sy = c < 2 ? 1 : -1;
+    cut[c].corner.x = c == 0 || c == 3 ? box->x : box->x + box->w;
+    cut[c].corner.y = c < 2 ? box->y : box->y + box->h;
+  }
+  for (int c = 0; c < 4; c++) {
+    int next = (c + 1) % 4, side = c % 2;
+    double sum = radii[c][side] + radii[next][side], length = side == 0 ? box->w : box->h;
+    if (sum > length) {
+      f = glay__outline_lesser(f, length / sum);
+    }
+  }
+  if (k[0] < 0 || k[1] < 0 || k[2] < 0 || k[3] < 0) {
+    f = glay__outline_lesser(f, glay__outline_lesser(opposite_scale(cut, radii, k, 0), opposite_scale(cut, radii, k, 1)));
+  }
+  for (int c = 0; c < 4; c++) {
+    if (radii[c][0] * f > 0 && radii[c][1] * f > 0) {
+      corner_cut(&cut[c], radii[c][0] * f, radii[c][1] * f, 0, 0, k[c]);
+    }
+  }
+  /* Clockwise from the top side's left end, as a rounded rectangle's outline runs. */
+  glay__outline_move_to(p, box->x + (cut[0].n ? cut[0].a[0].pt.x : 0), box->y);
+  r = glay__outline_line_to(p, box->x + box->w - (cut[1].n ? cut[1].a[0].pt.x : 0), box->y, error);
+  if (r == GLAY_OK) {
+    r = cut_outline(&cut[1], true, p, error);
+  }
+  if (r == GLAY_OK) {
+    r = glay__outline_line_to(p, box->x + box->w, box->y + box->h - (cut[2].n ? cut[2].b[cut[2].n - 1].pt.y : 0), error);
+  }
+  if (r == GLAY_OK) {
+    r = cut_outline(&cut[2], false, p, error);
+  }
+  if (r == GLAY_OK) {
+    r = glay__outline_line_to(p, box->x + (cut[3].n ? cut[3].a[0].pt.x : 0), box->y + box->h, error);
+  }
+  if (r == GLAY_OK) {
+    r = cut_outline(&cut[3], true, p, error);
+  }
+  if (r == GLAY_OK) {
+    r = glay__outline_line_to(p, box->x, box->y + (cut[0].n ? cut[0].b[cut[0].n - 1].pt.y : 0), error);
+  }
+  if (r == GLAY_OK) {
+    r = cut_outline(&cut[0], false, p, error);
+  }
+  return r == GLAY_OK ? glay__outline_close(p, error) : r;
+}
+
 /* ---- the tree ---- */
 
 static int by_place(const void * x, const void * y) {
@@ -1649,8 +1742,6 @@ static GLAY_Result fill(GLAY_ShapeContour * s, const GLAY_ShapeProps * props, co
 }
 
 /* ---- an outline as edges ---- */
-
-#define CHORDS_MAX 1024
 
 /* How many chords a curve is drawn with from `u0` to `u1`: a chord over du is off by at most du^2 / 8 of the second derivative. */
 static size_t chords(const Curve * c, double u0, double u1) {
