@@ -64,7 +64,9 @@ struct Page {
       bool element_interface = true) {
     GMARK_HTML_Result hr;
     std::memset(&hr, 0, sizeof hr);
-    EXPECT_EQ(gmark_html_parse(html.data(), html.size(), nullptr, &markup, &hr), GMARK_HTML_OK);
+    GMARK_HTML_Parse_Options po = gmark_html_parse_options_default();
+    po.declarative_shadow_roots = true;
+    EXPECT_EQ(gmark_html_parse(html.data(), html.size(), &po, &markup, &hr), GMARK_HTML_OK);
     gmark_html_result_free(&hr);
     EXPECT_EQ(gmark_css_markup_adapter_new(markup, nullptr, &css), GMARK_CSS_OK);
     mo = gmark_css_markup_match_options(css);
@@ -80,6 +82,7 @@ struct Page {
     c.element_state_user = this;
     EXPECT_EQ(gmark_cssom_document_new(&c, &doc), GMARK_CSS_OK);
     GMARK_CSSOM_Markup_Options bo = gmark_cssom_markup_options_default();
+    bo.shadow_trees = true;
     EXPECT_EQ(gmark_cssom_markup_binding_new(doc, gmark_cssom_document_scope(doc), markup, &bo, &binding), GMARK_CSS_OK);
     sync();
     GLAY_MarkupTreeOptions o = glay_markup_tree_options_default();
@@ -1094,4 +1097,19 @@ TEST(MarkupTree, NoElementOriginatesABackdrop) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+TEST(MarkupTreeShadow, TheStyledTreeIsTheFlatTree) {
+  Page p("<!DOCTYPE html><html><head></head><body><div id=h><template shadowrootmode=open><style>slot{width:40px} ::slotted(b){width:inherit} b{width:9px}</style>"
+         "s<slot></slot><i id=i></i></template><b id=b>y</b><!--c--><u slot=none></u>t</div></body></html>");
+  const std::vector<std::string> want = {"<html>", " <head>", " <body>", "  <div>", "   <style>", "    'slot{width:40px} ::slotted(b){width:inherit} b{width:9px}'",
+      "   's'", "   <slot>", "    <b>", "     'y'", "    't'", "   <i>"};
+  EXPECT_EQ(walk(p.t()), want);
+  GMARK_Tree_Node * host = p.el("#h");
+  GMARK_Tree_Node * b = p.el("#b");
+  EXPECT_EQ(glay_unit_cmp(width_of(p, b, GLAY_PSEUDO_NONE), px(40)), 0) << "a slotted element inherits from its slot, and the shadow tree's type rule does not reach it";
+  const GLAY_StyledTree * t = p.t();
+  GLAY_Node slot = t->parent(t->user, b);
+  ASSERT_NE(slot, nullptr);
+  EXPECT_EQ(t->parent(t->user, slot), host);
 }

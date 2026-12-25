@@ -34,7 +34,8 @@
  *   (`::before:hover`, `::file-selector-button:hover`). The styles the document computes carry it, and a change of it
  *   is a style change of the element (::GLAY_CHANGE_STYLE).
  *
- * - **The tree.** A Markup tree has no shadow trees, so its flat tree is the tree itself. Elements, text and
+ * - **The tree** is the flat tree (GMARK_Tree_Flat): a shadow host's children are its shadow root's, a slot's are the
+ *   nodes assigned to it and otherwise its own, and a host's child no slot takes is not laid out. Elements, text and
  *   CDATA sections are nodes; comments, processing instructions and doctypes are not. A `template`'s content is
  *   not a child of its element. An unresolved XML entity reference is a text node whose text is refused by
  *   name (::GLAY_ERR_UNSUPPORTED, field `entity-reference`): its replacement text is not in the tree, and layout

@@ -54,6 +54,7 @@ struct GLAY_MarkupTree {
   GMARK_CSSOM_Document * document;
   const GMARK_Tree_Document * tree;
   const GMARK_Tree_Node * root; // NULL: the document element, read at each call
+  GMARK_Tree_Flat * flat; // the tree laid out: shadow trees, their slots and what is assigned to them
   GLAY_MarkupReplacedFn replaced;
   void * replaced_user;
   GLAY_MarkupImageFn image;
@@ -172,9 +173,9 @@ static bool visible(const GMARK_Tree_Node * n) {
   }
 }
 
-static const GMARK_Tree_Node * skip_hidden(const GMARK_Tree_Node * n) {
+static const GMARK_Tree_Node * skip_hidden(GMARK_Tree_Flat * flat, const GMARK_Tree_Node * n) {
   while (n && !visible(n)) {
-    n = gmark_tree_node_next_sibling(n);
+    n = gmark_tree_flat_next_sibling(flat, n);
   }
   return n;
 }
@@ -193,17 +194,17 @@ static GLAY_Node cb_parent(void * user, GLAY_Node node) {
   if (!n || n == root_of(a)) {
     return NULL;
   }
-  const GMARK_Tree_Node * p = gmark_tree_node_parent(n);
-  return gmark_tree_node_kind(p) == GMARK_TREE_KIND_ELEMENT ? p : NULL;
+  const GMARK_Tree_Node * p = gmark_tree_flat_parent(a->flat, n);
+  return p && gmark_tree_node_kind(p) == GMARK_TREE_KIND_ELEMENT ? p : NULL;
 }
 
 static GLAY_Node cb_first_child(void * user, GLAY_Node node) {
-  (void)user;
+  const GLAY_MarkupTree * a = (const GLAY_MarkupTree *)user;
   const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)node;
   if (gmark_tree_node_kind(n) != GMARK_TREE_KIND_ELEMENT) {
     return NULL;
   }
-  return skip_hidden(gmark_tree_node_first_child(n));
+  return skip_hidden(a->flat, gmark_tree_flat_first_child(a->flat, n));
 }
 
 static GLAY_Node cb_next_sibling(void * user, GLAY_Node node) {
@@ -212,7 +213,7 @@ static GLAY_Node cb_next_sibling(void * user, GLAY_Node node) {
   if (!n || n == root_of(a)) {
     return NULL; // the root's siblings are outside the laid-out tree
   }
-  return skip_hidden(gmark_tree_node_next_sibling(n));
+  return skip_hidden(a->flat, gmark_tree_flat_next_sibling(a->flat, n));
 }
 
 static GLAY_NodeKind cb_kind(void * user, GLAY_Node node) {
@@ -1580,6 +1581,9 @@ static const char * cb_lang(void * user, GLAY_Node element, size_t * length, GLA
     return at.value_length ? at.value : "";
   }
   *length = 0;
+  if (parent && gmark_tree_shadow_root_host(parent)) {
+    parent = gmark_tree_shadow_root_host(parent); // a shadow tree's language is its host's where nothing inside says
+  }
   *from = parent && gmark_tree_node_kind(parent) == GMARK_TREE_KIND_ELEMENT ? parent : NULL;
   return NULL;
 }
@@ -1858,6 +1862,10 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->allocator = al;
   a->document = options->document;
   a->tree = options->tree;
+  if (gmark_tree_flat_new(options->tree, &a->flat) != GMARK_TREE_OK) {
+    al->free_fn(al->ctx, a);
+    return fail(error, GLAY_ERR_OOM, "Out of memory making the adapter", NULL);
+  }
   a->root = options->root;
   a->replaced = options->replaced;
   a->replaced_user = options->replaced_user;
@@ -1948,6 +1956,8 @@ void glay_markup_tree_destroy(GLAY_MarkupTree * adapter) {
     return;
   }
   shape_release(adapter);
+  gmark_tree_flat_free(adapter->flat);
+  adapter->flat = NULL;
   if (adapter->registry) {
     // Give the document back the conditions it had (if nobody replaced the adapter's), and stop the report.
     bool kept = adapter->installed && gmark_cssom_document_conditions(adapter->document) == adapter->installed;
