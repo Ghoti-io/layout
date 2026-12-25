@@ -6932,7 +6932,9 @@ names; so does an item with no definite place in a grid lanes subgrid, in every
 track the subgrid spans. What the subgrid's own margins, borders and padding take
 is asked in every track too, also one that the edge cannot reach: Chromium and
 web-platform-tests read "the largest contribution of each edge" so. A grid lanes container never subgrids its stacking
-axis: its track list there is ignored like any other.
+axis: its track list there is ignored like any other. Nor does a grid subgrid it:
+`subgrid` in that axis is as `none` (Chromium; the text's "acts as a stacking
+axis" says nothing a grid can do, csswg-drafts 13529).
 
 **Across fragmentainers** the items are placed once, in no fragmentainer, as a
 grid's are. Row lanes are then broken as the rows of a grid. Column lanes are
@@ -6941,9 +6943,7 @@ broken, pushed or forced goes on in its lane and holds back only what is after i
 there, as the columns of a flex container do. A pushed item keeps its lane,
 where the text has it placed again by the next fragment (`grid_break.c`).
 
-**Refused by name:** a grid that subgrids a grid lanes container's stacking axis,
-which the text would have become a grid lanes container in that axis too (7.L4);
-of a container that is broken, an item in several column lanes and any gap
+**Refused by name:** of a container that is broken, an item in several column lanes and any gap
 decorations (7.L6); along column lanes, baseline alignment of the items of a
 subgrid (7.L3).
 

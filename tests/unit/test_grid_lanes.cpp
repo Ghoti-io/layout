@@ -328,6 +328,10 @@ TEST(GridLanes, SubgridInGridLanes) {
   // What the edges of an automatically placed subgrid take, every column gets: the first column its end too.
   check(style, "<div style='display:grid;grid-template-columns:subgrid;grid-column:span 2;padding-left:50px'></div>",
       {{"g", 0, 0, 150, 0}});
+  // `subgrid` in the stacking axis is as `none`: the rows are the grid's own.
+  check("grid-template-columns:50px 80px 100px",
+      "<div style='display:grid;grid-template-rows:subgrid;grid-column:2'><div id=a style='height:10px'></div>"
+      "<div id=b style='height:20px'></div></div>", {{"a", 50, 0, 80, 10}, {"b", 50, 10, 80, 20}});
   // Lanes in lanes.
   check("grid-template-columns:50px 80px 100px",
       "<div style='display:grid-lanes;grid-template-columns:subgrid;grid-column:2/4'>"
@@ -349,7 +353,6 @@ TEST(GridLanes, WhatIsNotBuiltIsRefused) {
   const struct {
     const char * body, * feature;
   } cases[] = {
-      {"<div class=g><div style='display:grid;grid-template-rows:subgrid'></div></div>", "display: grid-lanes (a subgrid of the stacking axis)"},
       {"<div class=g><div style='display:grid;grid-template-columns:subgrid'><div style='justify-self:baseline'></div></div></div>",
           "display: grid-lanes (baseline alignment in a subgrid along column lanes)"},
   };

@@ -40,7 +40,6 @@ continue: fragments on a scroll marker, a marker group or a scroll button	7.Z1c
 continue: fragments on the root of a document laid out in a rectangle	7.Z1c
 continue: paginate	7.Z1
 copy-into	7.P3c
-display: grid-lanes (a subgrid of the stacking axis)	7.L4
 display: grid-lanes (baseline alignment in a subgrid along column lanes)	7.L3
 display: grid-lanes (an item in several lanes of a broken container)	7.L6
 display: grid-lanes (gap decorations of a broken container)	7.L6

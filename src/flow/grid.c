@@ -1756,9 +1756,9 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     read_subgrid(g, in, &g->items[i]);
     if (g->lanes) {
       GridItem * it = &g->items[i];
-      if (it->sub[g->stack]) {
-        refuse_lanes(g, "display: grid-lanes (a subgrid of the stacking axis)", "7.L4");
-      }
+      /* A grid cannot take the parent's stacking axis, which has no tracks: `subgrid` there is as `none`. The text has it
+         "act as a stacking axis" and asks itself what that gives a grid; this is Chromium (csswg-drafts 13529, open). */
+      it->sub[g->stack] = false;
 
       /* In the stacking axis an automatic size is the content's, and an `auto` margin is zero (both pinned browsers); no
          baseline alignment there (CSS Grid 3, #grid-lanes-baseline-alignment). */
