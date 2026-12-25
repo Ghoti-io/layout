@@ -7679,7 +7679,9 @@ of a `border-box` one the edges are taken off once, which is the text's reading 
 Chromium takes them off in each fragment. Where what no break divides needs the room of
 the end edges, they are cut (CSS Fragmentation 4, 4.4). What overflows a box that
 ends here may lie on them. Next the text would cut the start
-edges, which neither browser does, and neither is it done here.
+edges, which neither browser does, and neither is it done here. Balanced columns are not made so low
+that the end edges would be cut: the height holds both edges beside what is not divided, as in
+both pinned browsers.
 
 **Aligned content.** `align-content` moves content that begins and ends in one fragment, in
 the part of the box that is there, and does not move content that is divided. CSS Box

@@ -2573,6 +2573,11 @@ GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace 
     out->break_appeal = b->took;
     out->tallest_unbreakable = glay_unit_max_of(glay_unit_max_of(b->tallest, glay_unit_zero()), b->inside ? high
         : glay_unit_max_of(glay__block_content_block_start(l), end_edges(l)));
+    if (glay_unit_cmp(b->cloned.end, glay_unit_zero()) > 0 && glay_unit_cmp(b->tallest, glay_unit_zero()) > 0) {
+      /* Balanced columns keep the repeated edges beside what is not divided, and do not truncate them (both browsers). */
+      out->tallest_unbreakable = glay_unit_max_of(out->tallest_unbreakable,
+          glay_unit_add(b->tallest, glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped));
+    }
     if (b->uncut) {
       out->tallest_unbreakable = glay_unit_min_of(out->tallest_unbreakable, high); /* (what it clips needs no room) */
     }

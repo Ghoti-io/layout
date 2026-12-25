@@ -202,6 +202,23 @@ TEST(Multicol, TrimsTheLinesOfEveryColumn) {
   }
 }
 
+// Balanced columns are high enough for the edges `box-decoration-break: clone` repeats beside what is in them, as in both browsers. Columns of a
+// given height that is less truncate those at the end (CSS Fragmentation 4, 4.4), as in Firefox.
+TEST(Multicol, BalancedColumnsKeepRepeatedEdges) {
+  const struct {
+    const char * style, * inner, * want;
+  } rows[] = {
+      {"column-fill:balance;height:auto", "X<br>X<br>X", "0,0 100x30 100,0 100x30 200,0 100x30"},
+      {"column-fill:balance;height:auto", "<div style='height:20px;contain:size'></div><div style='height:20px;contain:size'></div>", "0,0 100x30 100,0 100x30"},
+      {"height:25px", "X<br>X<br>X", "0,0 100x25 100,0 100x25 200,0 100x30"},
+  };
+  for (const auto & k : rows) {
+    const std::string body = cols(std::string("columns:4;width:400px;column-gap:0;line-height:20px;orphans:1;widows:1;") + k.style,
+        std::string("<div id=a style='box-decoration-break:clone;border:solid;border-width:5px 0'>") + k.inner + "</div>");
+    EXPECT_EQ(places(body, "a"), k.want) << k.style << " " << k.inner;
+  }
+}
+
 // Where boxes span the columns, the container trims the start of every column of its first row and the end of every one of its last,
 // as in Firefox; what they span between is trimmed by none. A box that asks for itself, cloned at breaks, is as anywhere.
 TEST(Multicol, AContainerTrimsItsFirstAndItsLastRow) {
