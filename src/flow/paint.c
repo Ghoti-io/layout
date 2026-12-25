@@ -1329,6 +1329,7 @@ typedef struct Pending {
   size_t page;
   bool cut;        /* something round it, on its page, clips it */
   const GLAY_Box * within; /* glay__fragment_child_within() */
+  bool sliced;     /* glay__fragment_child_sliced() */
 } Pending;
 
 /* The chain of a float in a line-clamp container, whose parent is fragment `p`: CSS Overflow 4 clips it to the container's
@@ -1387,6 +1388,33 @@ static bool clamp_chain(Make * m, size_t p, size_t * out) {
   }
   m->a->free_fn(m->a->ctx, between);
   return ok;
+}
+
+/* What a page's end sliced goes on whole, and as much higher as was shown: it is painted from its parent's start on, and not over
+   what is before that, such as a table's repeated header, with what was on the page before. */
+static bool slice_clip(Make * m, size_t p, size_t under, size_t * out) {
+  const GMARK_CSS_Flow * flow = glay_fragment_flow(m->frags[p].f);
+  GLAY_LogicalRect kept;
+  GLAY_PhysicalRect r;
+  GLAY_PaintNode * n;
+  kept.offset.inline_offset = glay_unit_zero();
+  kept.offset.block_offset = glay_unit_zero();
+  kept.size.inline_size = glay_fragment_size(m->frags[p].f).inline_size;
+  kept.size.block_size = glay_unit_from_raw((int32_t)CLAMP_FAR * GLAY_UNIT_PER_PX, NULL);
+  if (glay_logical_to_physical(flow, unit_of(m->frags[p].width), unit_of(m->frags[p].height), &kept, &r, NULL) != GLAY_OK) {
+    m->result = GLAY_ERR_INTERNAL;
+    glay__error_set(m->error, GLAY_ERR_INTERNAL, "A slice's edge does not map to physical", NULL);
+    return false;
+  }
+  if (!(n = node_put(m, GLAY_PAINT_NODE_CLIP, under, m->frags[p].f, out))) {
+    return false;
+  }
+  n->rect = r;
+  n->rect.x = glay_unit_add(r.x, unit_of(m->frags[p].x), NULL);
+  n->rect.y = glay_unit_add(r.y, unit_of(m->frags[p].y), NULL);
+  n->clip_y = glay_flow_inline_is_horizontal(flow);
+  n->clip_x = !n->clip_y;
+  return true;
 }
 
 /* Whether fragment `i`, a box's, is a unit's own, that it is painted with: one outside a line, or an atomic inline's in one. */
@@ -1483,7 +1511,7 @@ static bool read_fragments(Make * m) {
   if (!s) {
     return false;
   }
-  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false, false, m->page, false, NULL};
+  *s = (Pending){m->list->root, NONE, 0, 0, false, NULL, false, false, false, m->page, false, NULL, false};
   while (depth) {
     Pending at = stack[--depth];
     size_t i = m->frag_count;
@@ -1552,7 +1580,7 @@ static bool read_fragments(Make * m) {
       }
       under = p > at.parent ? m->frags[p].content : under;
     }
-    if (at.clamped && !clamp_chain(m, at.parent, &under)) {
+    if ((at.clamped && !clamp_chain(m, at.parent, &under)) || (at.sliced && !slice_clip(m, at.parent, under, &under))) {
       goto done;
     }
     if (f->box != NONE && m->boxes[f->box].clip_above != NONE &&
@@ -1601,7 +1629,7 @@ static bool read_fragments(Make * m) {
       }
       *s = (Pending){glay_fragment_child(at.f, k), i, at.x + x, at.y + y, glay_fragment_child_fixed(at.f, k), glay__fragment_child_used(at.f, k),
           glay_fragment_child_unscrolled(at.f, k), glay__fragment_child_clamped(at.f, k),
-          glay__fragment_child_again(at.f, k), at.page, cut, glay__fragment_child_within(at.f, k)};
+          glay__fragment_child_again(at.f, k), at.page, cut, glay__fragment_child_within(at.f, k), glay__fragment_child_sliced(at.f, k)};
     }
     for (size_t k = i ? 0 : m->sheet_count; k-- > 0;) {
       const Sheet * on = &m->sheets[k];
@@ -1609,7 +1637,7 @@ static bool read_fragments(Make * m) {
       if (!s) {
         goto done;
       }
-      *s = (Pending){on->area, 0, on->x, on->y, false, NULL, false, false, false, on->page, false, NULL};
+      *s = (Pending){on->area, 0, on->x, on->y, false, NULL, false, false, false, on->page, false, NULL, false};
     }
   }
   ok = true;

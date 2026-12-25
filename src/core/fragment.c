@@ -511,6 +511,7 @@ typedef struct Child {
   bool unscrolled; /* it does not scroll with its parent, nor is it clipped by it: a fieldset's rendered legend */
   bool clamped;    /* a float in a line-clamp container (glay__fragment_builder_set_child_clamped()) */
   bool again;      /* earlier pages show it too (glay__fragment_builder_set_child_again()) */
+  bool sliced;     /* and what lies before its parent's start is theirs alone (glay__fragment_builder_set_child_sliced()) */
   GLAY_UsedEdges used; /* what the parent's layout used to place it (glay__fragment_child_used()) */
   GLAY_Unit shift;     /* glay__fragment_builder_set_child_shift() */
   const GLAY_Box * within; /* glay__fragment_builder_set_child_within() */
@@ -764,6 +765,7 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   builder->children[builder->child_count].unscrolled = false;
   builder->children[builder->child_count].again = false;
   builder->children[builder->child_count].clamped = false;
+  builder->children[builder->child_count].sliced = false;
   memset(&builder->children[builder->child_count].used, 0, sizeof(GLAY_UsedEdges));
   builder->children[builder->child_count].shift = glay_unit_zero();
   builder->children[builder->child_count].within = NULL;
@@ -1557,6 +1559,12 @@ void glay__fragment_builder_set_child_again(GLAY_FragmentBuilder * builder, size
   }
 }
 
+void glay__fragment_builder_set_child_sliced(GLAY_FragmentBuilder * builder, size_t index) {
+  if (index < builder->child_count) {
+    builder->children[index].sliced = true;
+  }
+}
+
 const GLAY_Box * glay__fragment_builder_holder(const GLAY_FragmentBuilder * builder, GLAY_LogicalSize * size) {
   *size = builder->size;
   return builder->box;
@@ -1584,6 +1592,10 @@ const GLAY_Box * glay__fragment_child_within(const GLAY_Fragment * fragment, siz
 
 bool glay__fragment_child_again(const GLAY_Fragment * fragment, size_t index) {
   return index < fragment->child_count && fragment->children[index].again;
+}
+
+bool glay__fragment_child_sliced(const GLAY_Fragment * fragment, size_t index) {
+  return index < fragment->child_count && fragment->children[index].sliced;
 }
 
 bool glay__fragment_child_clamped(const GLAY_Fragment * fragment, size_t index) {

@@ -466,7 +466,7 @@ TEST(Page, WhatOverflowsGoesOnOnTheNext) {
                "<div style='box-decoration-break:clone;padding-bottom:20px'><span id=i style='display:inline-block;vertical-align:top;width:50px;height:700px'></span></div><div id=j style='height:20px'></div>",
                "3 of 400x400", "i 1:50,50+50x300 2:50,50+50x300 3:50,50+50x100 | j 3:50,170+300x20"},
            // A repeated header has room of its own over the rest of a slice: css-tables-3 has the UA "leave room". Chromium draws it over
-           // the rest, Firefox under it. `i` has what the page before showed behind the header.
+           // the rest, Firefox under it. `i`'s box reaches behind the header with what the page before showed; that is not painted.
            {"o1 33: table: header, slice row", "@page{margin:50px}html,body{margin:0}",
                "<div style='display:table'><div style='display:table-header-group;break-inside:avoid'><div id=h style='height:60px;width:100px'></div></div><div style='display:table-row'><div id=i style='height:270px;contain:size;'></div></div><div style='display:table-row'><div id=k style='height:50px;'></div></div></div>",
                "2 of 400x400", "h 1:50,50+100x60 2:50,50+100x60 | i 1:50,110+100x240 2:50,50+100x90 | k 2:50,140+100x50"},
@@ -2285,6 +2285,38 @@ TEST(Page, AHeaderUnderACaptionStaysWithoutItsRows) {
     ASSERT_EQ(all.pages.size(), 2u) << all.error << k.caption;
     EXPECT_EQ(placed(p, all), k.want) << k.caption;
   }
+}
+
+// What a page's end sliced is placed whole on the next one, as much higher as was shown, and painted from its container's start on:
+// under a repeated header nothing of what the page before showed is painted over it. Neither pinned browser draws that twice.
+TEST(Page, WhatWasShownOfASliceIsNotPaintedOverTheRepeatedHeader) {
+  Page p("<table><thead><tr><td id=h style='height:20px'></td></tr></thead><tbody><tr><td><div id=a style='contain:size;height:230px;background:red'></div></td></tr></tbody></table>",
+      "@page{size:400px 200px;margin:0}html,body{margin:0}thead{break-inside:avoid}table{border-spacing:0;width:200px}td{padding:0}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 2u) << all.error;
+  GLAY_PaintList * list = nullptr;
+  GLAY_Error e;
+  const GLAY_LayoutResult * pages[] = {all.pages[0].result, all.pages[1].result};
+  ASSERT_EQ(glay_context_paint_list_page(cx.c, pages, 2, 1, &list, &e), GLAY_OK) << e.message;
+  int painted = 0;
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+    if (!it->fragment || !it->box || glay_box_node(it->box) != p.el("#a")) {
+      continue;
+    }
+    double top = -1000;
+    for (size_t n = it->node; n; n = glay_paint_list_node(list, n)->parent) {
+      const GLAY_PaintNode * node = glay_paint_list_node(list, n);
+      if (node->kind == GLAY_PAINT_NODE_CLIP && node->clip_y) {
+        top = std::max(top, glay_unit_to_px(node->rect.y));
+      }
+    }
+    EXPECT_EQ(top, 20) << "item " << i;
+    painted++;
+  }
+  EXPECT_GT(painted, 0);
+  glay_paint_list_destroy(list);
 }
 
 // A break a table asks for before or after itself is outside its captions, not between them and its rows.

@@ -2456,6 +2456,7 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   }
   if (glay_unit_cmp(glay__block_break_shown(l), glay_unit_zero()) > 0) {
     glay__fragment_builder_set_child_again(l->builder, glay__fragment_builder_child_count(l->builder) - 1);
+    glay__fragment_builder_set_child_sliced(l->builder, glay__fragment_builder_child_count(l->builder) - 1);
   }
   if (suppressed) {
     return glay_fragment_builder_suppress_child(l->builder, glay__fragment_builder_child_count(l->builder) - 1, error);

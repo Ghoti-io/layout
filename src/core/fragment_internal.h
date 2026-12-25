@@ -218,6 +218,9 @@ static inline bool glay__fragment_cuts_pages(const GLAY_Fragment * f, bool down)
 /* Mark child `index`, a box or a line that no break divides, as one that earlier pages show too: they had the slices before this page's, and
    each page has the whole of it (GLAY_PaintItem::again). Every place where such a child goes on has to. */
 void glay__fragment_builder_set_child_again(GLAY_FragmentBuilder * builder, size_t index);
+/* The child is what a page's end sliced, placed whole and as much higher as was shown: nothing of it is painted before the parent's start. */
+void glay__fragment_builder_set_child_sliced(GLAY_FragmentBuilder * builder, size_t index);
+bool glay__fragment_child_sliced(const GLAY_Fragment * fragment, size_t index);
 bool glay__fragment_child_again(const GLAY_Fragment * fragment, size_t index);
 /* The box the builder makes a fragment of, NULL for none, and its size so far. */
 const GLAY_Box * glay__fragment_builder_holder(const GLAY_FragmentBuilder * builder, GLAY_LogicalSize * size);
