@@ -7020,7 +7020,10 @@ axis: its track list there is ignored like any other. Nor does a grid subgrid it
 axis" says nothing a grid can do, csswg-drafts 13529).
 
 **Across fragmentainers** the items are placed once, in no fragmentainer, as a
-grid's are. Row lanes are then broken as the rows of a grid. Column lanes are
+grid's are. Row lanes are then broken as the rows of a grid, but that an item
+over a row that is pushed whole to the next fragment stays as long as it was where
+it ends in this one (Chromium and web-platform-tests; a grid's goes on to where
+its rows end). Column lanes are
 broken each by itself (css-grid-3, #stacking-axis-pagination): an item that is
 broken, pushed or forced goes on in its lane and holds back only what is after it
 there, as the columns of a flex container do. A pushed item keeps its lane,

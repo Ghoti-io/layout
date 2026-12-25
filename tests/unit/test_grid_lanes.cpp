@@ -327,6 +327,19 @@ TEST(GridLanes, BaselinesOfAFragment) {
   }
 }
 
+// A row of lanes pushed whole to the next column grows there and not in the column before, where an item over both rows
+// stays as long as it was.
+TEST(GridLanes, ARowPushedOnDoesNotStretchWhatEndsBeforeIt) {
+  const std::string two = "<div style='height:20px'></div><div style='height:20px;break-before:column'></div>";
+  LanesPage f("<div style='columns:3;column-gap:0;column-fill:auto;width:300px;height:100px'>"
+      "<div style='display:grid-lanes;grid-template-rows:40px auto;width:100px'><div style='width:20px;grid-row:1'></div>"
+      "<div id=b style='width:20px;grid-row:1 / 3'></div><div id=c style='width:20px;grid-row:2;break-before:column'>" + two +
+      "</div></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK);
+  EXPECT_EQ(f.at("#b").h, px(80));
+  EXPECT_EQ(f.pieces[f.p.el("#b")], 1);
+}
+
 // The gap of the stacking axis is between an item and the one before it in its lane, that of the grid axis between lanes.
 TEST(GridLanes, Gaps) {
   check("gap:7px 5px;grid-template-columns:repeat(3,50px)", items({30, 40, 50, 10, 10}),

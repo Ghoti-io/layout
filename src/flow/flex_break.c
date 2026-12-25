@@ -991,6 +991,30 @@ static GLAY_Result spans_on(GLAY_ModeStep * step, BlockLocal * l, const void * i
   return GLAY_OK;
 }
 
+/* Whether the item over several rows of grid lanes is over although its rows are not: the break is before one of them, with nothing of
+   that row here, and the item is as long as it was before anything moved the rows to come. Those push nothing into a fragment they are
+   not in, as Chromium and web-platform-tests have it (CSS Grid 3 has the grid axis break "more like" a grid and says no more; a grid's
+   item goes on to where its rows end). `*end` is where it ends. */
+static bool ends_before(const BlockLocal * l, const RowItem * k, GLAY_Unit * end) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  const FlowAt * next = &b->later[0];
+  const GLAY_Grid * grid = glay__block_grid(l);
+  GLAY_Unit from, to, start, last;
+  if (!grid || glay__grid_lanes_axis(grid) != 2 || b->later_count != 1 || next->begun || next->row <= k->is.row || k->from || k->is.shares || !k->result || l->brk.within.endless) {
+    return false;
+  }
+  for (size_t i = b->row_count; i > 0; i--) {
+    const Row * at = &b->rows[i - 1];
+    if (at->flow == next->flow && at->row + 1 == next->row) {
+      row_at(b, at->flow, at->row, &from, &to);
+      row_at(b, at->flow, k->is.row + k->is.rows - 1, &start, &last);
+      *end = glay_unit_add(at->bottom, glay_unit_sub(last, to, NULL), NULL);
+      return glay_unit_cmp(*end, b->room) <= 0;
+    }
+  }
+  return false;
+}
+
 /* All rows that are here are placed: so are the items over several of them, each as high as its rows are here. "Do not include items that
    span rows in this decision" (CSS Grid 2, "Sample Fragmentation Algorithm"): what of one is longer overflows them. */
 static GLAY_Result spans_end(GLAY_ModeStep * step, BlockLocal * l, const void * in, bool * asked, GLAY_Error * error) {
@@ -1001,8 +1025,12 @@ static GLAY_Result spans_end(GLAY_ModeStep * step, BlockLocal * l, const void * 
     bool over = !b->later_count || b->later[0].row > last;
     const char * feature, * at_step;
     const bool divides = glay__block_break_divides(l, k->is.box, &feature, &at_step);
-    GLAY_Unit end = b->at;
+    GLAY_Unit end = b->at, whole;
     GLAY_Result r;
+    if (!over && ends_before(l, k, &whole)) {
+      over = true;
+      end = whole;
+    }
     if (b->asked) {
       GLAY_LayoutResult * res;
       if ((r = answer(step, l, &res, error)) != GLAY_OK) {
