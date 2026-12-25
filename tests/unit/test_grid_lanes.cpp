@@ -191,6 +191,14 @@ TEST(GridLanes, DensePackingPrefersTheNearerOfTwoEqualPlaces) {
       {{"a", 100, 50, 90, 60}, {"b", 200, 50, 90, 40}});
 }
 
+// An item of less than nothing, gap and all, leaves a skipped space as it was.
+TEST(GridLanes, DensePackingAroundAnItemOfNegativeSize) {
+  check("fit-tolerance:0;grid-lanes-pack:dense;gap:10px;width:210px;grid-template-columns:repeat(2,100px)",
+      "<div style='height:100px'></div><div style='height:20px;grid-column:span 2'></div>"
+      "<div style='height:30px;margin-top:-45px;grid-column:2'></div><div id=d style='height:100px'></div>",
+      {{"d", 110, 0, 100, 100}, {"g", 0, 0, 210, 130}});
+}
+
 TEST(GridLanes, AutoFlowDenseIsNotPack) {
   check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",

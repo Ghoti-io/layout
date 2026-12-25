@@ -89,6 +89,7 @@ typedef struct GridItem {
   uint32_t lane_span;          /* how many lanes an `auto` one takes */
   bool lane_placed;            /* it has a place in the stacking axis: */
   int64_t lane_at, lane_size;  /* where its margin box starts there, and its outer size, not below zero */
+  int64_t lane_taken;          /* what it takes of its lanes from `lane_at` on: that and the gap, or nothing where those are less */
   int64_t lane_free;           /* the gap after it, which self-alignment in the stacking axis has */
   int64_t lane_shim[4];        /* what baseline alignment along column lanes adds to the four sizes it asks of them */
   uint8_t lane_measure;        /* in row lanes, measured again for its rows: 1 asked, 2 answered */

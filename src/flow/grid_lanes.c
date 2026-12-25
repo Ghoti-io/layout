@@ -634,8 +634,8 @@ static bool lanes_free(GLAY_Grid * g, size_t i, uint32_t from, uint32_t span, in
   g->lane_work += i;
   for (size_t k = 0; k < i; k++) {
     const GridItem * it = &g->items[k];
-    if (it->lane_placed && (uint32_t)g->areas[k].start[x] < from + span && (uint32_t)g->areas[k].end[x] > from &&
-        it->lane_at < at + size && at < it->lane_at + it->lane_size + g->lane_gap) {
+    if (it->lane_placed && (uint32_t)g->areas[k].start[x] < from + span && (uint32_t)g->areas[k].end[x] > from && it->lane_taken &&
+        it->lane_at < at + size && at < it->lane_at + it->lane_taken) {
       return false;
     }
   }
@@ -674,7 +674,7 @@ static bool lanes_backfill(GLAY_Grid * g, size_t i, int64_t size, int64_t * at) 
       /* A space starts at the container's edge or where an item ends. */
       for (size_t k = 0; k <= i; k++) {
         const GridItem * it = &g->items[k < i ? k : 0];
-        const int64_t y = k == i ? 0 : it->lane_at + it->lane_size + g->lane_gap;
+        const int64_t y = k == i ? 0 : it->lane_at + it->lane_taken;
         /* Higher than where the item would lie, or as high in lanes nearer the start. */
         const bool early = y < top || (y == top && (g->track_reverse ? t > own : t < own));
         if ((k < i && !it->lane_placed) || y < 0 || !early || y >= found) {
@@ -711,6 +711,9 @@ GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Er
   const int64_t size = outer > 0 ? outer : 0;
   int64_t at = 0;
   it->lane_size = size;
+  /* A negative margin box takes back the gap after it, down to where it was put and no further: the browsers, against the
+     text, which floors the size alone at zero (#grid-lanes-layout-algorithm). */
+  it->lane_taken = outer > -g->lane_gap ? outer + g->lane_gap : 0;
   if (g->dense && span <= g->extent.tracks[x] && lanes_backfill(g, i, size + g->lane_gap, &at)) {
     bool clamped = false; /* (two track starts, which were in range) */
     /* (the running positions and the cursor stay as they were before it) */
@@ -722,8 +725,8 @@ GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Er
     }
     for (uint32_t t = to; t < to + span; t++) {
       const int64_t end = at + size;
-      if (end + g->lane_gap > g->running[t]) {
-        g->running[t] = end + g->lane_gap;
+      if (at + it->lane_taken > g->running[t]) {
+        g->running[t] = at + it->lane_taken;
         g->reach[t] = end;
       }
     }
@@ -737,11 +740,8 @@ GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Er
   }
   at = lanes_top(g, from, span);
   const int64_t end = at + size;
-  /* A negative margin box takes back the gap after it, down to where it was put and no further: the browsers, against the
-     text, which floors the size alone at zero (#grid-lanes-layout-algorithm). */
-  const int64_t taken = outer > -g->lane_gap ? outer + g->lane_gap : 0;
   for (uint32_t t = from; t < from + span; t++) {
-    g->running[t] = at + taken;
+    g->running[t] = at + it->lane_taken;
     g->reach[t] = end;
   }
   if (it->lane_auto) {
