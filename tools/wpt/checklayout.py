@@ -28,7 +28,7 @@ under its cause.
     checklayout.py score --answers PROGRAM --fonts DIR [--root third_party/wpt] [--out FILE] [--jobs N] [PATH...]
     checklayout.py selftest --answers PROGRAM --fonts DIR
 
-The causes: `pass`; `fail` (an assertion is not met); `grid-lanes-out-of-scope`; `script` (the page's JavaScript does
+The causes: `pass`; `fail` (an assertion is not met); `script` (the page's JavaScript does
 more than call checkLayout); `refused-layout` (layout refuses a feature, by name); `error` (the program failed);
 `no-data` (no element the calls read has a `data-` attribute). A page that fails an assertion may be ruled in
 tools/wpt/triage.tsv (page, cause, why), which gives it that cause instead of `fail`; an entry whose page does not fail
@@ -176,8 +176,6 @@ def run_page(args, path):
     """(path, cause, detail)."""
     full = os.path.join(args.root, path)
     text = read(full)
-    if "grid-lanes" in path or re.search(r"display\s*:\s*(?:inline\s+)?(?:inline-)?grid-lanes", text):
-        return path, "grid-lanes-out-of-scope", ""
     try:
         names = selectors(text)
     except Unrunnable as why:
@@ -333,9 +331,7 @@ def _plants():
                                            "script", ""),
         "a script file of its own": (GOOD + '<script src="support/x.js"></script>', "script", ""),
         "no call": (HEAD + "<body></body>", "script", ""),
-        # (Grid lanes are out of scope, so their property stays refused.)
-        "a refused feature": (GOOD + '<div style="fit-tolerance: 10px">x</div>', "refused-layout", "fit-tolerance"),
-        "grid lanes": (GOOD + "<style>div.g { display: grid-lanes }</style>", "grid-lanes-out-of-scope", ""),
+        "a refused feature": (GOOD + '<div style="display: layout(x)">x</div>', "refused-layout", "layout()"),
     }
 
 

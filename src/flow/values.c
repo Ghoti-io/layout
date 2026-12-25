@@ -175,6 +175,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"grid-row-end", &p->grid_row_end},
       {"grid-column-start", &p->grid_column_start},
       {"grid-column-end", &p->grid_column_end},
+      {"fit-tolerance", &p->fit_tolerance},
       {"-webkit-box-orient", &p->box_orient},
       {"-webkit-box-direction", &p->box_direction},
       {"-webkit-box-pack", &p->box_pack},
@@ -725,8 +726,6 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     const char * step;
     GLAY_TableRole table;
   } later[] = {
-      {"grid-lanes", "display: grid-lanes (grid lanes are not implemented)", "out", GLAY_TABLE_ROLE_NONE},
-      {"inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented)", "out", GLAY_TABLE_ROLE_NONE},
       /* The legacy box, laid out as flex. A vertical one that clamps lines computes to flow-root (inline-block),
          so it never arrives here; markup computes -webkit-flex and -webkit-inline-flex to flex and inline-flex. */
       /* What box generation makes the boxes of a table of (gen_table.c). */
@@ -801,8 +800,8 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     out->flex = true;
     return GLAY_OK;
   }
-  if (glay__is_keyword(v, "grid")) {
-    /* `block grid`: a block-level grid container (CSS Grid 2, 5). */
+  if (glay__is_keyword(v, "grid") || glay__is_keyword(v, "grid-lanes")) {
+    /* `block grid`: a block-level grid container (CSS Grid 2, 5); grid lanes are one (CSS Grid 3). */
     out->kind = GLAY_DISPLAY_FLOW_ROOT;
     out->flex = out->grid = true;
     return GLAY_OK;
@@ -814,7 +813,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
     out->flex = true;
     return GLAY_OK;
   }
-  if (glay__is_keyword(v, "inline-grid")) {
+  if (glay__is_keyword(v, "inline-grid") || glay__is_keyword(v, "inline-grid-lanes")) {
     /* `inline grid`: an atomic inline whose inside is a grid formatting context (CSS Grid 2, 5). */
     out->kind = GLAY_DISPLAY_INLINE_BLOCK;
     out->flex = out->grid = true;
@@ -877,9 +876,9 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
         inner = true;
         root = true;
       }
-      else if ((glay__is_keyword(c, "flex") || glay__is_keyword(c, "grid")) && v->child_count == 2) {
+      else if ((glay__is_keyword(c, "flex") || glay__is_keyword(c, "grid") || glay__is_keyword(c, "grid-lanes")) && v->child_count == 2) {
         root = flex = true;
-        grid = glay__is_keyword(c, "grid");
+        grid = !glay__is_keyword(c, "flex");
       }
       else if (glay__is_keyword(c, "list-item") && !item) {
         item = true;
@@ -924,11 +923,7 @@ GLAY_Result glay__read_display(const GLAY_FlowProps * props, const GMARK_CSS_Com
   if (v->kind == GMARK_CSS_VAL_LIST) {
     for (size_t i = 0; i < v->child_count; i++) {
       const GMARK_CSS_Value * c = &v->children[i];
-      if (glay__is_keyword(c, "grid-lanes")) {
-        out->step = "out";
-        out->feature = "display: grid-lanes (grid lanes are not implemented)";
-      }
-      else if (glay__is_keyword(c, "table")) {
+      if (glay__is_keyword(c, "table")) {
         out->step = "-";
         out->table = glay__is_keyword(&v->children[0], "inline") ? GLAY_TABLE_ROLE_INLINE_TABLE : GLAY_TABLE_ROLE_TABLE;
       }

@@ -1,0 +1,262 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Grid lanes (CSS Grid 3; grid_lanes.c): the tracks of one axis, and the items stacked in the other. Every number is worked
+// from the text; where the pinned browsers disagree it is what the one that follows the text does.
+
+#include "../test_helpers.h"
+
+#include <map>
+#include <string>
+
+namespace {
+
+// Lays out `body` in the lenient form (so refusals are listed) and collects the border boxes by element.
+struct LanesPage {
+  Page p;
+  Context cx;
+  GLAY_LayoutResult * result = nullptr;
+  GLAY_Result status = GLAY_OK;
+  std::string field;
+  std::map<const void *, Rect> rects;
+  std::map<const void *, GLAY_Baselines> baselines;
+  explicit LanesPage(const std::string & body, const std::string & sheet = "")
+      : p(body, "body{margin:0;font:20px/1 Ahem} .g{display:grid-lanes;width:300px;grid-template-columns:repeat(3,100px)}" + sheet), cx(p, false) {
+    GLAY_Environment env = viewport();
+    GLAY_Error e{};
+    status = glay_context_layout(cx.c, &env, &result, &e);
+    field = e.field ? e.field : "";
+    if (status == GLAY_OK) {
+      collect(glay_layout_result_fragment(result), 0, 0);
+    }
+  }
+  ~LanesPage() {
+    glay_layout_result_unref(result);
+  }
+  // Horizontal boxes only.
+  void collect(const GLAY_Fragment * f, int32_t ox, int32_t oy) {
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      const GLAY_Fragment * k = glay_fragment_child(f, i);
+      GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+      GLAY_LogicalSize s = glay_fragment_size(k);
+      Rect r{ox + glay_unit_to_raw(at.inline_offset), oy + glay_unit_to_raw(at.block_offset),
+          glay_unit_to_raw(s.inline_size), glay_unit_to_raw(s.block_size)};
+      const GLAY_Box * b = glay_fragment_box(k);
+      if (b && glay_box_node(b) && !glay_box_anonymous(b) && !rects.count(glay_box_node(b))) {
+        rects[glay_box_node(b)] = r;
+        baselines[glay_box_node(b)] = glay_fragment_baselines(k);
+      }
+      collect(k, r.x, r.y);
+    }
+  }
+  Rect at(const char * id) {
+    auto it = rects.find(p.el(id));
+    return it == rects.end() ? Rect{-1, -1, -1, -1} : it->second;
+  }
+};
+
+// Boxes of the given heights, ids a, b, c and on.
+std::string items(std::initializer_list<int> heights) {
+  std::string out;
+  char id = 'a';
+  for (int h : heights) {
+    out += "<div id=" + std::string(1, id++) + " style='height:" + std::to_string(h) + "px'></div>";
+  }
+  return out;
+}
+
+struct Want {
+  const char * id;
+  int x, y, w, h;
+};
+
+void check(const std::string & style, const std::string & body, std::initializer_list<Want> wants) {
+  LanesPage f("<div id=g class=g style='" + style + "'>" + body + "</div>");
+  ASSERT_EQ(f.status, GLAY_OK) << style << body;
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  for (const Want & w : wants) {
+    EXPECT_EQ(f.at((std::string("#") + w.id).c_str()), (Rect{px(w.x), px(w.y), px(w.w), px(w.h)})) << w.id << " of " << style << body;
+  }
+}
+
+} // namespace
+
+// Each item goes to the lane whose running position is least; the container is as tall as its longest lane.
+TEST(GridLanes, ItemsGoToTheShortestLane) {
+  check("", items({100, 40, 60, 30, 30, 30}),
+      {{"a", 0, 0, 100, 100}, {"b", 100, 0, 100, 40}, {"c", 200, 0, 100, 60}, {"d", 100, 40, 100, 30},
+          {"e", 200, 60, 100, 30}, {"f", 100, 70, 100, 30}, {"g", 0, 0, 300, 100}});
+}
+
+// Positions within `fit-tolerance` (normal: 1em) of the least tie; the first of them at or after the cursor is taken.
+TEST(GridLanes, FitTolerance) {
+  check("", items({50, 40, 45, 10, 10, 10}), {{"d", 0, 50, 100, 10}, {"e", 100, 40, 100, 10}, {"f", 200, 45, 100, 10}});
+  check("fit-tolerance:0", items({50, 40, 45, 10, 10, 10}),
+      {{"d", 100, 40, 100, 10}, {"e", 200, 45, 100, 10}, {"f", 0, 50, 100, 10}});
+  check("fit-tolerance:infinite", items({150, 40, 45, 10, 10, 10}),
+      {{"d", 0, 150, 100, 10}, {"e", 100, 40, 100, 10}, {"f", 200, 45, 100, 10}});
+  check("fit-tolerance:50%", items({150, 40, 45, 10}), {{"d", 0, 150, 100, 10}});
+}
+
+// A definite item goes to its lane and leaves the cursor; a spanning one starts below the lowest of the lanes it takes.
+TEST(GridLanes, DefiniteAndSpanningItems) {
+  check("", "<div id=a style='height:10px;grid-column:2'></div><div id=b style='height:10px'></div>",
+      {{"a", 100, 0, 100, 10}, {"b", 0, 0, 100, 10}});
+  check("", items({100, 40, 60}) + "<div id=d style='height:30px;grid-column:span 2'></div>",
+      {{"d", 100, 60, 200, 30}, {"g", 0, 0, 300, 100}});
+}
+
+// `order` is taken before document order.
+TEST(GridLanes, Order) {
+  check("fit-tolerance:0", "<div id=a style='height:50px;order:2'></div><div id=b style='height:40px'></div>"
+                           "<div id=c style='height:30px'></div><div id=d style='height:10px'></div>",
+      {{"b", 0, 0, 100, 40}, {"c", 100, 0, 100, 30}, {"d", 200, 0, 100, 10}, {"a", 200, 10, 100, 50}});
+}
+
+// Dense packing fills a space a spanning item left, where its lanes are as large as the ones the item would have had.
+TEST(GridLanes, DensePacking) {
+  check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
+                                              "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",
+      {{"c", 100, 0, 100, 20}, {"d", 200, 0, 100, 20}, {"g", 0, 0, 300, 90}});
+  // Within the tolerance of the highest space, the start-most one: under `c`.
+  check("grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
+                                              "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",
+      {{"c", 100, 0, 100, 20}, {"d", 100, 20, 100, 20}});
+}
+
+// The gap of the stacking axis is between an item and the one before it in its lane, that of the grid axis between lanes.
+TEST(GridLanes, Gaps) {
+  check("gap:7px 5px;grid-template-columns:repeat(3,50px)", items({30, 40, 50, 10, 10}),
+      {{"b", 55, 0, 50, 40}, {"d", 0, 37, 50, 10}, {"e", 55, 47, 50, 10}, {"g", 0, 0, 300, 57}});
+}
+
+// Margins do not collapse, and an outer size below zero does not move a lane back.
+TEST(GridLanes, Margins) {
+  check("", "<div id=a style='height:30px;margin-bottom:-50px'></div><div id=b style='height:40px'></div>"
+            "<div id=c style='height:50px'></div><div id=d style='height:10px'></div>",
+      {{"a", 0, 0, 100, 30}, {"d", 0, 0, 100, 10}, {"g", 0, 0, 300, 50}});
+}
+
+// Every `auto` item sizes every lane (#track-sizing), a definite one its own alone.
+TEST(GridLanes, TrackSizing) {
+  check("grid-template-columns:auto auto;width:max-content", "<div id=a>aa</div><div id=b>bbbbb</div><div id=c>c</div>",
+      {{"a", 0, 0, 100, 20}, {"b", 100, 0, 100, 20}, {"g", 0, 0, 200, 40}});
+  check("grid-template-columns:auto auto;width:max-content",
+      "<div id=a style='grid-column:1'>aaaaaa</div><div id=b>bb</div><div id=c>c</div>",
+      {{"a", 0, 0, 120, 20}, {"g", 0, 0, 160, 40}});
+  /* (the specification's example of a spanning item at every start) */
+  check("grid-template-columns:auto auto 100px auto auto;width:max-content",
+      "<div id=a style='width:220px;grid-column:span 2'></div>", {{"g", 0, 0, 560, 0}});
+}
+
+// Where the templates name rows alone, the lanes are rows and the items are as wide as their content.
+TEST(GridLanes, RowLanes) {
+  check("grid-template-columns:none;grid-template-rows:repeat(2,50px)",
+      "<div id=a>aaa</div><div id=b>bb bb</div><div id=c>c</div>",
+      {{"a", 0, 0, 60, 50}, {"b", 0, 50, 100, 50}, {"c", 60, 0, 20, 50}, {"g", 0, 0, 300, 100}});
+  check("grid-template-columns:none;grid-template-rows:repeat(2,50px);width:min-content",
+      "<div id=a>aa aaa</div><div id=b>b</div><div id=c>cc c</div>", {{"g", 0, 0, 60, 100}});
+}
+
+// `repeat(auto-fit)` collapses the empty lanes, counted by the sum of the spans of the `auto` items.
+TEST(GridLanes, AutoFit) {
+  check("grid-template-columns:repeat(auto-fit,70px)", "<div id=a style='grid-column:3'>a</div><div id=b>b</div>",
+      {{"a", 70, 0, 70, 20}, {"b", 0, 0, 70, 20}});
+}
+
+// The stacking range as a whole is aligned by the content-distribution property of its axis.
+TEST(GridLanes, ContentAlignment) {
+  check("height:200px;align-content:center", items({30, 80, 20}), {{"a", 0, 60, 100, 30}, {"b", 100, 60, 100, 80}});
+  check("height:50px;align-content:end", items({30, 80, 20}), {{"a", 0, -30, 100, 30}});
+  check("height:200px;align-content:space-between", items({30, 80, 20}), {{"a", 0, 0, 100, 30}});
+}
+
+// A repetition of tracks with no definite size is counted by their size with every item placed everywhere.
+TEST(GridLanes, IntrinsicAutoRepeat) {
+  // The widest item is 80px: three columns of it go into 300px, stretched to fill it.
+  check("grid-template-columns:repeat(auto-fill,auto)", "<div id=a>aaaa</div><div id=b>aa</div><div id=c>a</div>",
+      {{"a", 0, 0, 100, 20}, {"b", 100, 0, 100, 20}, {"c", 200, 0, 100, 20}});
+  // Rows of 30px in 90px.
+  check("grid-template-columns:none;grid-template-rows:repeat(auto-fill,auto);height:90px",
+      "<div id=a style='height:30px'>a</div><div id=b style='height:10px'>bb</div>", {{"a", 0, 0, 20, 30}, {"b", 0, 30, 40, 10}});
+  // A definite place counts as no place while the size is found, and is taken after.
+  check("grid-template-columns:repeat(auto-fill,auto)", "<div id=a style='grid-column:3'>a</div><div id=b>aaaa</div>",
+      {{"a", 200, 0, 100, 20}, {"b", 0, 0, 100, 20}});
+  // Measured, as an inline box is: by both entry points.
+  for (const char * axis : {"grid-template-columns:repeat(auto-fill,auto);max-width:250px",
+           "grid-template-columns:none;grid-template-rows:repeat(auto-fill,auto);height:90px;width:min-content"}) {
+    LanesPage f("<div class=g style='display:inline-grid-lanes;" + std::string(axis) + "'><div>aaaa</div></div>");
+    EXPECT_EQ(f.status, GLAY_OK) << axis;
+  }
+}
+
+// Self-alignment in the stacking axis has the gap after an item: to the next one of its lanes, or the end of the stacking
+// range - which the last items make, not the container.
+TEST(GridLanes, StackingSelfAlignment) {
+  // Lanes a, b, c reach 70, 40 and 120; d follows b to 100, e spans lanes one and two and starts at 100 - a and d have gaps.
+  const std::string body = items({70, 40, 120, 60}) + "<div id=e style='height:10px;grid-column:span 2'></div>";
+  check("align-items:end", body, {{"a", 0, 30, 100, 70}, {"b", 100, 0, 100, 40}, {"d", 100, 40, 100, 60}, {"c", 200, 0, 100, 120}, {"e", 0, 110, 200, 10}});
+  check("align-items:center", body, {{"a", 0, 15, 100, 70}, {"d", 100, 40, 100, 60}});
+  check("", body, {{"a", 0, 0, 100, 70}});
+  // An automatic size is stretched over the gap by `stretch`, not by `normal`.
+  const std::string automatic = items({70, 40}) + "<div id=c><div id=d style='height:100%'></div></div>";
+  check("align-items:stretch", automatic, {{"a", 0, 0, 100, 70}, {"b", 100, 0, 100, 40}, {"c", 200, 0, 100, 70}});
+  check("", "<div id=a></div><div id=b style='height:50px'></div>", {{"a", 0, 0, 100, 0}});
+  check("align-items:stretch", "<div id=a></div><div id=b style='height:50px'></div>", {{"a", 0, 0, 100, 50}, {"b", 100, 0, 100, 50}});
+}
+
+TEST(GridLanes, RowLanesSelfAlignment) {
+  const std::string lanes = "grid-template-columns:none;grid-template-rows:50px 50px;";
+  const std::string body = "<div id=a>aaaa</div><div id=b>b</div>"; // the range ends where a does, at 80
+  check(lanes + "justify-items:end", body, {{"a", 0, 0, 80, 50}, {"b", 60, 50, 20, 50}});
+  check(lanes + "justify-items:stretch", body, {{"a", 0, 0, 80, 50}, {"b", 0, 50, 80, 50}});
+}
+
+// The first baseline is the highest of the items placed first in their lanes, the last the lowest of those placed last.
+TEST(GridLanes, ContainerBaselines) {
+  LanesPage f("<div class=g id=g><div style='padding-top:30px'>a</div><div style='padding-top:5px'>b</div>"
+              "<div style='height:90px'></div><div style='padding-top:40px'>d</div></div>");
+  GLAY_Baselines b = f.baselines[f.p.el("#g")];
+  ASSERT_TRUE(b.has_first && b.has_last);
+  // Ahem's baseline is 16px into a 20px line: the second item's is highest among the first three.
+  EXPECT_EQ(glay_unit_to_raw(b.first), (5 + 16) * 64);
+  // Last in their lanes: the first (46), the fourth (25 + 40 + 16) and the third, which has no baseline.
+  EXPECT_EQ(glay_unit_to_raw(b.last), (25 + 40 + 16) * 64);
+}
+
+// What a later slice builds is refused by name.
+TEST(GridLanes, WhatIsNotBuiltIsRefused) {
+  const struct {
+    const char * body, * feature;
+  } cases[] = {
+      {"<div class=g style='grid-template-columns:subgrid'></div>", "display: grid-lanes (a subgrid)"},
+      {"<div class=g style='column-rule:1px solid'><div></div><div></div></div>", "display: grid-lanes (gap decorations)"},
+  };
+  for (const auto & c : cases) {
+    LanesPage f(c.body);
+    ASSERT_FALSE(f.cx.refused.features.empty()) << c.body;
+    EXPECT_NE(f.cx.refused.features[0].find(c.feature), std::string::npos) << f.cx.refused.features[0];
+  }
+}
+
+int main(int argc, char ** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  return RUN_ALL_TESTS();
+}

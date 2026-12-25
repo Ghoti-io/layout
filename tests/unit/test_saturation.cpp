@@ -66,6 +66,9 @@ const Case kCases[] = {
     {"column-width", kFlex, "#f{width:max-content;column-fill:auto;column-width:@}#a{height:10px}", GEOMETRY},
     {"column-height", kFlex, "#f{column-count:2;column-height:@}#a{height:10px}", GEOMETRY},
     {"column-gap", kFlex2, "#f{display:flex;width:100px}#a,#b{width:10px;height:10px}#f{column-gap:@}", GEOMETRY},
+    // Inside the range the third item goes to the shorter lane; at its end every lane ties and it follows the second.
+    {"fit-tolerance", "<div id=f><div id=a></div><div id=b></div><div id=d></div></div><div id=c></div>",
+        "#f{display:grid-lanes;grid-template-columns:10px 10px;fit-tolerance:@}#a{height:5000px}#b,#d{height:10px}", GEOMETRY},
     {"border-spacing", "<table id=a><col></table><div id=c></div>", "#a{border-spacing:@}", GEOMETRY},
     {"row-gap", kFlex2, "#f{display:flex;flex-wrap:wrap;width:100px}#a,#b{width:100px;height:10px}#f{row-gap:@}", GEOMETRY},
     {"grid-template-columns", kFlex, "#f{display:grid;grid-template-columns:@;grid-template-rows:10px}", GEOMETRY},

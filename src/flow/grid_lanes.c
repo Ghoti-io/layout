@@ -1,0 +1,626 @@
+/*
+ * SPDX-License-Identifier: LGPL-3.0-only
+ *
+ * Copyright (C) 2026 Corey Pennycuff
+ *
+ * This file is part of Ghoti.io Layout.
+ *
+ * Ghoti.io Layout is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * Ghoti.io Layout is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+ * or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file
+ *
+ * Grid lanes (CSS Grid Layout 3; design.md section 14): the parts of a grid container's algorithm (grid.c) that differ
+ * where its items have tracks in one axis only, the grid axis, and stack in the other. The tracks of the grid axis are
+ * sized with every `auto` item at every place it could take; the items are then placed one after the other, each in the
+ * lanes whose running position is least, and laid out there before the next is placed.
+ */
+
+#include "grid_internal.h"
+#include "flow_internal.h"
+#include "gen_internal.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "../core/error_internal.h"
+#include "../core/scale.h"
+
+#include <ghoti.io/layout/length.h>
+
+#define LANES_EMPTY INT64_MIN
+
+static GLAY_Result lanes_fail(GLAY_Error * error, GLAY_Result result, const char * message) {
+  glay__error_set(error, result, message, NULL);
+  return result;
+}
+
+bool glay__grid_lanes_display(const GMARK_CSS_Value * display) {
+  return display && (glay__gen_display_has(display, "grid-lanes") || glay__gen_display_has(display, "inline-grid-lanes"));
+}
+
+/* Whether a computed track list is absent or `none`. */
+static bool no_tracks(const GMARK_CSS_Value * v) {
+  return !v || glay__is_keyword(v, "none");
+}
+
+int glay__grid_lanes_stack(const GMARK_CSS_Value * columns, const GMARK_CSS_Value * rows) {
+  return no_tracks(columns) && !no_tracks(rows) ? 0 : 1;
+}
+
+/* The span of an item with no definite place in an axis, and whether it has none. */
+static bool auto_span(const GLAY_GridLine * start, const GLAY_GridLine * end, uint32_t * span) {
+  const bool definite = start->kind == GLAY_GRID_LINE_NUMBER || start->kind == GLAY_GRID_LINE_IDENT ||
+                        end->kind == GLAY_GRID_LINE_NUMBER || end->kind == GLAY_GRID_LINE_IDENT;
+  const GLAY_GridLine * s = start->kind == GLAY_GRID_LINE_SPAN ? start : end->kind == GLAY_GRID_LINE_SPAN ? end : NULL;
+  int64_t n = s && !s->name ? s->n : 1;
+  *span = n > GLAY_GRID_LINE_LIMIT ? (uint32_t)GLAY_GRID_LINE_LIMIT : n < 1 ? 1 : (uint32_t)n;
+  return !definite;
+}
+
+GLAY_Result glay__grid_lanes_place(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridLines lines[2],
+    const GLAY_GridItemLines * items, uint64_t max_tracks, uint64_t max_cells, GLAY_Error * error) {
+  const int x = 1 - g->stack;
+  GLAY_GridItemLines * fixed = NULL;
+  GLAY_GridArea * placed = NULL;
+  uint32_t widest = 0;
+  size_t n = 0;
+  GLAY_Result r = GLAY_OK;
+  if (g->count && (!(fixed = (GLAY_GridItemLines *)a->calloc_fn(a->ctx, g->count, sizeof *fixed)) ||
+                      !(placed = (GLAY_GridArea *)a->calloc_fn(a->ctx, g->count, sizeof *placed)))) {
+    r = lanes_fail(error, GLAY_ERR_OOM, "Out of memory placing a grid lanes container's items");
+    goto done;
+  }
+  for (size_t i = 0; i < g->count; i++) {
+    GridItem * it = &g->items[i];
+    it->lane_auto = auto_span(&items[i].start[x], &items[i].end[x], &it->lane_span);
+    if (g->probe_repeats && !it->lane_auto) {
+      /* "Ignore explicit item placement": only how far it spans is kept. */
+      const GLAY_GridLine * s = &items[i].start[x], * e = &items[i].end[x];
+      if (s->kind == GLAY_GRID_LINE_NUMBER && e->kind == GLAY_GRID_LINE_NUMBER && s->n != e->n) {
+        const int64_t span = s->n < e->n ? (int64_t)e->n - s->n : (int64_t)s->n - e->n;
+        it->lane_span = span > GLAY_GRID_LINE_LIMIT ? (uint32_t)GLAY_GRID_LINE_LIMIT : (uint32_t)span;
+      }
+      it->lane_auto = true;
+    }
+    if (it->lane_auto) {
+      widest = it->lane_span > widest ? it->lane_span : widest;
+      continue;
+    }
+    fixed[n] = items[i];
+    /* one line of the stacking axis for all: what is definite in both axes may overlap */
+    fixed[n].start[g->stack] = (GLAY_GridLine){GLAY_GRID_LINE_NUMBER, 1, NULL, 0};
+    fixed[n].end[g->stack] = (GLAY_GridLine){GLAY_GRID_LINE_AUTO, 0, NULL, 0};
+    n++;
+  }
+  if ((r = glay__grid_place(a, lines, fixed, n, false, false, max_tracks, max_cells, placed, &g->extent, error)) != GLAY_OK) {
+    goto done;
+  }
+  if (widest > g->extent.tracks[x]) {
+    if (widest > max_tracks) {
+      r = lanes_fail(error, GLAY_ERR_LIMIT, "A grid lanes item spans more tracks than the limit");
+      goto done;
+    }
+    g->extent.tracks[x] = widest;
+  }
+  g->extent.tracks[g->stack] = 1;
+  g->extent.before[g->stack] = 0;
+  n = 0;
+  for (size_t i = 0; i < g->count; i++) {
+    GridItem * it = &g->items[i];
+    GLAY_GridArea * area = &g->areas[i];
+    area->start[g->stack] = 0;
+    area->end[g->stack] = 1;
+    if (it->lane_auto) {
+      area->start[x] = 0;
+      area->end[x] = (int32_t)it->lane_span;
+    }
+    else {
+      area->start[x] = placed[n].start[x];
+      area->end[x] = placed[n].end[x];
+      it->lane_span = (uint32_t)(area->end[x] - area->start[x]);
+      n++;
+    }
+  }
+done:
+  a->free_fn(a->ctx, fixed);
+  a->free_fn(a->ctx, placed);
+  return r;
+}
+
+GLAY_Result glay__grid_lanes_collapse(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridAxis * axis, GLAY_Error * error) {
+  const int x = 1 - g->stack;
+  const uint32_t tracks = g->extent.tracks[x];
+  if (axis->fit_to <= axis->fit_from || !tracks) {
+    return GLAY_OK;
+  }
+  uint8_t * taken = (uint8_t *)a->calloc_fn(a->ctx, tracks, 1);
+  if (!taken) {
+    return lanes_fail(error, GLAY_ERR_OOM, "Out of memory placing a grid lanes container's items");
+  }
+  /* "All tracks occupied by explicitly placed items are considered occupied. With the sum of the spans of all auto-placed
+     items as N, all unoccupied tracks up to the Nth such track are considered occupied." */
+  uint64_t spans = 0;
+  for (size_t i = 0; i < g->count; i++) {
+    if (g->items[i].lane_auto) {
+      spans += g->items[i].lane_span;
+    }
+    else {
+      for (int32_t t = g->areas[i].start[x]; t < g->areas[i].end[x]; t++) {
+        taken[t] = 1;
+      }
+    }
+  }
+  for (uint32_t t = 0; t < tracks; t++) {
+    const int64_t index = (int64_t)t - g->extent.before[x];
+    if (!taken[t] && spans) {
+      spans--;
+    }
+    else if (!taken[t]) {
+      g->tracks[x][t].collapsed = index >= axis->fit_from && index < axis->fit_to;
+    }
+  }
+  a->free_fn(a->ctx, taken);
+  return GLAY_OK;
+}
+
+/* ---- the grid axis (CSS Grid 3, #track-sizing) ---- */
+
+/* The most of each contribution among `auto` items of one span, which place alike (#track-sizing-performance). */
+typedef struct LaneGroup {
+  uint32_t span;
+  bool automatic;
+  GLAY_GridContribution most;
+} LaneGroup;
+
+static void most_of(GLAY_GridContribution * out, const GLAY_GridContribution * c) {
+  out->minimum = c->minimum > out->minimum ? c->minimum : out->minimum;
+  out->min_content = c->min_content > out->min_content ? c->min_content : out->min_content;
+  out->max_content = c->max_content > out->max_content ? c->max_content : out->max_content;
+  out->floor = c->floor > out->floor ? c->floor : out->floor;
+}
+
+static int group_cmp(const void * a, const void * b) {
+  const LaneGroup * p = (const LaneGroup *)a, * q = (const LaneGroup *)b;
+  if (p->span != q->span) {
+    return p->span < q->span ? -1 : 1;
+  }
+  return (int)p->automatic - (int)q->automatic;
+}
+
+/* Whether no collapsed track lies in the `span` tracks from `from` on: a collapsed track takes no `auto` item. */
+static bool lanes_open(const GLAY_GridTrack * tracks, uint32_t from, uint32_t span) {
+  for (uint32_t t = from; t < from + span; t++) {
+    if (tracks[t].collapsed) {
+      return false;
+    }
+  }
+  return true;
+}
+
+GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, const GLAY_GridSpace * space,
+    GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  const GLAY_Limits * limits = glay_step_limits(step);
+  const uint32_t tracks = g->extent.tracks[x];
+  LaneGroup * groups = NULL;
+  GLAY_GridContribution * all = NULL;
+  size_t fixed = 0, autos = 0, kinds = 0, n = 0;
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; i < g->count; i++) {
+    if (g->items[i].want[x]) {
+      *(g->items[i].lane_auto ? &autos : &fixed) += 1;
+    }
+  }
+  if (autos && !(groups = (LaneGroup *)a->calloc_fn(a->ctx, autos, sizeof *groups))) {
+    return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
+  }
+  for (size_t i = 0; i < g->count; i++) {
+    const GridItem * it = &g->items[i];
+    if (it->want[x] && it->lane_auto) {
+      groups[kinds++] = (LaneGroup){it->lane_span, it->ask[x].automatic, it->ask[x]};
+    }
+  }
+  if (kinds > 1) {
+    qsort(groups, kinds, sizeof *groups, group_cmp);
+    size_t out = 0;
+    for (size_t i = 1; i < kinds; i++) {
+      if (!group_cmp(&groups[out], &groups[i])) {
+        most_of(&groups[out].most, &groups[i].most);
+      }
+      else {
+        groups[++out] = groups[i];
+      }
+    }
+    kinds = out + 1;
+  }
+  uint64_t total = fixed;
+  for (size_t k = 0; k < kinds; k++) {
+    total += groups[k].span <= tracks ? tracks - groups[k].span + 1 : 0;
+  }
+  if (total > limits->max_grid_cells) {
+    r = lanes_fail(error, GLAY_ERR_LIMIT, "A grid lanes container's items have more places than the limit on grid cells");
+  }
+  else if (total && !(all = (GLAY_GridContribution *)a->calloc_fn(a->ctx, (size_t)total, sizeof *all))) {
+    r = lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
+  }
+  if (r == GLAY_OK) {
+    for (size_t i = 0; i < g->count; i++) {
+      const GridItem * it = &g->items[i];
+      if (it->want[x] && !it->lane_auto) {
+        all[n] = it->ask[x];
+        all[n].start = (uint32_t)g->areas[i].start[x];
+        all[n++].span = it->lane_span;
+      }
+    }
+    for (size_t k = 0; k < kinds; k++) {
+      for (uint32_t t = 0; groups[k].span <= tracks && t <= tracks - groups[k].span; t++) {
+        if (lanes_open(g->tracks[x], t, groups[k].span)) {
+          all[n] = groups[k].most;
+          all[n].start = t;
+          all[n++].span = groups[k].span;
+        }
+      }
+    }
+    r = glay__grid_size_tracks(a, g->tracks[x], tracks, all, n, space, limits->max_grid_cells / 4, error);
+  }
+  a->free_fn(a->ctx, all);
+  a->free_fn(a->ctx, groups);
+  return r;
+}
+
+/* ---- the stacking axis (CSS Grid 3, #grid-lanes-layout-algorithm) ---- */
+
+static void lanes_reset(GLAY_Grid * g) {
+  const uint32_t tracks = g->extent.tracks[1 - g->stack];
+  g->cursor = 0;
+  g->lane_extent = 0;
+  g->lane_work = 0;
+  for (uint32_t t = 0; t < tracks; t++) {
+    g->running[t] = 0;
+    g->reach[t] = LANES_EMPTY;
+  }
+  for (size_t i = 0; i < g->count; i++) {
+    g->items[i].lane_placed = false;
+  }
+}
+
+/* `fit-tolerance` in the grid axis, `basis` its size for a percentage (NULL: none, and it is zero). */
+static GLAY_Result lanes_tolerance(GLAY_Grid * g, const GLAY_GridInput * in, const GLAY_Unit * basis, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(in->box);
+  const GMARK_CSS_Value * v = glay__value_single(gmark_css_computed_root(style, in->props->fit_tolerance));
+  GLAY_Unit out = glay_unit_zero();
+  bool resolved = true;
+  GLAY_Result r = GLAY_OK;
+  if (v && glay__is_keyword(v, "infinite")) {
+    g->tolerance = INT64_MAX;
+    return GLAY_OK;
+  }
+  if (!v || glay__is_keyword(v, "normal")) {
+    /* "Resolves to a used value of 1em in grid lanes layout". */
+    v = glay__value_single(gmark_css_computed_root(style, in->props->font_size));
+  }
+  if (v) {
+    r = glay__grid_length(in, v, basis, g->zoom, &out, &resolved, error);
+  }
+  g->tolerance = r == GLAY_OK && resolved && glay_unit_to_raw(out) > 0 ? glay_unit_to_raw(out) : 0;
+  return r;
+}
+
+GLAY_Result glay__grid_lanes_begin(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  const int x = 1 - g->stack;
+  const uint32_t tracks = g->extent.tracks[x];
+  GLAY_Result r;
+  g->lane_gap = 0;
+  if (g->gap_value[g->stack]) {
+    const GLAY_Unit zero = glay_unit_zero();
+    const GLAY_Unit * basis = g->stack == 0                                      ? &in->content_inline
+                              : in->content_block->kind == GLAY_SIZE_DEFINITE ? &in->content_block->value
+                                                                              : &zero;
+    GLAY_Unit gap;
+    bool resolved;
+    if ((r = glay__grid_length(in, g->gap_value[g->stack], basis, g->zoom, &gap, &resolved, error)) != GLAY_OK) {
+      return r;
+    }
+    g->lane_gap = glay_unit_to_raw(gap);
+  }
+  GLAY_Unit size = g->total[x];
+  if (x == 0) {
+    size = in->content_inline;
+  }
+  else if (in->content_block->kind == GLAY_SIZE_DEFINITE) {
+    size = in->content_block->value;
+  }
+  if ((r = lanes_tolerance(g, in, &size, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!g->running && tracks &&
+      (!(g->running = (int64_t *)a->calloc_fn(a->ctx, tracks, sizeof *g->running)) ||
+          !(g->reach = (int64_t *)a->calloc_fn(a->ctx, tracks, sizeof *g->reach)))) {
+    return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
+  }
+  lanes_reset(g);
+  return GLAY_OK;
+}
+
+/* The largest running position of the lanes `from` to `from + span`. */
+static int64_t lanes_top(const GLAY_Grid * g, uint32_t from, uint32_t span) {
+  int64_t top = INT64_MIN;
+  for (uint32_t t = from; t < from + span; t++) {
+    top = g->running[t] > top ? g->running[t] : top;
+  }
+  return top;
+}
+
+void glay__grid_lanes_choose(GLAY_Grid * g, size_t i) {
+  const GridItem * it = &g->items[i];
+  const int x = 1 - g->stack;
+  const uint32_t tracks = g->extent.tracks[x], span = it->lane_span;
+  if (!it->lane_auto || span > tracks) {
+    return;
+  }
+  int64_t best = INT64_MAX;
+  for (uint32_t t = 0; t <= tracks - span; t++) {
+    if (lanes_open(g->tracks[x], t, span)) {
+      const int64_t top = lanes_top(g, t, span);
+      best = top < best ? top : best;
+    }
+  }
+  const int64_t limit = g->tolerance > INT64_MAX - best ? INT64_MAX : best + g->tolerance;
+  uint32_t first = UINT32_MAX, at = UINT32_MAX;
+  for (uint32_t t = 0; t <= tracks - span && at == UINT32_MAX; t++) {
+    if (lanes_open(g->tracks[x], t, span) && lanes_top(g, t, span) <= limit) {
+      first = first == UINT32_MAX ? t : first;
+      at = t >= g->cursor ? t : at;
+    }
+  }
+  at = at != UINT32_MAX ? at : first != UINT32_MAX ? first : 0;
+  g->areas[i].start[x] = (int32_t)at;
+  g->areas[i].end[x] = (int32_t)(at + span);
+}
+
+/* The size of the tracks of the grid axis that the `span` from `from` on take. */
+static int64_t lanes_width(const GLAY_Grid * g, uint32_t from, uint32_t span) {
+  int64_t size = 0;
+  for (uint32_t t = from; t < from + span; t++) {
+    size += g->tracks[1 - g->stack][t].base;
+  }
+  return size;
+}
+
+/* Whether nothing placed before item `i` lies in the `span` lanes from `from` on between `at` and `at + size`. */
+static bool lanes_free(GLAY_Grid * g, size_t i, uint32_t from, uint32_t span, int64_t at, int64_t size) {
+  const int x = 1 - g->stack;
+  g->lane_work += i;
+  for (size_t k = 0; k < i; k++) {
+    const GridItem * it = &g->items[k];
+    if (it->lane_placed && (uint32_t)g->areas[k].start[x] < from + span && (uint32_t)g->areas[k].end[x] > from &&
+        it->lane_at < at + size && at < it->lane_at + it->lane_size + g->lane_gap) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* `grid-auto-flow: dense` (#grid-lanes-dense-packing): the highest space skipped before that item `i`, `size` long with
+   its gap, fits, in lanes of the same size as its own; the start-most of those within the tolerance of the highest. Its
+   area is moved there and `*at` set; false where there is none. */
+static bool lanes_backfill(GLAY_Grid * g, size_t i, int64_t size, int64_t * at) {
+  const int x = 1 - g->stack;
+  const uint32_t tracks = g->extent.tracks[x], span = g->items[i].lane_span;
+  const uint32_t own = (uint32_t)g->areas[i].start[x];
+  const int64_t top = lanes_top(g, own, span), width = lanes_width(g, own, span);
+  int64_t best = INT64_MAX;
+  for (int pass = 0; pass < 2; pass++) {
+    for (uint32_t t = 0; t <= tracks - span; t++) {
+      if (!lanes_open(g->tracks[x], t, span) || lanes_width(g, t, span) != width) {
+        continue;
+      }
+      int64_t found = INT64_MAX;
+      /* A space starts at the container's edge or where an item ends. */
+      for (size_t k = 0; k <= i; k++) {
+        const GridItem * it = &g->items[k < i ? k : 0];
+        const int64_t y = k == i ? 0 : it->lane_at + it->lane_size + g->lane_gap;
+        if ((k < i && !it->lane_placed) || y < 0 || y >= top || y >= found) {
+          continue;
+        }
+        if (lanes_free(g, i, t, span, y, size)) {
+          found = y;
+        }
+      }
+      if (found == INT64_MAX) {
+        continue;
+      }
+      if (!pass) {
+        best = found < best ? found : best;
+      }
+      else if (found <= (g->tolerance > INT64_MAX - best ? INT64_MAX : best + g->tolerance)) {
+        g->areas[i].start[x] = (int32_t)t;
+        g->areas[i].end[x] = (int32_t)(t + span);
+        *at = found;
+        return true;
+      }
+    }
+    if (best == INT64_MAX) {
+      break;
+    }
+  }
+  return false;
+}
+
+GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Error * error) {
+  GridItem * it = &g->items[i];
+  const int x = 1 - g->stack;
+  const uint32_t from = (uint32_t)g->areas[i].start[x], span = it->lane_span;
+  const int64_t size = outer > 0 ? outer : 0;
+  int64_t at = 0;
+  it->lane_size = size;
+  if (g->dense && it->lane_auto && span <= g->extent.tracks[x] && lanes_backfill(g, i, size + g->lane_gap, &at)) {
+    bool clamped = false; /* (two track starts, which were in range) */
+    /* (the running positions and the cursor stay as they were before it) */
+    const uint32_t to = (uint32_t)g->areas[i].start[x];
+    if (x == 0) {
+      /* It was laid out against the lanes it was first given, which are as large: move it over. */
+      it->offset_inline = glay_unit_from_raw(glay_unit_to_raw(it->offset_inline) + glay_unit_to_raw(g->start[0][to]) -
+                                                 glay_unit_to_raw(g->start[0][from]), &clamped);
+    }
+    for (uint32_t t = to; t < to + span; t++) {
+      const int64_t end = at + size;
+      if (end + g->lane_gap > g->running[t]) {
+        g->running[t] = end + g->lane_gap;
+        g->reach[t] = end;
+      }
+    }
+    it->lane_at = at;
+    it->lane_placed = true;
+    g->lane_extent = at + size > g->lane_extent ? at + size : g->lane_extent;
+    return GLAY_OK;
+  }
+  if (g->lane_work > (uint64_t)1 << 28) {
+    return lanes_fail(error, GLAY_ERR_LIMIT, "Dense packing of grid lanes needs more work than the limit");
+  }
+  at = lanes_top(g, from, span);
+  const int64_t end = at + size;
+  for (uint32_t t = from; t < from + span; t++) {
+    g->running[t] = end + g->lane_gap;
+    g->reach[t] = end;
+  }
+  if (it->lane_auto) {
+    g->cursor = from + span;
+  }
+  it->lane_at = at;
+  it->lane_placed = true;
+  g->lane_extent = end > g->lane_extent ? end : g->lane_extent;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__grid_lanes_measure(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, bool max_content,
+    GLAY_Unit * out, GLAY_Error * error) {
+  GLAY_Result r;
+  if ((r = glay__grid_lanes_begin(g, step, in, error)) != GLAY_OK) {
+    return r;
+  }
+  for (size_t i = 0; i < g->count; i++) {
+    glay__grid_lanes_choose(g, i);
+    if ((r = glay__grid_lanes_put(g, i, max_content ? g->items[i].ask[0].max_content : g->items[i].ask[0].min_content,
+             error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  *out = glay_unit_from_raw(g->lane_extent, in->clamped);
+  return GLAY_OK;
+}
+
+/* Whether a self-alignment value stretches an item over the gap after it: `normal` does not in the stacking axis. */
+static bool fills(const GridItem * it, int s) {
+  return it->self[s].kind == GLAY_AK_STRETCH && !it->replaced;
+}
+
+bool glay__grid_lanes_gaps(GLAY_Grid * g) {
+  const int s = g->stack, x = 1 - s;
+  bool any = false;
+  for (size_t i = 0; i < g->count; i++) {
+    GridItem * it = &g->items[i];
+    const int64_t end = it->lane_at + it->lane_size;
+    /* The nearest item after it in one of its lanes, or else the end of the stacking range (#stacking-self-alignment). */
+    int64_t limit = g->lane_extent;
+    for (size_t k = 0; k < g->count; k++) {
+      const GridItem * next = &g->items[k];
+      if (k != i && next->lane_at >= end && g->areas[k].start[x] < g->areas[i].end[x] &&
+          g->areas[k].end[x] > g->areas[i].start[x] && next->lane_at - g->lane_gap < limit) {
+        limit = next->lane_at - g->lane_gap;
+      }
+    }
+    it->lane_free = limit > end ? limit - end : 0;
+    it->lane_fill = it->lane_free > 0 && fills(it, s);
+    any = any || it->lane_fill;
+  }
+  return any;
+}
+
+size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last) {
+  const int x = 0;
+  size_t best = (size_t)-1;
+  int64_t at = 0;
+  bool own = false;
+  for (size_t i = 0; i < g->count; i++) {
+    const GridItem * it = &g->items[i];
+    bool outer = true; /* the first (last) placed in one of its lanes */
+    for (int32_t t = g->areas[i].start[x]; t < g->areas[i].end[x]; t++) {
+      outer = true;
+      for (size_t k = 0; k < g->count && outer; k++) {
+        const GridItem * other = &g->items[k];
+        if (k != i && g->areas[k].start[x] <= t && g->areas[k].end[x] > t) {
+          outer = last ? other->lane_at <= it->lane_at : other->lane_at >= it->lane_at;
+        }
+      }
+      if (outer) {
+        break;
+      }
+    }
+    const bool has = last ? it->baselines.has_last : it->baselines.has_first;
+    if (!outer || (own && !has)) {
+      continue;
+    }
+    const int64_t here = glay_unit_to_raw(it->offset_block) +
+                         (has ? glay_unit_to_raw(last ? it->baselines.last : it->baselines.first) : 0);
+    if (best == (size_t)-1 || (has && !own) || (last ? here > at : here < at)) {
+      best = i;
+      at = here;
+      own = has;
+    }
+  }
+  return best;
+}
+
+GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_GridInput * in, GLAY_Error * error) {
+  const int s = g->stack;
+  GLAY_Unit range = glay_unit_from_raw(g->lane_extent, in->clamped), size = range;
+  GLAY_Result r;
+  if (s == 0) {
+    size = in->content_inline;
+  }
+  else if (in->content_block->kind == GLAY_SIZE_DEFINITE) {
+    size = in->content_block->value;
+  }
+  else if ((r = glay__block_held(&in->calc, range, in->has_max ? &in->max_block : NULL, in->min_block, &size, in->clamped,
+                error)) != GLAY_OK) {
+    return r;
+  }
+  /* The stacking range is aligned as a whole (#stacking-content-alignment): a distributed value falls back. */
+  const int64_t free = glay_unit_to_raw(size) - g->lane_extent;
+  const GLAY_AlignAxis axis = {false, g->left[s], false};
+  int64_t lead = 0, between = 0;
+  if (!glay__align_gutters(g->content_align[s].kind, free, 1, &lead, &between)) {
+    lead = glay__align_shift(&g->content_align[s], &axis, free);
+  }
+  const GLAY_Unit shift = glay_unit_from_raw(lead, in->clamped), end = glay_unit_add(shift, range, in->clamped);
+  for (size_t i = 0; i < g->count; i++) {
+    GridItem * it = &g->items[i];
+    const int64_t own = it->lane_fill ? 0 : glay__align_shift(&it->self[s], &(GLAY_AlignAxis){false, g->left[s], it->self_flipped[s]},
+                                          it->lane_free);
+    const GLAY_Unit at = glay_unit_add(glay_unit_add(shift, glay_unit_from_raw(it->lane_at + own, in->clamped), in->clamped),
+        it->margin[2 * s], in->clamped);
+    *(s ? &it->offset_block : &it->offset_inline) = at;
+  }
+  /* The two lines of the stacking axis are the range's edges (#abspos). */
+  g->edge[s][0] = g->edge[s][1] = shift;
+  g->edge[s][2] = g->edge[s][3] = end;
+  g->start[s][0] = shift;
+  if (s == 1) {
+    g->block_extent = range;
+  }
+  return GLAY_OK;
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-lanes-rows</title>
+<meta name="spec" content="css-grid-3 #track-sizing; css-grid-3 #grid-lanes-layout-algorithm">
+<meta name="assert" content="where the templates name rows alone the lanes are rows, and the items are as wide as their content.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid-lanes; width: 300px; margin-bottom: 4px; grid-template-columns: repeat(3, 100px); fit-tolerance: 0; }
+</style>
+<div class=g id=a style="grid-template-columns:none;grid-template-rows:repeat(2,50px);"><div id=a0 style="">aaa</div><div id=a1 style="">bb bb</div><div id=a2 style="">c</div></div>
+<div class=g id=b style="grid-template-columns:none;grid-template-rows:repeat(2,50px);justify-content:end"><div id=b0 style="">aaa</div><div id=b1 style="">b</div></div>
+<div class=g id=c style="grid-template-columns:none;grid-template-rows:repeat(2,50px);justify-content:center"><div id=c0 style="">aaa</div><div id=c1 style="">b</div></div>
+<div class=g id=d style="grid-template-columns:none;grid-template-rows:repeat(2,50px);direction:rtl"><div id=d0 style="">aaa</div><div id=d1 style="">b</div><div id=d2 style="">cc</div></div>
+<div class=g id=e style="grid-template-columns:none;grid-template-rows:repeat(2,50px);width:max-content"><div id=e0 style="">aa aaa</div><div id=e1 style="">b</div><div id=e2 style="">cc c</div></div>
+<div class=g id=f style="grid-template-columns:none;grid-template-rows:repeat(2,50px);"><div id=f0 style="width:50%">a</div><div id=f1 style="">b</div></div>
+<div class=g id=h style="grid-template-columns:none;grid-template-rows:auto auto"><div id=h0 style="height:30px">a</div><div id=h1 style="">bb<br>bb</div><div id=h2 style="">c</div><div id=h3 style="">d</div></div>

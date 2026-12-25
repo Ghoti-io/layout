@@ -130,6 +130,8 @@ const ENGINES = {
         binary: '/opt/chrome/chrome',
         args: ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run',
           '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-sync',
+          // Grid lanes, behind a setting in this Chromium.
+          '--enable-blink-features=CSSGridLanesLayout',
           '--no-proxy-server', `--force-device-scale-factor=${RATIO}`, '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--mute-audio'],
       },
     },
@@ -163,6 +165,8 @@ const ENGINES = {
           // Scrollbars that take space, as Chromium's do here: this Firefox's default without a desktop is overlay ones, which
           // are 0 px thick in layout and fade.
           'ui.useOverlayScrollbars': 0,
+          // Grid lanes, off by default in this Firefox.
+          'layout.css.display-grid-lanes.enabled': true,
         },
       },
     },

@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-lanes-sizing</title>
+<meta name="spec" content="css-grid-3 #track-sizing; css-grid-3 #grid-lanes-layout-algorithm">
+<meta name="assert" content="the grid axis is sized with every auto item in every lane it could take.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid-lanes; width: 300px; margin-bottom: 4px; grid-template-columns: repeat(3, 100px); fit-tolerance: 0; }
+</style>
+<div class=g id=a style="grid-template-columns:auto auto;width:max-content"><div id=a0 style="">aa</div><div id=a1 style="">bbbbb</div><div id=a2 style="">c</div></div>
+<div class=g id=b style="grid-template-columns:auto auto 100px auto auto;width:max-content"><div id=b0 style="width:220px;grid-column:span 2"></div></div>
+<div class=g id=c style="grid-template-columns:minmax(min-content,50px) auto"><div id=c0 style="">aaa aaa</div><div id=c1 style="">bb</div></div>
+<div class=g id=d style="grid-template-columns:1fr 2fr"><div id=d0 style="">aa</div><div id=d1 style="">bbbbbbbb</div><div id=d2 style="">c</div></div>
+<div class=g id=e style="border:1px solid;padding:3px"><div id=e0 style="height:30px;margin:2px">a</div><div id=e1 style="height:80px">b</div><div id=e2 style="height:20px">c</div></div>
+<div class=g id=f style="height:100px"><div id=f0 style="height:50%">a</div><div id=f1 style="">b</div></div>
+<div class=g id=h style=""><div id=h0 style="width:50%">a</div><div id=h1 style="width:50%">b</div></div>

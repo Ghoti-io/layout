@@ -11,11 +11,11 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 137 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 320 |
+| implemented | 321 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
-| out of scope (`out`, refused by name for good) | 1 |
+| out of scope (`out`, refused by name for good) | 0 |
 | layout or inline, and its grammar reaches a length or percentage | 142 |
 
 | | Specifications |
@@ -372,7 +372,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `fill-rule` | fill-stroke | paint | - | 5b |  |  | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `fill-size` | fill-stroke | paint | - | 5b |  | yes | HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it |
 | `filter` | filter-effects | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | a containing block and a stacking context; drawing is layout-paint's |
-| `fit-tolerance` | css-grid-3 | layout | out | - | out of scope | yes | grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05) |
+| `fit-tolerance` | css-grid-3 | layout | 7.L1 | - | implemented (saturate, nearest) | yes |  |
 | `flex` | css-flexbox | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `flex-basis` | css-flexbox | layout | 6 | - | implemented (saturate, zero) | yes |  |
 | `flex-direction` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |

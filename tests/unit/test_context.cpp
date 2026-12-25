@@ -681,7 +681,6 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
-      {"content:'';display:grid-lanes", "display: grid-lanes (grid lanes are not implemented) (out)"},
       {"content:'';display:block;float:block-start", "float: a page float (7.Z4)"},
   };
   for (const Case & k : cases) {
@@ -1419,8 +1418,8 @@ TEST(Refusal, TheStrictFormFailsNamingTheFeature) {
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px}", nullptr},
       {"<div id=a>X</div>", "#a{writing-mode:vertical-rl;height:50px;text-box-trim:trim-both}", nullptr},
       {"<div id=a></div>", "#a{display:flex}", nullptr},
-      {"<div id=a></div>", "#a{display:grid-lanes}", "display: grid-lanes (grid lanes are not implemented)"},
-      {"<div id=a></div>", "#a{display:inline-grid-lanes}", "display: inline-grid-lanes (grid lanes are not implemented)"},
+      {"<div id=a></div>", "#a{display:grid-lanes}", nullptr},
+      {"<div id=a></div>", "#a{display:inline-grid-lanes}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-box}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-inline-box}", nullptr},
       {"<div id=a></div>", "#a{display:-webkit-flex}", nullptr}, // markup computes it to flex
@@ -1466,11 +1465,6 @@ TEST(Refusal, DisplaysGoToTheirSteps) {
     const char * declaration;
     const char * want;
   } cases[] = {
-      {"display:grid-lanes", "display: grid-lanes (grid lanes are not implemented) (out)"},
-      {"display:inline-grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
-      {"display:block grid-lanes", "display: grid-lanes (grid lanes are not implemented) (out)"},
-      {"display:inline grid-lanes", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
-      {"display:grid-lanes inline", "display: inline-grid-lanes (grid lanes are not implemented) (out)"},
       {"display:layout(x)", "display: layout() (custom layout is not implemented) (out)"},
       {"display:inline layout(x)", "display: layout() (custom layout is not implemented) (out)"},
   };

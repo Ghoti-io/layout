@@ -99,6 +99,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
   GMARK_CSS_Property_Id grid_template_rows, grid_template_columns, grid_template_areas, grid_auto_rows, grid_auto_columns,
       grid_auto_flow, grid_row_start, grid_row_end, grid_column_start, grid_column_end;
+  GMARK_CSS_Property_Id fit_tolerance;
   /* The properties that make a stacking context and nothing else layout does (paint.c). */
   GMARK_CSS_Property_Id view_transition_name;
   GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;

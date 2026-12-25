@@ -997,7 +997,7 @@ bool on_refusal(void * user, GLAY_Node element, GLAY_Pseudo pseudo, const GLAY_P
 // and those of the ledger become fewer.
 std::vector<GLAY_PropertyEntry> own_table() {
   std::vector<GLAY_PropertyEntry> out;
-  for (const char * name : {"break-inside", "fit-tolerance", "orphans"}) {
+  for (const char * name : {"break-inside", "float-offset", "orphans"}) {
     GLAY_PropertyEntry e{};
     e.name = name;
     e.role = GLAY_PROPERTY_LAYOUT;
@@ -1007,9 +1007,9 @@ std::vector<GLAY_PropertyEntry> own_table() {
 }
 
 const char * kRefusalPage =
-    "<!DOCTYPE html><html id=h><head><style>#c{fit-tolerance:1px} #d{fit-tolerance:2px} #a::before{content:'x';fit-tolerance:3px} "
-    "#h{orphans:3} head,body{orphans:2} #h::first-letter{color:red} #a::first-line{fit-tolerance:4px}</style></head>"
-    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='fit-tolerance:5px'></i></body></html>";
+    "<!DOCTYPE html><html id=h><head><style>#c{float-offset:1px} #d{float-offset:2px} #a::before{content:'x';float-offset:3px} "
+    "#h{orphans:3} head,body{orphans:2} #h::first-letter{color:red} #a::first-line{float-offset:4px}</style></head>"
+    "<body><div id=a><p id=b><span id=c></span></p>text<em id=d></em></div><i id=e style='float-offset:5px'></i></body></html>";
 } // namespace
 
 TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
@@ -1027,8 +1027,8 @@ TEST(MarkupTree, RefusalWalkVisitsEveryElementInTreeOrder) {
   // The root, then its ::first-letter, which inherits its orphans (nothing declares for its ::first-line, so it has
   // none; a's are not asked: a's display is initial, so it is no block container), a's ::before, then c below b, then d
   // after the text beside b, then e after a's subtree.
-  std::vector<std::string> want = {"h orphans", "h::first-letter orphans", "a::before fit-tolerance", "c fit-tolerance",
-      "d fit-tolerance", "e fit-tolerance"};
+  std::vector<std::string> want = {"h orphans", "h::first-letter orphans", "a::before float-offset", "c float-offset",
+      "d float-offset", "e float-offset"};
   EXPECT_EQ(got, want);
   EXPECT_EQ(count, want.size());
 
@@ -1058,7 +1058,7 @@ TEST(MarkupTree, RefusalWalkStaysUnderTheRoot) {
   ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(sub), on_refusal, &w, nullptr, nullptr), GLAY_OK);
   std::vector<std::string> got;
   for (const Seen & s : w.seen) got.push_back(s.where + " " + s.property);
-  EXPECT_EQ(got, (std::vector<std::string>{"c fit-tolerance"}));
+  EXPECT_EQ(got, (std::vector<std::string>{"c float-offset"}));
   glay_refusal_check_destroy(check);
   glay_markup_tree_destroy(sub);
 }

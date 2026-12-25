@@ -162,6 +162,9 @@ typedef struct GLAY_GridAxis {
   size_t area_count;
   bool auto_repeat;              ///< The track list holds `repeat(auto-fill, ...)` or `repeat(auto-fit, ...)`,
   uint32_t repeats;              ///< and this is how often that is repeated.
+  uint32_t repeat_from;          ///< Its first track.
+  uint32_t intrinsic_repeat;     ///< Not 0: the automatic repetition lists so many tracks, one at least of no definite size,
+                                 ///< and was counted as one repetition for want of them (CSS Grid 3, #intrinsic-auto-repeat).
   bool subgrid;                  ///< The track list is `subgrid` (its line names are glay__grid_line_names()'s to read).
 } GLAY_GridAxis;
 
@@ -171,6 +174,7 @@ typedef struct GLAY_GridRoom {
   bool has_size, has_max, has_min;
   GLAY_Unit size, max, min, gap;
   uint32_t repeats; ///< Not 0: the repetitions are not counted, there are so many (GLAY_GridInput::first).
+  const GLAY_Unit * hypothetical; ///< The hypothetical size of each track an automatic repetition lists, or NULL.
 } GLAY_GridRoom;
 
 /** A named area, its tracks [start, end) per axis. */

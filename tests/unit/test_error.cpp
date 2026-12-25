@@ -67,11 +67,11 @@ const char * const kBase = "body{font:20px Ahem}";
 } // namespace
 
 TEST(Errors, ARefusedPropertyNamesItsElement) {
-  // Grid lanes are out of scope, so this stays refused.
-  Page p("<div>X</div><div id=a style='fit-tolerance:10px'>X</div>", kBase);
+  // Page floats are not built (7.Z4), so this stays refused.
+  Page p("<div>X</div><div id=a style='float-offset:10px'>X</div>", kBase);
   GLAY_Error e = fails(p, GLAY_ERR_UNSUPPORTED);
   EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);
-  EXPECT_STREQ(e.field, "fit-tolerance");
+  EXPECT_STREQ(e.field, "float-offset");
   EXPECT_EQ(e.node, p.el("#a"));
   EXPECT_EQ(e.layout_inline.result, GLAYINLINE_OK);
   EXPECT_EQ(e.layout_inline.message, nullptr);

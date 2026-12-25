@@ -140,13 +140,13 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_TRUE(Find("width")->implemented);
   EXPECT_TRUE(Find("margin-block-start")->implemented);
   EXPECT_TRUE(Find("display")->implemented);
-  EXPECT_FALSE(Find("fit-tolerance")->implemented);
+  EXPECT_FALSE(Find("float-offset")->implemented);
   EXPECT_TRUE(Find("float")->implemented);
   EXPECT_FALSE(Find("vertical-align")->implemented);
   EXPECT_TRUE(Find("block-step-size")->implemented); // 7.Z6
   EXPECT_TRUE(Find("line-snap")->implemented);       // 7.Z7
   EXPECT_TRUE(Find("line-height-step")->implemented);
-  EXPECT_STREQ(Find("fit-tolerance")->steps, "out");       // ruled out of scope 2026-12-05
+  EXPECT_STREQ(Find("float-offset")->steps, "7.Z4");
   EXPECT_STREQ(Find("scroll-marker-group")->steps, "4");
   EXPECT_STREQ(Find("math-style")->steps, "8.7"); // a slice, as step 7's
   EXPECT_STREQ(Find("math-shift")->steps, "8.7");

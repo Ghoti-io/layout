@@ -79,6 +79,7 @@ direction	not-a-length	not-a-length
 display	not-a-length	not-a-length
 dominant-baseline	not-a-length	not-a-length
 filter	not-a-length	not-a-length
+fit-tolerance	saturate	nearest
 float	not-a-length	not-a-length
 flow-from	not-a-length	not-a-length
 flow-into	not-a-length	not-a-length

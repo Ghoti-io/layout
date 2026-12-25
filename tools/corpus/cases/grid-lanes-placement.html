@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-lanes-placement</title>
+<meta name="spec" content="css-grid-3 #track-sizing; css-grid-3 #grid-lanes-layout-algorithm">
+<meta name="assert" content="each item goes to the lanes whose running position is least, a definite one to its own; gaps and margins lie between the items of one lane.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid-lanes; width: 300px; margin-bottom: 4px; grid-template-columns: repeat(3, 100px); fit-tolerance: 0; }
+</style>
+<div class=g id=a style=""><div id=a0 style="height:100px"></div><div id=a1 style="height:40px"></div><div id=a2 style="height:60px"></div><div id=a3 style="height:30px"></div><div id=a4 style="height:30px"></div><div id=a5 style="height:30px"></div></div>
+<div class=g id=b style=""><div id=b0 style="height:10px;grid-column:2"></div><div id=b1 style="height:10px"></div><div id=b2 style="height:20px"></div><div id=b3 style="height:10px"></div></div>
+<div class=g id=c style=""><div id=c0 style="height:100px"></div><div id=c1 style="height:40px"></div><div id=c2 style="height:60px"></div><div id=c3 style="height:30px;grid-column:span 2"></div><div id=c4 style="height:10px"></div><div id=c5 style="height:10px"></div></div>
+<div class=g id=d style="gap:7px 5px;grid-template-columns:repeat(3,50px)"><div id=d0 style="height:30px"></div><div id=d1 style="height:40px"></div><div id=d2 style="height:50px"></div><div id=d3 style="height:10px"></div><div id=d4 style="height:10px"></div></div>
+<div class=g id=e style=""><div id=e0 style="height:30px;margin:3px 4px 5px 6px"></div><div id=e1 style="height:20px"></div><div id=e2 style="height:50px"></div><div id=e3 style="height:10px;margin:8px 0"></div></div>
+<div class=g id=f style=""><div id=f0 style="height:30px;margin-bottom:-50px"></div><div id=f1 style="height:40px"></div><div id=f2 style="height:50px"></div><div id=f3 style="height:10px"></div><div id=f4 style="height:10px"></div></div>
+<div class=g id=h style="fit-tolerance:0px;direction:rtl"><div id=h0 style="height:50px"></div><div id=h1 style="height:40px"></div><div id=h2 style="height:45px"></div><div id=h3 style="height:10px"></div><div id=h4 style="height:10px"></div><div id=h5 style="height:10px"></div></div>

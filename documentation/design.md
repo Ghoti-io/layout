@@ -595,6 +595,8 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.Z6, 7.Z7, 7.Z8 | `block-step-*` and `line-height-step`; line grids; `shape-inside` and `border-boundary` |
 | 7.PT1 to 7.PT4 | layout-paint's part: floats; tables; fragments; pages |
 | 7.F8, 7.T9, 7.B8, 7.M5 | the conformance suites' failures, each fixed or ruled on |
+| 7.L1, 7.L2, 7.L3 | grid lanes (§14): the container and its tracks; placement; alignment, baselines, positioned boxes |
+| 7.L4, 7.L5, 7.L6 | grid lanes: subgrids; gap decorations; fragmentation |
 
 Step 8 is built. What a formula still refuses belongs to a slice of step 7.
 
@@ -6364,9 +6366,8 @@ lines to their content, not to the height (Chromium).
 
 The authority is CSS Flexible Box Layout 1 (and, from level 2, only
 `flex-wrap: balance` and `flex-line-count`), CSS Grid Layout 2, CSS Box
-Alignment 3, CSS Gap Decorations 1 and, for `-webkit-box`, the Compatibility
-Standard, at the hashes in `tools/specs/`. Grid lanes (CSS Grid 3) are not
-implemented; `display: grid-lanes` and `inline-grid-lanes` are refused by name.
+Alignment 3, CSS Gap Decorations 1, CSS Grid Layout 3 (grid lanes) and, for
+`-webkit-box`, the Compatibility Standard, at the hashes in `tools/specs/`.
 
 **Two modes (§7).** Flex and grid are modes of the mode table: resumable, with
 every question to a child a request and no recursion on the C stack. One module
@@ -6845,6 +6846,42 @@ across it. The gaps of columns that overflow a row, and of rows that are aligned
 otherwise than the first, are of that row alone.
 
 Not built: gaps cut by a fragmentainer's edge; grid lanes.
+
+### Grid lanes
+
+A `display: grid-lanes` or `inline-grid-lanes` box (CSS Grid 3) is a grid
+container that has tracks in one axis, the grid axis, and stacks its items in the
+other (`grid.c`, with what differs in `grid_lanes.c`). The lanes are rows where
+`grid-template-columns` is `none` and `grid-template-rows` is not, and columns
+otherwise; the templates and implicit tracks of the stacking axis are ignored.
+
+**Tracks.** The grid axis is sized as a grid's, except that an item with no
+definite place asks of every place it could take. Items of one span ask alike, so
+they are one virtual item with the most of each contribution. A `repeat(auto-fit)`
+collapses the lanes that no definite item takes, past as many as the spans of the
+others add up to.
+
+**Placement.** Each item in `order`-modified document order takes the lanes whose
+largest running position is least; those within `fit-tolerance` (`normal`: one em)
+of the least tie, and the first of them at or after the auto-placement cursor is
+taken. The item is laid out there, its containing block the lanes in the grid axis
+and the content box in the other, before the next is placed. With
+`grid-auto-flow: dense` an item goes back to the highest space skipped before it
+that it fits, in lanes as large as its own. An outer size below zero moves no lane
+back. In the stacking axis an automatic size is the content's and an `auto` margin
+is zero; the stacking range as a whole is aligned by the axis's content
+distribution. The min-content and max-content sizes of row lanes are the stacking
+range with every item at that size.
+
+**Alignment.** In the stacking axis the self-alignment of an item has the gap
+after it: up to the next item of one of its lanes, or the end of the stacking
+range; `stretch`, not `normal`, lays it out again over that. A column lanes
+container's first baseline is the highest among the items placed first in their
+lanes, its last the lowest among those placed last. No item takes part in
+baseline alignment.
+
+**Refused by name:** a subgrid, of the container or an item (7.L4); gap
+decorations (7.L5); fragmentation (7.L6).
 
 ## 15. Tables
 

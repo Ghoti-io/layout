@@ -364,7 +364,7 @@
 {"fill-rule", "fill-stroke", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it"},
 {"fill-size", "fill-stroke", GLAY_PROPERTY_PAINT, "-", "5b", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "HTML text takes fill and stroke (CSS Fill and Stroke 3), built from the spec text because neither pinned browser implements it"},
 {"filter", "filter-effects", GLAY_PROPERTY_LAYOUT, "4", "5b", NULL, true, true, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "a containing block and a stacking context; drawing is layout-paint's"},
-{"fit-tolerance", "css-grid-3", GLAY_PROPERTY_LAYOUT, "out", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "grid lanes (masonry): neither pinned browser lays it out (WPT css/css-grid/grid-lanes, probed 2026-12-05); out of scope (Corey, 2026-12-05)"},
+{"fit-tolerance", "css-grid-3", GLAY_PROPERTY_LAYOUT, "7.L1", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_NEAREST, NULL},
 {"flex", "css-flexbox", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"flex-basis", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, true, GLAY_SATURATION_SATURATE, GLAY_ROUNDING_ZERO, NULL},
 {"flex-direction", "css-flexbox", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},

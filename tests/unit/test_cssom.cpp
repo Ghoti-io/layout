@@ -422,7 +422,7 @@ TEST(Cssom, AnElementWithNoBoxHasTheComputedValue) {
 }
 
 TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
-  Doc d("<div id=g><div id=a></div></div><div id=b></div>", "#g{display:grid-lanes}", false, false);
+  Doc d("<div id=g><div id=a></div></div><div id=b></div>", "#g{display:layout(x)}", false, false);
   d.lay();
   EXPECT_EQ(d.read("#g", "width"), kUnsupported);
   EXPECT_EQ(d.read("#a", "width"), kUnsupported);
@@ -430,14 +430,14 @@ TEST(Cssom, ARefusedElementAndWhatIsUnderItAreUnsupported) {
 }
 
 TEST(Cssom, ARefusedPropertyLeavesTheOthersReadable) {
-  Doc d("<div id=g></div>", "#g{display:grid-lanes;color:rgb(1,2,3);min-width:5px}", false, false);
+  Doc d("<div id=g></div>", "#g{display:layout(x);color:rgb(1,2,3);min-width:5px}", false, false);
   d.lay();
   // Layout's refusals are of used values, one property each: the box not being built, its sizes and margins. A
   // shorthand holding one is refused with it.
   for (const char * name : {"width", "margin-left", "margin"}) {
     EXPECT_EQ(d.read("#g", name), kUnsupported) << name;
   }
-  EXPECT_EQ(d.read("#g", "display"), "grid-lanes");
+  EXPECT_EQ(d.read("#g", "display"), "layout(x)");
   EXPECT_EQ(d.read("#g", "color"), "rgb(1, 2, 3)");
   EXPECT_EQ(d.read("#g", "min-width"), "5px");
 }
