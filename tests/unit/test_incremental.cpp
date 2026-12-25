@@ -793,6 +793,78 @@ TEST(Incremental, EqualsScratchInFragmentainers) {
   EXPECT_GT(broken, 400u);
 }
 
+// The same where floats and positioned boxes go on, and where boxes come and go among them, which makes the boxes of their parents again.
+TEST(Incremental, EqualsScratchWhereFloatsAndPositionedBoxesGoOn) {
+  const char * const ids = "sabcdefpyz";
+  const std::string sheet = Parts::sheet() +
+      " .fl{float:left;width:30px;height:90px} .fc{float:right;width:40px} .ps{position:absolute;width:10px;height:130px} .pt{position:absolute;width:10px;height:20px;top:150px}"
+      " .rl{position:relative} .nw{float:left;width:50px;box-decoration-break:clone;border:3px solid}";
+  const char * const extra[] = {"fl", "fc", "fl h", "fc hh", "ps", "pt", "rl", "rl cl b", "nw", "fc bk"};
+  size_t compared = 0, broken = 0, went = 0;
+  for (unsigned seq = 0; seq < 40; seq++) {
+    std::mt19937 rng(seq + 501);
+    Parts now(rng);
+    for (int i = 0; i < 10; i++) {
+      now.cls[i] = rng() % 2 ? extra[rng() % 10] : now.cls[i];
+    }
+    fragments::Flow live(now.body(), sheet);
+    int added[10] = {0};
+    std::string body = now.body();
+    // The body as the edits so far have it: an added box is the last child of its parent.
+    auto edited = [&]() {
+      std::string out = now.body();
+      for (int i = 0; i < 10; i++) {
+        const std::string open = std::string("<div id=") + ids[i] + " class=\"" + now.cls[i] + "\">" + now.text[i];
+        for (int n = 0; n < added[i]; n++) {
+          out.insert(out.find(open) + open.size(), "<div class=\"fl\">X</div>");
+        }
+      }
+      return out;
+    };
+    for (int step = 0; step < 12; step++) {
+      const int i = static_cast<int>(rng() % 10), k = static_cast<int>(rng() % 10);
+      std::vector<GLAY_Change> changes;
+      now.cls[i] = rng() % 2 ? extra[rng() % 10] : Parts::a_class(rng);
+      GMARK_Tree_Node * e = live.p.el((std::string("#") + ids[i]).c_str());
+      ASSERT_EQ(gmark_tree_element_set_attribute(e, nullptr, nullptr, "class", now.cls[i].data(), now.cls[i].size()), GMARK_TREE_OK);
+      changes.push_back({e, GLAY_CHANGE_STYLE});
+      // A float put in after the text of #ids[k], or one put there earlier taken out.
+      GMARK_Tree_Node * parent = live.p.el((std::string("#") + ids[k]).c_str());
+      GMARK_Tree_Node * text = gmark_tree_node_first_child(parent);
+      if (added[k] && rng() % 2) {
+        ASSERT_EQ(gmark_tree_remove(gmark_tree_node_next_sibling(text)), GMARK_TREE_OK);
+        added[k]--;
+      }
+      else {
+        GMARK_Tree_Node * box = nullptr, * x = nullptr;
+        ASSERT_EQ(gmark_tree_create_element(live.p.markup, GMARK_TREE_NS_HTML, nullptr, "div", &box), GMARK_TREE_OK);
+        ASSERT_EQ(gmark_tree_element_set_attribute(box, nullptr, nullptr, "class", "fl", 2), GMARK_TREE_OK);
+        ASSERT_EQ(gmark_tree_create_text(live.p.markup, "X", 1, &x), GMARK_TREE_OK);
+        ASSERT_EQ(gmark_tree_append_child(box, x), GMARK_TREE_OK);
+        ASSERT_EQ(gmark_tree_insert_before(parent, box, gmark_tree_node_next_sibling(text)), GMARK_TREE_OK);
+        added[k]++;
+      }
+      changes.push_back({parent, GLAY_CHANGE_CHILDREN});
+      live.p.sync();
+      ASSERT_EQ(glay_context_changed(live.cx.c, changes.data(), changes.size(), nullptr), GLAY_OK);
+      live.refresh();
+      const int32_t high = 40 + static_cast<int32_t>(rng() % 200);
+      body = edited();
+      fragments::Flow scratch(body, sheet);
+      const fragments::Broken a = fragments::lay(live, fragments::high_of(high * 64)), b = fragments::lay(scratch, fragments::high_of(high * 64));
+      ASSERT_EQ(a.result, b.result) << a.field << " " << b.field << " " << high << " " << body;
+      ASSERT_EQ(fragments::rects(live, a), fragments::rects(scratch, b)) << seq << "." << step << " " << high << " " << body;
+      ASSERT_EQ(a.refused, b.refused) << body;
+      compared++;
+      broken += a.result == GLAY_OK && a.pieces.size() > 1;
+      went += a.result == GLAY_OK && a.refused.empty() && a.pieces.size() > 1;
+    }
+  }
+  EXPECT_EQ(compared, 480u);
+  EXPECT_GT(broken, 350u);
+  EXPECT_GT(went, 300u);
+}
+
 namespace {
 
 // #e1 and #e12 stay as they are: an inline box in a flow, and what is after everything.
