@@ -86,12 +86,146 @@ struct GLAY_MarkupTree {
   uint64_t viewports; // how often cb_viewport() changed what the document's styles are computed for
   GLAY_ContainerSource source;
   bool bound;
+  // Scroll state (markup_tree.h): for each element and pseudo-element a style asked about or layout reported, the
+  // states it was answered and those of the last layout; a hash table of `marks_cap` (a power of two) slots.
+  struct Mark * marks;
+  size_t marks_count, marks_cap;
+  bool marks_lost; // an ask could not be kept
 };
+
+typedef struct Mark {
+  const GMARK_Tree_Node * node; // NULL: the slot is free
+  int pseudo;
+  uint32_t states, next; // GLAY_SCROLL_* bits: what holds, and what the layout being reported finds
+  bool asked;
+} Mark;
 
 static GLAY_Result fail(GLAY_Error * error, GLAY_Result result, const char * message, const char * field) {
   glay__error_set(error, result, message, field);
   return result;
 }
+
+// ---- scroll state ----
+
+static size_t mark_slot(const Mark * marks, size_t cap, const GMARK_Tree_Node * node, int pseudo) {
+  size_t h = ((size_t)((uintptr_t)node >> 4) * 31 + (size_t)pseudo) & (cap - 1);
+  while (marks[h].node && (marks[h].node != node || marks[h].pseudo != pseudo)) {
+    h = (h + 1) & (cap - 1);
+  }
+  return h;
+}
+
+// The mark of (node, pseudo), made if there is none; NULL without memory.
+static Mark * mark_of(GLAY_MarkupTree * a, const GMARK_Tree_Node * node, int pseudo) {
+  if (a->marks_count * 2 >= a->marks_cap) {
+    const size_t cap = a->marks_cap ? a->marks_cap * 2 : 32;
+    Mark * grown = cap > SIZE_MAX / sizeof *grown ? NULL : (Mark *)a->allocator->malloc_fn(a->allocator->ctx, cap * sizeof *grown);
+    if (!grown) {
+      return NULL;
+    }
+    memset(grown, 0, cap * sizeof *grown);
+    for (size_t i = 0; i < a->marks_cap; i++) {
+      if (a->marks[i].node) {
+        grown[mark_slot(grown, cap, a->marks[i].node, a->marks[i].pseudo)] = a->marks[i];
+      }
+    }
+    a->allocator->free_fn(a->allocator->ctx, a->marks);
+    a->marks = grown;
+    a->marks_cap = cap;
+  }
+  Mark * m = &a->marks[mark_slot(a->marks, a->marks_cap, node, pseudo)];
+  if (!m->node) {
+    m->node = node;
+    m->pseudo = pseudo;
+    a->marks_count++;
+  }
+  return m;
+}
+
+// The GMARK_CSS_STATE_* bits of GLAY_SCROLL_* bits.
+static uint64_t markup_states(uint32_t states) {
+  return (states & GLAY_SCROLL_TARGET_CURRENT ? GMARK_CSS_STATE_TARGET_CURRENT : 0) |
+      (states & GLAY_SCROLL_TARGET_BEFORE ? GMARK_CSS_STATE_TARGET_BEFORE : 0) |
+      (states & GLAY_SCROLL_TARGET_AFTER ? GMARK_CSS_STATE_TARGET_AFTER : 0) |
+      (states & GLAY_SCROLL_ENABLED ? GMARK_CSS_STATE_ENABLED : 0) | (states & GLAY_SCROLL_DISABLED ? GMARK_CSS_STATE_DISABLED : 0);
+}
+
+static uint64_t ask_state(GLAY_MarkupTree * a, const GMARK_Tree_Node * node, GLAY_Pseudo pseudo) {
+  Mark * m = mark_of(a, node, (int)pseudo);
+  if (!m) {
+    a->marks_lost = true;
+    return 0;
+  }
+  m->asked = true;
+  return markup_states(m->states);
+}
+
+uint64_t glay_markup_tree_state(GLAY_MarkupTree * adapter, const GMARK_Tree_Node * element) {
+  return adapter && element ? ask_state(adapter, element, GLAY_PSEUDO_NONE) : 0;
+}
+
+uint64_t glay_markup_tree_pseudo_state(GLAY_MarkupTree * adapter, const GMARK_Tree_Node * element,
+    const GMARK_CSS_Selector_List * pseudo, size_t links) {
+  char * text = NULL;
+  size_t length = 0;
+  uint64_t states = 0;
+  if (!adapter || !element || !pseudo || !links || !pseudo->count || !pseudo->complex[0].compound_count ||
+      links != pseudo->complex[0].compounds[0].simple_count) {
+    return 0;
+  }
+  if (gmark_css_selector_serialize_buffer(pseudo, NULL, &text, &length) != GMARK_CSS_OK) {
+    adapter->marks_lost = true;
+    return 0;
+  }
+  for (int p = GLAY_PSEUDO_NONE + 1; p < GLAY_PSEUDO_PAGE; p++) {
+    size_t n = 0;
+    const char * s = glay__pseudo_selector((GLAY_Pseudo)p, &n);
+    if (s && n == length && memcmp(s, text, n) == 0) {
+      states = ask_state(adapter, element, (GLAY_Pseudo)p);
+      break;
+    }
+  }
+  gmark_css_selector_buffer_free(NULL, text);
+  return states;
+}
+
+static GLAY_Result cb_scroll_states(void * user, const GLAY_ScrollControl * controls, size_t count, bool * restyled,
+    GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  bool changed = false;
+  *restyled = false;
+  for (size_t i = 0; i < a->marks_cap; i++) {
+    a->marks[i].next = 0;
+  }
+  for (size_t i = 0; i < count; i++) {
+    const GLAY_Pseudo p = controls[i].pseudo;
+    if (p == GLAY_PSEUDO_COLUMN_SCROLL_MARKER || p == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER) {
+      continue; // (state_style)
+    }
+    Mark * m = mark_of(a, (const GMARK_Tree_Node *)controls[i].node, (int)p);
+    if (!m) {
+      return fail(error, GLAY_ERR_OOM, "Out of memory keeping scroll states", NULL);
+    }
+    m->next = controls[i].states;
+  }
+  if (a->marks_lost) {
+    a->marks_lost = false;
+    return fail(error, GLAY_ERR_OOM, "Out of memory answering a scroll state", NULL);
+  }
+  for (size_t i = 0; i < a->marks_cap; i++) {
+    changed = changed || (a->marks[i].asked && a->marks[i].states != a->marks[i].next);
+    a->marks[i].states = a->marks[i].next;
+  }
+  if (changed) {
+    gmark_cssom_document_containers_changed(a->document);
+    *restyled = true;
+  }
+  return GLAY_OK;
+}
+
+static GLAY_Result cb_state_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, uint32_t states,
+    GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error);
+static GLAY_Node cb_scroll_target(void * user, GLAY_Node element);
 
 GLAY_Result glay_result_from_markup_status(GMARK_CSS_Status status) {
   switch (status) {
@@ -1549,6 +1683,44 @@ static GLAY_Result cb_link_target(void * user, GLAY_Node element, const GMARK_CS
   return GLAY_OK;
 }
 
+static GLAY_Result cb_state_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, uint32_t states,
+    GMARK_CSS_Computed_Style ** out, uint64_t * version, GLAY_Error * error) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  size_t length = 0;
+  const char * selector = glay__pseudo_selector(pseudo, &length);
+  *out = NULL;
+  *version = 0;
+  if (!selector) {
+    return fail(error, GLAY_ERR_INVALID, "Only a pseudo-element's style is asked in a state", "pseudo");
+  }
+  const GMARK_CSS_Status st = gmark_cssom_document_computed_style_in_state(a->document,
+      gmark_css_markup_handle((const GMARK_Tree_Node *)element), selector, length, markup_states(states), out);
+  return st == GMARK_CSS_OK ? GLAY_OK : markup_failed(a, st, error);
+}
+
+/* The element an HTML or SVG link scrolls to: one whose href is a fragment alone. */
+static GLAY_Node cb_scroll_target(void * user, GLAY_Node element) {
+  GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
+  const GMARK_Tree_Node * n = (const GMARK_Tree_Node *)element;
+  const char * ns = gmark_tree_element_namespace(n), * local = gmark_tree_element_local_name(n);
+  GMARK_Tree_Attribute at;
+  GMARK_CSS_SVG_Shape shape;
+  const bool html = ns && strcmp(ns, GMARK_TREE_NS_HTML) == 0;
+  if (!local || !(html ? strcmp(local, "a") == 0 || strcmp(local, "area") == 0
+                       : ns && strcmp(ns, GMARK_TREE_NS_SVG) == 0 && strcmp(local, "a") == 0) ||
+      !(gmark_tree_element_get_attribute(n, NULL, "href", &at) ||
+          (!html && gmark_tree_element_get_attribute(n, GMARK_TREE_NS_XLINK, "href", &at))) ||
+      at.value_length < 2 || at.value[0] != '#') {
+    return NULL;
+  }
+  memset(&shape, 0, sizeof shape);
+  if (gmark_cssom_document_svg_shape(a->document, gmark_css_markup_handle(n), at.value, at.value_length, 0, 0, &shape) != GMARK_CSS_OK) {
+    return NULL;
+  }
+  gmark_cssom_buffer_free(gmark_cssom_document_allocator(a->document), shape.path);
+  return (GLAY_Node)shape.element;
+}
+
 /* The metrics nothing measured behind the media queries of the document's rules: its rule index's (made current
    here, as a computed style's read would). */
 static GLAY_Result cb_media_assumed(void * user, uint32_t * out, GLAY_Error * error) {
@@ -1915,6 +2087,9 @@ GLAY_Result glay_markup_tree_create(const GLAY_MarkupTreeOptions * options, GLAY
   a->table.page_style = cb_page_style;
   a->table.page_descriptor = cb_page_descriptor;
   a->table.link_target = cb_link_target;
+  a->table.scroll_target = cb_scroll_target;
+  a->table.scroll_states = cb_scroll_states;
+  a->table.state_style = cb_state_style;
   a->table.math_attribute = cb_math_attribute;
   a->table.math_length = cb_math_length;
   a->table.viewport = cb_viewport;
@@ -1956,6 +2131,9 @@ void glay_markup_tree_destroy(GLAY_MarkupTree * adapter) {
     return;
   }
   shape_release(adapter);
+  adapter->allocator->free_fn(adapter->allocator->ctx, adapter->marks);
+  adapter->marks = NULL;
+  adapter->marks_count = adapter->marks_cap = 0;
   gmark_tree_flat_free(adapter->flat);
   adapter->flat = NULL;
   if (adapter->registry) {

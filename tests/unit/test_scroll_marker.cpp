@@ -519,3 +519,233 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+namespace {
+
+// A page whose element interface answers layout's scroll states (markup_tree.h, "Scroll state").
+struct Stated {
+  Page * page = nullptr;
+  GMARK_CSS_Markup_Options options{};
+  static uint64_t state(void * user, const GMARK_Tree_Node * element) {
+    Page * p = static_cast<Stated *>(user)->page;
+    return p ? glay_markup_tree_state(p->adapter, element) : 0;
+  }
+  static uint64_t pseudo(void * user, const GMARK_Tree_Node * element, const GMARK_CSS_Selector_List * list, size_t links) {
+    Page * p = static_cast<Stated *>(user)->page;
+    return p ? glay_markup_tree_pseudo_state(p->adapter, element, list, links) : 0;
+  }
+  Stated() {
+    options.user = this;
+    options.state = &state;
+    options.pseudo_state = &pseudo;
+  }
+};
+
+std::string z_of(const GMARK_CSS_Computed_Style * s) {
+  const GMARK_CSS_Value * v = s ? gmark_css_computed_root(s, gmark_css_registry_find_property(registry(), "z-index", 7)) : nullptr;
+  char * text = nullptr;
+  size_t n = 0;
+  if (!v || gmark_css_serialize_value_buffer(v, nullptr, &text, &n) != GMARK_CSS_OK) {
+    return "-";
+  }
+  const std::string out(text, n);
+  gmark_css_serialize_buffer_free(nullptr, text);
+  return out;
+}
+
+std::string z(const Page & p, const char * selector, const char * pseudo = nullptr) {
+  GMARK_CSS_Computed_Style * s = nullptr;
+  EXPECT_EQ(gmark_cssom_document_computed_style(p.doc, gmark_css_markup_handle(p.el(selector)), pseudo,
+                pseudo ? std::strlen(pseudo) : 0, &s), GMARK_CSS_OK);
+  const std::string out = z_of(s);
+  gmark_css_computed_free(s);
+  return out;
+}
+
+// Where the caller has one element scrolled to, in device px.
+struct ScrolledTo {
+  const GMARK_Tree_Node * node = nullptr;
+  int inline_px = 0, block_px = 0;
+  GLAY_ViewSource source{};
+  static bool state(void * user, const void * container, int, GLAY_ScrollState * out) {
+    const ScrolledTo * s = static_cast<ScrolledTo *>(user);
+    if (container != s->node) {
+      return false;
+    }
+    bool clamped = false;
+    (void)glay_unit_from_px(s->inline_px, &out->inline_offset, &clamped);
+    (void)glay_unit_from_px(s->block_px, &out->block_offset, &clamped);
+    return true;
+  }
+  ScrolledTo() {
+    source.size = sizeof source;
+    source.user = this;
+    source.state = &state;
+  }
+};
+
+GLAY_Result lay(Context & cx, const ScrolledTo * at = nullptr, GLAY_LayoutResult ** keep = nullptr) {
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_Error e{};
+  GLAY_LayoutResult * result = nullptr;
+  env.view = at ? &at->source : nullptr;
+  const GLAY_Result r = glay_context_layout(cx.c, &env, &result, &e);
+  EXPECT_EQ(r, GLAY_OK) << (e.message ? e.message : "") << " " << (e.field ? e.field : "");
+  if (keep) {
+    *keep = result;
+  }
+  else {
+    glay_layout_result_unref(result);
+  }
+  return r;
+}
+
+const char * const kButtonStates = "::scroll-button(*){content:'b'} ::scroll-button(*):enabled{z-index:2} ::scroll-button(*):disabled{z-index:1}";
+
+} // namespace
+
+// CSS Overflow 5, "Scroll Buttons": ":disabled ... matches a given button when their originating element can't be
+// scrolled in their associated direction", each button by its flow-relative direction.
+TEST(ScrollState, ButtonsAreEnabledWhereTheirContainerCanScroll) {
+  for (const char * dir : {"ltr", "rtl"}) {
+    Stated host;
+    Page p("<div class=s id=s><div style='width:300px;height:10px'></div></div>",
+        std::string(".s{overflow:auto;width:100px;height:40px;direction:") + dir + "}" + kButtonStates, false, false, nullptr,
+        &host.options);
+    host.page = &p;
+    Context cx(p);
+    ScrolledTo at;
+    at.node = p.el("#s");
+    const auto states = [&]() {
+      return z(p, "#s", "::scroll-button(block-start)") + z(p, "#s", "::scroll-button(inline-start)") +
+          z(p, "#s", "::scroll-button(inline-end)") + z(p, "#s", "::scroll-button(block-end)");
+    };
+    EXPECT_EQ(states(), "autoautoautoauto") << "nothing is known before a layout";
+    lay(cx, &at);
+    EXPECT_EQ(states(), "1121") << dir;
+    at.inline_px = 100;
+    lay(cx, &at);
+    EXPECT_EQ(states(), "1221") << dir;
+    at.inline_px = 200;
+    lay(cx, &at);
+    EXPECT_EQ(states(), "1211") << dir;
+  }
+}
+
+// States that never settle, a disabled button taking the room that would enable it, end after a bounded number of
+// layouts.
+TEST(ScrollState, StatesThatDoNotSettleEnd) {
+  Stated host;
+  Page p("<div style='display:flex;width:110px'><div class=s id=s><div style='width:100px;height:10px'></div></div></div>",
+      ".s{overflow:hidden;flex:1;min-width:0} ::scroll-button(inline-end){content:'';width:0;flex:none}"
+      " ::scroll-button(inline-end):disabled{width:50px}", false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  EXPECT_EQ(lay(cx), GLAY_OK);
+  EXPECT_EQ(lay(cx), GLAY_OK);
+}
+
+// CSS Overflow 5, "Calculating the Active Scroll Marker", of a ::scroll-marker-group: one marker of the group is
+// :target-current, those before it :target-before and those after :target-after.
+TEST(ScrollState, TheMarkerOfWhereTheContainerIsScrolledIsCurrent) {
+  Stated host;
+  Page p("<div class=s id=s><div class=i id=a></div><div class=i id=b></div><div class=i id=c></div><div class=i id=d></div></div>",
+      ".s{overflow:auto;width:100px;height:100px;scroll-marker-group:after} .i{height:100px}"
+      " .i::scroll-marker{content:'m';z-index:0} .i::scroll-marker:target-before{z-index:1}"
+      " .i::scroll-marker:target-current{z-index:2} .i::scroll-marker:target-after{z-index:3}",
+      false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  ScrolledTo at;
+  at.node = p.el("#s");
+  const auto states = [&]() {
+    return z(p, "#a", "::scroll-marker") + z(p, "#b", "::scroll-marker") + z(p, "#c", "::scroll-marker") + z(p, "#d", "::scroll-marker");
+  };
+  lay(cx, &at);
+  EXPECT_EQ(states(), "2333");
+  at.block_px = 100;
+  lay(cx, &at);
+  EXPECT_EQ(states(), "1233");
+  at.block_px = 300;
+  lay(cx, &at);
+  EXPECT_EQ(states(), "1112");
+}
+
+// "Let primary be the primary scrolling axis, assumed to be the block direction of the container's writing-mode", the
+// inline axis deciding what it leaves tied: of two targets, the one first down the page in horizontal-tb and first
+// along it in vertical-lr.
+TEST(ScrollState, TheBlockAxisDecidesFirst) {
+  for (const char * mode : {"horizontal-tb", "vertical-lr"}) {
+    Stated host;
+    Page p("<div class=s id=s><div class=far></div><div class=i id=a style='left:100px;top:0'></div>"
+           "<div class=i id=b style='left:0;top:100px'></div></div>",
+        std::string(".s{overflow:scroll;width:200px;height:200px;position:relative;scroll-marker-group:after;writing-mode:") + mode +
+            "} .far{position:absolute;width:800px;height:800px} .i{position:absolute;width:50px;height:50px}"
+            " .i::scroll-marker{content:'m'} .i::scroll-marker:target-current{z-index:2}",
+        false, false, nullptr, &host.options);
+    host.page = &p;
+    Context cx(p);
+    lay(cx);
+    EXPECT_EQ(z(p, "#a", "::scroll-marker") + z(p, "#b", "::scroll-marker"),
+        std::string(mode) == "horizontal-tb" ? "2auto" : "auto2") << mode;
+  }
+}
+
+// "scroll-target-group: auto": the links under it whose targets are in the document are its markers, and `a` itself is
+// :target-current.
+TEST(ScrollState, TheLinksOfAScrollTargetGroup) {
+  Stated host;
+  Page p("<div id=w><a id=x href='#a'>x</a><a id=y href='#b'>y</a><a id=n href='#nothing'>n</a></div>"
+         "<div class=s id=s><div class=i id=a></div><div class=i id=b></div></div>",
+      "#w{scroll-target-group:auto} .s{overflow:auto;height:100px} .i{height:100px}"
+      " a{z-index:1} a:target-current{z-index:2}",
+      false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  ScrolledTo at;
+  at.node = p.el("#s");
+  lay(cx, &at);
+  EXPECT_EQ(z(p, "#x") + z(p, "#y") + z(p, "#n"), "211");
+  at.block_px = 100;
+  lay(cx, &at);
+  EXPECT_EQ(z(p, "#x") + z(p, "#y") + z(p, "#n"), "121");
+}
+
+// The ::column::scroll-markers of a container are of one selector, and their boxes differ in style by which is current.
+TEST(ScrollState, TheColumnsMarkerThatIsCurrent) {
+  Stated host;
+  Page p("<div class=s id=s>a<br>a<br>b<br>b<br>c<br>c</div>",
+      "body{font:10px/10px Ahem} .s{overflow:hidden;width:100px;height:20px;columns:1;column-gap:0;column-fill:auto;"
+      "scroll-marker-group:after} .s::column::scroll-marker{content:'m';z-index:1}"
+      " .s::column::scroll-marker:target-current{z-index:2}",
+      false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  ScrolledTo at;
+  at.node = p.el("#s");
+  const auto states = [&](GLAY_LayoutResult * r) {
+    std::string out;
+    std::vector<const GLAY_Box *> open{glay_fragment_box(glay_layout_result_fragment(r))};
+    while (!open.empty()) {
+      const GLAY_Box * b = open.back();
+      open.pop_back();
+      if (!glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_COLUMN_SCROLL_MARKER) {
+        out += z_of(static_cast<const GMARK_CSS_Computed_Style *>(glay_box_style(b)));
+      }
+      std::vector<const GLAY_Box *> kids;
+      for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k)) {
+        kids.push_back(k);
+      }
+      open.insert(open.end(), kids.rbegin(), kids.rend());
+    }
+    return out;
+  };
+  for (const auto & c : {std::pair<int, const char *>{0, "211"}, {100, "121"}, {200, "112"}, {0, "211"}}) {
+    GLAY_LayoutResult * r = nullptr;
+    at.inline_px = c.first;
+    lay(cx, &at, &r);
+    ASSERT_NE(r, nullptr);
+    EXPECT_EQ(states(r), c.second) << c.first;
+    glay_layout_result_unref(r);
+  }
+}

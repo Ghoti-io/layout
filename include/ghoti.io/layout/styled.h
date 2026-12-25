@@ -293,8 +293,31 @@ typedef enum GLAY_StyledCallback {
   GLAY_STYLED_CB_FRAGMENT_STYLE,
   GLAY_STYLED_CB_STYLE_IN_FRAGMENTS,
   GLAY_STYLED_CB_FRAGMENTS_ALIKE,
+  GLAY_STYLED_CB_SCROLL_TARGET,
+  GLAY_STYLED_CB_SCROLL_STATES,
+  GLAY_STYLED_CB_STATE_STYLE,
   GLAY_STYLED_CB_COUNT ///< The number of callbacks; not one.
 } GLAY_StyledCallback;
+
+/** @name The states of a scroll control (::GLAY_ScrollControl::states)
+ *  CSS Overflow 5: what a scroll marker and a scroll button are, by where their scroll container is.
+ *  @{ */
+#define GLAY_SCROLL_TARGET_CURRENT 0x1u ///< A scroll marker that is the active one of its group: `:target-current`.
+#define GLAY_SCROLL_TARGET_BEFORE 0x2u  ///< A marker before the active one in its group: `:target-before`.
+#define GLAY_SCROLL_TARGET_AFTER 0x4u   ///< A marker after it: `:target-after`.
+#define GLAY_SCROLL_ENABLED 0x8u        ///< A scroll button whose container can be scrolled its way: `:enabled`.
+#define GLAY_SCROLL_DISABLED 0x10u      ///< One whose container cannot: `:disabled`.
+/** @} */
+
+/** @brief A scroll marker or a scroll button, and the states the last layout found it in. */
+typedef struct GLAY_ScrollControl {
+  /** The element: the marker's element (an `a` of a `scroll-target-group`, the originating element of a
+      `::scroll-marker`), or the originating element of a `::column::scroll-marker` or of a `::scroll-button()`. */
+  GLAY_Node node;
+  GLAY_Pseudo pseudo; ///< ::GLAY_PSEUDO_NONE for a marker element, else the marker or button pseudo-element.
+  uint32_t column;    ///< Of a `::column::scroll-marker`, its column, from 0; else 0.
+  uint32_t states;    ///< ::GLAY_SCROLL_* bits.
+} GLAY_ScrollControl;
 
 /** @brief A fragment box: number `index`, from 1, of those of an `element` with `continue: fragments`. */
 typedef struct GLAY_InFragment {
@@ -703,6 +726,29 @@ typedef struct GLAY_StyledTree {
    * of both that there is none (`inside`).
    */
   GLAY_Result (*fragments_alike)(void * user, uint64_t a, uint64_t b, bool * alike, GLAY_Error * error);
+  /**
+   * The scroll target of `element` (CSS Overflow 5, "Scroll markers": what makes an element a scroll marker is the host
+   * language's to say, as the HTML `a` element whose link is to an element of the document), or NULL: it is no marker.
+   * Asked of the descendants of an element with `scroll-target-group: auto`. NULL: no element is a marker.
+   */
+  GLAY_Node (*scroll_target)(void * user, GLAY_Node element);
+  /**
+   * What the scroll markers and scroll buttons are after a layout: which marker of each group is the active one and
+   * which way each scroll container can scroll, `count` entries of `controls`, valid for the call. Every button of
+   * every scroll container is listed, with a box or without. The tree gives the states to whatever styles it
+   * (markup's `state` and `pseudo_state`) and says in `*restyled` whether a style may differ now; layout then makes
+   * the boxes again and lays out again, at most four times in one call, keeping the last after that, as a browser
+   * shows one frame. A state not listed no longer holds. Not called for a layout in pages, where nothing scrolls.
+   * NULL: no marker or button is in any state.
+   */
+  GLAY_Result (*scroll_states)(void * user, const GLAY_ScrollControl * controls, size_t count, bool * restyled, GLAY_Error * error);
+  /**
+   * The style `element` and `pseudo` would have in the states `states` (::GLAY_SCROLL_* bits), as `style` gives it:
+   * for a `::column::scroll-marker`, whose boxes are of one selector and differ in state. Without the callback they
+   * all have the style `style` gives.
+   */
+  GLAY_Result (*state_style)(void * user, GLAY_Node element, GLAY_Pseudo pseudo, uint32_t states, GMARK_CSS_Computed_Style ** out,
+      uint64_t * version, GLAY_Error * error);
 } GLAY_StyledTree;
 
 /** @brief No entry of `position-try-fallbacks`: the base styles. */
@@ -720,7 +766,8 @@ GLAY_API bool glay_styled_tree_has(const GLAY_StyledTree * tree, GLAY_StyledCall
  * `containers`, `container_reads`, `container_style`, `feature_values`, `media_assumed`, `url_shape`, `element_name`,
  * `top_layer`, `implicit_anchor`, `tree_scope_parent`, `position_option_style`, `position_option`,
  * `highlight_style`, `anonymous_style`, `cell_spans`, `image_alpha`, `page_style`, `page_descriptor`, `link_target`,
- * `math_attribute`, `math_length`, `viewport`, `fragment_style`, `style_in_fragments` and `fragments_alike`) is present, those for MathML both or neither.
+ * `math_attribute`, `math_length`, `viewport`, `fragment_style`, `style_in_fragments`, `fragments_alike`,
+ * `scroll_target`, `scroll_states` and `state_style`) is present, those for MathML both or neither.
  *
  * @param tree The table.
  * @param error Names the first missing callback (::GLAY_Error::field), or NULL.

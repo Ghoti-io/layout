@@ -186,6 +186,11 @@ struct GLAY_Context {
      `boxes` were made, or are to be; `many` is whether this box tree has them; `few` counts the columns there are. */
   GLAY_FragmentSearch marks[2];
   bool marked; /* `many` is set somewhere */
+  /* The states of the ::column::scroll-markers the last layout found, which box generation gives their boxes
+     (scroll_state.h), and those of the marker being made. */
+  GLAY_ScrollControl * column_states;
+  size_t column_states_count, column_states_cap;
+  uint32_t marker_states;
   /* The fragment box being made: `fragment_node` its element, NULL for none, and its number, from 1. */
   GLAY_Node fragment_node;
   uint64_t fragment_number;

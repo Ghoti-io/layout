@@ -44,6 +44,7 @@ static const char * const callback_names[GLAY_STYLED_CB_COUNT] = {
     "implicit_anchor", "tree_scope_parent", "position_option_style", "position_option", "highlight_style",
     "anonymous_style", "cell_spans", "image_alpha", "page_style", "page_descriptor", "link_target",
     "math_attribute", "math_length", "viewport", "fragment_style", "style_in_fragments", "fragments_alike",
+    "scroll_target", "scroll_states", "state_style",
 };
 
 // The end of each callback's field: a table whose size reaches it has the field.
@@ -101,6 +102,9 @@ static size_t callback_end(GLAY_StyledCallback callback) {
   case GLAY_STYLED_CB_FRAGMENT_STYLE: return offsetof(GLAY_StyledTree, fragment_style) + sizeof(((GLAY_StyledTree *)0)->fragment_style);
   case GLAY_STYLED_CB_STYLE_IN_FRAGMENTS: return offsetof(GLAY_StyledTree, style_in_fragments) + sizeof(((GLAY_StyledTree *)0)->style_in_fragments);
   case GLAY_STYLED_CB_FRAGMENTS_ALIKE: return offsetof(GLAY_StyledTree, fragments_alike) + sizeof(((GLAY_StyledTree *)0)->fragments_alike);
+  case GLAY_STYLED_CB_SCROLL_TARGET: return offsetof(GLAY_StyledTree, scroll_target) + sizeof(((GLAY_StyledTree *)0)->scroll_target);
+  case GLAY_STYLED_CB_SCROLL_STATES: return offsetof(GLAY_StyledTree, scroll_states) + sizeof(((GLAY_StyledTree *)0)->scroll_states);
+  case GLAY_STYLED_CB_STATE_STYLE: return offsetof(GLAY_StyledTree, state_style) + sizeof(((GLAY_StyledTree *)0)->state_style);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -147,6 +151,9 @@ static bool callback_present(const GLAY_StyledTree * tree, GLAY_StyledCallback c
   case GLAY_STYLED_CB_FRAGMENT_STYLE: return tree->fragment_style != NULL;
   case GLAY_STYLED_CB_STYLE_IN_FRAGMENTS: return tree->style_in_fragments != NULL;
   case GLAY_STYLED_CB_FRAGMENTS_ALIKE: return tree->fragments_alike != NULL;
+  case GLAY_STYLED_CB_SCROLL_TARGET: return tree->scroll_target != NULL;
+  case GLAY_STYLED_CB_SCROLL_STATES: return tree->scroll_states != NULL;
+  case GLAY_STYLED_CB_STATE_STYLE: return tree->state_style != NULL;
   case GLAY_STYLED_CB_COUNT: break;
   }
   return false;
@@ -190,7 +197,8 @@ GLAY_Result glay_styled_tree_check(const GLAY_StyledTree * tree, GLAY_Error * er
         cb == GLAY_STYLED_CB_CELL_SPANS || cb == GLAY_STYLED_CB_IMAGE_ALPHA || cb == GLAY_STYLED_CB_PAGE_STYLE ||
         cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET ||
         cb == GLAY_STYLED_CB_MATH_ATTRIBUTE || cb == GLAY_STYLED_CB_MATH_LENGTH || cb == GLAY_STYLED_CB_VIEWPORT ||
-        cb == GLAY_STYLED_CB_FRAGMENT_STYLE || cb == GLAY_STYLED_CB_STYLE_IN_FRAGMENTS || cb == GLAY_STYLED_CB_FRAGMENTS_ALIKE) {
+        cb == GLAY_STYLED_CB_FRAGMENT_STYLE || cb == GLAY_STYLED_CB_STYLE_IN_FRAGMENTS || cb == GLAY_STYLED_CB_FRAGMENTS_ALIKE || cb == GLAY_STYLED_CB_SCROLL_TARGET || cb == GLAY_STYLED_CB_SCROLL_STATES ||
+        cb == GLAY_STYLED_CB_STATE_STYLE) {
       continue; // optional: without replaced no element is replaced; html_name only quirks mode needs, counter_style
                 // only a counter style other than decimal; without lang no text has a known language; without image
                 // an image in generated content is refused; without html_rendering no element has those rules;

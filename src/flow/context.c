@@ -50,6 +50,7 @@
 #include "float_internal.h"
 #include "gen_internal.h"
 #include "region.h"
+#include "scroll_state.h"
 #include "wrap_flow.h"
 #include "paint_internal.h"
 #include "inline_internal.h"
@@ -1010,6 +1011,7 @@ void glay_context_destroy(GLAY_Context * c) {
   }
   free_boxes(c);
   glay__gen_fragments_free(c->a, &c->fragments);
+  c->a->free_fn(c->a->ctx, c->column_states);
   glay__gen_fragments_free(c->a, &c->marks[0]);
   glay__gen_fragments_free(c->a, &c->marks[1]);
   glay__gen_seen_clear(c->a, &c->typo);
@@ -6178,7 +6180,8 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     return r;
   }
   if (!c->rebuild && c->boxes) {
-    bool rebuild = c->regions.own && c->restyled_count; /* (a fragment box has a style that is not its element's) */
+    /* (A fragment box has a style that is not its element's, and so has the marker of a column.) */
+    bool rebuild = (c->regions.own || c->column_states_count) && c->restyled_count;
     bool more = false;
     for (size_t i = 0; i < c->restyled_count && !rebuild; i++) {
       const GLAY_Node n = c->restyled[i];
@@ -6929,6 +6932,7 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   bool placed_again = false;
   uint64_t sought = 0; /* layouts to find how many fragment boxes there are */
   uint64_t marking = 0; /* ... and how many columns with a marker */
+  unsigned scrolled = 0; /* ... and how often for the states of scroll markers and buttons */
   c->fragments.on = false;
   if (c->boxes && (glay__box_tree_anchor_users(c->boxes) || glay__box_tree_option_users(c->boxes)) &&
       (r = glay__anchor_restart(env->view, glay_box_tree_root(c->boxes), error)) != GLAY_OK) {
@@ -6991,6 +6995,23 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
         c->fragments.on = c->regions.own; /* the boxes are as many as they were */
         glay_layout_result_unref(res);
         res = NULL;
+        continue;
+      }
+    }
+    /* Scroll markers and buttons (CSS Overflow 5): their states are of where the layout put things, and a style that
+       reads one is computed again with it. A browser answers from the last frame, so past four layouts the last
+       stands, as one frame of a page whose states do not settle. */
+    if (!c->paging) {
+      bool restyle = false;
+      if ((r = glay__scroll_states(c, res, env, &restyle, error)) != GLAY_OK) {
+        glay_layout_result_unref(res);
+        return r;
+      }
+      if (restyle && scrolled++ < 4) {
+        glay_layout_result_unref(res);
+        res = NULL;
+        c->fragments.on = c->regions.own;
+        c->rebuild = true;
         continue;
       }
     }

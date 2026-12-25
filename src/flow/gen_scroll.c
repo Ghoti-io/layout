@@ -33,6 +33,7 @@
 #include "flow_internal.h"
 #include "gen_internal.h"
 #include "inline_internal.h"
+#include "scroll_state.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -275,8 +276,11 @@ GLAY_Result glay__gen_column_markers(GLAY_Context * c, size_t count, GLAY_Error 
   boxes = k && k->node ? k->boxes : 1;
   for (uint64_t i = 0; i < boxes; i++) {
     c->made_box = NULL;
-    if ((r = marker_of(c, count, count, n, owner, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN_SCROLL_MARKER), style, GLAY_POSITION_STATIC,
-             false, error)) != GLAY_OK) {
+    c->marker_states = glay__scroll_column_states(c, n, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN_SCROLL_MARKER), (uint32_t)i);
+    r = marker_of(c, count, count, n, owner, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN_SCROLL_MARKER), style, GLAY_POSITION_STATIC,
+        false, error);
+    c->marker_states = 0;
+    if (r != GLAY_OK) {
       return r;
     }
     if (!c->made_box) {

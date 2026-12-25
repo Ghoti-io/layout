@@ -5900,11 +5900,42 @@ container from the container itself outwards, after the markers of what is in th
 columns; an empty container has one column, and a `::column` of `display: none` none.
 The columns are counted in the layout, so where their number is not the one the
 boxes were made for, the boxes are made and laid out again; past four such layouts
-no container loses a marker, and `GLAY_Limits::max_restarts` bounds them. The style
-is one for all the columns: which marker is `:target-current` is not known here.
+no container loses a marker, and `GLAY_Limits::max_restarts` bounds them. One
+selector stands for all the columns' markers, so the tree is asked the style of each
+in its state (`state_style`).
 A group of an inline-level display is block-level, and
 one of `display: contents` has no box and so no markers. What a marker or a button
-does when activated, and which marker is current, are the host's.
+does when activated is the host's.
+
+*Scroll state* (CSS Overflow 5, "Calculating the Active Scroll Marker" and "Scroll
+Buttons"; `scroll_state.c`). `:target-current`, `:target-before`, `:target-after`
+and a button's `:enabled` and `:disabled` follow from where a layout put things and
+where the view source says each container is scrolled. A style engine cannot know
+that, so layout tells it: after a layout the tree's `scroll_states` is given every
+marker and every button of every scroll container with its states, and says whether
+a style may differ now; while one may, the boxes are made and laid out again, at most
+four times in a call. States that never settle (a button whose size decides whether
+its container overflows) keep the last layout: a browser answers each frame from the
+one before, and a single call has one frame to show. They are not refused, unlike a
+cycle of container queries, whose answers decide what exists and not only what it
+looks like. The interface is three callbacks of the styled tree, so a host with its
+own style engine needs no more; the markup adapter answers them, and its host
+forwards markup's `state` and `pseudo_state` to glay_markup_tree_state() and
+glay_markup_tree_pseudo_state(). The adapter lays out again only where an answer
+that some style asked for changed, so a document with no such selector pays one walk
+of the fragments.
+
+The active marker of a group (a `::scroll-marker-group`, or an element with
+`scroll-target-group: auto`, whose markers are the elements under it that
+`scroll_target` gives a target) is found as the draft's example algorithm does,
+from the nearest common ancestor scroll container of the targets inwards. The
+position of a target is its border box at block start and inline start, less its
+`scroll-margin` and the container's `scroll-padding`; `scroll-snap-align` is not
+applied, snapping being the caller's scrolling, and transforms are not. Of targets
+at one position the first in tree order is taken. A `::scroll-marker` whose
+`content` only one of these states sets has no box before the state is known, so is
+in no group and keeps having none; a button's appears with the state. In pages
+nothing scrolls, and no state holds.
 
 *The top layer* (step 4; CSS Positioned Layout 4) is the caller's ordered list
 of elements (`GLAY_StyledTree`'s `top_layer`): what `showModal()`,

@@ -23,6 +23,8 @@
 // give the layout the range's own end gives, with a fragment flagged `clamped`. A property added to the ledger with
 // that class and no case here fails the first test. A length layout reads only to measure a timeline has no fragment to
 // flag: its case shows the progress of an animation on the timeline, which past the range is what it is at its end.
+// The same holds of `scroll-margin`, read only to find the active scroll marker: its case shows whether a target's
+// marker is the current one.
 // Nor has `clip`, which only a paint list reads: its case shows the rectangle the list clips by.
 
 #include "../cssom_doc.h"
@@ -40,6 +42,7 @@ enum Shows {
   GEOMETRY, // the value moves or sizes something: the layout inside the range differs from the one at its end
   TIMELINE_AT_50,  // the progress of a view timeline, read with its container scrolled by 50px
   TIMELINE_AT_350, // the same, scrolled by 350px: past where an inset at the far edge ends the range
+  MARKER,   // whether the marker of the target with the value is the current one, of a container scrolled to 2000px
   CLIPPED,  // the rectangles the paint list clips by follow the value, and no fragment does
   NOTHING,  // no geometry of this case follows the value at either end (an upper bound that does not bind, a corner's
             // radius, a point of a transform that is the identity): only that it is laid out, the same past the end
@@ -58,6 +61,7 @@ const char * const kFlex2 = "<div id=f><div id=a></div><div id=b></div></div><di
 const char * const kText = "<div id=a><span id=s>X X</span></div><div id=c></div>";
 const char * const kScroll = "<div id=a><div id=b></div></div><div id=c></div>";
 const char * const kView = "<div id=s><div id=t></div><div id=f></div></div>";
+const char * const kMarked = "<div id=s><div id=far></div><div id=u></div><div id=t></div></div>";
 
 const Case kCases[] = {
     {"width", kBox, "#a{width:@;height:10px}", GEOMETRY},
@@ -217,6 +221,30 @@ const Case kCases[] = {
         "#t{position:absolute;top:200px;width:100px;height:100px;view-timeline:--x;view-timeline-inset:@;"
         "animation:a linear both;animation-timeline:--x} #f{position:absolute;top:500px;width:1px;height:1px}",
         TIMELINE_AT_50},
+    {"scroll-margin-top", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:horizontal-tb} #far{position:absolute;top:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{top:100px} #t{top:1500px;scroll-margin-top:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
+    {"scroll-margin-right", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:vertical-rl} #far{position:absolute;right:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{right:100px} #t{right:1500px;scroll-margin-right:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
+    {"scroll-margin-left", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:vertical-lr} #far{position:absolute;left:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{left:100px} #t{left:1500px;scroll-margin-left:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
+    {"scroll-margin-bottom", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:vertical-lr;direction:rtl} #far{position:absolute;bottom:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{bottom:100px} #t{bottom:1500px;scroll-margin-bottom:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
+    {"scroll-margin-block-start", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:horizontal-tb} #far{position:absolute;top:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{top:100px} #t{top:1500px;scroll-margin-block-start:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
+    {"scroll-margin-block-end", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:vertical-rl} #far{position:absolute;right:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{right:100px} #t{right:1500px;writing-mode:vertical-lr;scroll-margin-block-end:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
+    {"scroll-margin-inline-start", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:vertical-lr} #far{position:absolute;left:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{left:100px} #t{left:1500px;writing-mode:horizontal-tb;direction:ltr;scroll-margin-inline-start:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
+    {"scroll-margin-inline-end", kMarked,
+        "#s{position:relative;overflow:hidden;width:100px;height:100px;scroll-marker-group:after;writing-mode:vertical-rl} #far{position:absolute;right:0;width:5000px;height:5000px} #t,#u{position:absolute;width:10px;height:10px} #u{right:100px} #t{right:1500px;writing-mode:horizontal-tb;direction:ltr;scroll-margin-inline-end:@} #t::scroll-marker,#u::scroll-marker{content:'m'} #t::scroll-marker:target-current{z-index:2}",
+        MARKER},
 };
 
 const char * const kMax = "33554431.984375px";
@@ -249,7 +277,85 @@ Outcome measure(const Case & k, const char * value) {
   return o;
 }
 
+// An element interface that answers layout's scroll states (markup_tree.h, "Scroll state").
+struct Stated {
+  Page * page = nullptr;
+  GMARK_CSS_Markup_Options options{};
+  static uint64_t state(void * user, const GMARK_Tree_Node * element) {
+    Page * p = static_cast<Stated *>(user)->page;
+    return p ? glay_markup_tree_state(p->adapter, element) : 0;
+  }
+  static uint64_t pseudo(void * user, const GMARK_Tree_Node * element, const GMARK_CSS_Selector_List * list, size_t links) {
+    Page * p = static_cast<Stated *>(user)->page;
+    return p ? glay_markup_tree_pseudo_state(p->adapter, element, list, links) : 0;
+  }
+  Stated() {
+    options.user = this;
+    options.state = &state;
+    options.pseudo_state = &pseudo;
+  }
+};
+
+// Where the caller has the case's container, in device px along both axes.
+struct ScrolledTo {
+  const GMARK_Tree_Node * node = nullptr;
+  GLAY_ViewSource source{};
+  static bool state(void * user, const void * container, int, GLAY_ScrollState * out) {
+    if (container != static_cast<ScrolledTo *>(user)->node) {
+      return false;
+    }
+    bool clamped = false;
+    (void)glay_unit_from_px(2000, &out->inline_offset, &clamped);
+    (void)glay_unit_from_px(2000, &out->block_offset, &clamped);
+    return true;
+  }
+  ScrolledTo() {
+    source.size = sizeof source;
+    source.user = this;
+    source.state = &state;
+  }
+};
+
+// Whether the marker of the case's target is the current one with the value.
+Outcome marked(const Case & k, const char * value) {
+  std::string sheet = k.sheet;
+  sheet.replace(sheet.find('@'), 1, value);
+  Stated host;
+  Page p(k.body, sheet, false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  ScrolledTo at;
+  at.node = p.el("#s");
+  GLAY_Environment env = viewport();
+  env.view = &at.source;
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  Outcome o;
+  o.result = glay_context_layout(cx.c, &env, &res, &e);
+  if (o.result != GLAY_OK) {
+    o.error = std::string(e.message) + " (" + (e.field ? e.field : "") + ")";
+    return o;
+  }
+  glay_layout_result_unref(res);
+  GMARK_CSS_Computed_Style * s = nullptr;
+  EXPECT_EQ(gmark_cssom_document_computed_style(p.doc, gmark_css_markup_handle(p.el("#t")), "::scroll-marker", 15, &s),
+      GMARK_CSS_OK);
+  const GMARK_CSS_Value * v = s ? gmark_css_computed_root(s, gmark_css_registry_find_property(registry(), "z-index", 7)) : nullptr;
+  char * text = nullptr;
+  size_t n = 0;
+  if (v && gmark_css_serialize_value_buffer(v, nullptr, &text, &n) == GMARK_CSS_OK) {
+    o.boxes.push_back(std::string(text, n) == "2");
+    gmark_css_serialize_buffer_free(nullptr, text);
+  }
+  gmark_css_computed_free(s);
+  EXPECT_EQ(o.boxes.size(), 1u) << "the marker has no z-index";
+  return o;
+}
+
 Outcome lay(const Case & k, const char * value) {
+  if (k.shows == MARKER) {
+    return marked(k, value);
+  }
   if (k.shows == TIMELINE_AT_50 || k.shows == TIMELINE_AT_350) {
     return measure(k, value);
   }

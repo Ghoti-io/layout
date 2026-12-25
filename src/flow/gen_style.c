@@ -339,6 +339,9 @@ GLAY_Result glay__gen_style(GLAY_Context * c, GLAY_Node node, GLAY_Pseudo pseudo
       return r;
     }
   }
+  if (c->marker_states && (pseudo == GLAY_PSEUDO_COLUMN_SCROLL_MARKER || pseudo == GLAY_PSEUDO_DETAILS_CONTENT_COLUMN_SCROLL_MARKER)) {
+    return c->tree->state_style(c->tree->user, node, pseudo, c->marker_states, out, version, error);
+  }
   return c->tree->style(c->tree->user, node, pseudo, out, version, error);
 }
 

@@ -71,7 +71,9 @@ const std::set<std::string> kNoLayoutPercentage = {"block-step-size", "border-bl
     "line-padding", "list-style-type", "opacity", "overflow-clip-margin-block-end", "overflow-clip-margin-block-start",
     "overflow-clip-margin-bottom", "overflow-clip-margin-inline-end", "overflow-clip-margin-inline-start",
     "overflow-clip-margin-left", "overflow-clip-margin-right", "overflow-clip-margin-top", "perspective", "scale",
-    "string-set", "tab-size", "text-fit", "zoom"};
+    "scroll-margin-block-end", "scroll-margin-block-start", "scroll-margin-bottom", "scroll-margin-inline-end",
+    "scroll-margin-inline-start", "scroll-margin-left", "scroll-margin-right", "scroll-margin-top", "string-set",
+    "tab-size", "text-fit", "zoom"};
 
 struct Found {
   size_t math = 0;    // calculations

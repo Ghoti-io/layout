@@ -201,6 +201,17 @@ const char * f_element_name(void *, GLAY_Node, const char ** namespace_uri) {
   return "div";
 }
 
+GLAY_Node f_scroll_target(void *, GLAY_Node) {
+  return nullptr;
+}
+GLAY_Result f_scroll_states(void *, const GLAY_ScrollControl *, size_t, bool * restyled, GLAY_Error *) {
+  *restyled = false;
+  return GLAY_OK;
+}
+GLAY_Result f_state_style(void *, GLAY_Node, GLAY_Pseudo, uint32_t, GMARK_CSS_Computed_Style **, uint64_t *, GLAY_Error *) {
+  return GLAY_OK;
+}
+
 GLAY_StyledTree full(Fake * f) {
   GLAY_StyledTree t;
   std::memset(&t, 0, sizeof t);
@@ -245,6 +256,9 @@ GLAY_StyledTree full(Fake * f) {
   t.fragment_style = f_fragment_style;
   t.style_in_fragments = f_style_in_fragments;
   t.fragments_alike = f_fragments_alike;
+  t.scroll_target = f_scroll_target;
+  t.scroll_states = f_scroll_states;
+  t.state_style = f_state_style;
   return t;
 }
 
@@ -283,6 +297,9 @@ void clear(GLAY_StyledTree & t, GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_PAGE_STYLE: t.page_style = nullptr; break;
   case GLAY_STYLED_CB_PAGE_DESCRIPTOR: t.page_descriptor = nullptr; break;
   case GLAY_STYLED_CB_LINK_TARGET: t.link_target = nullptr; break;
+  case GLAY_STYLED_CB_SCROLL_TARGET: t.scroll_target = nullptr; break;
+  case GLAY_STYLED_CB_SCROLL_STATES: t.scroll_states = nullptr; break;
+  case GLAY_STYLED_CB_STATE_STYLE: t.state_style = nullptr; break;
   case GLAY_STYLED_CB_MATH_ATTRIBUTE: t.math_attribute = nullptr; break;
   case GLAY_STYLED_CB_MATH_LENGTH: t.math_length = nullptr; break;
   case GLAY_STYLED_CB_VIEWPORT: t.viewport = nullptr; break;
@@ -335,6 +352,9 @@ size_t size_before(GLAY_StyledCallback cb) {
   case GLAY_STYLED_CB_FRAGMENT_STYLE: return offsetof(GLAY_StyledTree, fragment_style);
   case GLAY_STYLED_CB_STYLE_IN_FRAGMENTS: return offsetof(GLAY_StyledTree, style_in_fragments);
   case GLAY_STYLED_CB_FRAGMENTS_ALIKE: return offsetof(GLAY_StyledTree, fragments_alike);
+  case GLAY_STYLED_CB_SCROLL_TARGET: return offsetof(GLAY_StyledTree, scroll_target);
+  case GLAY_STYLED_CB_SCROLL_STATES: return offsetof(GLAY_StyledTree, scroll_states);
+  case GLAY_STYLED_CB_STATE_STYLE: return offsetof(GLAY_StyledTree, state_style);
   case GLAY_STYLED_CB_COUNT: break;
   }
   return 0;
@@ -363,7 +383,8 @@ TEST(StyledTree, CallbackNames) {
       "feature_values", "media_assumed", "url_shape", "element_name", "top_layer", "implicit_anchor", "tree_scope_parent",
       "position_option_style", "position_option", "highlight_style",
       "anonymous_style", "cell_spans", "image_alpha", "page_style", "page_descriptor", "link_target",
-      "math_attribute", "math_length", "viewport", "fragment_style", "style_in_fragments", "fragments_alike"};
+      "math_attribute", "math_length", "viewport", "fragment_style", "style_in_fragments", "fragments_alike",
+      "scroll_target", "scroll_states", "state_style"};
   ASSERT_EQ(sizeof want / sizeof want[0], static_cast<size_t>(GLAY_STYLED_CB_COUNT));
   for (int i = 0; i < GLAY_STYLED_CB_COUNT; ++i) {
     EXPECT_STREQ(glay_styled_callback_name(static_cast<GLAY_StyledCallback>(i)), want[i]);
@@ -419,7 +440,8 @@ TEST(StyledTree, CheckNamesEachMissingCallback) {
         cb == GLAY_STYLED_CB_POSITION_OPTION_STYLE || cb == GLAY_STYLED_CB_POSITION_OPTION || cb == GLAY_STYLED_CB_HIGHLIGHT_STYLE ||
         cb == GLAY_STYLED_CB_ANONYMOUS_STYLE || cb == GLAY_STYLED_CB_CELL_SPANS || cb == GLAY_STYLED_CB_IMAGE_ALPHA ||
         cb == GLAY_STYLED_CB_PAGE_STYLE || cb == GLAY_STYLED_CB_PAGE_DESCRIPTOR || cb == GLAY_STYLED_CB_LINK_TARGET || cb == GLAY_STYLED_CB_VIEWPORT ||
-        cb == GLAY_STYLED_CB_FRAGMENT_STYLE || cb == GLAY_STYLED_CB_STYLE_IN_FRAGMENTS || cb == GLAY_STYLED_CB_FRAGMENTS_ALIKE) {
+        cb == GLAY_STYLED_CB_FRAGMENT_STYLE || cb == GLAY_STYLED_CB_STYLE_IN_FRAGMENTS || cb == GLAY_STYLED_CB_FRAGMENTS_ALIKE ||
+        cb == GLAY_STYLED_CB_SCROLL_TARGET || cb == GLAY_STYLED_CB_SCROLL_STATES || cb == GLAY_STYLED_CB_STATE_STYLE) {
       EXPECT_EQ(got, GLAY_OK) << glay_styled_callback_name(cb) << " is optional";
       continue;
     }

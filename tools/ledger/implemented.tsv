@@ -291,6 +291,14 @@ timeline-scope	not-a-length	not-a-length
 view-timeline-axis	not-a-length	not-a-length
 view-timeline-name	not-a-length	not-a-length
 view-timeline-inset	saturate	zero
+scroll-margin-bottom	saturate	zero
+scroll-margin-left	saturate	zero
+scroll-margin-right	saturate	zero
+scroll-margin-top	saturate	zero
+scroll-margin-block-end	saturate	zero
+scroll-margin-block-start	saturate	zero
+scroll-margin-inline-end	saturate	zero
+scroll-margin-inline-start	saturate	zero
 scroll-padding-bottom	saturate	zero
 scroll-padding-left	saturate	zero
 scroll-padding-right	saturate	zero

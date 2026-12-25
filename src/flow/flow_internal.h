@@ -69,6 +69,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id list_style_type, list_style_image, list_style_position, marker_side;
   GMARK_CSS_Property_Id width, height, min_width, min_height, max_width, max_height;
   GMARK_CSS_Property_Id scroll_marker_group;
+  GMARK_CSS_Property_Id scroll_target_group, scroll_padding[4], scroll_margin[4]; /* the margins and paddings by GMARK_CSS_Side */
   GMARK_CSS_Property_Id overflow_x, overflow_y, scrollbar_gutter, scrollbar_width;
   GMARK_CSS_Property_Id overflow_clip_margin[4];
   GMARK_CSS_Property_Id contain, content_visibility, contain_intrinsic_width, contain_intrinsic_height, container_type;

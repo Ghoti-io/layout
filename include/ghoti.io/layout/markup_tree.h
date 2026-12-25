@@ -89,6 +89,15 @@
  *   metrics the caller's): the table's `media_assumed` gives the metrics nothing measured behind the media queries of
  *   the document's rules (gmark_css_rule_index_media_assumed()), which layout refuses.
  *
+ * - **Scroll state** (CSS Overflow 5) goes from layout to the styles through the caller, because markup's element
+ *   interface is made before the adapter and is the caller's: its `state` option adds glay_markup_tree_state() and its
+ *   `pseudo_state` option glay_markup_tree_pseudo_state(), of the adapter made next. A layout that finds another
+ *   active marker, or a container that can now scroll another way, records it, has markup drop the styles that may
+ *   have read it (gmark_cssom_document_containers_changed()) and lays out again. A marker element is an HTML `a` or
+ *   `area` with an `href`, or an SVG `a`, that is only a fragment and names an element of the document; a link written
+ *   as a full URL of the same document is not known to be one. Without the two options no marker is current and no
+ *   button is enabled or disabled.
+ *
  * When markup fails a call, the layout error says which kind of failure it was, and
  * ::glay_markup_tree_last_status() keeps markup's own status.
  */
@@ -103,6 +112,7 @@
 #include <ghoti.io/layout/styled.h>
 #include <ghoti.io/markup/css/css_condition.h>
 #include <ghoti.io/markup/css/css_cssom_core.h>
+#include <ghoti.io/markup/css/css_selector.h>
 #include <ghoti.io/markup/tree/tree_document.h>
 
 #include <stdbool.h>
@@ -204,6 +214,25 @@ GLAY_API void glay_markup_tree_destroy(GLAY_MarkupTree * adapter);
 
 /** @brief The styled tree the adapter answers, valid for its life; it passes glay_styled_tree_check(). NULL for NULL. */
 GLAY_API const GLAY_StyledTree * glay_markup_tree_interface(const GLAY_MarkupTree * adapter);
+
+/**
+ * @brief The states layout's last layout found an element in as a scroll marker (CSS Overflow 5): the
+ * GMARK_CSS_STATE_TARGET_CURRENT, _BEFORE and _AFTER bits (css_element.h); 0 for none and a NULL argument.
+ *
+ * The host's `state` option of markup's element interface adds these to its own (`:hover`, `:focus`), and its
+ * `pseudo_state` option returns glay_markup_tree_pseudo_state(). The adapter keeps what a style asked, so that only a
+ * layout that changes an answer some style read lays out again (file description, "Scroll state").
+ */
+GLAY_API uint64_t glay_markup_tree_state(GLAY_MarkupTree * adapter, const GMARK_Tree_Node * element);
+
+/**
+ * @brief The same for a pseudo-element, with the arguments markup's `pseudo_state` option is called with: a
+ * `::scroll-marker`'s state as for a marker element, and GMARK_CSS_STATE_ENABLED or _DISABLED for a
+ * `::scroll-button()`. A button is known by its flow-relative name (`::scroll-button(inline-end)`), as layout asks
+ * for it; another spelling answers 0.
+ */
+GLAY_API uint64_t glay_markup_tree_pseudo_state(GLAY_MarkupTree * adapter, const GMARK_Tree_Node * element,
+    const GMARK_CSS_Selector_List * pseudo, size_t links);
 
 /** @brief markup's status from the last of the adapter's calls that markup failed; ::GMARK_CSS_OK if none has. */
 GLAY_API GMARK_CSS_Status glay_markup_tree_last_status(const GLAY_MarkupTree * adapter);

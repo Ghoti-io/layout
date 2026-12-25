@@ -175,8 +175,8 @@ group	corner-shape	layout	7.F7	5	the corners of a <shape-box> in shape-outside h
 group	overflow	layout	3	5
 group	overflow-clip-margin	layout	3	5	the overflow clip edge bounds the scrollable overflow a box that clips adds to its ancestors (3); clipping to it is layout-paint's
 group	overscroll-behavior	none	-	-	scrolling behavior is the caller's
-group	scroll-margin	none	-	-	snapping is the caller's scrolling
-group	scroll-padding	layout	4	-	the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling
+group	scroll-margin	layout	4	-	the active scroll marker (design.md §12); snapping itself is the caller's scrolling
+group	scroll-padding	layout	4	-	the active scroll marker (design.md §12) and the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling
 group	contain-intrinsic-size	layout	3	-
 group	background-position	paint	-	5
 group	background-repeat	paint	-	5
