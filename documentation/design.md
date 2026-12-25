@@ -6919,8 +6919,10 @@ range; `stretch`, not `normal`, lays it out again over that. A column lanes
 container's first baseline is the highest among the items placed first in their
 lanes, its last the lowest among those placed last. No item takes part in
 baseline alignment in the stacking axis.
-Along row lanes the items of one row align their baselines, as a grid's; along
-column lanes baseline alignment is refused by name (7.L3).
+Along row lanes the items of one row align their baselines, as a grid's. Along
+column lanes those of one lane share the baseline along that axis, each group at
+its edge of the lane; they are aligned once placed, and for the sizes of the
+tracks those with no definite place share among those of their span.
 
 **Subgrids.** A grid lanes container may subgrid its grid axis, of a grid or of
 another grid lanes container, and its items may be subgrids of its grid axis. A
@@ -6942,7 +6944,8 @@ where the text has it placed again by the next fragment (`grid_break.c`).
 **Refused by name:** a grid that subgrids a grid lanes container's stacking axis,
 which the text would have become a grid lanes container in that axis too (7.L4);
 of a container that is broken, an item in several column lanes and any gap
-decorations (7.L6); baseline alignment along column lanes (7.L3).
+decorations (7.L6); along column lanes, baseline alignment of the items of a
+subgrid (7.L3).
 
 ## 15. Tables
 

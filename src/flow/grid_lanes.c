@@ -186,6 +186,12 @@ GLAY_Result glay__grid_lanes_collapse(GLAY_Grid * g, const GLAY_Allocator * a, c
 /* What an item asks of axis `x`, its baseline shim added where it shares a baseline along the rows. */
 static GLAY_GridContribution lanes_ask(const GridItem * it, int x) {
   GLAY_GridContribution c = it->ask[x];
+  if (!x) {
+    c.minimum += it->lane_shim[0];
+    c.min_content += it->lane_shim[1];
+    c.max_content += it->lane_shim[2];
+    c.floor += it->lane_shim[3];
+  }
   if (x && it->baseline) {
     c.minimum += it->shim[0];
     c.min_content += it->shim[0];
@@ -227,8 +233,120 @@ static bool lanes_open(const GLAY_GridTrack * tracks, uint32_t from, uint32_t sp
   return true;
 }
 
-GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, const GLAY_GridSpace * space,
-    GLAY_Error * error) {
+/* ---- baselines along column lanes (#grid-lanes-baseline-alignment) ---- */
+
+/* Whether an item is aligned by a baseline in the grid axis of column lanes. */
+static bool column_shares(const GridItem * it) {
+  return (it->self[0].kind == GLAY_AK_BASELINE || it->self[0].kind == GLAY_AK_LAST_BASELINE) && !it->auto_margin[0] &&
+         !it->auto_margin[1] && !it->sub[0];
+}
+
+/* Whether it is aligned at its area's end edge. */
+static bool column_at_end(const GridItem * it) {
+  return (it->self[0].kind == GLAY_AK_LAST_BASELINE) != (it->ortho && it->self_flipped[0]);
+}
+
+/* What sharing a baseline adds to what each item asks of the columns. The items of one lane and one edge share; those with
+   no definite place share among those of their span, as if in one track (#track-sizing-performance). */
+static GLAY_Result column_sizing_shims(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
+  const GLAY_Allocator * a = glay_step_allocator(step);
+  const size_t tracks = g->extent.tracks[0];
+  int64_t * most = NULL;
+  for (size_t i = 0; i < g->count; i++) {
+    memset(g->items[i].lane_shim, 0, sizeof g->items[i].lane_shim);
+  }
+  for (size_t i = 0; i < g->count && !most; i++) {
+    if (column_shares(&g->items[i]) &&
+        !(most = (int64_t *)a->calloc_fn(a->ctx, (2 * tracks + 1) * 8, sizeof *most))) {
+      return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
+    }
+  }
+  if (!most) {
+    return GLAY_OK;
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    for (size_t i = 0; i < g->count; i++) {
+      GridItem * it = &g->items[i];
+      if (!column_shares(it)) {
+        continue;
+      }
+      const bool end = column_at_end(it);
+      const size_t key = it->lane_auto ? tracks + (it->lane_span <= tracks ? it->lane_span : tracks)
+                                       : (size_t)(end ? g->areas[i].end[0] - 1 : g->areas[i].start[0]);
+      GLAY_Margin m[4]; /* percentages of zero, as the sizes it asks have them */
+      memset(m, 0, sizeof m);
+      if (!glay_box_anonymous(it->box)) {
+        const GLAY_Result r = glay__read_margins(in->props, (const GMARK_CSS_Computed_Style *)glay_box_style(it->box),
+            &in->flow, glay_unit_zero(), &m[0], &m[1], &m[2], &m[3], in->clamped, error);
+        if (r != GLAY_OK) {
+          a->free_fn(a->ctx, most);
+          return r;
+        }
+      }
+      const int64_t margins = glay_unit_to_raw(glay_unit_add(m[0].value, m[1].value, in->clamped));
+      const int64_t own[4] = {it->ask[0].minimum, it->ask[0].min_content, it->ask[0].max_content, it->ask[0].floor};
+      for (int k = 0; k < 4; k++) {
+        const int64_t from_start = glay_unit_to_raw(m[0].value) +
+                                   glay__grid_column_distance(in, it, NULL, own[k] > margins ? own[k] - margins : 0);
+        const int64_t distance = end ? own[k] - from_start : from_start;
+        int64_t * slot = &most[8 * key + 4 * (size_t)end + (size_t)k];
+        if (!pass) {
+          *slot = distance > *slot ? distance : *slot;
+        }
+        else {
+          it->lane_shim[k] = *slot - distance;
+        }
+      }
+    }
+  }
+  a->free_fn(a->ctx, most);
+  return GLAY_OK;
+}
+
+/* Every item placed and laid out: put those that align by a baseline at the edge of their lanes that their group is at,
+   those of one lane on one baseline. One alone is at that edge too, as in a grid. */
+static GLAY_Result column_baselines(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in, GLAY_Error * error) {
+  const size_t tracks = g->extent.tracks[0];
+  int64_t * most = NULL;
+  for (size_t i = 0; i < g->count && !most; i++) {
+    if (column_shares(&g->items[i]) && !(most = (int64_t *)a->calloc_fn(a->ctx, tracks * 2 + 1, sizeof *most))) {
+      return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
+    }
+  }
+  if (!most) {
+    return GLAY_OK;
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    for (size_t i = 0; i < g->count; i++) {
+      GridItem * it = &g->items[i];
+      if (!column_shares(it)) {
+        continue;
+      }
+      const bool end = column_at_end(it);
+      const size_t column = (size_t)(end ? g->areas[i].end[0] - 1 : g->areas[i].start[0]);
+      const int64_t size = glay_unit_to_raw(it->lane_box[0]);
+      const int64_t from_start = glay_unit_to_raw(it->margin[0]) +
+                                 glay__grid_column_distance(in, it, glay_layout_result_fragment(it->result), size);
+      const int64_t distance = end ? size + glay_unit_to_raw(it->margin[0]) + glay_unit_to_raw(it->margin[1]) - from_start
+                                   : from_start;
+      int64_t * slot = &most[2 * column + end];
+      if (!pass) {
+        *slot = distance > *slot ? distance : *slot;
+      }
+      else {
+        GLAY_Unit from, extent;
+        glay__grid_column_area(g, in, i, &from, &extent);
+        const int64_t edge = glay_unit_to_raw(from) + (end ? glay_unit_to_raw(extent) - *slot : *slot);
+        it->offset_inline = glay_unit_add(glay_unit_from_raw(edge - from_start, in->clamped), it->margin[0], in->clamped);
+      }
+    }
+  }
+  a->free_fn(a->ctx, most);
+  return GLAY_OK;
+}
+
+GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, int x,
+    const GLAY_GridSpace * space, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const GLAY_Limits * limits = glay_step_limits(step);
   const uint32_t tracks = g->extent.tracks[x];
@@ -237,6 +355,19 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, co
   size_t autos = 0, kinds = 0, n = 0;
   uint64_t total = 0;
   GLAY_Result r = GLAY_OK;
+  if (x == 0 && g->stack == 1 && (r = column_sizing_shims(g, step, in, error)) != GLAY_OK) {
+    return r;
+  }
+  /* The baseline groups that the items of a subgrid make with each other and with the container's are not built. */
+  for (size_t i = 0; x == 0 && g->stack == 1 && i < g->count; i++) {
+    for (size_t k = 0; g->items[i].sub[0] && k < glay__grid_sub_asks(g, i, 0); k++) {
+      if (glay__grid_sub_ask(g, i, 0, k).group) {
+        g->refused = "display: grid-lanes (baseline alignment in a subgrid along column lanes)";
+        g->step = "7.L3";
+        return GLAY_OK;
+      }
+    }
+  }
   /* A subgrid's items count as the container's own (CSS Grid 2, #subgrid-item-contribution). Those of one with no definite
      place are all asked for in every track it could take them to (CSS Grid 3, #track-sizing-subgrid). */
   for (size_t i = 0; i < g->count; i++) {
@@ -648,7 +779,8 @@ size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last) {
   return best;
 }
 
-GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_GridInput * in, GLAY_Error * error) {
+GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in,
+    GLAY_Error * error) {
   const int s = g->stack;
   GLAY_Unit range = glay_unit_from_raw(g->lane_extent, in->clamped), size = range;
   GLAY_Result r;
@@ -680,6 +812,9 @@ GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_GridInput * in, GL
     const GLAY_LogicalSize box = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow);
     it->lane_box[0] = box.inline_size;
     it->lane_box[1] = box.block_size;
+  }
+  if (s == 1 && (r = column_baselines(g, a, in, error)) != GLAY_OK) {
+    return r;
   }
   /* The two lines of the stacking axis are the range's edges (#abspos). */
   g->edge[s][0] = g->edge[s][1] = shift;

@@ -90,6 +90,7 @@ typedef struct GridItem {
   bool lane_placed;            /* it has a place in the stacking axis: */
   int64_t lane_at, lane_size;  /* where its margin box starts there, and its outer size, not below zero */
   int64_t lane_free;           /* the gap after it, which self-alignment in the stacking axis has */
+  int64_t lane_shim[4];        /* what baseline alignment along column lanes adds to the four sizes it asks of them */
   bool lane_fill;              /* and whether it is stretched over that */
   GLAY_Unit lane_box[2];       /* its border box's inline and block sizes, in the container's flow */
   bool capped;                 /* it has a `max-height` */
@@ -192,12 +193,17 @@ GLAY_SubgridAsk glay__grid_sub_ask(const GLAY_Grid * g, size_t i, int x, size_t 
 /** Place what is definite in the grid axis, give every item its span there and the implicit grid its tracks. */
 GLAY_Result glay__grid_lanes_place(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridLines lines[2],
     const GLAY_GridItemLines * items, uint64_t max_tracks, uint64_t max_cells, GLAY_Error * error);
+/** How far the baseline that the item `it` is aligned by along the columns' axis is from the inline-start edge of its
+    border box, `size` wide; `f` is its fragment, or NULL before it is laid out, when an orthogonal one has none yet. */
+int64_t glay__grid_column_distance(const GLAY_GridInput * in, GridItem * it, const GLAY_Fragment * f, int64_t size);
+/** Where item `i`'s columns begin, and how wide they are. */
+void glay__grid_column_area(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i, GLAY_Unit * from, GLAY_Unit * extent);
 /** Collapse the empty tracks of a `repeat(auto-fit, ...)` (CSS Grid 3, #repeat-auto-fit). */
 GLAY_Result glay__grid_lanes_collapse(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridAxis * axis, GLAY_Error * error);
 /** Size the grid axis: a definite item asks of its own tracks, an `auto` one of every place it could take
     (CSS Grid 3, #track-sizing). */
-GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, const GLAY_GridSpace * space,
-    GLAY_Error * error);
+GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, int x,
+    const GLAY_GridSpace * space, GLAY_Error * error);
 /** Before the first item is placed: the running positions, the stacking axis's gap and the tolerance. */
 GLAY_Result glay__grid_lanes_begin(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error);
 /** Give item `i` its lanes. */
@@ -220,6 +226,7 @@ GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocat
     alignment); `(size_t)-1` with no item. */
 size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last);
 /** Every item laid out and placed: the stacking range aligned in the container, and the items' offsets. */
-GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_GridInput * in, GLAY_Error * error);
+GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in,
+    GLAY_Error * error);
 
 #endif // GHOTI_IO_GLAY_GRID_INTERNAL_H

@@ -254,9 +254,6 @@ TEST(GridLanes, GridAxisBaselines) {
   check("grid-template-columns:none;grid-template-rows:50px 50px",
       "<div id=a style='grid-row:1;align-self:baseline;font-size:40px'>a</div><div id=b style='grid-row:1;align-self:baseline'>b</div>",
       {{"a", 0, 0, 40, 40}, {"b", 40, 16, 20, 20}});
-  LanesPage f("<div class=g><div style='justify-self:baseline'>a</div></div>");
-  ASSERT_FALSE(f.cx.refused.features.empty());
-  EXPECT_NE(f.cx.refused.features[0].find("baseline alignment in the grid axis"), std::string::npos);
 }
 
 // An item in another writing mode takes its place in the lanes like any other. (A box's size is read in its own flow: for
@@ -338,11 +335,23 @@ TEST(GridLanes, SubgridInGridLanes) {
       {{"a", 50, 0, 80, 10}, {"b", 130, 0, 100, 20}});
 }
 
+// Along column lanes the items of one lane share the baseline that a horizontal box has along that axis, its left edge: by
+// the last baseline the widest reaches the end of the lane and the others begin where it does, also one that overflows.
+TEST(GridLanes, ColumnBaselines) {
+  check("justify-items:last baseline", "<div id=a style='width:60px;height:10px;grid-column:1'></div>"
+                                       "<div id=b style='width:80px;height:10px;grid-column:1'></div>"
+                                       "<div id=c style='width:120px;height:10px;grid-column:2'></div>",
+      {{"a", 20, 0, 60, 10}, {"b", 20, 10, 80, 10}, {"c", 80, 0, 120, 10}});
+  check("justify-items:baseline", "<div id=a style='width:60px;height:10px;grid-column:2'></div>", {{"a", 100, 0, 60, 10}});
+}
+
 TEST(GridLanes, WhatIsNotBuiltIsRefused) {
   const struct {
     const char * body, * feature;
   } cases[] = {
       {"<div class=g><div style='display:grid;grid-template-rows:subgrid'></div></div>", "display: grid-lanes (a subgrid of the stacking axis)"},
+      {"<div class=g><div style='display:grid;grid-template-columns:subgrid'><div style='justify-self:baseline'></div></div></div>",
+          "display: grid-lanes (baseline alignment in a subgrid along column lanes)"},
   };
   for (const auto & c : cases) {
     LanesPage f(c.body);

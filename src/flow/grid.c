@@ -478,6 +478,16 @@ static GLAY_Result column_shims(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_
   return GLAY_OK;
 }
 
+int64_t glay__grid_column_distance(const GLAY_GridInput * in, GridItem * it, const GLAY_Fragment * f, int64_t size) {
+  if (f && it->ortho) {
+    it->shares_last = it->self[0].kind == GLAY_AK_LAST_BASELINE;
+    it->shares = 1;
+    read_column_base(in, it, f);
+    it->shares = 0;
+  }
+  return shared_baseline(in, it, size);
+}
+
 static int baseline_group(const GridItem * it);
 static bool sized_by_items(const GLAY_Grid * g, int x, uint32_t t);
 static void item_area(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i, int x, GLAY_Unit * from,
@@ -1099,7 +1109,7 @@ static GLAY_Result size_axis(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
     const GLAY_GridSpace * space, GLAY_Error * error) {
   size_t n = 0;
   if (g->lanes) {
-    return glay__grid_lanes_size(g, step, x, space, error);
+    return glay__grid_lanes_size(g, step, in, x, space, error);
   }
   if (g->mixed) {
     return size_mixed(g, step, in, x, space, error);
@@ -1751,16 +1761,13 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       }
 
       /* In the stacking axis an automatic size is the content's, and an `auto` margin is zero (both pinned browsers); no
-         baseline alignment (CSS Grid 3, #grid-lanes-baseline-alignment), and in the grid axis not yet. */
+         baseline alignment there (CSS Grid 3, #grid-lanes-baseline-alignment). */
       it->stretch[g->stack] = false;
       it->auto_margin[2 * g->stack] = it->auto_margin[2 * g->stack + 1] = false;
       it->fit = !it->replaced && (it->fit || !it->stretch[0]);
       /* Where the lanes are rows the grid axis is the block axis, and baseline alignment there is a grid's. Along columns
-         it is not built. */
+         grid_lanes.c aligns the items once they have their lanes. */
       it->baseline = it->baseline && g->stack == 0;
-      if (g->stack == 1 && (it->self[0].kind == GLAY_AK_BASELINE || it->self[0].kind == GLAY_AK_LAST_BASELINE)) {
-        refuse_lanes(g, "display: grid-lanes (baseline alignment in the grid axis)", "7.L3");
-      }
     }
     /* (what a subgrid's items ask of the columns may depend on the rows it shares) */
     g->turns = g->turns || (g->items[i].ortho && !g->items[i].replaced) || g->items[i].sub[1];
@@ -2353,6 +2360,10 @@ static void item_area(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i, 
     return;
   }
   *extent = glay_unit_sub(glay_unit_add(g->start[x][e], g->size[x][e], in->clamped), g->start[x][s], in->clamped);
+}
+
+void glay__grid_column_area(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i, GLAY_Unit * from, GLAY_Unit * extent) {
+  item_area(g, in, i, 0, from, extent);
 }
 
 static GLAY_Result size_depends(const GLAY_GridInput * in, const GLAY_Box * box, const GMARK_CSS_Computed_Style * style,
@@ -3798,7 +3809,7 @@ static GLAY_Result position_items(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
     }
     it->offset_block = glay_unit_add(glay_unit_add(from, shift, in->clamped), it->margin[2], in->clamped);
   }
-  return g->lanes ? glay__grid_lanes_finish(g, in, error) : GLAY_OK;
+  return g->lanes ? glay__grid_lanes_finish(g, glay_step_allocator(step), in, error) : GLAY_OK;
 }
 
 GLAY_Result glay__grid_run(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_GridInput * in, bool * waiting,
