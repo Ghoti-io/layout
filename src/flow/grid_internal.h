@@ -92,6 +92,8 @@ typedef struct GridItem {
   int64_t lane_free;           /* the gap after it, which self-alignment in the stacking axis has */
   bool lane_fill;              /* and whether it is stretched over that */
   GLAY_Unit lane_box[2];       /* its border box's inline and block sizes, in the container's flow */
+  bool capped;                 /* it has a `max-height` */
+  bool grows;                  /* its block size is its content's, so a break in it may make it longer */
 } GridItem;
 
 /* Where a run is: grid sizing's steps (CSS Grid 2, 12.1), each a pass over the items, then their layout. */

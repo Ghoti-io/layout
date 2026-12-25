@@ -1284,6 +1284,8 @@ GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Gr
 /** The grid of a grid container, also where what of it is in the fragmentainer was placed from a break's record of it. */
 const GLAY_Grid * glay__block_grid(const BlockLocal * l);
 GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_Unit block_start, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error);
+/** What of a broken grid lanes container is not built, and the slice that owns it, or NULL. */
+const char * glay__grid_break_refused(const BlockLocal * l, bool gaps_wanted, const char ** step);
 /** Where the rows of a grid that breaks are, in the whole of it, its padding boxes put end to end: what its fragments so far say, shared by
     its tokens. */
 typedef struct GLAY_GridRows GLAY_GridRows;

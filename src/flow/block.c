@@ -2704,6 +2704,10 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
       return r;
     }
     grid = glay__block_grid(l);
+    if (parts && (feature = glay__grid_break_refused(l, glay__gaps_wanted(data->props, glay__block_style_of(l->box)), &at_step)) &&
+        (r = glay__block_refusal_add(l->allocator, l, l->box, feature, at_step, error)) != GLAY_OK) {
+      return r;
+    }
     if (glay__grid_clamped(grid) && (r = glay__block_refusal_add(l->allocator, l, l->box, glay__diag_grid_clamped, "", error)) != GLAY_OK) {
       return r;
     }

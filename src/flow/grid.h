@@ -336,6 +336,12 @@ bool glay__grid_row(const GLAY_Grid * state, size_t row, bool definite, GLAY_Uni
 size_t glay__grid_item_rows(const GLAY_Grid * state, size_t index, size_t * count);
 /** The space item `index` was laid out in; its environment, scrollport and exclusions are those of that time. GLAY_GridInput::breaks. */
 const GLAY_ConstraintSpace * glay__grid_item_space(const GLAY_Grid * state, size_t index);
+/** What glay__grid_lanes_axis() will say of the box's container. */
+int glay__grid_lanes_box(const GLAY_Box * box, const GLAY_FlowProps * props);
+/** 0: not grid lanes; 1: its lanes are columns, which each break by themselves (CSS Grid 3, #stacking-axis-pagination); 2: rows. */
+int glay__grid_lanes_axis(const GLAY_Grid * state);
+/** The first lane item `index` of a grid lanes container is in, how many it takes, and whether a break in it may make it longer. */
+size_t glay__grid_lanes_lane(const GLAY_Grid * state, size_t index, size_t * span, bool * grows);
 /** As glay__grid_item(), of an item whose layout is `result`: a part of it. */
 void glay__grid_item_as(const GLAY_Grid * state, const GLAY_FlowProps * props, const GMARK_CSS_Flow * flow, size_t index,
     GLAY_LayoutResult * result, GLAY_FlexPlaced * out);

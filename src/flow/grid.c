@@ -1278,6 +1278,7 @@ static GLAY_Result read_self_align(const GLAY_GridInput * in, GridItem * it, GLA
     if (r != GLAY_OK) {
       return r;
     }
+    it->capped = it->capped || (which == 2 && sv.kind != GLAY_SV_NONE);
     it->limits_itself = it->limits_itself || (!it->ortho && !it->replaced &&
                                                  (sv.calc || (sv.kind != GLAY_SV_AUTO && sv.kind != GLAY_SV_NONE &&
                                                                  sv.kind != GLAY_SV_LENGTH && sv.kind != GLAY_SV_STRETCH)));
@@ -1690,12 +1691,6 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     }
   }
   g->says_subgrid = axis[0].subgrid || axis[1].subgrid;
-  if (g->lanes) {
-    /* (what is not built is named with the slice that owns it) */
-    if (in->breaks) {
-      refuse_lanes(g, "display: grid-lanes (fragmentation)", "7.L6");
-    }
-  }
   if (g->says_subgrid) {
     /* With no parent grid to share it, or made an independent formatting context, an axis has no explicit tracks but those
        of its areas (#subgrid-listing: the used value is `none`). */
@@ -2715,6 +2710,7 @@ static GLAY_Result ask_item(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Grid
     return r;
   }
   const bool turned = it->ortho && !box.replaced;
+  it->grows = box.auto_height && !box.replaced && !it->table && !turned && !it->capped;
   /* An item whose limits only its own layout can read stretches there too. */
   const bool stretches = !contribution && !turned && stretches_block(it, &box), itself = it->table || (it->limits_itself && !it->has_ratio);
   if (stretches && !itself &&
@@ -4107,6 +4103,25 @@ void glay__grid_item_as(const GLAY_Grid * g, const GLAY_FlowProps * props, const
   glay__grid_item(g, index, out);
   out->result = result;
   out->baselines = item_baselines(&in, &g->items[index], glay_layout_result_fragment(result));
+}
+
+int glay__grid_lanes_box(const GLAY_Box * box, const GLAY_FlowProps * p) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
+  if (!glay__grid_lanes_display(gmark_css_computed_root(style, p->display))) {
+    return 0;
+  }
+  return glay__grid_lanes_stack(computed(box, p->grid_template_columns), computed(box, p->grid_template_rows)) == 1 ? 1 : 2;
+}
+
+int glay__grid_lanes_axis(const GLAY_Grid * g) {
+  return g->lanes && !g->refused ? (g->stack == 1 ? 1 : 2) : 0;
+}
+
+size_t glay__grid_lanes_lane(const GLAY_Grid * g, size_t index, size_t * span, bool * grows) {
+  const size_t x = 1 - (size_t)g->stack;
+  *span = g->areas[index].end[x] - g->areas[index].start[x];
+  *grows = g->items[index].grows;
+  return g->areas[index].start[x];
 }
 
 /* ---- gaps (CSS Gap Decorations 1) ---- */

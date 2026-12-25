@@ -6859,7 +6859,7 @@ as in a grid, and `between` is by position, for the tracks' items lie at their o
 places: the record says where both sides have one (`both`), by the items' border
 boxes, a gutter between two parting nothing.
 
-Not built: gaps cut by a fragmentainer's edge.
+Not built: the gaps of a grid lanes container that is broken.
 
 ### Grid lanes
 
@@ -6904,10 +6904,17 @@ names; so does an item with no definite place in a grid lanes subgrid, in every
 track the subgrid spans. A grid lanes container never subgrids its stacking
 axis: its track list there is ignored like any other.
 
+**Across fragmentainers** the items are placed once, in no fragmentainer, as a
+grid's are. Row lanes are then broken as the rows of a grid. Column lanes are
+broken each by itself (css-grid-3, #stacking-axis-pagination): an item that is
+broken, pushed or forced goes on in its lane and holds back only what is after it
+there, as the columns of a flex container do. A pushed item keeps its lane,
+where the text has it placed again by the next fragment (`grid_break.c`).
+
 **Refused by name:** a grid that subgrids a grid lanes container's stacking axis,
 which the text would have become a grid lanes container in that axis too (7.L4);
-fragmentation (7.L6); baseline alignment along column
-lanes (7.L3).
+of a container that is broken, an item in several column lanes and any gap
+decorations (7.L6); baseline alignment along column lanes (7.L3).
 
 ## 15. Tables
 

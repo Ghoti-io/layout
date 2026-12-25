@@ -1803,3 +1803,65 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+namespace {
+
+std::string lanes(const std::string & style, const std::string & items) {
+  return "<div id=f style='display:grid-lanes;" + style + "'>" + items + "</div>";
+}
+
+std::string in_lane(int lane, int high, const std::string & id, const std::string & style = "") {
+  return box(high, id, "grid-column:" + std::to_string(lane) + ";" + style);
+}
+
+} // namespace
+
+// CSS Grid 3, #stacking-axis-pagination: each lane is broken by itself.
+TEST(GridBreak, LanesThatAreColumnsBreakEachByItself) {
+  const Case cases[] = {
+      {"placed as in the whole, and the last item broken", lanes("grid-template-columns:30px 30px", box(60, "a") + box(30, "b") + box(50, "c") + box(70, "d")),
+          "f 0:0+100 1:0+30 | a 0:0+60 | b 0:0+30 | c 0:30+50 | d 0:60+40 1:0+30"},
+      {"a monolith goes on in its lane alone",
+          lanes("grid-template-columns:30px 30px",
+              in_lane(1, 70, "a") + in_lane(2, 95, "b") + in_lane(1, 50, "m", M) + in_lane(1, 10, "c") + in_lane(2, 10, "n")),
+          "f 0:0+100 1:0+60 | a 0:0+70 | b 0:0+95 | m 1:0+50 | c 1:50+10 | n 0:95+5 1:0+5"},
+      {"a forced break is its lane's",
+          lanes("grid-template-columns:30px 30px", in_lane(1, 20, "a", "break-after:column") + in_lane(2, 60, "b") + in_lane(1, 20, "c")),
+          "f 0:0+100 1:0+20 | a 0:0+20 | b 0:0+60 | c 1:0+20"},
+      {"an item that a break makes longer moves what follows it in its lane",
+          lanes("grid-template-columns:30px", box(60, "a") + "<div id=b>" + box(30, "p", M) + box(30, "q", M) + "</div>" + box(10, "c")),
+          "f 0:0+100 1:0+40 | a 0:0+60 | b 0:60+40 1:0+30 | p 0:60+30 | q 1:0+30 | c 1:30+10"},
+      {"and so where its height is what an aspect ratio gives its width",
+          lanes("grid-template-columns:30px",
+              box(40, "a") + "<div id=b style='aspect-ratio:1/3;min-height:0'>" + box(30, "p", M) + box(60, "q", M) + "</div>" + box(10, "c")),
+          "f 0:0+100 1:0+70 | a 0:0+40 | b 0:40+60 1:0+60 | p 0:40+30 | q 1:0+60 | c 1:60+10"},
+      {"but not one with a `max-height`, which what it holds overflows",
+          lanes("grid-template-columns:30px",
+              box(40, "a") + "<div id=b style='max-height:90px'>" + box(30, "p", M) + box(60, "q", M) + "</div>" + box(10, "c")),
+          "f 0:0+100 1:0+40 | a 0:0+40 | b 0:40+60 1:0+30 | p 0:40+30 | q 1:0+60 | c 1:30+10"},
+      {"a gap before a broken item", lanes("grid-template-columns:30px;row-gap:10px", box(60, "a") + box(60, "c")),
+          "f 0:0+100 1:0+30 | a 0:0+60 | c 0:70+30 1:0+30"},
+  };
+  for (const auto & k : cases) {
+    compare(k);
+  }
+}
+
+// #grid-axis-pagination: lanes that are rows are broken as the rows of a grid.
+TEST(GridBreak, LanesThatAreRowsBreakAsAGrid) {
+  compare({"the second row is broken", lanes("grid-template-rows:60px 60px;width:100px", "<div id=a style='width:20px'></div><div id=b style='width:30px'></div><div id=c style='width:20px'></div>"),
+      "f 0:0+100 1:0+20 | a 0:0+60 | b 0:60+40 1:0+20 | c 0:0+60"});
+}
+
+TEST(GridBreak, LanesAnItemInSeveralLanesIsRefusedOnlyWhenBroken) {
+  const std::string items = box(20, "a", "grid-column:span 2") + box(20, "b");
+  compare({"all of it has room", lanes("grid-template-columns:30px 30px", items), "f 0:0+40 | a 0:0+20 | b 0:20+20"});
+  Flow f(lanes("grid-template-columns:30px 30px", items + box(90, "c")), kGrid, "width:100px");
+  Rooms in = high_of(100 * 64);
+  in.wide = 100 * 64;
+  in.kind = GLAY_FRAGMENTATION_COLUMN;
+  const Broken b = lay(f, in);
+  ASSERT_EQ(b.result, GLAY_OK);
+  ASSERT_FALSE(b.refused.empty());
+  EXPECT_NE(b.refused[0].find("an item in several lanes of a broken container"), std::string::npos) << b.refused[0];
+}

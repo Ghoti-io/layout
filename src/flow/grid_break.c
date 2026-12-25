@@ -22,6 +22,9 @@
  * A grid container across fragmentainers (CSS Grid 2, "Fragmenting Grid Layout"; design.md section 16): what the walk of flex_break.c asks
  * of the picture it cuts. The grid of grid.c runs once, in no fragmentainer; its rows are the walk's, in one flow. An item over several
  * rows is beside them.
+ *
+ * Of a grid lanes container whose lanes are rows that holds as well. Where they are columns each lane is a flow of its own, and each of
+ * its items a row, as the columns of a flex container are (CSS Grid 3, #stacking-axis-pagination).
  */
 
 #include "../core/box_internal.h"
@@ -39,6 +42,8 @@ typedef struct GridPicture {
   size_t * by[2];  /* the items by the row they begin in, and by the one they end in; in item order in each */
   size_t * at[2];  /* where those of each row are in that */
   bool * apart;    /* the subgrids that a break is forced in: each breaks by itself, as both pinned browsers have it; NULL: none */
+  size_t lanes;    /* of columns of grid lanes, how many hold an item: by[0] and at[0] are then by lane */
+  bool spanner;    /* and one of their items is in several of them */
 } GridPicture;
 
 static const GLAY_Grid * grid_of(const void * picture) {
@@ -129,6 +134,94 @@ static void grid_space(GLAY_ModeStep * step, BlockLocal * l, const void * input,
   out->wrap = in->wrapped ? glay__wrap_told(in->wrapped->told, is.box) : NULL;
 }
 
+static size_t lane_flows(const void * picture) {
+  return ((const GridPicture *)picture)->lanes;
+}
+
+static bool lane_single(const void * picture) {
+  (void)picture;
+  return true;
+}
+
+static size_t lane_rows(const void * picture, size_t flow) {
+  const size_t * at = ((const GridPicture *)picture)->at[0];
+  return at[flow + 1] - at[flow];
+}
+
+static size_t lane_items(const void * picture, size_t flow, size_t row, bool ending) {
+  (void)picture, (void)flow, (void)row, (void)ending;
+  return 1;
+}
+
+static size_t lane_item(const void * picture, size_t flow, size_t row, bool ending, size_t index) {
+  const GridPicture * p = (const GridPicture *)picture;
+  (void)ending, (void)index;
+  return p->by[0][p->at[0][flow] + row];
+}
+
+static void lane_facts(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out) {
+  const GridPicture * p = (const GridPicture *)picture;
+  const GLAY_ConstraintSpace * space = glay__grid_item_space(p->grid, item);
+  GLAY_FlexPlaced is;
+  size_t span;
+  bool grows;
+  (void)fixed;
+  glay__grid_item(p->grid, item, &is);
+  glay__grid_lanes_lane(p->grid, item, &span, &grows);
+  out->box = is.box;
+  out->result = (GLAY_LayoutResult *)glay__mutable(is.result);
+  out->start = is.block_offset;
+  out->end = glay_unit_add(is.block_offset, glay_fragment_size_in(glay_layout_result_fragment(is.result), &space->flow).block_size, NULL);
+  out->above = is.margin[2];
+  out->below = is.margin[3];
+  out->rows = 1;
+  out->keeps = true;
+  /* (As an item of a flex container's column that is as high as its content.) */
+  out->stretches = out->gives = grows && space->fixed_block.kind != GLAY_SIZE_DEFINITE;
+}
+
+/* The margin box of the item. */
+static void lane_row(const void * picture, size_t flow, size_t row, GLAY_Unit * start, GLAY_Unit * end) {
+  GLAY_RowFacts is;
+  memset(&is, 0, sizeof is);
+  lane_facts(picture, false, lane_item(picture, flow, row, false, 0), &is);
+  *start = glay_unit_sub(is.start, is.above, NULL);
+  *end = glay_unit_add(is.end, is.below, NULL);
+}
+
+/* The items by their lane, in the order they were placed. One in several lanes is in the first of them here: where something breaks,
+   what it holds back in the others is not built (glay__grid_break_refused()). */
+static bool by_lane(const GLAY_Allocator * a, GridPicture * p) {
+  const size_t count = glay__grid_count(p->grid);
+  size_t top = 0, span;
+  bool grows;
+  for (size_t i = 0; i < count; i++) {
+    const size_t lane = glay__grid_lanes_lane(p->grid, i, &span, &grows);
+    top = lane >= top ? lane + 1 : top;
+    p->spanner = p->spanner || span > 1;
+  }
+  if (!(p->at[0] = (size_t *)a->calloc_fn(a->ctx, top + 1, sizeof *p->at[0])) || (count && !(p->by[0] = (size_t *)a->calloc_fn(a->ctx, count, sizeof *p->by[0])))) {
+    return false;
+  }
+  for (size_t i = 0; i < count; i++) {
+    p->at[0][glay__grid_lanes_lane(p->grid, i, &span, &grows)]++;
+  }
+  for (size_t t = 1; t <= top; t++) {
+    p->at[0][t] += p->at[0][t - 1];
+  }
+  for (size_t i = count; i > 0; i--) {
+    p->by[0][--p->at[0][glay__grid_lanes_lane(p->grid, i - 1, &span, &grows)]] = i - 1;
+  }
+  /* (A lane with nothing in it is no flow.) */
+  for (size_t t = 1; t <= top; t++) {
+    const size_t end = t < top ? p->at[0][t] : count;
+    if (end > p->at[0][p->lanes]) {
+      p->at[0][++p->lanes] = end;
+    }
+  }
+  return true;
+}
+
 static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * input, const void * was, void ** picture, bool * asked, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
   GLAY_GridInput in = *(const GLAY_GridInput *)input;
@@ -146,6 +239,14 @@ static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
   p->grid = l->grid;
   p->definite = in.content_block->kind == GLAY_SIZE_DEFINITE;
   l->grid = NULL;
+  if (glay__grid_lanes_axis(p->grid) == 1) {
+    if (!by_lane(a, p)) {
+      grid_free(a, p);
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a grid container", NULL);
+    }
+    *picture = p;
+    return GLAY_OK;
+  }
   rows = glay__grid_rows(p->grid);
   count = grid_count(p);
   for (int k = 0; rows && k < 2; k++) {
@@ -193,8 +294,34 @@ static bool grid_shared(const void * picture) {
 static const GLAY_RowKind kGridRows = {true, grid_run, grid_free, grid_single, grid_fixed, grid_count, grid_flows, grid_rows, grid_items, grid_item, grid_row,
     grid_facts, grid_space, grid_lines, grid_shared};
 
+static const GLAY_RowKind kLaneColumns = {false, grid_run, grid_free, lane_single, grid_fixed, grid_count, lane_flows, lane_rows, lane_items, lane_item,
+    lane_row, lane_facts, grid_space, NULL, NULL};
+
+/* Which of the two a container is is known from its picture, which is made before the walk. A token's record says it again. */
+static const GLAY_RowKind * grid_kind(const GLAY_Box * box, const GLAY_FlowProps * props) {
+  return glay__grid_lanes_box(box, props) == 1 ? &kLaneColumns : &kGridRows;
+}
+
 GLAY_Result glay__grid_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_GridInput * in, bool * asked, GLAY_Error * error) {
-  return glay__rows_break(step, l, &kGridRows, in, asked, error);
+  return glay__rows_break(step, l, grid_kind(l->box, l->data->props), in, asked, error);
+}
+
+/* Whether this is a part of the container, and not all of it. */
+static bool in_parts(const BlockLocal * l) {
+  return l->brk.from || l->flex_break->later_count;
+}
+
+const char * glay__grid_break_refused(const BlockLocal * l, bool gaps_wanted, const char ** step) {
+  static const char * const kRefused[2][2] = {
+      {"display: grid-lanes (an item in several lanes of a broken container)", "7.L6"},
+      {"display: grid-lanes (gap decorations of a broken container)", "7.L6"},
+  };
+  const GridPicture * p = l->flex_break && l->flex_break->record ? (const GridPicture *)l->flex_break->record->picture : NULL;
+  if (!p || !glay__grid_lanes_axis(p->grid) || !in_parts(l) || !(p->spanner || gaps_wanted)) {
+    return NULL;
+  }
+  *step = kRefused[!p->spanner][1];
+  return kRefused[!p->spanner][0];
 }
 
 const GLAY_Grid * glay__block_grid(const BlockLocal * l) {
@@ -212,6 +339,9 @@ size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced
 size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * item_last) {
   const GLAY_FlexBreak * b = l->flex_break;
   *item_last = last;
+  if (glay__grid_lanes_axis(glay__block_grid(l)) == 1) {
+    return glay__grid_baseline_item(glay__block_grid(l), last, item_last);
+  }
   return b->row_count ? glay__grid_rows_baseline_item(glay__block_grid(l), b->rows[0].row, b->rows[b->row_count - 1].row, last, item_last) : (size_t)-1;
 }
 
@@ -223,6 +353,10 @@ GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
   *out = NULL;
   if (!b->row_count) {
     return GLAY_OK;
+  }
+  if (glay__grid_lanes_axis(glay__block_grid(l))) {
+    /* All of it is as it was: its gaps are those. In parts they are not built. */
+    return in_parts(l) ? GLAY_OK : glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, NULL, limit, out, error);
   }
   if (!(rows = (GLAY_GapSpan *)a->calloc_fn(a->ctx, b->row_count, sizeof *rows))) {
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
@@ -329,7 +463,8 @@ GLAY_Result glay__grid_rows_note(BlockLocal * l, GLAY_GridRows * before, GLAY_Un
   GLAY_GridRows * here, * all;
   size_t n;
   *out = NULL;
-  if ((before && before->whole) || !b || !b->record) {
+  /* (Columns of grid lanes have no rows to keep.) */
+  if ((before && before->whole) || !b || !b->record || b->record->kind == &kLaneColumns) {
     *out = glay__grid_rows_ref(before);
     return GLAY_OK;
   }
