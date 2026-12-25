@@ -367,6 +367,7 @@ GLAY_Result glay__inline_atom_object(Build * b, const GLAY_InlineAtom * at, cons
   ts->letter_spacing = advance < 0 ? advance : 0;
   ob->break_before = true; /* CSS Text 3, 5.1: a soft wrap opportunity before and after an atomic inline */
   ob->break_after = true;
+  ob->break_keeps_glue = true; /* but not beside a WJ, ZWJ or GL character other than U+00A0 */
   ob->break_transparent = false;
   if (b->pass == 1 && glay__box_html(at->box)->img && automatic_cell(b)) {
     ob->break_before = ob->break_after = false;

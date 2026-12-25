@@ -505,6 +505,8 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     for (size_t i = 0; i < p->b.count; i++) {
       if (!fh->spans[i].style.inline_object) {
         fh->spans[i].style.size *= f;
+        if (fh->spans[i].style.letter_spacing_scales) fh->spans[i].style.letter_spacing *= f;
+        if (fh->spans[i].style.word_spacing_scales) fh->spans[i].style.word_spacing *= f;
       }
     }
     fh->strut = h->strut;

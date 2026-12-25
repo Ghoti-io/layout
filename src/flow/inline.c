@@ -876,6 +876,17 @@ Verdict glay__inline_read_spacing(const GLAY_InlineEnv * env, const GMARK_CSS_Co
   return glay__inline_ok_verdict();
 }
 
+/* Whether the spacing `id` gave, `value` at `size`, is proportional to the size, as a percentage is (CSS Text 5,
+   `text-fit`: what is scaled with the text): twice the size gives twice the spacing. */
+static bool spacing_scales(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, GMARK_CSS_Property_Id id,
+    double size, double value) {
+  double twice = 0;
+
+  if (value == 0) return false;
+  glay__inline_read_spacing(env, s, id, 2 * size, &twice, NULL);
+  return fabs(twice - 2 * value) <= fabs(value) / 8;
+}
+
 Verdict glay__inline_read_white_space(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * s, WhiteSpace * out) {
   static const struct {
     const char * word;
@@ -2028,17 +2039,20 @@ static unsigned trim_bits(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_S
 
 /* `white-space-trim: discard-before` and `discard-after` of atomic inline `k`, about to be added in Elem `cur`: the
    collapsible white space outside it goes (CSS Text 4). layout-inline takes them of an inline box, so it is given one
-   round the object alone, with no edges, strut or control of its own, its index in `*out` for the caller to end. An
-   anonymous replaced element's style is its pseudo-element's, whose own box's they are. A sunken initial letter's has
-   `discard-after` whatever its style says. */
+   round the object alone, with no edges, strut or control of its own, its index in `*out` for the caller to end. The
+   property applies to inline boxes and block containers, so of the atomic inlines to an inline block alone: not to a
+   replaced element, a flex or grid container or a table. A sunken initial letter's has `discard-after` whatever its
+   style says. */
 static GLAY_Result atom_wrap(Build * b, const GLAY_Box * k, size_t cur, size_t * out, GLAY_Error * error) {
-  unsigned trim = trim_bits(b->env, glay__inline_box_style(k)) &
-                  (unsigned)(GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_BEFORE | GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER);
+  unsigned trim = glay_box_mode(k) == &b->env->atomic_mode && !glay__box_replaced(k)
+                      ? trim_bits(b->env, glay__inline_box_style(k)) &
+                            (unsigned)(GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_BEFORE | GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER)
+                      : 0u;
   GLAY_Result r;
   if (glay__box_atomic_letter(k) && !b->letter.on && glay__inline_letter_sinks(b->env, glay__inline_box_style(k))) {
     trim |= (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER;
   }
-  if (!trim || (glay__box_replaced(k) && glay__box_replaced(k)->anonymous)) {
+  if (!trim) {
     return GLAY_OK;
   }
   if ((r = glay__inline_anon_put(b, cur, SIZE_MAX, cur == SIZE_MAX ? b->root_style : b->elems[cur].style, out, error)) != GLAY_OK) {
@@ -2363,6 +2377,8 @@ GLAY_Result glay__inline_text_style(GLAY_InlineEnv * env, const GMARK_CSS_Comput
   read_line_height(env, s, out->size, &out->line_height, clamped);
   glay__inline_read_spacing(env, s, env->p.letter_spacing, out->size, &out->letter_spacing, clamped);
   glay__inline_read_spacing(env, s, env->p.word_spacing, out->size, &out->word_spacing, clamped);
+  out->letter_spacing_scales = spacing_scales(env, s, env->p.letter_spacing, out->size, out->letter_spacing);
+  out->word_spacing_scales = spacing_scales(env, s, env->p.word_spacing, out->size, out->word_spacing);
   /* CSS Inline 3, 4.1: a span's text is aligned by its own computed dominant baseline, and a box's content by the box's;
      the span or box itself by its parent's (layout-inline's GLAYINLINE_TextStyle::dominant_baseline). */
   out->dominant_baseline = glay__inline_dominant_of(env, s);

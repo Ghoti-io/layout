@@ -183,7 +183,8 @@ static bool primary(GLAY_Lang lang, char out[9]) {
   return n > 0;
 }
 
-/* Unicode's language-specific case mappings (SpecialCasing.txt): Turkish and Azeri, and Lithuanian. */
+/* The language-specific case mappings: SpecialCasing.txt's (Turkish and Azeri, and Lithuanian), Dutch `ij` and Greek
+   capitals, which both pinned browsers have. */
 static GLAYINLINE_CaseTailoring tailoring(GLAY_Lang lang) {
   char p[9];
   if (!primary(lang, p)) {
@@ -191,6 +192,12 @@ static GLAYINLINE_CaseTailoring tailoring(GLAY_Lang lang) {
   }
   if (strcmp(p, "tr") == 0 || strcmp(p, "az") == 0) {
     return GLAYINLINE_CASE_TAILORING_TURKIC;
+  }
+  if (strcmp(p, "nl") == 0) {
+    return GLAYINLINE_CASE_TAILORING_DUTCH;
+  }
+  if (strcmp(p, "el") == 0) {
+    return GLAYINLINE_CASE_TAILORING_GREEK;
   }
   return strcmp(p, "lt") == 0 ? GLAYINLINE_CASE_TAILORING_LITHUANIAN : GLAYINLINE_CASE_TAILORING_NONE;
 }
@@ -517,8 +524,10 @@ static double zone_of_line(void * ctx, double width) {
 GLAY_Result glay__text_check_hyphens(const GLAY_TextProps * t, const GLAY_Hyphenation * hyph, const GMARK_CSS_Computed_Style * s,
     GLAY_Lang lang, GLAY_TextRefuseFn refuse, void * user, GLAY_Error * error) {
   /* CSS Text 4, #hyphenation: `auto` breaks words where the content language's rules allow; the caller supplies those rules, and
-     text in a language it gave none for is not hyphenated, which is reported (the caller's fonts and data decide it). */
-  if (is(root(s, t->hyphens), "auto") && !glay__hyphenation_for(hyph, lang)) {
+     text in a language it gave none for is not hyphenated, which is reported (the caller's fonts and data decide it).
+     Text whose content language is unknown is hyphenated by hand only and nothing is missing: CSS Text 3, 6.1, has a
+     UA hyphenate automatically "only" text "for which the content language is known". */
+  if (is(root(s, t->hyphens), "auto") && lang.tag && lang.length && !glay__hyphenation_for(hyph, lang)) {
     REFUSE("hyphens: auto in a language no hyphenation patterns were given for", "-");
   }
   return GLAY_OK;

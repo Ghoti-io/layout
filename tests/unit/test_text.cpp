@@ -276,6 +276,17 @@ TEST(Hyphens, ALanguageWithNoPatternsIsRefused) {
   EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 80, 20));
 }
 
+// Text whose content language is unknown is not hyphenated automatically, and there are no patterns to ask the caller for.
+TEST(Hyphens, TextInNoLanguageIsHyphenatedByHandAndNotRefused) {
+  Page p("<div id=a>abcdef</div><div id=b lang=''>abcdef</div>", std::string(kAhem) + "div{width:80px;hyphens:auto}");
+  TextContext cx(p, {patterns("en")});
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_TRUE(cx.refused.features.empty()) << cx.all();
+  EXPECT_EQ(l.at(p.el("#a")), R(0, 0, 80, 20));
+  EXPECT_EQ(l.at(p.el("#b")), R(0, 20, 80, 20));
+}
+
 // CSS Text 4, #hyphenation: "the content language ... determines the hyphenation dictionary", so each inline box's text
 // is broken by its own language's patterns. In 80px (four glyphs) the English "abcdef" breaks between c and d, "abc-" and
 // "def"; the German "abcxyz" between b and c ("ab-", "cxyz"), where English patterns have no point and it would stand
@@ -791,6 +802,33 @@ TEST(Language, TextTransformUsesTheLanguagesCaseMapping) {
   EXPECT_EQ(l.at(p.el("#b")).w, 4 * 487);
 }
 
+// CSS Text 3, 2.1.1: Dutch titlecases "ij" as one letter, so "ijij" capitalized begins "IJ" in Dutch and "Ij" elsewhere.
+TEST(Language, DutchCapitalizesIJTogether) {
+  Page p("<div class=m id=a lang=nl style='text-transform:capitalize'>ijs</div>"
+         "<div class=m id=b lang=nl>IJs</div><div class=m id=c lang=en style='text-transform:capitalize'>ijs</div>"
+         "<div class=m id=d lang=en>Ijs</div>",
+      kLato);
+  TextContext cx(p, {}, true);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(l.at(p.el("#a")).w, l.at(p.el("#b")).w);
+  EXPECT_EQ(l.at(p.el("#c")).w, l.at(p.el("#d")).w);
+  EXPECT_NE(l.at(p.el("#b")).w, l.at(p.el("#d")).w);
+}
+
+// CSS Text 3, 5.1: there is no line break between an atomic inline and a word joiner beside it.
+TEST(AtomicInlines, NoLineEndsBesideAWordJoiner) {
+  const std::string box = "<span style='display:inline-block;width:20px;height:20px'></span>";
+  Page p("<div id=a>x" + box + "</div><div id=b>x\xE2\x81\xA0" + box + "</div><div id=c>" + box + "\xE2\x81\xA0x</div>",
+      std::string(kAhem) + "div{width:20px}");
+  TextContext cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(l.at(p.el("#a")).h, px(44)); // two lines, the box's above the descent
+  EXPECT_EQ(l.at(p.el("#b")).h, px(24)); // one
+  EXPECT_EQ(l.at(p.el("#c")).h, px(24));
+}
+
 // ---- the text properties on a ::first-line (CSS Pseudo 4, 2.4) ----
 
 // CSS Text 3, 5.3 and Appendix F: a line may begin with U+301C where the writing system is Chinese or Japanese and nowhere
@@ -1200,6 +1238,19 @@ TEST(TextFit, LinesAreLaidAgainAtTheirFactor) {
   EXPECT_EQ(l.at(p.el("#w")), R(60, 120 + 26, 20, 20));
 }
 
+// Spacing given as a percentage is proportional to the size and grows with the text; a length does not.
+TEST(TextFit, PercentageSpacingGrowsWithTheText) {
+  Page p("<div id=a style='letter-spacing:50%'><span id=s>XX</span></div>"
+         "<div id=b style='letter-spacing:10px'><span id=t>XX</span></div>",
+      "body{font:20px Ahem} div{width:180px;text-fit:grow}");
+  TextContext cx(p, {}, true);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  // Two letters and two spacings: 60px grow by 3; with lengths only the 40px of letters grow, by 4.
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 180, 60));
+  EXPECT_EQ(l.at(p.el("#t")), R(0, 60, 180, 80));
+}
+
 // What follows a last forced break is no line box: the lines before it are laid at their factor, the last too, whose flow
 // has that empty line after it, and it is none of the lines whose smallest factor `consistent` takes. A blank line is one,
 // with nothing to scale, and holds the others at 1.
@@ -1372,6 +1423,8 @@ TEST(WhiteSpaceTrim, AnAtomicInlineTrimsOutsideItself) {
       px(20));
   EXPECT_EQ(Measured("<div id=d><span>a <b id=s>b</b></span></div>", block + "b{white-space-trim:discard-before}").at("#s").x,
       px(20));
+  // A flex container is no block container, so the property does not apply to it.
+  EXPECT_EQ(Measured(body, "b{display:inline-flex;font-weight:normal;white-space-trim:discard-before}").at("#s"), R(40, 0, 20, 20));
 }
 
 // CSS Text 3, 4.1: a carriage return is as a space; it is in a document from a character reference alone.

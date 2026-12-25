@@ -2525,7 +2525,7 @@ registry lacks reads as its initial value:
   nothing to (see "Hyphenation").
 - Breaking and white space: `wrap-before` and `wrap-after` (on inline boxes and
   atomic inlines), `wrap-inside` (on inline boxes), and `white-space-trim`: an
-  inline box's own, an atomic inline's `discard-before` and `discard-after`
+  inline box's own, an inline block's `discard-before` and `discard-after`
   (given to layout-inline as a box round its object alone), and for a block
   container `discard-inner` at the start of
   the paragraph that begins it and the end of the one that ends it (its
@@ -3013,7 +3013,10 @@ by the entry for its own content language (CSS Text 4: "the content language
 ... determines the hyphenation dictionary"), the entry whose language is the
 element's or the longest prefix of it ending at a subtag. An element in a
 language no entry serves is refused by name (step `-`, the caller's to give),
-and its text is hyphenated by hand only. layout-inline asks one hyphenator for
+and its text is hyphenated by hand only. Text in no known language is hyphenated
+by hand only too, and is not refused: there are no patterns to give for it
+(CSS Text 3 has automatic hyphenation "only" for a known content language).
+layout-inline asks one hyphenator for
 the paragraph, telling it each span's `hyphenation_key`, which layout sets to
 name the span's patterns, so two languages of one OpenType language system are
 each broken by their own.
@@ -3037,7 +3040,8 @@ factor (glayinline_layout_text_fit()) on the paragraph laid without
 justification, which would have used the room. Each line whose factor is not 1
 is laid again as a paragraph of its own: the same text and spans at their sizes
 times the factor (an inline object keeps its size; the root inline box's strut
-is scaled with the text), as a flow of one line from the line's first byte to
+is scaled with the text, and a `letter-spacing` or `word-spacing` given as a
+percentage, as it is proportional to the size), as a flow of one line from the line's first byte to
 its last in the same room, where the paragraph's alignment, justification
 included, is applied. The line fragment carries that paragraph's line, its
 inline boxes' content areas are scaled with it, and the lines after it move by
