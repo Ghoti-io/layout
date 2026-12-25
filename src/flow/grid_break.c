@@ -189,7 +189,8 @@ static void lane_row(const void * picture, size_t flow, size_t row, GLAY_Unit * 
   *end = glay_unit_add(is.end, is.below, NULL);
 }
 
-/* The items by their lane, in the order they were placed. One in several lanes is in the first of them here: where something breaks,
+/* The items by their lane, in the order they were placed, which in lanes filled from their end is up the page: there, the last
+   first. One in several lanes is in the first of them here: where something breaks,
    what it holds back in the others is not built (glay__grid_break_refused()). */
 static bool by_lane(const GLAY_Allocator * a, GridPicture * p) {
   const size_t count = glay__grid_count(p->grid);
@@ -209,8 +210,10 @@ static bool by_lane(const GLAY_Allocator * a, GridPicture * p) {
   for (size_t t = 1; t <= top; t++) {
     p->at[0][t] += p->at[0][t - 1];
   }
-  for (size_t i = count; i > 0; i--) {
-    p->by[0][--p->at[0][glay__grid_lanes_lane(p->grid, i - 1, &span, &grows)]] = i - 1;
+  const bool back = glay__grid_lanes_filled_back(p->grid);
+  for (size_t n = count; n > 0; n--) {
+    const size_t i = back ? count - n : n - 1;
+    p->by[0][--p->at[0][glay__grid_lanes_lane(p->grid, i, &span, &grows)]] = i;
   }
   /* (A lane with nothing in it is no flow.) */
   for (size_t t = 1; t <= top; t++) {

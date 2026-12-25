@@ -99,7 +99,7 @@ typedef struct GLAY_FlowProps {
   GMARK_CSS_Property_Id box_orient, box_direction, box_pack, box_align, box_flex, box_ordinal_group;
   GMARK_CSS_Property_Id grid_template_rows, grid_template_columns, grid_template_areas, grid_auto_rows, grid_auto_columns,
       grid_auto_flow, grid_row_start, grid_row_end, grid_column_start, grid_column_end;
-  GMARK_CSS_Property_Id fit_tolerance;
+  GMARK_CSS_Property_Id fit_tolerance, grid_lanes_direction, grid_lanes_pack;
   /* The properties that make a stacking context and nothing else layout does (paint.c). */
   GMARK_CSS_Property_Id view_transition_name;
   GMARK_CSS_Property_Id z_index, opacity, mix_blend_mode, isolation, clip_path, mask_image, mask_border_source;
@@ -1427,6 +1427,9 @@ enum { GLAY_STATIC_SAFE = 4 };
 /** Or'ed in, in the container's block axis: a break divides the container, and the rectangle is all of it; and its block size is not
     known in this fragment. */
 enum { GLAY_STATIC_PARTED = 8, GLAY_STATIC_OPEN = 16, GLAY_STATIC_SIDE = 3 };
+/** Or'ed in, in grid lanes that are reversed. In the content box's rectangle whatever contains the box (`fill-reverse`); and at the
+    far side where its alignment says nothing (`track-reverse`). */
+enum { GLAY_STATIC_CONTENT = 32, GLAY_STATIC_FROM_END = 64 };
 
 typedef struct GLAY_OofList {
   GLAY_Oof * items;

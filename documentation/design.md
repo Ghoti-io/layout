@@ -6890,9 +6890,10 @@ Not built: the gaps of a grid lanes container that is broken.
 
 A `display: grid-lanes` or `inline-grid-lanes` box (CSS Grid 3) is a grid
 container that has tracks in one axis, the grid axis, and stacks its items in the
-other (`grid.c`, with what differs in `grid_lanes.c`). The lanes are rows where
+other (`grid.c`, with what differs in `grid_lanes.c`). `grid-lanes-direction`
+names the lanes `row` or `column`; with `normal` they are rows where
 `grid-template-columns` is `none` and `grid-template-rows` is not, and columns
-otherwise; the templates and implicit tracks of the stacking axis are ignored.
+otherwise. The templates and implicit tracks of the stacking axis are ignored.
 
 **Tracks.** The grid axis is sized as a grid's, except that an item with no
 definite place asks of every place it could take. Items of one span ask alike, so
@@ -6903,15 +6904,44 @@ others add up to.
 **Placement.** Each item in `order`-modified document order takes the lanes whose
 largest running position is least; those within `fit-tolerance` (`normal`: one em)
 of the least tie, and the first of them at or after the auto-placement cursor is
-taken. The item is laid out there, its containing block the lanes in the grid axis
+taken (`track-reverse`: the lanes are searched from the end). The item is laid out there, its containing block the lanes in the grid axis
 and the content box in the other, before the next is placed. With
-`grid-auto-flow: dense` an item goes back to the highest space skipped before it
+`grid-lanes-pack: dense` an item goes back to the highest space skipped before it
 that it fits, in lanes as large as its own; an item with a definite place only in
 the lanes it has, as Chromium does. An outer size below zero moves no lane
 back. In the stacking axis an automatic size is the content's and an `auto` margin
 is zero; the stacking range as a whole is aligned by the axis's content
 distribution. The min-content and max-content sizes of row lanes are the stacking
 range with every item at that size.
+
+**Direction and packing.** The pinned draft has no property that turns the lanes
+or packs them: it leaves the first to be named (csswg-drafts 12803) and packs by
+`grid-auto-flow: dense`. Chromium (behind its grid lanes feature) and
+web-platform-tests have `grid-lanes-direction: normal | [ row | column ]
+[ fill-reverse || track-reverse ]?` and `grid-lanes-pack: normal | dense`, the
+names proposed in that issue, and layout follows them: `grid-auto-flow` says
+nothing to grid lanes, which Firefox does too.
+
+*`track-reverse`* turns automatic placement about only: lines, tracks and
+`justify-content: start` are where they were. In the grid axis `flow-start` and
+`flex-start` name the end, as the values that follow the placement direction do.
+
+*`fill-reverse`* places the items as without it, then turns each margin box about
+the middle of the stacking range. In the stacking axis `normal`, `stretch`,
+`flow-start` and `flex-start` are the filling end, `flow-end` and `flex-end` the
+other, a distributed value falls back to `safe flow-start`, and `start`, `end`,
+`self-start` and `self-end` name the writing mode's edges as ever; a `safe`
+value that overflows is at the filling end (Chromium). This follows the
+text where Chromium does not (it puts a `stretch` or `space-between` range, and a
+baseline-aligned item, at the start). Nor are these of its ways followed: an item
+whose `align-self` is `normal` moving because another item has an `align-self`;
+a range mirrored within its content's extent where `min-height` makes the box
+larger; `safe` ignored.
+
+*Absolutely positioned children* keep the areas their lines name. Their static
+position, as Chromium's: with `fill-reverse` at the filling end of the content box
+in the stacking axis, whatever their alignment; with `track-reverse` at the far
+side of the grid axis where their alignment says nothing.
 
 **Alignment.** In the stacking axis the self-alignment of an item has the gap
 after it: up to the next item of one of its lanes, or the end of the stacking
@@ -6946,7 +6976,9 @@ grid's are. Row lanes are then broken as the rows of a grid. Column lanes are
 broken each by itself (css-grid-3, #stacking-axis-pagination): an item that is
 broken, pushed or forced goes on in its lane and holds back only what is after it
 there, as the columns of a flex container do. A pushed item keeps its lane,
-where the text has it placed again by the next fragment (`grid_break.c`).
+where the text has it placed again by the next fragment (`grid_break.c`). With
+`fill-reverse` the items of a column are taken as they lie down the page, the last
+placed first.
 
 **Refused by name:** of a container that is broken, an item in several column lanes and any gap
 decorations (7.L6); along column lanes, baseline alignment of the items of a

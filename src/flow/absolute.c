@@ -643,6 +643,7 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
       (r = glay__oof_static_rect(e, builder, &rect, s->clamped, error)) != GLAY_OK) {
     return r;
   }
+  const GLAY_LogicalRect content = rect;
   if (in_grid && glay_box_parent(e->box) == s->holder_box) {
     /* The static-position rectangle of a grid container's child is its containing block, where that is the grid's (CSS
        Positioned Layout 3, #staticpos-rect). */
@@ -650,6 +651,20 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
   }
   if ((r = physical(&s->flow, width, height, &rect, &at, s->clamped, error)) != GLAY_OK) {
     return r;
+  }
+  if ((e->flex_static[0] | e->flex_static[1]) & GLAY_STATIC_CONTENT) {
+    GLAY_PhysicalRect in_content;
+    if ((r = physical(&s->flow, width, height, &content, &in_content, s->clamped, error)) != GLAY_OK) {
+      return r;
+    }
+    if (e->flex_static[0] & GLAY_STATIC_CONTENT) {
+      at.x = in_content.x;
+      at.width = in_content.width;
+    }
+    if (e->flex_static[1] & GLAY_STATIC_CONTENT) {
+      at.y = in_content.y;
+      at.height = in_content.height;
+    }
   }
   g->cb_low[0] = cb.x;
   g->cb_low[1] = cb.y;
@@ -833,7 +848,8 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
         Align st = static_unaligned(e->box, grid_child) ? unaligned
                                                         : alignment(props, g, &e->static_flow, grid_child ? inline_axis(&e->static_flow) : g->cb_inline, items,
                                                               items_justify_only, a);
-        g->statically[a] = st.side != SIDE_NORMAL ? st.side : glay__start_is_low(&e->static_flow, a) ? SIDE_LOW : SIDE_HIGH;
+        const bool to_low = glay__start_is_low(&e->static_flow, a) != ((e->flex_static[a] & GLAY_STATIC_FROM_END) != 0);
+        g->statically[a] = st.side != SIDE_NORMAL ? st.side : to_low ? SIDE_LOW : SIDE_HIGH;
         g->safe_static[a] = grid_child && st.safety == GLAY_ALIGN_SAFE && !st.baseline; /* (as both pinned browsers) */
         g->static_low[a] = static_low;
         g->static_size[a] = static_size;

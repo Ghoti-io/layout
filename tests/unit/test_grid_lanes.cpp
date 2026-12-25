@@ -132,17 +132,103 @@ TEST(GridLanes, Order) {
 
 // Dense packing fills a space a spanning item left, where its lanes are as large as the ones the item would have had.
 TEST(GridLanes, DensePacking) {
-  check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
+  check("fit-tolerance:0;grid-lanes-pack:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",
       {{"c", 100, 0, 100, 20}, {"d", 200, 0, 100, 20}, {"g", 0, 0, 300, 90}});
   // Within the tolerance of the highest space, the start-most one: under `c`.
-  check("grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
+  check("grid-lanes-pack:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",
       {{"c", 100, 0, 100, 20}, {"d", 100, 20, 100, 20}});
   // An item with a definite place goes back too, in its own lanes: `d` under `c`, above where `b` ends lane 2.
-  check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
+  check("fit-tolerance:0;grid-lanes-pack:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px;grid-column:2'></div>",
       {{"c", 100, 0, 100, 20}, {"d", 100, 20, 100, 20}, {"g", 0, 0, 300, 90}});
+}
+
+// `grid-auto-flow` says nothing to grid lanes (as both pinned browsers).
+TEST(GridLanes, AutoFlowDenseIsNotPack) {
+  check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
+                                              "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",
+      {{"c", 0, 90, 100, 20}, {"d", 100, 90, 100, 20}, {"g", 0, 0, 300, 110}});
+}
+
+// `grid-lanes-direction` names the lanes, whatever the templates say.
+TEST(GridLanes, DirectionNamesTheLanes) {
+  const std::string three = "<div id=a style='width:50px;height:5px'></div><div id=b style='width:30px;height:5px'></div>"
+                            "<div id=c style='width:20px;height:5px'></div>";
+  check("fit-tolerance:0;grid-lanes-direction:row;grid-template-columns:repeat(3,100px);grid-template-rows:20px 20px", three,
+      {{"a", 0, 0, 50, 5}, {"b", 0, 20, 30, 5}, {"c", 30, 20, 20, 5}, {"g", 0, 0, 300, 40}});
+  check("grid-lanes-direction:column;grid-template-columns:none;grid-template-rows:20px 20px", items({30, 10}),
+      {{"a", 0, 0, 300, 30}, {"b", 0, 30, 300, 10}, {"g", 0, 0, 300, 40}});
+}
+
+// With `track-reverse` an `auto` item looks for its lane from the end; lines and tracks are where they were, and in the
+// grid axis `flex-start` names the end.
+TEST(GridLanes, TrackReverse) {
+  check("grid-lanes-direction:column track-reverse", items({100, 40, 60, 30}),
+      {{"a", 200, 0, 100, 100}, {"b", 100, 0, 100, 40}, {"c", 0, 0, 100, 60}, {"d", 100, 40, 100, 30}});
+  check("grid-lanes-direction:column track-reverse", "<div id=a style='height:10px;grid-column:1'></div>",
+      {{"a", 0, 0, 100, 10}});
+  const char * narrow = "grid-lanes-direction:column track-reverse;grid-template-columns:repeat(3,50px);justify-content:";
+  check(std::string(narrow) + "flex-start", items({10}), {{"a", 250, 0, 50, 10}});
+  check(std::string(narrow) + "flex-end", items({10}), {{"a", 100, 0, 50, 10}});
+  check(std::string(narrow) + "start", items({10}), {{"a", 100, 0, 50, 10}});
+}
+
+// The two reversals together, in either order.
+TEST(GridLanes, BothReversals) {
+  for (const char * d : {"column fill-reverse track-reverse", "column track-reverse fill-reverse"}) {
+    check(std::string("grid-lanes-direction:") + d, items({100, 40}), {{"a", 200, 0, 100, 100}, {"b", 100, 60, 100, 40}});
+  }
+}
+
+// With `fill-reverse` the items stack from the end of the stacking axis, their margins as they were.
+TEST(GridLanes, FillReverse) {
+  const char * back = "grid-lanes-direction:column fill-reverse";
+  check(back, items({100, 40, 60, 30}),
+      {{"a", 0, 0, 100, 100}, {"b", 100, 60, 100, 40}, {"c", 200, 40, 100, 60}, {"d", 100, 30, 100, 30}, {"g", 0, 0, 300, 100}});
+  check(std::string(back) + ";height:100px", "<div id=a style='height:30px;margin:5px 0 10px'></div>", {{"a", 0, 60, 100, 30}});
+  // A margin box of less than nothing is turned as it is, its margins where they were (as Chromium).
+  check(back, "<div id=a style='height:50px'></div><div id=b style='height:10px;margin-top:-25px;grid-column:1'></div>",
+      {{"a", 0, 0, 100, 50}, {"b", 0, -10, 100, 10}});
+  // The content box is filled from its end: `flow-start` is that end, `start` and `end` the block's own edges.
+  const std::string tall = std::string(back) + ";height:100px;align-content:";
+  check(tall + "start", items({30}), {{"a", 0, 0, 100, 30}});
+  check(tall + "flex-start", items({30}), {{"a", 0, 70, 100, 30}});
+  check(tall + "flex-end", items({30}), {{"a", 0, 0, 100, 30}});
+  check(tall + "end", items({30}), {{"a", 0, 70, 100, 30}});
+  check(tall + "center", items({30}), {{"a", 0, 35, 100, 30}});
+  check(tall + "space-between", items({30}), {{"a", 0, 70, 100, 30}});
+  // A range longer than the box overflows at its far side, also under `safe`, and at the near one only by name.
+  const std::string low = std::string(back) + ";height:60px;align-content:";
+  const std::string column = "<div id=a style='height:40px;grid-column:1'></div><div id=b style='height:40px;grid-column:1'></div>";
+  check(low + "safe center", column, {{"a", 0, 20, 100, 40}, {"b", 0, -20, 100, 40}});
+  check(low + "start", column, {{"a", 0, 40, 100, 40}, {"b", 0, 0, 100, 40}});
+  // Self-alignment in the space before an item: up to the end of the range.
+  const char * two = "<div id=a style='height:100px'></div><div id=b style='height:40px;align-self:%s'></div>";
+  for (const auto & [align, y] : {std::pair<const char *, int>{"normal", 60}, {"flex-end", 0}, {"start", 0}, {"end", 60}, {"center", 30}}) {
+    char body[200];
+    std::snprintf(body, sizeof body, two, align);
+    check(back, body, {{"b", 100, y, 100, 40}});
+  }
+  // Row lanes fill from the inline end.
+  check("grid-lanes-direction:row fill-reverse;fit-tolerance:0;grid-template-rows:20px 20px",
+      "<div id=a style='width:50px'></div><div id=b style='width:30px'></div><div id=c style='width:20px'></div>",
+      {{"a", 250, 0, 50, 20}, {"b", 270, 20, 30, 20}, {"c", 250, 20, 20, 20}});
+}
+
+// The static position of an absolutely positioned child (as Chromium): at the filling end of the content box whatever its
+// alignment, and at the far side of the grid axis where its alignment says nothing.
+TEST(GridLanes, ReversedStaticPositions) {
+  const char * child = "<div id=a style='position:absolute;width:5px;height:5px;%s'></div>";
+  char body[200], centred[200];
+  std::snprintf(body, sizeof body, child, "");
+  std::snprintf(centred, sizeof centred, child, "align-self:center");
+  check("height:100px;grid-lanes-direction:column fill-reverse", body, {{"a", 0, 95, 5, 5}});
+  check("height:100px;grid-lanes-direction:column fill-reverse;position:relative;padding:4px 0 8px", centred, {{"a", 0, 99, 5, 5}});
+  check("height:100px;grid-lanes-direction:column track-reverse", body, {{"a", 295, 0, 5, 5}});
+  check("height:100px;grid-lanes-direction:row fill-reverse;grid-template-rows:20px", body, {{"a", 295, 0, 5, 5}});
+  check("height:100px;grid-lanes-direction:row track-reverse;grid-template-rows:20px", body, {{"a", 0, 95, 5, 5}});
 }
 
 // The gap of the stacking axis is between an item and the one before it in its lane, that of the grid axis between lanes.

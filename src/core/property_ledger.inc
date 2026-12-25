@@ -424,6 +424,8 @@
 {"grid-column-gap", "css-gaps", GLAY_PROPERTY_LAYOUT, "6,7.M1", "-", "column-gap", false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "gaps of flex, grid (6) and multi-column (7.M1)"},
 {"grid-column-start", "css-grid", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"grid-gap", "css-gaps", GLAY_PROPERTY_SHORTHAND, "-", "-", "gap", false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "an alias of a shorthand markup expands"},
+{"grid-lanes-direction", "not in the pin; as Chromium 159 takes it behind its grid lanes feature (supplement)", GLAY_PROPERTY_LAYOUT, "7.L1", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "grid-lanes-direction and grid-lanes-pack, which the pin does not name; markup takes them as Chromium does, and layout reads them"},
+{"grid-lanes-pack", "not in the pin; as Chromium 159 takes it behind its grid lanes feature (supplement)", GLAY_PROPERTY_LAYOUT, "7.L1", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, "grid-lanes-direction and grid-lanes-pack, which the pin does not name; markup takes them as Chromium does, and layout reads them"},
 {"grid-row", "css-grid", GLAY_PROPERTY_SHORTHAND, "-", "-", NULL, false, false, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "expanded by markup; its longhands are classified"},
 {"grid-row-end", "css-grid", GLAY_PROPERTY_LAYOUT, "6", "-", NULL, true, false, GLAY_SATURATION_NOT_A_LENGTH, GLAY_ROUNDING_NOT_A_LENGTH, NULL},
 {"grid-row-gap", "css-gaps", GLAY_PROPERTY_LAYOUT, "6,7.M1", "-", "row-gap", false, true, GLAY_SATURATION_UNSET, GLAY_ROUNDING_UNSET, "gaps of flex, grid (6) and multi-column (7.M1)"},

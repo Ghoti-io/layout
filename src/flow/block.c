@@ -2544,7 +2544,7 @@ GLAY_Unit glay__synthesized_item_baseline(const GMARK_CSS_Flow * flow, GLAY_Unit
    Flexbox 1, 4.1), the rectangle the content box, where its alignment puts it. A grid container's (`grid`) have the
    content box too, and their own alignment (CSS Grid 2, #static-position). `end` is where the content ends. */
 static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, bool grid,
-    GLAY_Unit inline_start, GLAY_Unit block_start, GLAY_Unit end, GLAY_Error * error) {
+    const GLAY_LanesDirection * lanes, GLAY_Unit inline_start, GLAY_Unit block_start, GLAY_Unit end, GLAY_Error * error) {
   const bool sized = in->content_block->kind == GLAY_SIZE_DEFINITE; /* (or size-contained) */
   GLAY_Unit height = sized ? in->content_block->value : end;
   GLAY_Result r;
@@ -2590,6 +2590,21 @@ static GLAY_Result flex_note_oofs(BlockLocal * l, const GLAY_FlexInput * in, boo
         e.flex_static[a] |= GLAY_STATIC_SAFE;
       }
       starts = starts && (!block || side < 0);
+    }
+    /* Grid lanes (CSS Grid 3, #abspos): filled from the end of its stacking axis, a container has the static position of a
+       child at that end of its content box, whatever the child's alignment; with its grid axis reversed, at the far side of
+       that where the alignment says nothing (as Chromium does). */
+    for (int logical = 0; lanes && logical < 2; logical++) {
+      const bool block = logical == 1;
+      const int a = gmark_css_flow_axis(&l->flow, !block) == GMARK_CSS_AXIS_HORIZONTAL ? 0 : 1;
+      if (lanes->fill_reverse && lanes->stack == logical) {
+        e.flex_static[a] = (glay__start_is_low(&l->flow, a) ? GLAY_STATIC_HIGH : GLAY_STATIC_LOW) | GLAY_STATIC_CONTENT;
+        starts = starts && !block;
+      }
+      else if (lanes->track_reverse && lanes->stack != logical) {
+        e.flex_static[a] |= GLAY_STATIC_FROM_END;
+        starts = starts && !block;
+      }
     }
     if (starts ? l->brk.from != NULL : goes_on) {
       continue;
@@ -2884,7 +2899,12 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
   l->has_inflow = l->has_inflow || count != 0;
   l->placed = count != 0;
   l->leading = false;
-  if ((r = flex_note_oofs(l, &in, data->grid, content_inline_start, content_start, end, error)) != GLAY_OK) {
+  GLAY_LanesDirection lanes;
+  const bool in_lanes = data->grid && glay__grid_lanes_box(l->box, data->props) != 0;
+  if (in_lanes) {
+    lanes = glay__grid_lanes_direction(data->props, glay__block_style_of(l->box));
+  }
+  if ((r = flex_note_oofs(l, &in, data->grid, in_lanes ? &lanes : NULL, content_inline_start, content_start, end, error)) != GLAY_OK) {
     return r;
   }
   if (glay__gaps_wanted(data->props, glay__block_style_of(l->box))) {

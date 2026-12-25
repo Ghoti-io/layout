@@ -176,6 +176,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"grid-column-start", &p->grid_column_start},
       {"grid-column-end", &p->grid_column_end},
       {"fit-tolerance", &p->fit_tolerance},
+      {"grid-lanes-direction", &p->grid_lanes_direction},
+      {"grid-lanes-pack", &p->grid_lanes_pack},
       {"-webkit-box-orient", &p->box_orient},
       {"-webkit-box-direction", &p->box_direction},
       {"-webkit-box-pack", &p->box_pack},

@@ -1847,6 +1847,13 @@ TEST(GridBreak, LanesThatAreColumnsBreakEachByItself) {
   }
 }
 
+// With `fill-reverse` a column's items lie down the page in the order against the one they were placed in.
+TEST(GridBreak, LanesFilledFromTheirEndBreakAsTheyLie) {
+  compare({"the second item of the column is broken",
+      lanes("grid-template-columns:30px;grid-lanes-direction:column fill-reverse", box(60, "a") + box(60, "c")),
+      "f 0:0+100 1:0+20 | c 0:0+60 | a 0:60+40 1:0+20"});
+}
+
 // #grid-axis-pagination: lanes that are rows are broken as the rows of a grid.
 TEST(GridBreak, LanesThatAreRowsBreakAsAGrid) {
   compare({"the second row is broken", lanes("grid-template-rows:60px 60px;width:100px", "<div id=a style='width:20px'></div><div id=b style='width:30px'></div><div id=c style='width:20px'></div>"),

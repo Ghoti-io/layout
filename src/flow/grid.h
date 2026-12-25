@@ -336,6 +336,18 @@ bool glay__grid_row(const GLAY_Grid * state, size_t row, bool definite, GLAY_Uni
 size_t glay__grid_item_rows(const GLAY_Grid * state, size_t index, size_t * count);
 /** The space item `index` was laid out in; its environment, scrollport and exclusions are those of that time. GLAY_GridInput::breaks. */
 const GLAY_ConstraintSpace * glay__grid_item_space(const GLAY_Grid * state, size_t index);
+/** How a grid lanes container is turned (`grid-lanes-direction`, and CSS Grid 3, #grid-lanes-orientation). */
+typedef struct GLAY_LanesDirection {
+  int stack;          ///< The axis the items stack in: 1 (block) where the lanes are columns, 0 (inline) where they are rows.
+  bool fill_reverse;  ///< They stack from the end of it.
+  bool track_reverse; ///< An item with no definite place takes the last lane it could.
+} GLAY_LanesDirection;
+
+/** The direction of the grid lanes container whose computed style is `style`. `row` and `column` name the lanes; with
+    `normal` they are rows where there is a list of rows and none of columns. */
+GLAY_LanesDirection glay__grid_lanes_direction(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** Whether the grid lanes are filled from the end of the stacking axis (`fill-reverse`). */
+bool glay__grid_lanes_filled_back(const GLAY_Grid * state);
 /** What glay__grid_lanes_axis() will say of the box's container. */
 int glay__grid_lanes_box(const GLAY_Box * box, const GLAY_FlowProps * props);
 /** 0: not grid lanes; 1: its lanes are columns, which each break by themselves (CSS Grid 3, #stacking-axis-pagination); 2: rows. */

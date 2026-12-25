@@ -113,6 +113,8 @@ grid-auto-flow	not-a-length	not-a-length
 grid-auto-rows	saturate	zero
 grid-column-end	not-a-length	not-a-length
 grid-column-start	not-a-length	not-a-length
+grid-lanes-direction	not-a-length	not-a-length
+grid-lanes-pack	not-a-length	not-a-length
 grid-row-end	not-a-length	not-a-length
 grid-row-start	not-a-length	not-a-length
 grid-template-areas	not-a-length	not-a-length

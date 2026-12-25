@@ -160,6 +160,8 @@ struct GLAY_Grid {
   bool lanes;
   int stack;
   bool dense;
+  bool fill_reverse;     /* `grid-lanes-direction: ... fill-reverse`: the items stack from the end of the stacking axis */
+  bool track_reverse;    /* `... track-reverse`: an `auto` item takes the last of the lanes it could, not the first */
   uint32_t cursor;       /* the auto-placement cursor, a line of the grid axis */
   int64_t * running;     /* by track of the grid axis: where the next item's margin box starts; */
   int64_t * reach;       /* and the same without the gap after the last, INT64_MIN with no item */
@@ -184,9 +186,6 @@ GLAY_Result glay__grid_length(const GLAY_GridInput * in, const GMARK_CSS_Value *
 
 /** Whether the computed `display` makes a grid lanes container. */
 bool glay__grid_lanes_display(const GMARK_CSS_Value * display);
-/** The axis the items of a grid lanes container stack in, from its two computed track lists (CSS Grid 3,
-    #grid-lanes-orientation): 1 where its lanes are columns, 0 where they are rows. */
-int glay__grid_lanes_stack(const GMARK_CSS_Value * columns, const GMARK_CSS_Value * rows);
 /** How many asks the items of item `i`, a subgrid, gave for axis `x`, and the `k`th of them in this grid's lines. */
 size_t glay__grid_sub_asks(const GLAY_Grid * g, size_t i, int x);
 GLAY_SubgridAsk glay__grid_sub_ask(const GLAY_Grid * g, size_t i, int x, size_t k);

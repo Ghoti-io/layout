@@ -68,6 +68,7 @@ module	css-gcpm	layout	7.Z5	-	paged media
 module	css-gcpm-4	layout	7.P3c	-	paged media
 module	css-grid	layout	6	-
 module	css-grid-3	layout	7.L1	-	
+module	not in the pin; as Chromium 159 takes it behind its grid lanes feature (supplement)	layout	7.L1	-	grid-lanes-direction and grid-lanes-pack, which the pin does not name; markup takes them as Chromium does, and layout reads them
 module	css-image-animation	paint	-	5
 module	css-images	layout	3	-	replaced content
 module	css-images-4	layout	3	-	replaced content

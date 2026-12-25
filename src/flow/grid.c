@@ -293,7 +293,13 @@ static GLAY_Result resolve_tracks(GLAY_Grid * g, const GLAY_GridInput * in, int 
 /* Where `align` puts a subject in `free` space of axis `x` (negative where it overflows): the offset from the start. */
 static int64_t align_shift(const GLAY_Grid * g, int x, const GLAY_FlexAlign * align, bool self_flipped, int64_t free) {
   const GLAY_AlignAxis axis = {false, g->left[x], self_flipped};
-  return glay__align_shift(align, &axis, free);
+  GLAY_FlexAlign a = *align;
+  /* In the grid axis of grid lanes with `track-reverse`, `flow-start` and `flex-start` name its end: they follow the
+     placement direction (CSS Grid 3, #grid-axis-alignment). */
+  if (g->lanes && g->track_reverse && x != g->stack) {
+    a.kind = a.kind == GLAY_AK_FLOW_START ? GLAY_AK_FLOW_END : a.kind == GLAY_AK_FLOW_END ? GLAY_AK_FLOW_START : a.kind;
+  }
+  return glay__align_shift(&a, &axis, free);
 }
 
 /* What `justify-content` or `align-content` adds to each gutter between those of axis `x`'s tracks that hold their place where
@@ -521,7 +527,7 @@ static void read_subgrid(GLAY_Grid * g, const GLAY_GridInput * in, GridItem * it
       gmark_css_computed_root((const GMARK_CSS_Computed_Style *)glay_box_style(it->box), in->props->display));
   if (lanes) {
     /* A grid lanes container's stacking axis has no track list to speak of (CSS Grid 3, #grid-lanes-track-properties). */
-    const int s = glay__grid_lanes_stack(computed(it->box, template[0]), computed(it->box, template[1]));
+    const int s = glay__grid_lanes_direction(in->props, (const GMARK_CSS_Computed_Style *)glay_box_style(it->box)).stack;
     it->sub[it->ortho ? 1 - s : s] = false;
   }
   if (!it->sub[0] && !it->sub[1]) {
@@ -1690,7 +1696,10 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     g->lanes = glay__grid_lanes_display(gmark_css_computed_root(style, p->display));
     if (g->lanes) {
       /* The templates and implicit tracks of the stacking axis are ignored (CSS Grid 3, #grid-lanes-track-properties). */
-      g->stack = glay__grid_lanes_stack(templates[0], templates[1]);
+      const GLAY_LanesDirection direction = glay__grid_lanes_direction(p, style);
+      g->stack = direction.stack;
+      g->fill_reverse = direction.fill_reverse;
+      g->track_reverse = direction.track_reverse;
       templates[g->stack] = autos[g->stack] = NULL;
       room[1 - g->stack].repeats = g->probe_repeats ? g->probe_repeats : room[1 - g->stack].repeats;
       room[1 - g->stack].hypothetical = g->hypothetical;
@@ -1790,7 +1799,8 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   g->turns = g->turns && !g->sub[1]; /* (its parent asks again with those known) */
   if (g->lanes) {
     g->turns = false;
-    g->dense = dense;
+    /* (`grid-auto-flow` says nothing to grid lanes: documentation/design.md, "Grid lanes") */
+    g->dense = glay__is_keyword(glay__value_single(computed(in->box, p->grid_lanes_pack)), "dense");
   }
   if (g->lanes && !g->refused) {
     const GLAY_GridLines both[2] = {axis[0].lines, axis[1].lines};
@@ -4153,7 +4163,11 @@ int glay__grid_lanes_box(const GLAY_Box * box, const GLAY_FlowProps * p) {
   if (!glay__grid_lanes_display(gmark_css_computed_root(style, p->display))) {
     return 0;
   }
-  return glay__grid_lanes_stack(computed(box, p->grid_template_columns), computed(box, p->grid_template_rows)) == 1 ? 1 : 2;
+  return glay__grid_lanes_direction(p, style).stack == 1 ? 1 : 2;
+}
+
+bool glay__grid_lanes_filled_back(const GLAY_Grid * g) {
+  return !g->refused && g->lanes && g->fill_reverse;
 }
 
 int glay__grid_lanes_axis(const GLAY_Grid * g) {

@@ -55,8 +55,38 @@ static bool no_tracks(const GMARK_CSS_Value * v) {
   return !v || glay__is_keyword(v, "none");
 }
 
-int glay__grid_lanes_stack(const GMARK_CSS_Value * columns, const GMARK_CSS_Value * rows) {
-  return no_tracks(columns) && !no_tracks(rows) ? 0 : 1;
+/* The words of a `grid-lanes-direction` value into `d`: the two reversals together are a list inside the list. */
+static void direction_words(const GMARK_CSS_Value * v, GLAY_LanesDirection * d) {
+  if (v->kind == GMARK_CSS_VAL_LIST) {
+    for (size_t i = 0; i < v->child_count; i++) {
+      direction_words(&v->children[i], d);
+    }
+    return;
+  }
+  d->stack = glay__is_keyword(v, "row") ? 0 : glay__is_keyword(v, "column") ? 1 : d->stack;
+  d->fill_reverse = d->fill_reverse || glay__is_keyword(v, "fill-reverse");
+  d->track_reverse = d->track_reverse || glay__is_keyword(v, "track-reverse");
+}
+
+GLAY_LanesDirection glay__grid_lanes_direction(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, props->grid_lanes_direction) : NULL;
+  GLAY_LanesDirection d = {-1, false, false};
+  if (v) {
+    direction_words(v, &d);
+  }
+  if (d.stack < 0) {
+    d.stack = style && no_tracks(gmark_css_computed_root(style, props->grid_template_columns)) &&
+                      !no_tracks(gmark_css_computed_root(style, props->grid_template_rows))
+                  ? 0
+                  : 1;
+  }
+  return d;
+}
+
+/* The first lane of the `n`th place that `span` lanes could take, in the order an item looks: from the start, or with
+   `track-reverse` from the end. Its own inverse. */
+static uint32_t lanes_nth(const GLAY_Grid * g, uint32_t n, uint32_t span) {
+  return g->track_reverse ? g->extent.tracks[1 - g->stack] - span - n : n;
 }
 
 /* The span of an item with no definite place in an axis, and whether it has none. */
@@ -568,7 +598,8 @@ void glay__grid_lanes_choose(GLAY_Grid * g, size_t i) {
     return;
   }
   int64_t best = INT64_MAX;
-  for (uint32_t t = 0; t <= tracks - span; t++) {
+  for (uint32_t n = 0; n <= tracks - span; n++) {
+    const uint32_t t = lanes_nth(g, n, span);
     if (lanes_open(g->tracks[x], t, span)) {
       const int64_t top = lanes_top(g, t, span);
       best = top < best ? top : best;
@@ -576,13 +607,14 @@ void glay__grid_lanes_choose(GLAY_Grid * g, size_t i) {
   }
   const int64_t limit = g->tolerance > INT64_MAX - best ? INT64_MAX : best + g->tolerance;
   uint32_t first = UINT32_MAX, at = UINT32_MAX;
-  for (uint32_t t = 0; t <= tracks - span && at == UINT32_MAX; t++) {
+  for (uint32_t n = 0; n <= tracks - span && at == UINT32_MAX; n++) {
+    const uint32_t t = lanes_nth(g, n, span);
     if (lanes_open(g->tracks[x], t, span) && lanes_top(g, t, span) <= limit) {
-      first = first == UINT32_MAX ? t : first;
-      at = t >= g->cursor ? t : at;
+      first = first == UINT32_MAX ? n : first;
+      at = n >= g->cursor ? n : at;
     }
   }
-  at = at != UINT32_MAX ? at : first != UINT32_MAX ? first : 0;
+  at = lanes_nth(g, at != UINT32_MAX ? at : first != UINT32_MAX ? first : 0, span);
   g->areas[i].start[x] = (int32_t)at;
   g->areas[i].end[x] = (int32_t)(at + span);
 }
@@ -621,7 +653,8 @@ static bool lanes_backfill(GLAY_Grid * g, size_t i, int64_t size, int64_t * at) 
   const int64_t top = lanes_top(g, own, span), width = lanes_width(g, own, span);
   int64_t best = INT64_MAX;
   for (int pass = 0; pass < 2; pass++) {
-    for (uint32_t t = 0; t <= tracks - span; t++) {
+    for (uint32_t n = 0; n <= tracks - span; n++) {
+      const uint32_t t = lanes_nth(g, n, span);
       if ((!g->items[i].lane_auto && t != own) || !lanes_open(g->tracks[x], t, span) || lanes_width(g, t, span) != width) {
         continue;
       }
@@ -695,7 +728,7 @@ GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Er
     g->reach[t] = end;
   }
   if (it->lane_auto) {
-    g->cursor = from + span;
+    g->cursor = lanes_nth(g, from, span) + span;
   }
   it->lane_at = at;
   it->lane_placed = true;
@@ -782,6 +815,34 @@ size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last) {
   return best;
 }
 
+/* What a value means in the stacking axis where the items fill it from its end: `normal`, `stretch` and `flow-start`
+   are that end and `flow-end` the start, and a distributed value's fallback is "safe flow-start" (CSS Box Alignment 3,
+   #positional-values: they follow the placement direction). `start`, `end` and the rest name the writing mode's edges.
+   Where a `safe` value overflows `free` space it is the filling end too (as Chromium). */
+static GLAY_FlexAlign filling(const GLAY_FlexAlign * align, int64_t free) {
+  GLAY_FlexAlign a = *align;
+  if (a.safety == GLAY_ALIGN_SAFE && free < 0) {
+    return (GLAY_FlexAlign){GLAY_AK_FLOW_END, GLAY_ALIGN_DEFAULT};
+  }
+  switch (a.kind) {
+  case GLAY_AK_AUTO:
+  case GLAY_AK_NORMAL:
+  case GLAY_AK_STRETCH:
+  case GLAY_AK_FLOW_START:
+    a.kind = GLAY_AK_FLOW_END;
+    break;
+  case GLAY_AK_FLOW_END:
+    a.kind = GLAY_AK_FLOW_START;
+    break;
+  case GLAY_AK_BETWEEN:
+    a = (GLAY_FlexAlign){GLAY_AK_FLOW_END, GLAY_ALIGN_SAFE};
+    break;
+  default:
+    break;
+  }
+  return a;
+}
+
 GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in,
     GLAY_Error * error) {
   const int s = g->stack;
@@ -800,21 +861,33 @@ GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, con
   /* The stacking range is aligned as a whole (#stacking-content-alignment): a distributed value falls back. */
   const int64_t free = glay_unit_to_raw(size) - g->lane_extent;
   const GLAY_AlignAxis axis = {false, g->left[s], false};
+  const GLAY_FlexAlign content = g->fill_reverse ? filling(&g->content_align[s], free) : g->content_align[s];
   int64_t lead = 0, between = 0;
-  if (!glay__align_gutters(g->content_align[s].kind, free, 1, &lead, &between)) {
-    lead = glay__align_shift(&g->content_align[s], &axis, free);
+  if (!glay__align_gutters(content.kind, free, 1, &lead, &between)) {
+    lead = glay__align_shift(&content, &axis, free);
   }
   const GLAY_Unit shift = glay_unit_from_raw(lead, in->clamped), end = glay_unit_add(shift, range, in->clamped);
   for (size_t i = 0; i < g->count; i++) {
     GridItem * it = &g->items[i];
-    const int64_t own = it->lane_fill ? 0 : glay__align_shift(&it->self[s], &(GLAY_AlignAxis){false, g->left[s], it->self_flipped[s]},
+    const GLAY_LogicalSize box = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow);
+    it->lane_box[0] = box.inline_size;
+    it->lane_box[1] = box.block_size;
+    if (g->fill_reverse) {
+      /* The margin box, and the space it is aligned in, are turned about the middle of the stacking range: the space
+         is then before it. */
+      /* (the margin box's own size, which may be less than nothing and moved no lane back) */
+      const int64_t outer = it->lane_fill
+                                ? it->lane_size + it->lane_free
+                                : glay_unit_to_raw(glay_unit_add(it->lane_box[s],
+                                      glay_unit_add(it->margin[2 * s], it->margin[2 * s + 1], in->clamped), in->clamped));
+      it->lane_at = g->lane_extent - it->lane_at - outer - (it->lane_fill ? 0 : it->lane_free);
+    }
+    const GLAY_FlexAlign self = g->fill_reverse ? filling(&it->self[s], it->lane_free) : it->self[s];
+    const int64_t own = it->lane_fill ? 0 : glay__align_shift(&self, &(GLAY_AlignAxis){false, g->left[s], it->self_flipped[s]},
                                           it->lane_free);
     const GLAY_Unit at = glay_unit_add(glay_unit_add(shift, glay_unit_from_raw(it->lane_at + own, in->clamped), in->clamped),
         it->margin[2 * s], in->clamped);
     *(s ? &it->offset_block : &it->offset_inline) = at;
-    const GLAY_LogicalSize box = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow);
-    it->lane_box[0] = box.inline_size;
-    it->lane_box[1] = box.block_size;
   }
   if (s == 1 && (r = column_baselines(g, a, in, error)) != GLAY_OK) {
     return r;

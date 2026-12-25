@@ -5,13 +5,13 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 
 | | Properties |
 | --- | --- |
-| In the pin | 824 |
-| layout | 282 |
+| In the pin | 826 |
+| layout | 284 |
 | inline (layout-inline's) | 72 |
 | paint (layout-paint's) | 155 |
 | none | 137 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 321 |
+| implemented | 323 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -432,6 +432,8 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `grid-column-gap` | css-gaps | layout | 6,7.M1 | - | as `column-gap` | yes | alias of `column-gap`. gaps of flex, grid (6) and multi-column (7.M1) |
 | `grid-column-start` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-gap` | css-gaps | shorthand | - | - |  | yes | alias of `gap`. an alias of a shorthand markup expands |
+| `grid-lanes-direction` | not in the pin; as Chromium 159 takes it behind its grid lanes feature (supplement) | layout | 7.L1 | - | implemented (not-a-length, not-a-length) |  | grid-lanes-direction and grid-lanes-pack, which the pin does not name; markup takes them as Chromium does, and layout reads them |
+| `grid-lanes-pack` | not in the pin; as Chromium 159 takes it behind its grid lanes feature (supplement) | layout | 7.L1 | - | implemented (not-a-length, not-a-length) |  | grid-lanes-direction and grid-lanes-pack, which the pin does not name; markup takes them as Chromium does, and layout reads them |
 | `grid-row` | css-grid | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `grid-row-end` | css-grid | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `grid-row-gap` | css-gaps | layout | 6,7.M1 | - | as `row-gap` | yes | alias of `row-gap`. gaps of flex, grid (6) and multi-column (7.M1) |
