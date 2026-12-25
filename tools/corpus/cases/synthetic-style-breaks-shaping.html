@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>synthetic-style-breaks-shaping</title>
+<meta name="spec" content="css-text-3 #boundary-shaping">
+<meta name="assert" content="Text is not shaped across the edge of an inline box whose weight, width or slant differs, though one face draws both sides, made bold or oblique where it must be: the pair across the edge is not kerned. It is where the edge changes the color or nothing.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@font-face { font-family: Lato; src: url(/fonts/Lato-Medium.ttf); }
+html, body { margin: 0; padding: 0; }
+.k { font: 31.25px/40px Lato; width: max-content; }
+b, i { font-style: normal; font-weight: inherit; }
+</style>
+<div class="k" id="none">AV<b id="n">AV</b></div>
+<div class="k" id="color">AV<b id="c" style="color: red">AV</b></div>
+<div class="k" id="bold">AV<b id="b" style="font-weight: bold">AV</b></div>
+<div class="k" id="weight">AV<b id="w" style="font-weight: 500">AV</b></div>
+<div class="k" id="italic">AV<i id="s" style="font-style: italic">AV</i></div>
+<div class="k" id="stretch">AV<b id="x" style="font-stretch: condensed">AV</b></div>
+<div class="k" id="same">AV<i id="o" style="font-style: oblique 0deg">AV</i></div>

@@ -2368,6 +2368,16 @@ GLAY_Result glay__inline_text_style(GLAY_InlineEnv * env, const GMARK_CSS_Comput
   out->faces = f->match.faces;
   out->face_count = f->match.count;
   out->face_variations = f->match.variations;
+  {
+    /* What the faces do not tell apart, a face made bold or oblique among them: shaping breaks where it changes, as in both browsers. */
+    GLAY_FontKey k;
+    if ((r = key_of(env, s, &k, error)) != GLAY_OK) {
+      return r;
+    }
+    out->requested_weight = k.has_weight ? k.weight : 0;
+    out->requested_width = k.has_width ? k.width : 0;
+    out->requested_slant = k.slant == GFNT_SLANT_ITALIC ? 1000 : k.slant == GFNT_SLANT_OBLIQUE ? k.oblique_angle_set ? k.oblique_angle : 14 : 0;
+  }
   if (f->match.features && f->match.feature_counts) {
     out->face_features = f->match.features; /* the rules' alone, until glay__text_span() adds the style's */
     out->face_feature_counts = f->match.feature_counts;
