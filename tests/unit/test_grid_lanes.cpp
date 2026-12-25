@@ -290,6 +290,39 @@ TEST(GridLanes, ReversedStaticPositions) {
   check("height:100px;grid-lanes-direction:row track-reverse;grid-template-rows:20px", body, {{"a", 0, 95, 5, 5}});
 }
 
+// Tracks that do not fit a `track-reverse` scroll container hang off the start of the grid axis, not its end, whatever
+// their alignment (in a container that does not scroll they hang off the end as ever), and a reversed axis has its scroll origin at its end: what overflows is reached toward the start.
+TEST(GridLanes, ReversedOverflow) {
+  const struct {
+    const char * style, * item;
+    int x, y, inline_reach, block_reach, count;
+  } cases[] = {
+      {"column track-reverse;grid-template-columns:repeat(3,40px)", "height:10px", 60, 0, 20, 0, 3},
+      {"column track-reverse;grid-template-columns:repeat(3,40px);justify-content:center", "height:10px", 50, 0, 30, 0, 3},
+      {"column track-reverse;grid-template-columns:repeat(3,40px);justify-content:flex-start", "height:10px", 60, 0, 20, 0, 3},
+      {"row track-reverse;grid-template-rows:repeat(3,40px)", "width:10px", 0, 60, 0, 20, 3},
+      {"column fill-reverse;grid-template-columns:repeat(2,50px)", "height:130px", 0, -30, 0, 30, 1},
+      {"row fill-reverse;grid-template-rows:repeat(2,50px)", "width:130px", -30, 0, 30, 0, 1},
+  };
+  for (const auto & c : cases) {
+    std::string body = "<div id=a style='" + std::string(c.item) + "'></div>";
+    for (int i = 1; i < c.count; i++) {
+      body += "<div style='" + std::string(c.item) + "'></div>";
+    }
+    LanesPage f("<div id=g class=g style='width:100px;height:100px;overflow:hidden;grid-lanes-direction:" + std::string(c.style) +
+        "'>" + body + "</div>");
+    ASSERT_EQ(f.status, GLAY_OK) << c.style;
+    EXPECT_EQ(f.at("#a").x, px(c.x)) << c.style;
+    EXPECT_EQ(f.at("#a").y, px(c.y)) << c.style;
+    const GLAY_FragmentScroll * scroll = glay_fragment_scroll(f.fragments[f.p.el("#g")]);
+    ASSERT_NE(scroll, nullptr) << c.style;
+    EXPECT_EQ(glay_unit_to_raw(scroll->inline_start_reach), px(c.inline_reach)) << c.style;
+    EXPECT_EQ(glay_unit_to_raw(scroll->block_start_reach), px(c.block_reach)) << c.style;
+  }
+  check("grid-lanes-direction:column track-reverse;width:100px;grid-template-columns:repeat(3,40px)", items({10}),
+      {{"a", 80, 0, 40, 10}});
+}
+
 // With no baseline among the items first (last) in their lanes, the container's is synthesized from the highest (lowest) of
 // their alignment baselines, which is where their border boxes end, not where they begin. Where a negative margin has two
 // items at one place in a lane, the later one is the last.

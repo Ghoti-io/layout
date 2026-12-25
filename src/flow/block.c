@@ -2748,6 +2748,7 @@ static GLAY_Result flex_content(const GLAY_BlockModeData * data, GLAY_ModeStep *
     count = parts ? glay__flex_break_count(l) : glay__grid_count(grid);
     first_item = parts ? glay__grid_break_baseline_item(l, false, &first_last) : glay__grid_baseline_item(grid, false, &first_last);
     last_item = parts ? glay__grid_break_baseline_item(l, true, &last_last) : glay__grid_baseline_item(grid, true, &last_last);
+    glay__grid_reversed(grid, &l->from_end[0], &l->from_end[1]);
   }
   else {
     count = parts ? glay__flex_break_count(l) : glay__flex_count(flex);

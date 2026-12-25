@@ -6965,6 +6965,10 @@ nothing to grid lanes, which Firefox does too.
 *`track-reverse`* turns automatic placement about only: lines, tracks and
 `justify-content: start` are where they were. In the grid axis `flow-start` and
 `flex-start` name the end, as the values that follow the placement direction do.
+In a scroll container the grid axis's scroll origin is then at its end: tracks
+that do not fit hang off the start, whatever their alignment, and are scrolled to
+(Chromium; in a container that does not scroll they hang off the end as ever). So
+is the stacking axis's with `fill-reverse`.
 
 *`fill-reverse`* places the items as without it, then turns each margin box about
 the middle of the stacking range. In the stacking axis `normal`, `stretch`,

@@ -328,6 +328,14 @@ static void place_tracks(GLAY_Grid * g, const GLAY_GridInput * in, int x, const 
   if (room) {
     const int64_t free = glay_unit_to_raw(*room) - glay__grid_tracks_total(g->tracks[x], g->extent.tracks[x], glay_unit_to_raw(g->gap[x]));
     between = gutter_share(g, x, free, &lead);
+    /* In a scroll container with `track-reverse` the scroll origin of the grid axis is at its end, and what does not fit
+       hangs off the start, not the end, whatever the alignment (as Chromium, the one browser that has it; no text does).
+       `flow-start` and `flow-end` name the sides of the reversed direction already (align_shift()). */
+    if (free < 0 && g->lanes && g->track_reverse && x != g->stack && g->content_align[x].kind != GLAY_AK_FLOW_START &&
+        g->content_align[x].kind != GLAY_AK_FLOW_END &&
+        glay__overflow_scrolls(in->props, (const GMARK_CSS_Computed_Style *)glay_box_style(in->box))) {
+      lead += free;
+    }
   }
   for (uint32_t t = 0; t < g->extent.tracks[x]; t++) {
     const GLAY_GridTrack * track = &g->tracks[x][t];
@@ -4260,6 +4268,12 @@ int glay__grid_lanes_box(const GLAY_Box * box, const GLAY_FlowProps * p) {
     return 0;
   }
   return glay__grid_lanes_direction(p, style).stack == 1 ? 1 : 2;
+}
+
+void glay__grid_reversed(const GLAY_Grid * g, bool * inline_axis, bool * block_axis) {
+  const bool lanes = !g->refused && g->lanes;
+  *inline_axis = lanes && (g->stack == 0 ? g->fill_reverse : g->track_reverse);
+  *block_axis = lanes && (g->stack == 1 ? g->fill_reverse : g->track_reverse);
 }
 
 bool glay__grid_lanes_filled_back(const GLAY_Grid * g) {
