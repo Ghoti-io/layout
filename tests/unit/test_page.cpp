@@ -2319,6 +2319,25 @@ TEST(Page, WhatWasShownOfASliceIsNotPaintedOverTheRepeatedHeader) {
   glay_paint_list_destroy(list);
 }
 
+// The margin after what is left of a line that no page holds is cut, as it is after what is left of a sliced box: nothing is placed
+// after the last slice, and the break adjoins the margin. Both pinned browsers.
+TEST(Page, TheMarginAfterASlicedLineIsCut) {
+  struct Case {
+    const char * first, * want;
+  };
+  for (const Case & k : {Case{"<div><span id=a style='display:inline-block;vertical-align:top;width:50px;height:250px'></span></div>",
+                             "a 1:0,0+50x250 2:0,-200+50x250 | d 2:0,50+400x10"},
+           // (What fills its page exactly, but for what is under the baseline, leaves only that.)
+           Case{"<div><span id=a style='display:inline-block;width:50px;height:200px'></span></div>", "a 1:0,0+50x200 2:0,-200+50x200 | d 2:0,7+400x10"},
+           Case{"<div id=a style='contain:size;height:250px'></div>", "a 1:0,0+400x250 2:0,-200+400x250 | d 2:0,50+400x10"}}) {
+    Page p(std::string(k.first) + "<div id=d style='margin-top:40px;height:10px'></div>", "@page{size:400px 200px;margin:0}html,body{margin:0}body{font:10px/20px Ahem}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 2u) << all.error << k.first;
+    EXPECT_EQ(placed(p, all), k.want) << k.first;
+  }
+}
+
 // A break a table asks for before or after itself is outside its captions, not between them and its rows.
 TEST(Page, ATablesForcedBreaksAreOutsideItsCaptions) {
   struct Case {

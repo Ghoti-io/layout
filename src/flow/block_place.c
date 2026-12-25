@@ -2077,6 +2077,11 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
     return GLAY_OK;
   }
   l->brk.stopped = l->brk.stopped || l->brk.lines.broke;
+  /* Where all that is here of the lines is the rest of one that a page's end sliced, nothing is placed after the slice: the margin of what
+     follows is cut as at any break, as after what is left of a sliced box (both pinned browsers). */
+  if (glay_unit_cmp(shown, glay_unit_zero()) > 0 && !l->brk.lines.broke && glay__fragment_builder_child_count(l->builder) == lines_at + 1) {
+    l->brk.slice_last = true;
+  }
   if (l->brk.lines.in_letter &&
       (r = glay__block_refusal_add(l->allocator, l, l->box, "a region break beside an initial letter that is several lines high", "7.Z9", error)) != GLAY_OK) {
     goto fail;
