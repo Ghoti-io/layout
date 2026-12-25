@@ -279,6 +279,23 @@ TEST(Replaced, AStretchHeightAndMarginsThatCouldCollapse) {
   }
 }
 
+// An item stretched in both axes of a grid of fixed rows: its ratio gives its column width, as in both browsers.
+TEST(Replaced, AGridColumnIsAsWideAsAStretchedRowMakesItsImage) {
+  const struct {
+    const char * rows;
+    double w, h;
+  } cases[] = {{"20px", 20, 20}, {"minmax(auto,0)", 0, 0}};
+  for (const auto & k : cases) {
+    RPage p("<div id=g><img id=i data-m='w100 h100 r1:1'></div>",
+        kBase + " #g{display:inline-grid;grid-template-rows:" + k.rows + "} #i{align-self:stretch;justify-self:stretch}");
+    Context cx(p.p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#i")).w, px(k.w)) << k.rows;
+    EXPECT_EQ(l.at(p.el("#i")).h, px(k.h)) << k.rows;
+  }
+}
+
 // ---- CSS 2 §10.3.2 and §10.6.2, and the default object size ----
 
 // A block-level replaced element in a 1280px-wide body: the used size from the natural size, the ratio and the specified

@@ -3158,11 +3158,13 @@ static GLAY_Result replaced_column(GLAY_Grid * g, const GLAY_GridInput * in, boo
           GLAY_OK) {
     return r;
   }
-  if (block.kind == GLAY_SIZE_DEFINITE && it->stretch[1] && !it->stretch[0] && !it->auto_margin[2] &&
-      !it->auto_margin[3]) {
-    /* Stretched to the rows, its ratio gives its width. */
+  if (block.kind == GLAY_SIZE_DEFINITE && it->stretch[1] && !it->auto_margin[2] && !it->auto_margin[3]) {
+    /* Stretched to the rows, its ratio gives its width, also where it is to be stretched to the columns after: they are as
+       wide as that (both browsers). */
+    GridItem free = *it;
+    free.stretch[0] = false;
     GLAY_LogicalSize size;
-    if ((r = replaced_box(in, it, in->content_inline, &block, &size, error)) != GLAY_OK) {
+    if ((r = replaced_box(in, &free, in->content_inline, &block, &size, error)) != GLAY_OK) {
       return r;
     }
     c.min_content = c.max_content = size.inline_size;
