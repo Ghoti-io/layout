@@ -1588,6 +1588,7 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
     }
     if (!b->goes_on && !overflows && glay_unit_cmp(b->bottom, b->room) > 0 && !b->has_low) {
       b->goes_on = !ends_in_margin(l); /* what is left of it is blank */
+      glay__block_break_short(l, glay_unit_sub(b->bottom, b->room, &l->clamped)); /* (what would have held it all) */
     }
     for (size_t i = 0; i < b->here_count && overflows && !b->goes_on; i++) {
       /* One stretched to a row of a given height, which ends here, does too. */

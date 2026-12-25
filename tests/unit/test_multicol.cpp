@@ -837,6 +837,11 @@ std::vector<Balanced> balanced_rows() {
       {"columns:2", high(25) + high(50) + high(27, "", "break-before:avoid") + high(50), "0,0 300x76"},
       {"columns:3", "<input style='display:block;margin:0;border:0;padding:0;width:100px;height:100px'>", "0,0 300x100"},
       // Of heights: the container's own, and the most and the least it may be.
+      // What is blank at the end of a flex container that is kept together is lacked too: the columns are as high as holds it.
+      {"columns:2", std::string() + "<div style='display:flex;align-items:start;break-inside:avoid;height:30px'>X</div>" +
+              "<div style='display:flex;align-items:start;break-inside:avoid;height:50px'>X</div>" +
+              "<div style='display:flex;align-items:start;break-inside:avoid;height:80px'>X</div>" +
+              "<div style='display:flex;align-items:start;break-inside:avoid;height:90px'>X</div>", "0,0 300x160"},
       {"columns:3;height:200px", high(90), "0,0 300x200"},
       {"columns:3;height:20px", high(90), "0,0 300x20"},
       {"columns:3;min-height:200px", high(90), "0,0 300x200"},
