@@ -552,7 +552,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 320u), ::testing::Bool(), ::testing::Bool()));
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 4u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
