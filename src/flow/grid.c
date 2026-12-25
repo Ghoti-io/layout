@@ -1695,9 +1695,6 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     if (in->breaks) {
       refuse_lanes(g, "display: grid-lanes (fragmentation)", "7.L6");
     }
-    else if (glay__gaps_wanted(p, style)) {
-      refuse_lanes(g, "display: grid-lanes (gap decorations)", "7.L5");
-    }
   }
   if (g->says_subgrid) {
     /* With no parent grid to share it, or made an independent formatting context, an axis has no explicit tracks but those
@@ -4168,10 +4165,18 @@ GLAY_Result glay__grid_gaps(const GLAY_Grid * g, const GLAY_Allocator * a, GLAY_
       goto done;
     }
     count[x] = n - 1;
+    if (g->lanes && x == g->stack) {
+      continue; /* its one track stands for no tracks: glay__grid_lanes_gaps_record() */
+    }
     for (size_t i = 0; i < g->count; i++) {
       areas[i].start[x] = live[x][g->areas[i].start[x]];
       areas[i].end[x] = live[x][g->areas[i].end[x]]; /* (an item's tracks are not empty, so none collapses) */
     }
+  }
+  if (g->lanes) {
+    const int x = 1 - g->stack;
+    r = glay__grid_lanes_gaps_record(g, a, origin, live[x], gutters[x], (size_t)count[x] + 1, extent[x], limit, out, error);
+    goto done;
   }
   /* Those that no row here is of are not here; of the others the rows that are not here are at its ends. */
   for (size_t i = 0; i < g->count; i++) {

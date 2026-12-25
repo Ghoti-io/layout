@@ -66,6 +66,25 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
     size_t rows_before, const GLAY_GapSpan extent[2], const GLAY_GapArea * areas, size_t area_count, uint64_t limit, GLAY_FragmentGaps ** out,
     GLAY_Error * error);
 
+/** An item of a grid lanes container: the tracks [start, end) of the grid axis it covers, where its margin box was placed
+    in the stacking axis (`at`, which the gutter before it ends at), where that box is once aligned there, and its border
+    box along the grid axis and along the stacking one. */
+typedef struct GLAY_LaneItem {
+  uint32_t start, end;
+  GLAY_Unit at;
+  GLAY_GapSpan margin;
+  GLAY_GapSpan across, along;
+} GLAY_LaneItem;
+
+/**
+ * A grid lanes container's record. `gutters` are the `tracks - 1` gutters of the grid axis, `extent` what its tracks and
+ * their gaps cover there, `range` what its gaps cover in the stacking axis, `gap` the gutter there, and `stacking` that
+ * axis. The record is linear in the items and the tracks they cover; ::GLAY_ERR_LIMIT where those are more than `limit`.
+ */
+GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent,
+    GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, const GLAY_LaneItem * items, size_t item_count, uint64_t limit,
+    GLAY_FragmentGaps ** out, GLAY_Error * error);
+
 /** A row of a multi-column container's columns. */
 typedef struct GLAY_ColumnRow {
   GLAY_GapSpan along;     ///< Where its columns are along them.

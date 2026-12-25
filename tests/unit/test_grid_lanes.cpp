@@ -336,7 +336,6 @@ TEST(GridLanes, WhatIsNotBuiltIsRefused) {
     const char * body, * feature;
   } cases[] = {
       {"<div class=g><div style='display:grid;grid-template-rows:subgrid'></div></div>", "display: grid-lanes (a subgrid of the stacking axis)"},
-      {"<div class=g style='column-rule:1px solid'><div></div><div></div></div>", "display: grid-lanes (gap decorations)"},
   };
   for (const auto & c : cases) {
     LanesPage f(c.body);

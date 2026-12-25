@@ -197,6 +197,52 @@ TEST(Gaps, FlexLines) {
   EXPECT_EQ(f.row(0), "85+20 along 15+220 75-95>. 155-175>. | 3:0");
 }
 
+// Two column lanes of 60 px, 20 px apart. An item across both starts 20 px below the taller of the two before it, at 120,
+// and one more in the first lane at 180. Each lane has gutters of its own before each item but its first: at 100 and 160
+// in the first, at 100 in the second. The column gap is junctioned by them and by 20 px on either side of the spanner,
+// which crosses it; `both` is where each side has an item, which a gutter does not part.
+TEST(Gaps, GridLanes) {
+  GapPage f("<div id=g class=g style='display:grid-lanes;width:140px;grid-template-columns:60px 60px'>"
+            "<i style='grid-column:1;height:40px'></i><i style='grid-column:2;height:100px'></i>"
+            "<i style='grid-column:1/3;height:40px'></i><i style='grid-column:1;height:40px'></i></div>");
+  const GLAY_FragmentGaps * g = f.gaps("#g");
+  ASSERT_NE(g, nullptr);
+  EXPECT_EQ(g->container, GLAY_GAPS_LANES);
+  EXPECT_EQ(g->stacking, GLAY_GAP_ROW);
+  ASSERT_EQ(g->count[0], 1u);
+  ASSERT_EQ(g->count[1], 3u);
+  EXPECT_EQ(f.col(0), "60+20 along 0+220 100-120>0 160-180>1 | 1:6 2:7 3:2");
+  EXPECT_EQ(f.row(0), "100+20 along 0+60 | 1:6 after 60-80>0");
+  EXPECT_EQ(f.row(1), "160+20 along 0+60 | 1:6 after 60-80>0");
+  EXPECT_EQ(f.row(2), "100+20 along 80+60 | 1:6 before 60-80>0");
+  EXPECT_EQ(g->gaps[1][1].number, 1u);
+  EXPECT_EQ(g->gaps[1][1].among, 2u);
+  EXPECT_EQ(g->gaps[1][2].number, 0u);
+  EXPECT_EQ(g->gaps[1][2].among, 1u);
+  const auto spans = [](const GLAY_GapStretch * s, size_t n) {
+    std::string out;
+    for (size_t i = 0; i < n; i++) {
+      out += (i ? " " : "") + number(s[i].start) + "-" + number(s[i].end);
+    }
+    return out;
+  };
+  EXPECT_EQ(spans(g->gaps[0][0].both, g->gaps[0][0].both_count), "0-40 120-160");
+}
+
+// Row lanes, centered along the stacking axis: the column gutters are the lanes' own, and the row gap runs with the
+// stacking range, 60 px in, not over the content box. An empty container's gaps run over the content box.
+TEST(Gaps, GridLanesRowsAndRange) {
+  GapPage f("<div id=g class=g style='display:grid-lanes;width:220px;justify-content:center;grid-template-rows:40px 40px'>"
+            "<i style='grid-row:1;width:40px'></i><i style='grid-row:1;width:40px'></i></div>");
+  const GLAY_FragmentGaps * g = f.gaps("#g");
+  ASSERT_NE(g, nullptr);
+  EXPECT_EQ(g->stacking, GLAY_GAP_COLUMN);
+  EXPECT_EQ(f.col(0), "100+20 along 0+40 | 1:6 after 40-60>0");
+  EXPECT_EQ(f.row(0), "40+20 along 60+100 100-120>0 | 2:2");
+  GapPage e("<div id=g class=g style='display:grid-lanes;width:140px;height:90px;grid-template-columns:60px 60px'></div>");
+  EXPECT_EQ(e.col(0), "60+20 along 0+90 | 1:0");
+}
+
 // Reversed in both axes: the first gap is the one nearest the right edge in the bottom line.
 TEST(Gaps, FlexReversed) {
   GapPage f("<div id=g class=f style='flex-flow:row-reverse wrap-reverse'><i></i><i></i><i></i><i></i><i></i></div>");

@@ -6845,7 +6845,21 @@ the fragment, with a run for each row and one for each spanning box, which lies
 across it. The gaps of columns that overflow a row, and of rows that are aligned
 otherwise than the first, are of that row alone.
 
-Not built: gaps cut by a fragmentainer's edge; grid lanes.
+**Grid lanes.** In the grid axis the gaps are a grid's, between the tracks, as
+long as the stacking range, or as the content box where `align-content` (or its
+twin) is `normal` or `stretch` and where there are no items. In the stacking axis
+each track has its own: one before each item but the first there, ending where the
+item's margin box was placed before it was aligned, and an item over several
+tracks has one in each (css-grid-3, "Gutters"). Their values are a list per track.
+A gap of the grid axis is junctioned where the gutters of the two tracks beside it
+are, and by a gutter's size before and after each item that lies across it, once
+that item is aligned (css-gaps-1, "segment endpoints"). `rule-visibility-items`
+does nothing in the stacking axis. In the grid axis `around` reads a segment's flags,
+as in a grid, and `between` is by position, for the tracks' items lie at their own
+places: the record says where both sides have one (`both`), by the items' border
+boxes, a gutter between two parting nothing.
+
+Not built: gaps cut by a fragmentainer's edge.
 
 ### Grid lanes
 
@@ -6892,7 +6906,7 @@ axis: its track list there is ignored like any other.
 
 **Refused by name:** a grid that subgrids a grid lanes container's stacking axis,
 which the text would have become a grid lanes container in that axis too (7.L4);
-gap decorations (7.L5); fragmentation (7.L6); baseline alignment along column
+fragmentation (7.L6); baseline alignment along column
 lanes (7.L3).
 
 ## 15. Tables

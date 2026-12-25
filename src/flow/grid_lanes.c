@@ -675,13 +675,55 @@ GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_GridInput * in, GL
     const GLAY_Unit at = glay_unit_add(glay_unit_add(shift, glay_unit_from_raw(it->lane_at + own, in->clamped), in->clamped),
         it->margin[2 * s], in->clamped);
     *(s ? &it->offset_block : &it->offset_inline) = at;
+    const GLAY_LogicalSize box = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow);
+    it->lane_box[0] = box.inline_size;
+    it->lane_box[1] = box.block_size;
   }
   /* The two lines of the stacking axis are the range's edges (#abspos). */
   g->edge[s][0] = g->edge[s][1] = shift;
   g->edge[s][2] = g->edge[s][3] = end;
   g->start[s][0] = shift;
+  /* A gap of the grid axis runs to the content box's edges where the stacking range is not packed away from them
+     (`normal` and `stretch`, and a container with no items), and with the range where it is. */
+  const bool fills_box = !g->count || g->content_align[s].kind == GLAY_AK_NORMAL || g->content_align[s].kind == GLAY_AK_STRETCH;
+  g->lane_from = fills_box ? glay_unit_zero() : shift;
+  g->lane_to = fills_box ? glay_unit_max_of(size, end) : end;
   if (s == 1) {
     g->block_extent = range;
   }
   return GLAY_OK;
+}
+
+/* ---- gaps (CSS Gap Decorations 1) ---- */
+
+GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_Unit origin[2],
+    const uint32_t * live, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent, uint64_t limit,
+    GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  const int s = g->stack, x = 1 - s;
+  bool clamped = false; /* (what saturates here has saturated in the items' own places) */
+  GLAY_LaneItem * items = NULL;
+  GLAY_Result r;
+  if (g->count && !(items = (GLAY_LaneItem *)a->calloc_fn(a->ctx, g->count, sizeof *items))) {
+    return lanes_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps");
+  }
+  const GLAY_Unit shift = g->start[s][0];
+  for (size_t i = 0; i < g->count; i++) {
+    const GridItem * it = &g->items[i];
+    GLAY_LaneItem * to = &items[i];
+    const GLAY_Unit offset[2] = {it->offset_inline, it->offset_block};
+    to->start = live[g->areas[i].start[x]];
+    to->end = live[g->areas[i].end[x]];
+    to->at = glay_unit_add(origin[s], glay_unit_add(shift, glay_unit_from_raw(it->lane_at, &clamped), &clamped), &clamped);
+    to->margin.start = glay_unit_add(origin[s], glay_unit_sub(offset[s], it->margin[2 * s], &clamped), &clamped);
+    to->margin.end = glay_unit_add(to->margin.start,
+        glay_unit_from_raw(it->lane_size + (it->lane_fill ? it->lane_free : 0), &clamped), &clamped);
+    const GLAY_Unit ax = glay_unit_add(origin[x], offset[x], &clamped), al = glay_unit_add(origin[s], offset[s], &clamped);
+    to->across = (GLAY_GapSpan){ax, glay_unit_add(ax, it->lane_box[x], &clamped)};
+    to->along = (GLAY_GapSpan){al, glay_unit_add(al, it->lane_box[s], &clamped)};
+  }
+  r = glay__gaps_lanes(a, gutters, tracks, extent,
+      (GLAY_GapSpan){glay_unit_add(origin[s], g->lane_from, &clamped), glay_unit_add(origin[s], g->lane_to, &clamped)},
+      glay_unit_from_raw(g->lane_gap, &clamped), s ? GLAY_GAP_ROW : GLAY_GAP_COLUMN, items, g->count, limit, out, error);
+  a->free_fn(a->ctx, items);
+  return r;
 }

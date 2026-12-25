@@ -62,19 +62,21 @@ typedef struct Record {
   GLAY_Gap * gaps[2];
   GLAY_GapJunction * junctions;
   GLAY_GapRun * runs;
+  GLAY_GapStretch * stretches;
 } Record;
 
 static GLAY_Result record_make(const GLAY_Allocator * a, GLAY_GapContainer container, size_t columns, size_t rows,
-    size_t junctions, size_t runs, Record * rec, GLAY_Error * error) {
+    size_t junctions, size_t runs, size_t stretches, Record * rec, GLAY_Error * error) {
   /* Every part is a struct whose alignment is a pointer's or less, and whose size is a multiple of its alignment: laid
      out from the strictest down they need no padding between them. */
-  const size_t sizes[4] = {sizeof(GLAY_FragmentGaps), sizeof(GLAY_Gap), sizeof(GLAY_GapJunction), sizeof(GLAY_GapRun)};
-  const size_t counts[4] = {1, columns + rows, junctions, runs};
-  size_t at[4], total = 0;
+  const size_t sizes[5] = {sizeof(GLAY_FragmentGaps), sizeof(GLAY_Gap), sizeof(GLAY_GapJunction), sizeof(GLAY_GapRun),
+      sizeof(GLAY_GapStretch)};
+  const size_t counts[5] = {1, columns + rows, junctions, runs, stretches};
+  size_t at[5], total = 0;
   _Static_assert(_Alignof(GLAY_FragmentGaps) >= _Alignof(GLAY_Gap) && _Alignof(GLAY_Gap) >= _Alignof(GLAY_GapJunction) &&
-          _Alignof(GLAY_GapJunction) >= _Alignof(GLAY_GapRun),
+          _Alignof(GLAY_GapJunction) >= _Alignof(GLAY_GapRun) && _Alignof(GLAY_GapRun) >= _Alignof(GLAY_GapStretch),
       "the parts are laid out without padding");
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     at[i] = total;
     if (counts[i] > (SIZE_MAX - total) / sizes[i]) {
       return gaps_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
@@ -90,6 +92,7 @@ static GLAY_Result record_make(const GLAY_Allocator * a, GLAY_GapContainer conta
   rec->gaps[1] = rec->gaps[0] + columns;
   rec->junctions = (GLAY_GapJunction *)(void *)(base + at[2]);
   rec->runs = (GLAY_GapRun *)(void *)(base + at[3]);
+  rec->stretches = (GLAY_GapStretch *)(void *)(base + at[4]);
   rec->out->container = container;
   rec->out->gaps[0] = rec->gaps[0];
   rec->out->gaps[1] = rec->gaps[1];
@@ -196,7 +199,7 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
     return gaps_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
   }
   if ((r = record_make(a, GLAY_GAPS_GRID, count[0], count[1], count[0] + count[1],
-           count[0] + count[1] + 2 * (sides[0] + sides[1]), &rec, error)) != GLAY_OK) {
+           count[0] + count[1] + 2 * (sides[0] + sides[1]), 0, &rec, error)) != GLAY_OK) {
     a->free_fn(a->ctx, edges);
     return r;
   }
@@ -233,6 +236,330 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
   a->free_fn(a->ctx, edges);
   *out = rec.out;
   return GLAY_OK;
+}
+
+/* ---- grid lanes ---- */
+
+/* One track of an item: the items of one track in the order of their places along it. */
+typedef struct LaneEntry {
+  uint32_t track;
+  GLAY_Unit at;
+  size_t item;
+} LaneEntry;
+
+static int by_place(const void * a, const void * b) {
+  const LaneEntry * x = (const LaneEntry *)a, * y = (const LaneEntry *)b;
+  if (x->track != y->track) {
+    return x->track < y->track ? -1 : 1;
+  }
+  if (glay_unit_to_raw(x->at) != glay_unit_to_raw(y->at)) {
+    return glay_unit_cmp(x->at, y->at) < 0 ? -1 : 1;
+  }
+  return x->item < y->item ? -1 : x->item > y->item;
+}
+
+static int by_junction(const void * a, const void * b) {
+  const GLAY_GapJunction * x = (const GLAY_GapJunction *)a, * y = (const GLAY_GapJunction *)b;
+  const int order = glay_unit_cmp(x->start, y->start);
+  return order ? order : x->crossing < y->crossing ? -1 : x->crossing > y->crossing; /* (::GLAY_GAP_NONE last) */
+}
+
+static int by_stretch(const void * a, const void * b) {
+  return glay_unit_cmp(((const GLAY_GapStretch *)a)->start, ((const GLAY_GapStretch *)b)->start);
+}
+
+/* Put in order and joined where they overlap or touch; an empty one is left out. */
+static size_t joined(GLAY_GapStretch * s, size_t n) {
+  size_t out = 0;
+  if (n) {
+    qsort(s, n, sizeof *s, by_stretch);
+  }
+  for (size_t i = 0; i < n; i++) {
+    if (glay_unit_cmp(s[i].end, s[i].start) <= 0) {
+      continue;
+    }
+    if (out && glay_unit_cmp(s[i].start, s[out - 1].end) <= 0) {
+      s[out - 1].end = glay_unit_max_of(s[out - 1].end, s[i].end);
+    }
+    else {
+      s[out++] = s[i];
+    }
+  }
+  return out;
+}
+
+/* Join the stretches of `s`, apart and in order, that only gutters of `through` (likewise) lie between. */
+static size_t bridged(GLAY_GapStretch * s, size_t n, const GLAY_GapStretch * through, size_t gutters) {
+  size_t out = 0, k = 0;
+  for (size_t i = 0; i < n; i++) {
+    if (out) {
+      while (k < gutters && glay_unit_cmp(through[k].end, s[out - 1].end) <= 0) {
+        k++;
+      }
+      if (k < gutters && glay_unit_cmp(through[k].start, s[out - 1].end) <= 0 && glay_unit_cmp(through[k].end, s[i].start) >= 0) {
+        s[out - 1].end = s[i].end;
+        continue;
+      }
+    }
+    s[out++] = s[i];
+  }
+  return out;
+}
+
+/* What one gap of the grid axis is made of, in scratch space the sizes of which the record's maker knows. */
+typedef struct LaneGap {
+  GLAY_GapJunction * met;                        /* its junctions, */
+  GLAY_GapStretch * gutters, * over, * side[2];  /* the stacking axis's gutters beside it, the items across it, and those
+                                                    on each side, */
+  GLAY_GapStretch * both;                        /* and what is made of the last two */
+  size_t met_count, gutter_count, over_count, side_count[2], both_count;
+} LaneGap;
+
+/* Whether one of the stretches of `s`, joined, lies in part between `from` and `to`; `*k` goes on from segment to segment. */
+static bool lies(const GLAY_GapStretch * s, size_t n, size_t * k, GLAY_Unit from, GLAY_Unit to) {
+  while (*k < n && glay_unit_cmp(s[*k].end, from) <= 0) {
+    ++*k;
+  }
+  return *k < n && glay_unit_cmp(s[*k].start, to) < 0;
+}
+
+static void lane_junction(LaneGap * g, GLAY_Unit start, GLAY_Unit end, GLAY_GapSpan range, size_t crossing) {
+  start = glay_unit_max_of(start, range.start);
+  end = glay_unit_min_of(end, range.end);
+  if (glay_unit_cmp(start, end) <= 0) {
+    g->met[g->met_count++] = (GLAY_GapJunction){start, end, crossing};
+  }
+}
+
+/* Gather gap `t`, between tracks `t` and `t + 1`. `base[u]` is the first stacking gap of track `u`. */
+static void lane_gap_of(LaneGap * g, size_t t, const LaneEntry * entries, const size_t * first, const size_t * base,
+    const GLAY_LaneItem * items, const GLAY_GapSpan * sides, GLAY_GapSpan range, GLAY_Unit gap) {
+  bool clamped = false; /* (what saturates here has saturated in the items' own places) */
+  g->met_count = g->gutter_count = g->over_count = g->side_count[0] = g->side_count[1] = 0;
+  for (int s = 0; s < 2; s++) {
+    const size_t u = t + (size_t)s;
+    for (size_t k = first[u]; k < first[u + 1]; k++) {
+      const GLAY_LaneItem * it = &items[entries[k].item];
+      if (k > first[u]) {
+        const GLAY_Unit from = glay_unit_sub(it->at, gap, &clamped);
+        g->gutters[g->gutter_count++] = (GLAY_GapStretch){from, it->at};
+        lane_junction(g, from, it->at, range, base[u] + (k - first[u]) - 1);
+      }
+      if (it->start <= t && it->end > t + 1) {
+        if (!s) {
+          /* "from distance before its leading edge to distance after its trailing edge", once it is aligned. */
+          g->over[g->over_count++] = (GLAY_GapStretch){it->margin.start, it->margin.end};
+          lane_junction(g, glay_unit_sub(it->margin.start, gap, &clamped), it->margin.start, range, GLAY_GAP_NONE);
+          lane_junction(g, it->margin.end, glay_unit_add(it->margin.end, gap, &clamped), range, GLAY_GAP_NONE);
+        }
+      }
+      /* An item is beside the gap where its box reaches into the track on that side. */
+      if (glay_unit_cmp(it->across.start, sides[s].end) < 0 && glay_unit_cmp(it->across.end, sides[s].start) > 0) {
+        g->side[s][g->side_count[s]++] = (GLAY_GapStretch){it->along.start, it->along.end};
+      }
+    }
+  }
+  /* The junctions, joined. */
+  if (g->met_count) {
+    size_t out = 0;
+    qsort(g->met, g->met_count, sizeof *g->met, by_junction);
+    for (size_t i = 1; i < g->met_count; i++) {
+      if (glay_unit_cmp(g->met[i].start, g->met[out].end) <= 0) {
+        g->met[out].end = glay_unit_max_of(g->met[out].end, g->met[i].end);
+        g->met[out].crossing = g->met[out].crossing == GLAY_GAP_NONE ? g->met[i].crossing : g->met[out].crossing;
+      }
+      else {
+        g->met[++out] = g->met[i];
+      }
+    }
+    g->met_count = out + 1;
+  }
+  g->gutter_count = joined(g->gutters, g->gutter_count);
+  g->over_count = joined(g->over, g->over_count);
+  g->side_count[0] = joined(g->side[0], g->side_count[0]);
+  g->side_count[1] = joined(g->side[1], g->side_count[1]);
+  g->both_count = 0;
+  for (size_t i = 0, k = 0; i < g->side_count[0] && k < g->side_count[1];) {
+    const GLAY_GapStretch * x = &g->side[0][i], * y = &g->side[1][k];
+    const GLAY_Unit from = glay_unit_max_of(x->start, y->start), to = glay_unit_min_of(x->end, y->end);
+    if (glay_unit_cmp(from, to) < 0) {
+      g->both[g->both_count++] = (GLAY_GapStretch){from, to};
+    }
+    if (glay_unit_cmp(x->end, y->end) < 0) {
+      i++;
+    }
+    else {
+      k++;
+    }
+  }
+  g->both_count = bridged(g->both, joined(g->both, g->both_count), g->gutters, g->gutter_count);
+}
+
+/* The runs of gap `g`'s segments, into `runs` where that is given; how many there are. */
+static size_t lane_runs(const LaneGap * g, GLAY_GapSpan range, GLAY_GapRun * runs) {
+  const size_t segments = g->met_count + 1;
+  size_t n = 0, c = 0, b = 0, a = 0;
+  unsigned before = 0;
+  for (size_t s = 0; s < segments; s++) {
+    GLAY_Unit from = s ? g->met[s - 1].end : range.start, to = s < g->met_count ? g->met[s].start : range.end;
+    unsigned flags = 0;
+    /* An empty segment at an end of the range reads as the one past the junction, so that no rule begins in it. */
+    if (glay_unit_cmp(from, to) >= 0 && segments > 1 && !s) {
+      from = g->met[0].end;
+      to = g->met_count > 1 ? g->met[1].start : range.end;
+    }
+    if (lies(g->over, g->over_count, &c, from, to)) {
+      flags = (unsigned)GLAY_GAP_CROSSED | GLAY_GAP_BEFORE | GLAY_GAP_AFTER;
+    }
+    else {
+      flags |= lies(g->side[0], g->side_count[0], &b, from, to) ? (unsigned)GLAY_GAP_BEFORE : 0u;
+      flags |= lies(g->side[1], g->side_count[1], &a, from, to) ? (unsigned)GLAY_GAP_AFTER : 0u;
+      if (glay_unit_cmp(from, to) >= 0 && s) {
+        flags = before;
+      }
+    }
+    if (n && before == flags) {
+      if (runs) {
+        runs[n - 1].end = s + 1;
+      }
+    }
+    else {
+      if (runs) {
+        runs[n] = (GLAY_GapRun){s + 1, flags};
+      }
+      n++;
+    }
+    before = flags;
+  }
+  return n;
+}
+
+GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent,
+    GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, const GLAY_LaneItem * items, size_t item_count, uint64_t limit,
+    GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  const int s = stacking, x = 1 - s;
+  const size_t grid_gaps = tracks ? tracks - 1 : 0;
+  LaneEntry * entries = NULL;
+  size_t * first = NULL, * base = NULL, total = 0, within = 0, junctions = 0, runs = 1, stretches = 0, most = 0;
+  GLAY_GapSpan sides[2];
+  GLAY_GapJunction * met = NULL;
+  GLAY_GapStretch * scratch = NULL;
+  LaneGap g;
+  Record rec;
+  GLAY_Result r = GLAY_ERR_OOM;
+  *out = NULL;
+  memset(&g, 0, sizeof g);
+  for (size_t i = 0; i < item_count; i++) {
+    total += items[i].end - items[i].start;
+    if (total > limit || total > SIZE_MAX / (16 * sizeof *entries)) {
+      return gaps_fail(error, GLAY_ERR_LIMIT, "The items of a grid lie beside more gaps than the limit allows", "max_grid_cells");
+    }
+  }
+  if ((total && !(entries = (LaneEntry *)a->malloc_fn(a->ctx, total * sizeof *entries))) ||
+      !(first = (size_t *)a->calloc_fn(a->ctx, tracks + 1, sizeof *first)) ||
+      !(base = (size_t *)a->calloc_fn(a->ctx, tracks + 1, sizeof *base))) {
+    goto oom;
+  }
+  total = 0;
+  for (size_t i = 0; i < item_count; i++) {
+    for (uint32_t t = items[i].start; t < items[i].end; t++) {
+      entries[total++] = (LaneEntry){t, items[i].at, i};
+      first[t + 1]++;
+    }
+  }
+  if (total) {
+    qsort(entries, total, sizeof *entries, by_place);
+  }
+  for (size_t t = 0; t < tracks; t++) {
+    const size_t here = first[t + 1];
+    first[t + 1] += first[t];
+    base[t] = within;
+    within += here ? here - 1 : 0;
+  }
+  /* A gap of the grid axis is beside two tracks, and an item of them gives it at most three junctions. */
+  for (size_t t = 0; t < grid_gaps; t++) {
+    const size_t n = first[t + 2] - first[t];
+    most = n > most ? n : most;
+  }
+  if (most && (!(met = (GLAY_GapJunction *)a->malloc_fn(a->ctx, most * 3 * sizeof *met)) ||
+                  !(scratch = (GLAY_GapStretch *)a->malloc_fn(a->ctx, most * 8 * sizeof *scratch)))) {
+    goto oom;
+  }
+  g.met = met;
+  g.gutters = scratch;
+  g.over = scratch + most;
+  g.side[0] = scratch + 2 * most;
+  g.side[1] = scratch + 3 * most;
+  g.both = scratch + 4 * most;
+  /* Counted, and then written. */
+  for (int pass = 0; pass < 2; pass++) {
+    size_t m = 0, n = 1, k = 0;
+    if (pass && (r = record_make(a, GLAY_GAPS_LANES, s == GLAY_GAP_COLUMN ? within : grid_gaps,
+                     s == GLAY_GAP_COLUMN ? grid_gaps : within, junctions, runs, stretches, &rec, error)) != GLAY_OK) {
+      goto done;
+    }
+    for (size_t t = 0; t < grid_gaps; t++) {
+      sides[0] = (GLAY_GapSpan){t ? gutters[t - 1].end : extent.start, gutters[t].start};
+      sides[1] = (GLAY_GapSpan){gutters[t].end, t + 1 < grid_gaps ? gutters[t + 1].start : extent.end};
+      lane_gap_of(&g, t, entries, first, base, items, sides, range, gap);
+      if (!pass) {
+        junctions += g.met_count;
+        runs += lane_runs(&g, range, NULL);
+        stretches += g.both_count;
+        continue;
+      }
+      GLAY_Gap * to = &rec.gaps[x][t];
+      set_gap(to, x, gutters[t], range);
+      to->number = t;
+      to->junctions = rec.junctions + m;
+      to->junction_count = g.met_count;
+      for (size_t i = 0; i < g.met_count; i++) {
+        rec.junctions[m++] = g.met[i];
+      }
+      to->runs = rec.runs + n;
+      to->run_count = lane_runs(&g, range, rec.runs + n);
+      n += to->run_count;
+      to->both = rec.stretches + k;
+      to->both_count = g.both_count;
+      for (size_t i = 0; i < g.both_count; i++) {
+        rec.stretches[k++] = g.both[i];
+      }
+    }
+  }
+  rec.runs[0] = (GLAY_GapRun){1, (unsigned)GLAY_GAP_BEFORE | GLAY_GAP_AFTER}; /* every stacking gap's */
+  rec.out->stacking = stacking;
+  for (size_t t = 0; t < tracks; t++) {
+    const GLAY_GapSpan along = {t ? gutters[t - 1].end : extent.start, t < grid_gaps ? gutters[t].start : extent.end};
+    const size_t here = first[t + 1] - first[t];
+    for (size_t k = 1; k < here; k++) {
+      GLAY_Gap * to = &rec.gaps[s][base[t] + k - 1];
+      const GLAY_Unit at = entries[first[t] + k].at;
+      bool clamped = false;
+      set_gap(to, s, (GLAY_GapSpan){glay_unit_sub(at, gap, &clamped), at}, along);
+      to->number = k - 1;
+      to->among = here - 1;
+      to->runs = rec.runs;
+      to->run_count = 1;
+      if (t) {
+        to->before = (GLAY_GapJunction){gutters[t - 1].start, along.start, t - 1};
+      }
+      if (t < grid_gaps) {
+        to->after = (GLAY_GapJunction){along.end, gutters[t].end, t};
+      }
+    }
+  }
+  *out = rec.out;
+  r = GLAY_OK;
+  goto done;
+oom:
+  gaps_fail(error, r, "Out of memory recording a container's gaps", NULL);
+done:
+  a->free_fn(a->ctx, entries);
+  a->free_fn(a->ctx, first);
+  a->free_fn(a->ctx, base);
+  a->free_fn(a->ctx, met);
+  a->free_fn(a->ctx, scratch);
+  return r;
 }
 
 /* ---- columns ---- */
@@ -333,7 +660,7 @@ GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_ColumnRow * 
       runs += differs(rows + i, n, k) ? n : 0;
     }
   }
-  if ((r = record_make(a, GLAY_GAPS_MULTICOL, gaps, under, junctions, (size_t)runs, &rec, error)) != GLAY_OK) {
+  if ((r = record_make(a, GLAY_GAPS_MULTICOL, gaps, under, junctions, (size_t)runs, 0, &rec, error)) != GLAY_OK) {
     return r;
   }
   GLAY_GapJunction * met = rec.junctions, * crossed = NULL;
@@ -441,7 +768,7 @@ GLAY_Result glay__gaps_flex(const GLAY_Allocator * a, const GLAY_GapLine * lines
     return gaps_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
   }
   if ((r = record_make(a, GLAY_GAPS_FLEX, item == 0 ? item_gaps : line_gaps, item == 0 ? line_gaps : item_gaps,
-           line_gaps ? 2 * item_gaps : 0, item_gaps + line_gaps, &rec, error)) != GLAY_OK) {
+           line_gaps ? 2 * item_gaps : 0, item_gaps + line_gaps, 0, &rec, error)) != GLAY_OK) {
     a->free_fn(a->ctx, met);
     return r;
   }

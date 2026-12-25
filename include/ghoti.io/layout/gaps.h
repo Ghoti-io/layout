@@ -49,7 +49,10 @@ typedef enum GLAY_GapAxis {
 typedef enum GLAY_GapContainer {
   GLAY_GAPS_FLEX = 1,
   GLAY_GAPS_GRID,
-  GLAY_GAPS_MULTICOL ///< One column gap between each two columns that are there, those that overflow too, and a row gap between rows that wrap.
+  GLAY_GAPS_MULTICOL, ///< One column gap between each two columns that are there, those that overflow too, and a row gap between rows that wrap.
+  /** A grid lanes container. In its grid axis, a gap between each two tracks, as a grid's; in its stacking axis
+      (::GLAY_FragmentGaps::stacking), a gap of its own in each track before each item but the first there. */
+  GLAY_GAPS_LANES
 } GLAY_GapContainer;
 
 /** @brief ::GLAY_GapJunction::crossing where no one gap crosses. */
@@ -82,6 +85,11 @@ typedef struct GLAY_GapRun {
   unsigned flags; ///< ::GLAY_GapFlag bits. Always 0 in a flex container, whose items never cross a gap.
 } GLAY_GapRun;
 
+/** @brief A stretch along a gap, from the fragment's border-box start edge in that axis. */
+typedef struct GLAY_GapStretch {
+  GLAY_Unit start, end;
+} GLAY_GapStretch;
+
 /**
  * @brief One gap.
  *
@@ -100,6 +108,15 @@ typedef struct GLAY_Gap {
   /** Which of the whole container's gaps of its axis it is, from 0. A fragment of a container that breaks has some of
       them, and one that a break falls in is in none, but keeps its place in the rules' lists of values. */
   size_t number;
+  /** Among how many gaps `number` counts, for a repeater that fills a list of values; 0 is the container's
+      ::GLAY_FragmentGaps::total of the axis. The gaps of one track in a grid lanes container's stacking axis are
+      a list of their own. */
+  size_t among;
+  /** In the grid axis of a grid lanes container, where items are on both sides of the gap, which a segment's flags
+      cannot say: the items of the tracks beside it lie at their own places along it. The stretches are in order and
+      apart, and a gutter of the stacking axis between two items does not part them. NULL and 0 in every other gap. */
+  const GLAY_GapStretch * both;
+  size_t both_count;
 } GLAY_Gap;
 
 /** @brief A container's gaps. Everything it points to is the fragment's. */
@@ -113,6 +130,8 @@ typedef struct GLAY_FragmentGaps {
       fills a list of values (`repeat(auto, ...)`) is measured by. `count`, but in a fragment of a container that breaks: that of a
       multi-column container counts the row gaps up to its own end, for its rows are not known before they are laid out. */
   size_t total[2];
+  /** Of ::GLAY_GAPS_LANES, the axis of the gaps within the tracks, which items part; 0 in every other container. */
+  GLAY_GapAxis stacking;
 } GLAY_FragmentGaps;
 
 /**

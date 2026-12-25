@@ -91,6 +91,7 @@ typedef struct GridItem {
   int64_t lane_at, lane_size;  /* where its margin box starts there, and its outer size, not below zero */
   int64_t lane_free;           /* the gap after it, which self-alignment in the stacking axis has */
   bool lane_fill;              /* and whether it is stretched over that */
+  GLAY_Unit lane_box[2];       /* its border box's inline and block sizes, in the container's flow */
 } GridItem;
 
 /* Where a run is: grid sizing's steps (CSS Grid 2, 12.1), each a pass over the items, then their layout. */
@@ -161,6 +162,7 @@ struct GLAY_Grid {
   int64_t lane_gap;      /* the gap in the stacking axis */
   int64_t tolerance;     /* `fit-tolerance`, INT64_MAX where it is infinite */
   int64_t lane_extent;   /* the stacking range */
+  GLAY_Unit lane_from, lane_to; /* what the gaps of the grid axis cover in the stacking axis, in the content box */
   bool refilling;        /* the items stretched over the gap after them are being laid out again */
   /* An automatic repetition of tracks with no definite size (#intrinsic-auto-repeat) is counted in two more runs: the grid
      axis is sized with the list repeated `probe_repeats` times and every item `auto`, and then again with what that gave. */
@@ -206,6 +208,12 @@ GLAY_Result glay__grid_lanes_measure(GLAY_Grid * g, GLAY_ModeStep * step, const 
     GLAY_Unit * out, GLAY_Error * error);
 /** Every item placed: the gap after each, and whether there is one to lay out again, stretched over it. */
 bool glay__grid_lanes_gaps(GLAY_Grid * g);
+/** The record of its gaps (gaps.h), in the border box its content box starts at `origin` of: `live[t]` says how many
+    tracks of the grid axis before `t` hold their place, of which there are `tracks`, `gutters` between them over
+    `extent`. */
+GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_Unit origin[2],
+    const uint32_t * live, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent, uint64_t limit,
+    GLAY_FragmentGaps ** out, GLAY_Error * error);
 /** The item the container's first (or `last`) baseline is taken from where the lanes are columns (#grid-lanes-baseline-
     alignment); `(size_t)-1` with no item. */
 size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last);
