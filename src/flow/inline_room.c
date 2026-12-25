@@ -333,6 +333,7 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
   fo.max_segments = room->floats && room->floats->io->wrap ? GLAYINLINE_SEGMENTS_MAX : 0;
   fo.top = top;
   fo.policy = GLAYINLINE_FLOW_PROGRESS;
+  fo.balance_heights = true; /* (CSS balances lines of any heights: this flow may be asked for a box twice.) */
   if (room->stop) {
     room->stop->base = room->stop->fits = 0;
     room->stop->fits_end = top;

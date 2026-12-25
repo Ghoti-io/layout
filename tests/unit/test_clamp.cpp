@@ -28,6 +28,7 @@
 
 extern "C" {
 #include "../../src/flow/inline_internal.h"
+#include <ghoti.io/layout/paint_text.h>
 }
 
 #include <algorithm>
@@ -718,6 +719,116 @@ TEST(Clamp, EllipsisOrderedApartFromTheTextBeforeIt) {
   ASSERT_GE(a.f.size(), 2u);
   EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 50);
   EXPECT_DOUBLE_EQ(content_end(a.f[0]), 50);
+}
+
+// css-overflow-4: a line all of whose content the block ellipsis displaced "is considered to contain a strut styled
+// according to the root inline box. However, it does not have struts corresponding to any other open inline boxes": the
+// first line is the ellipsis before a forced break inside a span of three times the size.
+TEST(Clamp, ALineTheEllipsisHasAloneHasTheRootStrutOnly) {
+  Page p("<div id=a><span style=\"font-size:30px;line-height:30px\"><br>bbbb</span></div>", kBase + "#a{width:100px;line-clamp:1}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  EXPECT_DOUBLE_EQ(H(a.f[0]), 10);
+  EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 10);
+}
+
+// The ellipsis's isolate "inherits 'direction' from the bidi paragraph", which `unicode-bidi: plaintext` gives each
+// paragraph from its text: after Hebrew in a left-to-right block, "x." is right-to-left, its period on the left.
+TEST(Clamp, EllipsisTakesTheBidiParagraphsDirection) {
+  Page p("<div id=a>\u05d0\u05d1<br>cc</div>", kBase + "#a{width:200px;unicode-bidi:plaintext;line-clamp:1 'x.'}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  const char * text = nullptr;
+  size_t ms = 0, me = 0;
+  const GLAYINLINE_Line * line = glay__inline_fragment_line(a.f[0], &text, nullptr);
+  ASSERT_NE(line, nullptr);
+  ASSERT_TRUE(glay__inline_fragment_mark(a.f[0], &ms, &me));
+  double x = -1, period = -1;
+  for (size_t k = 0; k < line->run_count; k++) {
+    if (line->runs[k].start == ms) x = line->runs[k].pos;
+    if (line->runs[k].start == ms + 1) period = line->runs[k].pos;
+  }
+  ASSERT_GE(x, 0);
+  ASSERT_GE(period, 0);
+  EXPECT_LT(period, x);
+}
+
+// The room the ellipsis needs counts what ends the line with it: the end padding a box repeats on every fragment
+// (`box-decoration-break: clone`) takes 20px of the 60, so "bb" goes though "aa bb" and the ellipsis alone would fit:
+// "aa", its padding, then the ellipsis.
+TEST(Clamp, EllipsisCutCountsAClonedBoxsEndPadding) {
+  Page p("<div id=a><span style=\"box-decoration-break:clone;padding-right:20px\">aa bb<br>cc</span></div>",
+      kBase + "#a{width:60px;line-clamp:1;white-space:nowrap}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 2u);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 40);
+}
+
+// The ellipsis is "subject to" `hanging-punctuation`, and its line is the last one shown, so under `last` a closing
+// quote at its end hangs: aligned right, the ellipsis starts further right by the quote.
+TEST(Clamp, ClosingQuoteOfTheEllipsisHangsAsOnTheLastLine) {
+  double start[2] = {0, 0};
+  for (int hang = 0; hang < 2; hang++) {
+    Page p("<div id=a>aa<br>bb</div>", kBase + "#a{width:100px;text-align:right;line-clamp:1 'x\u201d';hanging-punctuation:"
+        + (hang ? "last" : "none") + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    Lines a = lines_of(l.find(p.el("#a")));
+    ASSERT_GE(a.f.size(), 2u);
+    start[hang] = ellipsis_of(a.f[0]).start;
+  }
+  EXPECT_GT(start[1], start[0]);
+}
+
+// What the lines were broken to fit does not overflow them: ten characters of a fractional advance in a box of their exact width are
+// within a 64th of a pixel of the box layout floors it to, and `text-overflow` marks nothing.
+TEST(Clamp, TextThatFitsItsLineByAFractionIsNotTextOverflow) {
+  Page p("<div id=a>0123456789</div>",
+      kBase + "#a{font:12.041015625px/12px Ahem;width:120.41015625px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_EQ(a.f.size(), 1u);
+  GLAY_TextOverflow o = {};
+  EXPECT_FALSE(glay_text_overflow(a.f[0], &o) && o.high.marked);
+}
+
+// `text-wrap: balance` balances lines of differing heights too: greedy lines of 90, 70 and 20px here, three of 60px
+// balanced, though "4" then brings its height to the second line.
+TEST(Clamp, BalanceMovesATallerBoxToAnotherLine) {
+  Page p("<div id=a>1 2 <span>3</span> <span>4</span> 5 6 7 8 <span>9</span></div>",
+      kBase + "#a{width:91px;text-wrap:balance} span{font-size:20px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_EQ(a.f.size(), 3u);
+  for (const GLAY_Fragment * line : a.f) {
+    EXPECT_DOUBLE_EQ(content_end(line), 60);
+  }
+}
+
+// A `textarea` keeps its own lines: `line-clamp` on it clamps nothing, in both pinned browsers.
+TEST(Clamp, ATextareaIsNoLineClampContainer) {
+  Page p("<textarea id=t>aa\nbb\ncc</textarea>",
+      kBase + "#t{display:block;width:100px;margin:0;padding:0;border:0;font:10px/10px Ahem;white-space:pre-wrap;line-clamp:1}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * t = l.find(p.el("#t"));
+  ASSERT_NE(t, nullptr);
+  EXPECT_DOUBLE_EQ(H(t), 30);
 }
 
 // "Text alignment and justification occurs after placement, and measures the inserted block overflow ellipsis together
@@ -1888,16 +1999,4 @@ TEST(Clamp, TheEllipsisLineStaysBesideAFloatItFitsBeside) {
   EXPECT_DOUBLE_EQ(top("#a"), 10);
   EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
   EXPECT_DOUBLE_EQ(top("#b"), 25);
-}
-
-// A `textarea` keeps its own lines: `line-clamp` on it clamps nothing, in both pinned browsers.
-TEST(Clamp, ATextareaIsNoLineClampContainer) {
-  Page p("<textarea id=t>aa\nbb\ncc</textarea>",
-      kBase + "#t{display:block;width:100px;margin:0;padding:0;border:0;font:10px/10px Ahem;white-space:pre-wrap;line-clamp:1}");
-  Context cx(p);
-  Laid l;
-  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
-  const GLAY_Fragment * t = l.find(p.el("#t"));
-  ASSERT_NE(t, nullptr);
-  EXPECT_DOUBLE_EQ(H(t), 30);
 }
