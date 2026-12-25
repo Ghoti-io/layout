@@ -6993,8 +6993,9 @@ lanes, its last the lowest among those placed last. No item takes part in
 baseline alignment in the stacking axis.
 In row lanes an item's width is found before it has a row, so one whose width
 follows its rows, a subgrid of them or a box with a ratio, is measured again in
-the row it is given. That is not done for the items inside such a subgrid when it
-is itself lanes and is measured for its width.
+the row it is given, for the container's own width too where those rows have
+definite heights. It is not where a row's height follows its items, nor for an
+orthogonal item.
 
 Along row lanes the items of one row align their baselines, as a grid's. Along
 column lanes those of one lane share the baseline along that axis, each group at
