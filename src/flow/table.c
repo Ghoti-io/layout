@@ -2948,7 +2948,7 @@ static bool row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gri
   const GLAY_Unit room = glay_unit_max_of(glay_unit_sub(limit(l, y), b->top, &l->clamped), glay_unit_zero());
   GLAY_BreakAppeal appeal = GLAY_BREAK_APPEAL_PERFECT;
   bool avoid = avoids(props, step, boxes->rows[y]) || avoids(props, step, boxes->groups[boxes->group_of_row[y]]);
-  GLAY_Unit most = glay_unit_zero();
+  GLAY_Unit most = glay_unit_zero(), least = glay_unit_from_raw(GLAY_UNIT_MAX_RAW, NULL); /* (of those that go on: how far down the shortest reaches) */
   b->goes_on = false;
   for (size_t k = 0; k < b->list_count; k++) {
     const size_t cell = b->list[k];
@@ -2961,6 +2961,7 @@ static bool row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gri
     avoid = avoid || avoids(props, step, boxes->cells[cell]);
     if (t && !glay_break_token_ended(t)) {
       b->goes_on = true;
+      least = glay_unit_min_of(least, glay_unit_sub(glay_unit_add(cell_top(l, cell), tall_of(l, cell), &l->clamped), b->top, &l->clamped));
       if (glay_break_token_cause(t) == GLAY_BREAK_CAUSE_FORCED) {
         b->wish = glay_break_token_wish(t);
       }
@@ -2969,7 +2970,11 @@ static bool row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gri
   }
   /* What no break divides may overflow the fragmentainer in a cell, and be all of the row's height or more: it is done then. */
   b->goes_on = b->goes_on || glay_unit_cmp(b->rest, glay_unit_max_of(room, most)) > 0;
-  b->tall = b->goes_on ? room : glay_unit_max_of(most, b->rest);
+  /* What overflows the fragmentainer undivided is in the row's height there all the same, and is that much of the height it was to
+     have: Chromium, where Firefox does not divide such a row, and the text says nothing of it (css-break-3 4.4). Where a shorter
+     cell goes on, it is the room that is done, and that cell has all the rest of its content (Chromium too). */
+  const GLAY_Unit done = glay_unit_cmp(least, most) < 0 ? room : glay_unit_max_of(most, room);
+  b->tall = b->goes_on ? done : glay_unit_max_of(most, b->rest);
   if (b->stage == STAGE_ROW) {
     b->stage = STAGE_STRETCH;
     l->cell = 0;

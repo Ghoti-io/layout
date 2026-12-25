@@ -788,6 +788,31 @@ TEST(TableBreak, OtherWidthsLater) {
   EXPECT_LT(work(400, true) - work(200, true), (work(200, true) - work(100, true)) * 23 / 10);
 }
 
+// What overflows the fragmentainer undivided from a cell is in the height of its row and table there, and is that much of the height
+// they were to have (Chromium; Firefox does not divide such a row). Two boxes of 100px in columns 60px high.
+TEST(TableBreak, UndividedContentTallerThanTheFragmentainer) {
+  const std::string two = "<div id=a style='contain:size;height:100px'></div><div id=b style='contain:size;height:100px'></div>";
+  for (const char * height : {"", "height:200px"}) {
+    Flow f("<table id=tab style='" + std::string(height) + "'><tr id=r1><td id=c1>" + two + "</td></tr></table>", kTables);
+    Rooms in;
+    in.high = [](size_t) { return 60 * 64; };
+    const Broken b = lay(f, in);
+    ASSERT_EQ(b.result, GLAY_OK) << b.field;
+    const char * const want = "tab 0:0+100 1:0+100 | r1 0:0+100 1:0+100 | c1 0:0+100 1:0+100 | a 0:0+100 | b 1:0+100";
+    EXPECT_EQ(places_of(f, b, want), want) << height;
+  }
+}
+
+// But where another cell of the row has content that goes on, the room is what is done of the row, and that cell has the rest of
+// its content after it (Chromium): 150px undivided beside 200px that lines divide, in columns 100px high.
+TEST(TableBreak, UndividedContentBesideACellThatGoesOn) {
+  Flow f(table("<tr id=r1><td id=c1><div id=a style='contain:size;height:150px'></div></td><td id=c2>" + lines(20) + "</td></tr>"), kTables);
+  const Broken b = lay(f);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  const char * const want = "r1 0:0+100 1:0+100";
+  EXPECT_EQ(places_of(f, b, want), want);
+}
+
 // The fragments of a table, a group, a row and a cell say which of their box's they are, and add up to its size.
 TEST(TableBreak, ThePartsAddUp) {
   Flow f(mono(50) + table(group(1, line_row(1, 2) + line_row(2, 22) + line_row(3, 2))), kTables);
