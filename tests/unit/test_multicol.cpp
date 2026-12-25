@@ -3336,6 +3336,33 @@ TEST(Multicol, WhatIsInTheColumnsIsAlignedAndTrimmed) {
   }
 }
 
+// A positioned box whose containing block is a table row or a row group that columns divide: the row's pieces end to end, as
+// Chromium has it (Firefox does not divide such a table).
+TEST(Multicol, APositionedBoxContainedByADividedRowOrRowGroup) {
+  const auto table = [](const std::string & rows) {
+    return "<div class=m style='columns:5;width:500px;height:100px'><table style='border-spacing:0;width:100px'>" + rows + "</table></div>";
+  };
+  const auto box = [](const std::string & style) { return "<div id=f style='position:absolute;width:20px;" + style + "'></div>"; };
+  const auto row = [](const std::string & inner, const std::string & style = "position:relative") {
+    return "<tr style='" + style + "'><td style='padding:0;vertical-align:top'>" + inner + "</td></tr>";
+  };
+  const auto group = [](const std::string & rows) { return "<tbody style='position:relative'>" + rows + "</tbody>"; };
+  const struct {
+    std::string body;
+    const char * f;
+  } rows[] = {
+      {table(row(box("top:0;bottom:0") + high(250))), "0,0 20x100 100,0 20x100 200,0 20x50"},
+      {table(row(box("top:120px;height:50px") + high(250))), "100,20 20x50"},
+      {table(row(box("bottom:0;height:50px") + high(250))), "200,0 20x50"},
+      {table(row(high(50), "") + row(box("top:80px;height:50px") + high(150)) + row(high(30), "")), "100,30 20x50"},
+      {table(group(row(box("top:120px;height:50px") + high(80), "") + row(high(80), "") + row(high(80), ""))), "100,20 20x50"},
+      {table(group(row(high(80), "") + row(box("top:0;bottom:0") + high(80), "") + row(high(80), ""))), "0,0 20x100 100,0 20x100 200,0 20x40"},
+  };
+  for (const auto & k : rows) {
+    EXPECT_EQ(places(k.body, "f"), k.f) << k.body;
+  }
+}
+
 TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
   struct Case {
     const char * style, * inner, * want;
@@ -3344,8 +3371,6 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
       {"columns:2", "<div style='column-span:2'>X</div>", "a column-span of some of the columns (7.M5)"},
       {"columns:2;height:20px", "<ruby>X<rt><b style='display:inline-block'>X<i style='position:absolute'>X</i></b></rt></ruby><br>X<br>X<br>X",
           "a positioned box in a ruby annotation that breaks (7.B4b)"},
-      {"columns:2;height:100px", "<div style='position:relative'><div style='display:grid;align-items:end;grid-template-rows:80px 80px'><div style='position:absolute;height:50px;width:5px'></div></div></div>",
-          "a positioned box that is aligned in a flex or grid container that breaks (7.B4n)"},
   };
   for (const Case & k : rows) {
     const Page p(cols(k.style, k.inner), kBase);

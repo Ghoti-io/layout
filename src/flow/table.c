@@ -1580,7 +1580,7 @@ static GLAY_Result break_refuse(GridLocal * l, const GLAY_Box * box, const GLAY_
   l->brk.reach = glay_unit_max_of(l->brk.reach, glay_unit_max_of(top, low));
   return p->divided || glay_unit_cmp(top, l->brk.left) >= 0 ||
           (glay_unit_cmp(low, l->brk.left) > 0 && (pages || !glay__break_never(l->solve.props, &l->columns.flow, pages, box)))
-      ? refuse(l, box, "a positioned box in a table row that breaks", "7.B4b", error) : GLAY_OK;
+      ? refuse(l, box, "a positioned box in a table row that breaks", "7.B4e", error) : GLAY_OK;
 }
 
 static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutResult * res, GLAY_Error * error) {
@@ -1751,7 +1751,9 @@ static GLAY_Result contain(const GLAY_BlockModeData * data, GLAY_ModeStep * step
     }
     l->lines.settled = true;
   }
-  if (!p->oof.count || glay_box_anonymous(box)) {
+  /* Where a break may divide the table, what a row or a row group contains by its position waits for all of its pieces: the wrapper has them. */
+  if (!p->oof.count || glay_box_anonymous(box) ||
+      (glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_NONE && glay__table_part_contains(data->props, box))) {
     l->lines.settled = false;
     return GLAY_OK;
   }

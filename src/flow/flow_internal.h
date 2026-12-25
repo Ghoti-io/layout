@@ -1474,6 +1474,10 @@ GLAY_Result glay__oof_outputs(const GLAY_Allocator * a, const GLAY_OofList * lis
     non-replaced inline box, which those that apply to transformable elements alone do not. */
 void glay__oof_contains(const GLAY_FlowProps * props, const GLAY_Box * box, bool inline_box, bool * absolute, bool * fixed);
 
+/** Whether `box` is a row, or a row group that is not the header or the footer, that contains by `position: relative` alone and makes no layer of its own.
+    Where breaks may divide its table, the table's wrapper places what such a one contains, as what an inline box contains. */
+bool glay__table_part_contains(const GLAY_FlowProps * props, const GLAY_Box * box);
+
 typedef GLAY_Result (*GLAY_OofRefuseFn)(void * user, const GLAY_Box * box, const char * feature, const char * step,
     GLAY_Error * error);
 typedef void (*GLAY_OofAbsorbFn)(void * user, const GLAY_Dependencies * deps);

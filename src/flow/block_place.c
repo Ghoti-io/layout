@@ -1115,13 +1115,51 @@ static bool inline_contains(const GLAY_FlowProps * props, const GLAY_Box * box, 
   return fixed_box ? fixed : absolute;
 }
 
+bool glay__table_part_contains(const GLAY_FlowProps * props, const GLAY_Box * box) {
+  const GLAY_TableBoxPart part = glay__box_table(box)->part;
+  bool absolute, fixed;
+  if ((part != GLAY_TABLE_BOX_ROW && part != GLAY_TABLE_BOX_ROW_GROUP) || glay_box_anonymous(box)) {
+    return false;
+  }
+  const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
+  if (glay__position(props, style) != GLAY_POSITION_RELATIVE || !glay__is_keyword(gmark_css_computed_root(style, props->z_index), "auto")) {
+    return false;
+  }
+  glay__oof_contains(props, box, false, &absolute, &fixed);
+  if (!absolute || fixed) {
+    return false;
+  }
+  const GLAY_Box * group = part == GLAY_TABLE_BOX_ROW ? glay_box_parent(box) : NULL;
+  if (group && glay__box_table(group)->part != GLAY_TABLE_BOX_GRID) {
+    if (glay__box_table(group)->part != GLAY_TABLE_BOX_ROW_GROUP) {
+      return false; /* a header's or a footer's row, which pages repeat */
+    }
+    if (!glay_box_anonymous(group)) {
+      glay__oof_contains(props, group, false, &absolute, &fixed);
+      return !fixed;
+    }
+  }
+  return true;
+}
+
+/* Whether `box`, in the table wrapper of `data`, is a part of the grid that the parts above are looked for in. */
+static bool table_inner(const GLAY_BlockModeData * data, const GLAY_Box * box) {
+  const GLAY_TableBoxPart part = data->wrapper && box ? glay__box_table(box)->part : GLAY_TABLE_BOX_NONE;
+  return part == GLAY_TABLE_BOX_GRID || part == GLAY_TABLE_BOX_ROW_GROUP || part == GLAY_TABLE_BOX_HEADER_GROUP ||
+      part == GLAY_TABLE_BOX_FOOTER_GROUP || part == GLAY_TABLE_BOX_ROW;
+}
+
 /* The inline box that is the containing block of out-of-flow box `box`, below block container `owner`: the nearest
-   inline box it is in that makes one, the inline boxes a block it is in was split out of among them. NULL none. */
+   inline box it is in that makes one, the inline boxes a block it is in was split out of among them. In a table's wrapper it may be a row or a row group instead
+   (glay__table_part_contains()). NULL none. */
 static const GLAY_Box * inline_cb_of(const GLAY_BlockModeData * data, const GLAY_Box * box, const GLAY_Box * owner,
     bool fixed_box) {
   for (const GLAY_Box * a = box; a && a != owner; a = glay_box_parent(a)) {
     if (a != box && !glay_box_anonymous(a) && glay_box_mode(a) == &data->inl->inline_mode &&
         inline_contains(data->props, a, fixed_box)) {
+      return a;
+    }
+    if (a != box && data->wrapper && !fixed_box && glay__table_part_contains(data->props, a)) {
       return a;
     }
     for (const GLAY_Box * x = glay__box_split_in(a); x && x != owner; x = glay_box_parent(x)) {
@@ -1270,7 +1308,7 @@ static GLAY_Result inline_cb_in(const GLAY_Allocator * a, InlineCBStack * s, Inl
       inline_cb_piece(cb, in->f, child.x, child.y, glay_fragment_size_in(c, flow), clamped);
       cb->shown = cb->shown || !child.suppressed;
     }
-    else if (!box || glay_box_anonymous(box) || glay_box_mode(box) == &data->inl->inline_mode) {
+    else if (!box || glay_box_anonymous(box) || glay_box_mode(box) == &data->inl->inline_mode || table_inner(data, box)) {
       ok = inline_cb_push(a, s, child); /* (`in` may move) */
     }
   }
@@ -1310,7 +1348,7 @@ static const GLAY_Box * next_in(const GLAY_Box * box, const GLAY_Box * top, bool
 
 bool glay__inline_boxes_contain(const BlockLocal * l) {
   const GLAY_BlockModeData * data = l->data;
-  if (!data->inl || (data->anonymous && !data->columns)) {
+  if (!data->inl || (data->anonymous && !data->columns && !data->wrapper)) {
     return false;
   }
   for (const GLAY_Box * k = glay_box_first_child(l->box); k;) {
@@ -1327,7 +1365,15 @@ bool glay__inline_boxes_contain(const BlockLocal * l) {
       k = next_in(k, l->box, false);
       continue;
     }
-    k = next_in(k, l->box, holds || is_inline);
+    if (table_inner(data, k) && glay__table_part_contains(data->props, k)) {
+      for (const GLAY_Box * in = glay_box_first_child(k); in; in = next_in(in, k, true)) {
+        if (glay__box_abspos(in)) {
+          return true;
+        }
+      }
+    }
+    /* (A cell contains its own, or passes them to its row, which the lines above look in.) */
+    k = next_in(k, l->box, holds || is_inline || (table_inner(data, k) && glay__box_table(k)->part != GLAY_TABLE_BOX_ROW));
   }
   return false;
 }
@@ -1376,7 +1422,7 @@ GLAY_Result glay__inline_pieces_note(BlockLocal * l, GLAY_InlinePieces * before,
   for (size_t k = 0; ok && l->brk.inline_oofs && k < glay__fragment_builder_child_count(l->builder); k++) {
     GLAY_LogicalOffset from;
     const GLAY_Fragment * line = glay__fragment_builder_child(l->builder, k, &from);
-    if (glay_fragment_box(line) && !glay_box_anonymous(glay_fragment_box(line))) {
+    if (glay_fragment_box(line) && !glay_box_anonymous(glay_fragment_box(line)) && !table_inner(data, glay_fragment_box(line))) {
       continue;
     }
     ok = inline_cb_push(a, &s, (InlineCBAt){line, from.inline_offset, glay_unit_add(from.block_offset, up, &l->clamped),
@@ -1394,7 +1440,9 @@ GLAY_Result glay__inline_pieces_note(BlockLocal * l, GLAY_InlinePieces * before,
       const bool holds = !box || glay_box_anonymous(box), is_inline = !holds && glay_box_mode(box) == &data->inl->inline_mode;
       const InlineCBAt child = {c, glay_unit_add(in->x, at.inline_offset, &l->clamped), glay_unit_add(in->y, at.block_offset, &l->clamped),
           in->suppressed || glay_fragment_child_suppressed(in->f, i), 0};
-      if (is_inline && (inline_contains(data->props, box, false) || inline_contains(data->props, box, true))) {
+      const bool part = table_inner(data, box);
+      if ((is_inline && (inline_contains(data->props, box, false) || inline_contains(data->props, box, true))) ||
+          (part && glay__table_part_contains(data->props, box))) {
         if (!p && (p = (GLAY_InlinePieces *)a->calloc_fn(a->ctx, 1, sizeof *p))) {
           gcu_atomic_size_init(&p->refs, 1);
           p->allocator = a;
@@ -1406,7 +1454,7 @@ GLAY_Result glay__inline_pieces_note(BlockLocal * l, GLAY_InlinePieces * before,
         inline_cb_piece(cb, in->f, child.x, child.y, glay_fragment_size_in(c, &l->flow), &l->clamped);
         cb->shown = cb->shown || !child.suppressed;
       }
-      if (holds || is_inline) {
+      if (holds || is_inline || part) {
         ok = inline_cb_push(a, &s, child); /* (`in` may move) */
       }
     }
@@ -1449,7 +1497,7 @@ static void pieces_begin(BlockLocal * l, InlineCB * cb) {
 static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Box * owner, BlockLocal * l, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
   InlineCBStack stack = {NULL, 0, 0};
-  for (size_t i = 0; r == GLAY_OK && data->inl && (!data->anonymous || data->columns) && i < l->oof.count; i++) {
+  for (size_t i = 0; r == GLAY_OK && data->inl && (!data->anonymous || data->columns || data->wrapper) && i < l->oof.count; i++) {
     GLAY_Oof * e = &l->oof.items[i];
     const GLAY_Box * inline_box;
     const GMARK_CSS_Computed_Style * style;
@@ -1478,7 +1526,7 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
       GLAY_LogicalOffset at;
       const GLAY_Fragment * c = glay__fragment_builder_child(l->builder, k, &at);
       const GLAY_Box * box = glay_fragment_box(c);
-      if (r == GLAY_OK && (!box || glay_box_anonymous(box))) {
+      if (r == GLAY_OK && (!box || glay_box_anonymous(box) || table_inner(data, box))) {
         r = inline_cb_in(l->allocator, &stack, &cb, data, c, &l->flow, at.inline_offset, at.block_offset,
             glay__fragment_builder_child_suppressed(l->builder, k), &l->clamped, error);
       }
@@ -1498,8 +1546,12 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
       cb.block_end = glay_unit_add(cb.block_start, e->rect.size.block_size, &l->clamped);
       cb.shown = true;
     }
-    if ((r = glay__read_padding_border(data->props, style, &l->flow, l->content_inline, &padding, &border, &l->clamped,
-             error)) != GLAY_OK) {
+    /* A row and a row group have no padding, and their borders are no part of them: all of it is the containing block. */
+    const bool in_table = glay__box_table(inline_box)->part != GLAY_TABLE_BOX_NONE;
+    memset(&padding, 0, sizeof padding);
+    memset(&border, 0, sizeof border);
+    if (!in_table && (r = glay__read_padding_border(data->props, style, &l->flow, l->content_inline, &padding, &border, &l->clamped,
+                          error)) != GLAY_OK) {
       break;
     }
     /* Its padding box: what CSS 2 §10.1 and both browsers take, where css-position-3 says content edges. */
@@ -1528,8 +1580,9 @@ static GLAY_Result oof_inline_cbs(const GLAY_BlockModeData * data, const GLAY_Bo
     if (l->brk.on) {
       const GLAY_InsetBasis basis = {&l->flow, l->content_inline, l->inset_block};
       GLAY_LogicalOffset moved = {glay_unit_zero(), glay_unit_zero()};
-      if ((r = glay__relative_chain(data->props, data->inl, inline_box, owner, &basis, glay__box_new_pass(inline_box), &moved, &l->clamped, error)) !=
-          GLAY_OK) {
+      /* (A row is where it was moved to in the table's fragments already.) */
+      if (!in_table && (r = glay__relative_chain(data->props, data->inl, inline_box, owner, &basis, glay__box_new_pass(inline_box), &moved,
+                            &l->clamped, error)) != GLAY_OK) {
         break;
       }
       e->cb_moved = moved;

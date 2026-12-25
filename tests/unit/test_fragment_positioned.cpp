@@ -861,7 +861,6 @@ TEST(FragmentPositioned, BeginWhereTheWholeOfTheirContainerHasThem) {
 // "If the absolutely positioned box is inside the fragmentation context, it sees the anchor box as unfragmented" (CSS Anchor Positioning 1).
 // What another slice builds is refused; `want` is that, or nothing.
 TEST(FragmentPositioned, WhatIsRefused) {
-  const char * const aligned = "a positioned box that is aligned in a flex or grid container that breaks 7.B4n";
   const Probe probes[] = {
       {"in the first column there is none before it",
        R"x(<div style="position:relative"><div style="position:absolute;top:-30px;width:9px;height:20px"></div><div class=m style="height:60px"></div></div>)x", ""},
@@ -872,7 +871,7 @@ TEST(FragmentPositioned, WhatIsRefused) {
       {"at the end of a grid, contained by a box around it",
        R"x(<div style="position:relative"><div style="display:grid;grid-template-rows:80px 80px;align-items:end"><div style="position:absolute;width:9px;h)x"
            R"x(eight:20px"></div></div></div>)x",
-       aligned},
+       ""},
       {"at the start of one",
        R"x(<div style="position:relative"><div style="display:grid;grid-template-rows:80px 80px"><div style="position:absolute;width:9px;height:20px"></di)x"
            R"x(v></div></div>)x",
