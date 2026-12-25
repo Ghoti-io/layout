@@ -7014,7 +7014,9 @@ could take them to (css-grid-3, #track-sizing-subgrid), and inherits no line
 names; so does an item with no definite place in a grid lanes subgrid, in every
 track the subgrid spans. What the subgrid's own margins, borders and padding take
 is asked in every track too, also one that the edge cannot reach: Chromium and
-web-platform-tests read "the largest contribution of each edge" so. A grid lanes container never subgrids its stacking
+web-platform-tests read "the largest contribution of each edge" so. An item
+under such a subgrid, one that is itself in a grid lanes subgrid, takes what both
+edges of that one do wherever it goes, for the same reason. A grid lanes container never subgrids its stacking
 axis: its track list there is ignored like any other. Nor does a grid subgrid it:
 `subgrid` in that axis is as `none` (Chromium; the text's "acts as a stacking
 axis" says nothing a grid can do, csswg-drafts 13529).

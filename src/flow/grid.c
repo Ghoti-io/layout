@@ -844,6 +844,12 @@ static GLAY_Result answer_parent(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY
     }
     if (g->lanes && g->items[i].lane_auto) {
       const size_t own = n - from;
+      /* What such a subgrid holds may go to every track (CSS Grid 3, #track-sizing-subgrid: "the largest
+         margin/border/padding contribution of each edge at which it could hypothetically be placed"), so it takes what both
+         of these edges do, as Chromium and web-platform-tests have it. */
+      for (size_t k = 0; g->items[i].sub[x] && k < own; k++) {
+        all[from + k].both = !all[from + k].edges;
+      }
       for (uint32_t t = 1; t < tracks; t++) {
         for (size_t k = 0; k < own; k++) {
           GLAY_SubgridAsk e = all[from + k];

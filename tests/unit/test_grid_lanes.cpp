@@ -340,6 +340,16 @@ TEST(GridLanes, ARowPushedOnDoesNotStretchWhatEndsBeforeIt) {
   EXPECT_EQ(f.pieces[f.p.el("#b")], 1);
 }
 
+// An item under a subgrid with no definite place, itself in a lanes subgrid, may go to any track, and takes what both
+// edges of each subgrid above it do: 60px of its own and 2 * (1 + 3 + 10) of the three.
+TEST(GridLanes, EdgesAboveASubgridWithNoDefinitePlace) {
+  const std::string sub = "<div style='display:grid-lanes;grid-template-columns:subgrid;";
+  check("grid-template-columns:auto auto auto;width:max-content",
+      sub + "grid-column:1/-1;padding:0 10px'>" + sub + "padding:0 3px'><div style='display:grid;grid-template-columns:subgrid;"
+      "grid-column:1/-1;padding:0 1px'><div style='width:60px;height:5px'></div></div></div></div>",
+      {{"g", 0, 0, 264, 5}});
+}
+
 // The gap of the stacking axis is between an item and the one before it in its lane, that of the grid axis between lanes.
 TEST(GridLanes, Gaps) {
   check("gap:7px 5px;grid-template-columns:repeat(3,50px)", items({30, 40, 50, 10, 10}),

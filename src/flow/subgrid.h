@@ -140,6 +140,7 @@ typedef struct GLAY_SubgridAsk {
   uint32_t start, span;
   uint8_t group;
   uint8_t edges;
+  bool both;       ///< An item of a subgrid with no definite place in grid lanes: what both edges take is its own, wherever it goes.
   int64_t ask[4]; ///< Its minimum, min-content and max-content contributions, and what is left of an automatic minimum where the tracks give it none.
   int64_t base[4];
 } GLAY_SubgridAsk;

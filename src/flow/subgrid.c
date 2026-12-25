@@ -313,7 +313,10 @@ static int ask_cmp(const void * a, const void * b) {
   if (x->group != y->group) {
     return (int)x->group - (int)y->group;
   }
-  return (int)x->edges - (int)y->edges;
+  if (x->edges != y->edges) {
+    return (int)x->edges - (int)y->edges;
+  }
+  return (int)x->both - (int)y->both;
 }
 
 /* Sort by area and group, and keep the largest of each. */
@@ -346,12 +349,14 @@ GLAY_Result glay__subgrid_asks_create(const GLAY_Allocator * a, GLAY_SubgridAsk 
   for (size_t i = 0; i < count; i++) {
     GLAY_SubgridAsk * e = &asks[i];
     /* (the edge of a subgrid inside this one is not beside the gutter on its other side) */
-    const int64_t before = e->edges == 2 ? 0 : e->start ? half : lead,
-                  after = e->edges == 1 ? 0 : e->start + e->span < axis->span ? rest : tail;
+    const int64_t before = e->both ? lead + (e->start ? half : 0) : e->edges == 2 ? 0 : e->start ? half : lead,
+                  after = e->both ? tail + (e->start + e->span < axis->span ? rest : 0)
+                          : e->edges == 1 ? 0 : e->start + e->span < axis->span ? rest : tail;
     for (int k = 0; k < 4; k++) {
       e->base[k] += e->group == 1 ? before : e->group == 2 ? after : 0;
       e->ask[k] += e->group == 1 ? after : e->group == 2 ? before : before + after;
     }
+    e->both = false; /* (it is in what is asked now) */
   }
   count = merge(asks, count);
   weight += count + edges;
