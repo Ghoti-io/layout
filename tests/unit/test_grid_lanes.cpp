@@ -139,6 +139,10 @@ TEST(GridLanes, DensePacking) {
   check("grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",
       {{"c", 100, 0, 100, 20}, {"d", 100, 20, 100, 20}});
+  // An item with a definite place goes back too, in its own lanes: `d` under `c`, above where `b` ends lane 2.
+  check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
+                                              "<div id=c style='height:20px'></div><div id=d style='height:20px;grid-column:2'></div>",
+      {{"c", 100, 0, 100, 20}, {"d", 100, 20, 100, 20}, {"g", 0, 0, 300, 90}});
 }
 
 // The gap of the stacking axis is between an item and the one before it in its lane, that of the grid axis between lanes.
@@ -324,6 +328,9 @@ TEST(GridLanes, SubgridInGridLanes) {
       {{"g", 0, 0, 210, 10}, {"a", 0, 0, 30, 10}, {"b", 70, 0, 70, 10}});
   check(style, "<div style='display:grid;grid-template-columns:subgrid;grid-column:2/4'>" + items,
       {{"g", 0, 0, 100, 10}, {"a", 0, 0, 30, 10}, {"b", 30, 0, 70, 10}});
+  // What the edges of an automatically placed subgrid take, every column gets: the first column its end too.
+  check(style, "<div style='display:grid;grid-template-columns:subgrid;grid-column:span 2;padding-left:50px'></div>",
+      {{"g", 0, 0, 150, 0}});
   // Lanes in lanes.
   check("grid-template-columns:50px 80px 100px",
       "<div style='display:grid-lanes;grid-template-columns:subgrid;grid-column:2/4'>"

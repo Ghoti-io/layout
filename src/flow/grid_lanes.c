@@ -298,12 +298,13 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, co
       if (it->sub[x]) {
         for (size_t k = 0; k < glay__grid_sub_asks(g, i, x); k++) {
           const GLAY_SubgridAsk e = glay__grid_sub_ask(g, i, x, k);
-          /* With no definite place, an item is asked for in every track the subgrid could take it to, wherever it lies in
-             the subgrid; the subgrid's own edges only where those could be. */
-          const uint32_t reach = e.edges ? e.start + e.span : e.span;
-          const uint32_t places = it->lane_auto ? (e.edges ? (tracks - it->lane_span) + 1 : tracks) : 1;
-          for (uint32_t t = 0; t < places && (it->lane_auto ? reach : e.start + e.span) + t <= tracks; t++) {
-            const uint32_t start = !it->lane_auto || e.edges ? e.start + t : t;
+          /* With no definite place, what a subgrid asks is asked in every track it could take it to, wherever it lies in the
+             subgrid, and so is what its own edges take: a track gets "the largest margin/border/padding contribution of each
+             edge" (#track-sizing-subgrid), also a track that an edge cannot reach, as Chromium and web-platform-tests have
+             it. */
+          const uint32_t reach = it->lane_auto ? e.span : e.start + e.span;
+          for (uint32_t t = 0; t < (it->lane_auto ? tracks : 1) && reach + t <= tracks; t++) {
+            const uint32_t start = it->lane_auto ? t : e.start;
             all[n++] = (GLAY_GridContribution){.start = start, .span = e.span,
                 .minimum = e.ask[0] + e.base[0], .min_content = e.ask[1] + e.base[1], .max_content = e.ask[2] + e.base[2],
                 .floor = e.ask[3] + e.base[3], .automatic = true, .edge = e.edges != 0};
@@ -477,7 +478,8 @@ static bool lanes_free(GLAY_Grid * g, size_t i, uint32_t from, uint32_t span, in
 
 /* `grid-auto-flow: dense` (#grid-lanes-dense-packing): the highest space skipped before that item `i`, `size` long with
    its gap, fits, in lanes of the same size as its own; the start-most of those within the tolerance of the highest. Its
-   area is moved there and `*at` set; false where there is none. */
+   area is moved there and `*at` set; false where there is none. An item with a definite place backfills in its own lanes
+   alone (that is its placement), as Chromium has it. */
 static bool lanes_backfill(GLAY_Grid * g, size_t i, int64_t size, int64_t * at) {
   const int x = 1 - g->stack;
   const uint32_t tracks = g->extent.tracks[x], span = g->items[i].lane_span;
@@ -486,7 +488,7 @@ static bool lanes_backfill(GLAY_Grid * g, size_t i, int64_t size, int64_t * at) 
   int64_t best = INT64_MAX;
   for (int pass = 0; pass < 2; pass++) {
     for (uint32_t t = 0; t <= tracks - span; t++) {
-      if (!lanes_open(g->tracks[x], t, span) || lanes_width(g, t, span) != width) {
+      if ((!g->items[i].lane_auto && t != own) || !lanes_open(g->tracks[x], t, span) || lanes_width(g, t, span) != width) {
         continue;
       }
       int64_t found = INT64_MAX;
@@ -528,7 +530,7 @@ GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Er
   const int64_t size = outer > 0 ? outer : 0;
   int64_t at = 0;
   it->lane_size = size;
-  if (g->dense && it->lane_auto && span <= g->extent.tracks[x] && lanes_backfill(g, i, size + g->lane_gap, &at)) {
+  if (g->dense && span <= g->extent.tracks[x] && lanes_backfill(g, i, size + g->lane_gap, &at)) {
     bool clamped = false; /* (two track starts, which were in range) */
     /* (the running positions and the cursor stay as they were before it) */
     const uint32_t to = (uint32_t)g->areas[i].start[x];

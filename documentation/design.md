@@ -6906,7 +6906,8 @@ of the least tie, and the first of them at or after the auto-placement cursor is
 taken. The item is laid out there, its containing block the lanes in the grid axis
 and the content box in the other, before the next is placed. With
 `grid-auto-flow: dense` an item goes back to the highest space skipped before it
-that it fits, in lanes as large as its own. An outer size below zero moves no lane
+that it fits, in lanes as large as its own; an item with a definite place only in
+the lanes it has, as Chromium does. An outer size below zero moves no lane
 back. In the stacking axis an automatic size is the content's and an `auto` margin
 is zero; the stacking range as a whole is aligned by the axis's content
 distribution. The min-content and max-content sizes of row lanes are the stacking
@@ -6926,7 +6927,9 @@ another grid lanes container, and its items may be subgrids of its grid axis. A
 subgrid with no definite place asks for every one of its items in every track it
 could take them to (css-grid-3, #track-sizing-subgrid), and inherits no line
 names; so does an item with no definite place in a grid lanes subgrid, in every
-track the subgrid spans. A grid lanes container never subgrids its stacking
+track the subgrid spans. What the subgrid's own margins, borders and padding take
+is asked in every track too, also one that the edge cannot reach: Chromium and
+web-platform-tests read "the largest contribution of each edge" so. A grid lanes container never subgrids its stacking
 axis: its track list there is ignored like any other.
 
 **Across fragmentainers** the items are placed once, in no fragmentainer, as a
