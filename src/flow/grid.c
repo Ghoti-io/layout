@@ -3462,6 +3462,17 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
         }
       }
       else if (in->inline_indefinite) {
+        if (g->lanes && g->stack == 0) {
+          /* No row is sized while the width is found: a percentage fit-tolerance is of what the fixed ones add up to. */
+          if ((r = resolve_tracks(g, in, 1, NULL, error)) != GLAY_OK) {
+            return r;
+          }
+          int64_t rows = g->extent.tracks[1] > 1 ? glay_unit_to_raw(g->gap[1]) * (int64_t)(g->extent.tracks[1] - 1) : 0;
+          for (uint32_t t = 0; t < g->extent.tracks[1]; t++) {
+            rows += g->tracks[1][t].max_kind == GLAY_BREADTH_LENGTH && !g->tracks[1][t].fit_content ? g->tracks[1][t].max : 0;
+          }
+          g->total[1] = glay_unit_from_raw(rows, in->clamped);
+        }
         for (int which = 0; which < 2; which++) {
           if (g->stack == 1) {
             if ((r = resolve_tracks(g, in, 0, NULL, error)) != GLAY_OK ||

@@ -177,6 +177,18 @@ GLAY_Result glay__grid_lanes_collapse(GLAY_Grid * g, const GLAY_Allocator * a, c
 
 /* ---- the grid axis (CSS Grid 3, #track-sizing) ---- */
 
+/* What an item asks of axis `x`, its baseline shim added where it shares a baseline along the rows. */
+static GLAY_GridContribution lanes_ask(const GridItem * it, int x) {
+  GLAY_GridContribution c = it->ask[x];
+  if (x && it->baseline) {
+    c.minimum += it->shim[0];
+    c.min_content += it->shim[0];
+    c.max_content += it->shim[1];
+    c.floor += it->shim[0];
+  }
+  return c;
+}
+
 /* The most of each contribution among `auto` items of one span, which place alike (#track-sizing-performance). */
 typedef struct LaneGroup {
   uint32_t span;
@@ -229,7 +241,8 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, co
   for (size_t i = 0; i < g->count; i++) {
     const GridItem * it = &g->items[i];
     if (it->want[x] && it->lane_auto) {
-      groups[kinds++] = (LaneGroup){it->lane_span, it->ask[x].automatic, it->ask[x]};
+      const GLAY_GridContribution c = lanes_ask(it, x);
+      groups[kinds++] = (LaneGroup){it->lane_span, c.automatic, c};
     }
   }
   if (kinds > 1) {
@@ -259,7 +272,7 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, co
     for (size_t i = 0; i < g->count; i++) {
       const GridItem * it = &g->items[i];
       if (it->want[x] && !it->lane_auto) {
-        all[n] = it->ask[x];
+        all[n] = lanes_ask(it, x);
         all[n].start = (uint32_t)g->areas[i].start[x];
         all[n++].span = it->lane_span;
       }

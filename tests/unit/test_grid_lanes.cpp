@@ -217,6 +217,11 @@ TEST(GridLanes, FitTolerancePercentageOfTheUsedSize) {
   check(rows + "width:200px;aspect-ratio:1/2", body, {{"c", 50, 0, 10, 50}});
   check(rows + "min-height:300px;max-height:100px", body, {{"c", 50, 0, 10, 50}});
   check(rows + "max-height:80px;height:300px", body, {{"c", 26, 50, 10, 50}});
+  // The width found for the content is found with the same tolerance: of 100px of rows the third item goes under the second.
+  check(rows + "width:max-content", body, {{"g", 0, 0, 50, 100}});
+  check(rows + "width:max-content;min-height:300px", body, {{"g", 0, 0, 60, 300}});
+  check(rows + "width:max-content", "<div style='width:30px'></div><div style='width:26px'></div><div style='width:10px'></div>",
+      {{"g", 0, 0, 40, 100}});
 }
 
 // Self-alignment in the stacking axis has the gap after an item: to the next one of its lanes, or the end of the stacking
@@ -273,6 +278,15 @@ TEST(GridLanes, NothingDefiniteAlongTheStackingAxis) {
       {{"g", 0, 0, 120, 140}});
   check("grid-template-columns:auto;width:max-content",
       "<div id=a style='height:50%'><div style='width:100px;height:10px'></div></div>", {{"a", 0, 0, 100, 10}});
+}
+
+// The row an item shares a baseline in is as tall as the shifted items reach.
+TEST(GridLanes, BaselineShimsSizeTheRows) {
+  const std::string body = "<div id=a style='grid-row:1;width:40px;height:60px'>x</div>"
+                           "<div id=b style='grid-row:1;width:40px;height:30px;font-size:40px'>x</div>";
+  // Ahem's baselines are 16px and 32px down: the first item moves 16px, and the row is 76px.
+  check("grid-template-columns:none;grid-template-rows:minmax(auto,0px);align-items:baseline", body,
+      {{"a", 0, 16, 40, 60}, {"b", 40, 0, 40, 30}, {"g", 0, 0, 300, 76}});
 }
 
 // The first baseline is the highest of the items placed first in their lanes, the last the lowest of those placed last.
