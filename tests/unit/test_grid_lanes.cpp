@@ -302,11 +302,40 @@ TEST(GridLanes, ContainerBaselines) {
 }
 
 // What a later slice builds is refused by name.
+// A grid lanes container that subgrids a grid's columns lays its items in them, and they size them.
+TEST(GridLanes, SubgridOfAGrid) {
+  const std::string open = "<div style='display:grid-lanes;grid-template-columns:subgrid;grid-column:1/-1'>";
+  check("display:grid;grid-template-columns:50px 80px 100px",
+      open + "<div id=a style='height:10px'></div><div id=b style='height:20px'></div><div id=c style='height:30px'></div></div>",
+      {{"a", 0, 0, 50, 10}, {"b", 50, 0, 80, 20}, {"c", 130, 0, 100, 30}});
+  // An item with no definite place sizes every column of the subgrid.
+  check("display:grid;grid-template-columns:auto auto;width:max-content",
+      open + "<div style='width:40px;height:10px'></div></div>", {{"g", 0, 0, 80, 10}});
+  check("display:grid;grid-template-columns:auto auto;width:max-content",
+      open + "<div style='width:40px;height:10px;grid-column:2'></div></div>", {{"g", 0, 0, 40, 10}});
+}
+
+// The items of a grid that subgrids a grid lanes container's columns size them, in every place an automatically placed
+// subgrid could take.
+TEST(GridLanes, SubgridInGridLanes) {
+  const std::string items = "<div id=a style='width:30px;height:10px'></div><div id=b style='width:70px;height:10px'></div></div>";
+  const std::string style = "grid-template-columns:auto auto auto;width:max-content";
+  check(style, "<div style='display:grid;grid-template-columns:subgrid;grid-column:span 2'>" + items,
+      {{"g", 0, 0, 210, 10}, {"a", 0, 0, 30, 10}, {"b", 70, 0, 70, 10}});
+  check(style, "<div style='display:grid;grid-template-columns:subgrid;grid-column:2/4'>" + items,
+      {{"g", 0, 0, 100, 10}, {"a", 0, 0, 30, 10}, {"b", 30, 0, 70, 10}});
+  // Lanes in lanes.
+  check("grid-template-columns:50px 80px 100px",
+      "<div style='display:grid-lanes;grid-template-columns:subgrid;grid-column:2/4'>"
+      "<div id=a style='height:10px'></div><div id=b style='height:20px'></div></div>",
+      {{"a", 50, 0, 80, 10}, {"b", 130, 0, 100, 20}});
+}
+
 TEST(GridLanes, WhatIsNotBuiltIsRefused) {
   const struct {
     const char * body, * feature;
   } cases[] = {
-      {"<div class=g style='grid-template-columns:subgrid'></div>", "display: grid-lanes (a subgrid)"},
+      {"<div class=g><div style='display:grid;grid-template-rows:subgrid'></div></div>", "display: grid-lanes (a subgrid of the stacking axis)"},
       {"<div class=g style='column-rule:1px solid'><div></div><div></div></div>", "display: grid-lanes (gap decorations)"},
   };
   for (const auto & c : cases) {

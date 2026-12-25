@@ -507,6 +507,13 @@ static void read_subgrid(GLAY_Grid * g, const GLAY_GridInput * in, GridItem * it
   for (int x = 0; x < 2; x++) {
     it->sub[x] = template_subgrid(computed(it->box, template[it->ortho ? 1 - x : x]));
   }
+  const bool lanes = glay__grid_lanes_display(
+      gmark_css_computed_root((const GMARK_CSS_Computed_Style *)glay_box_style(it->box), in->props->display));
+  if (lanes) {
+    /* A grid lanes container's stacking axis has no track list to speak of (CSS Grid 3, #grid-lanes-track-properties). */
+    const int s = glay__grid_lanes_stack(computed(it->box, template[0]), computed(it->box, template[1]));
+    it->sub[it->ortho ? 1 - s : s] = false;
+  }
   if (!it->sub[0] && !it->sub[1]) {
     return;
   }
@@ -687,6 +694,14 @@ static size_t asks_count(const GLAY_Grid * g, size_t i, int x) {
   return g->items[i].sub[x] && g->items[i].asks[x] ? g->items[i].asks[x]->count : 0;
 }
 
+size_t glay__grid_sub_asks(const GLAY_Grid * g, size_t i, int x) {
+  return asks_count(g, i, x);
+}
+
+GLAY_SubgridAsk glay__grid_sub_ask(const GLAY_Grid * g, size_t i, int x, size_t k) {
+  return asked_of(g, i, x, k);
+}
+
 /* The baseline distances that other grids' items set for the groups of axis `x`'s tracks: `most[8 * track + 4 * end + k]`
    for the sizes of GLAY_SubgridAsk::ask. In a subgrid whose tracks are given the root grid has found them; otherwise they
    are those of the items of this grid's own subgrids, once the tracks are sized (`placed`) at their used sizes. */
@@ -787,27 +802,48 @@ static GLAY_Result answer_parent(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY
   uint64_t weight = 0;
   size_t n = 0, total = 0;
   GLAY_Result r = GLAY_OK;
+  const uint32_t tracks = g->extent.tracks[x];
+  const uint64_t limit = glay_step_limits(step)->max_grid_cells / 4;
   for (size_t i = 0; i < g->count; i++) {
-    total += g->items[i].sub[x] ? asks_count(g, i, x) : 1;
+    /* An item of a grid lanes subgrid with no definite place is asked for in every track it could take
+       (CSS Grid 3, #track-sizing-subgrid). */
+    total += (g->items[i].sub[x] ? asks_count(g, i, x) : 1) * (g->lanes && g->items[i].lane_auto ? tracks : 1);
+    if (total > limit) {
+      return grid_fail(error, GLAY_ERR_LIMIT, "A subgrid's items have more places than the limit on grid cells", "max_grid_cells");
+    }
   }
   if (total && !(all = (GLAY_SubgridAsk *)a->calloc_fn(a->ctx, total, sizeof *all))) {
     return grid_fail(error, GLAY_ERR_OOM, "Out of memory answering for a subgrid", NULL);
   }
   for (size_t i = 0; r == GLAY_OK && i < g->count; i++) {
+    const size_t from = n;
     if (!g->items[i].sub[x]) {
       r = own_ask(g, in, i, x, &all[n++], error);
-      continue;
     }
-    for (size_t k = 0; k < asks_count(g, i, x); k++) {
-      all[n++] = asked_of(g, i, x, k);
+    else {
+      for (size_t k = 0; k < asks_count(g, i, x); k++) {
+        all[n++] = asked_of(g, i, x, k);
+      }
+      weight += g->items[i].asks[x] ? g->items[i].asks[x]->weight : 0;
     }
-    weight += g->items[i].asks[x] ? g->items[i].asks[x]->weight : 0;
+    if (g->lanes && g->items[i].lane_auto) {
+      const size_t own = n - from;
+      for (uint32_t t = 1; t < tracks; t++) {
+        for (size_t k = 0; k < own; k++) {
+          GLAY_SubgridAsk e = all[from + k];
+          if (e.start + e.span + t <= tracks) {
+            e.start += t;
+            all[n++] = e;
+          }
+        }
+      }
+    }
   }
   if (r == GLAY_OK) {
     glay__subgrid_asks_unref(g->answer);
     g->answer = NULL;
     r = glay__subgrid_asks_create(a, all, n, weight, &g->parent->axis[x], g->lead[x], g->tail[x], glay_unit_to_raw(g->gap[x]),
-        glay_step_limits(step)->max_grid_cells / 4, &g->answer, error);
+        limit, &g->answer, error);
   }
   a->free_fn(a->ctx, all);
   return r;
@@ -934,11 +970,17 @@ static GLAY_Result tell(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInpu
     axis->span = end - start;
     axis->gap = glay_unit_to_raw(g->gap[x]);
     axis->root_gap = !g->sub[x] || (!g->gap_value[x] && g->parent->axis[x].root_gap);
+    /* "auto-placed subgrids don't inherit any line names from their parent grid" (CSS Grid 3, #subgrids) */
+    const bool unnamed = g->lanes && it->lane_auto;
     if ((r = tell_names(g, a, x, error)) != GLAY_OK ||
         (!g->sub[x] && (r = tell_tracks(g, step, in, x, sized, error)) != GLAY_OK)) {
       break;
     }
-    axis->names = glay__subgrid_names_ref(g->names[x]);
+    axis->names = unnamed ? glay__subgrid_names_create(a, NULL, 0, NULL, 0) : glay__subgrid_names_ref(g->names[x]);
+    if (!axis->names) {
+      r = grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a subgrid out", NULL);
+      break;
+    }
     axis->name_from = (int32_t)((int64_t)start - g->extent.before[x]);
     axis->name_flip = flip;
     int64_t origin = 0;
@@ -1650,17 +1692,14 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
   g->says_subgrid = axis[0].subgrid || axis[1].subgrid;
   if (g->lanes) {
     /* (what is not built is named with the slice that owns it) */
-    if (g->says_subgrid) {
-      refuse_lanes(g, "display: grid-lanes (a subgrid)", "7.L4");
-    }
-    else if (in->breaks) {
+    if (in->breaks) {
       refuse_lanes(g, "display: grid-lanes (fragmentation)", "7.L6");
     }
     else if (glay__gaps_wanted(p, style)) {
       refuse_lanes(g, "display: grid-lanes (gap decorations)", "7.L5");
     }
   }
-  if (g->says_subgrid && !g->lanes) {
+  if (g->says_subgrid) {
     /* With no parent grid to share it, or made an independent formatting context, an axis has no explicit tracks but those
        of its areas (#subgrid-listing: the used value is `none`). */
     const GMARK_CSS_Value * lists[2] = {computed(in->box, p->grid_template_columns), computed(in->box, p->grid_template_rows)};
@@ -1715,8 +1754,8 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
     read_subgrid(g, in, &g->items[i]);
     if (g->lanes) {
       GridItem * it = &g->items[i];
-      if (it->sub[0] || it->sub[1]) {
-        refuse_lanes(g, "display: grid-lanes (a subgrid)", "7.L4");
+      if (it->sub[g->stack]) {
+        refuse_lanes(g, "display: grid-lanes (a subgrid of the stacking axis)", "7.L4");
       }
 
       /* In the stacking axis an automatic size is the content's, and an `auto` margin is zero (both pinned browsers); no
@@ -3487,6 +3526,9 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
           }
         }
         g->phase = GRID_LAYOUT;
+        if (collects(g, 0)) { /* (a subgrid's columns: what its items ask of them) */
+          return answer_parent(g, step, in, 0, error);
+        }
       }
       else if (g->stack == 1) {
         /* The columns are the lanes: the items are laid out in them one after the other. */

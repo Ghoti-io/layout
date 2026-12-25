@@ -107,7 +107,13 @@ GLAY_Result glay__grid_lanes_place(GLAY_Grid * g, const GLAY_Allocator * a, cons
   if ((r = glay__grid_place(a, lines, fixed, n, false, false, max_tracks, max_cells, placed, &g->extent, error)) != GLAY_OK) {
     goto done;
   }
-  if (widest > g->extent.tracks[x]) {
+  if (widest > g->extent.tracks[x] && g->sub[x]) {
+    for (size_t i = 0; i < g->count; i++) { /* a subgrid adds no tracks (CSS Grid 2, #subgrid-implicit) */
+      GridItem * it = &g->items[i];
+      it->lane_span = it->lane_span > g->extent.tracks[x] ? g->extent.tracks[x] : it->lane_span;
+    }
+  }
+  else if (widest > g->extent.tracks[x]) {
     if (widest > max_tracks) {
       r = lanes_fail(error, GLAY_ERR_LIMIT, "A grid lanes item spans more tracks than the limit");
       goto done;
@@ -228,19 +234,35 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, co
   const uint32_t tracks = g->extent.tracks[x];
   LaneGroup * groups = NULL;
   GLAY_GridContribution * all = NULL;
-  size_t fixed = 0, autos = 0, kinds = 0, n = 0;
+  size_t autos = 0, kinds = 0, n = 0;
+  uint64_t total = 0;
   GLAY_Result r = GLAY_OK;
+  /* A subgrid's items count as the container's own (CSS Grid 2, #subgrid-item-contribution). Those of one with no definite
+     place are all asked for in every track it could take them to (CSS Grid 3, #track-sizing-subgrid). */
   for (size_t i = 0; i < g->count; i++) {
-    if (g->items[i].want[x]) {
-      *(g->items[i].lane_auto ? &autos : &fixed) += 1;
+    const GridItem * it = &g->items[i];
+    if (!it->want[x]) {
+      continue;
     }
+    if (it->sub[x]) {
+      total += (uint64_t)glay__grid_sub_asks(g, i, x) * (it->lane_auto ? tracks : 1);
+    }
+    else if (it->lane_auto) {
+      autos++;
+    }
+    else {
+      total++;
+    }
+  }
+  if (total > limits->max_grid_cells) {
+    return lanes_fail(error, GLAY_ERR_LIMIT, "A grid lanes container's items have more places than the limit on grid cells");
   }
   if (autos && !(groups = (LaneGroup *)a->calloc_fn(a->ctx, autos, sizeof *groups))) {
     return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
   }
   for (size_t i = 0; i < g->count; i++) {
     const GridItem * it = &g->items[i];
-    if (it->want[x] && it->lane_auto) {
+    if (it->want[x] && it->lane_auto && !it->sub[x]) {
       const GLAY_GridContribution c = lanes_ask(it, x);
       groups[kinds++] = (LaneGroup){it->lane_span, c.automatic, c};
     }
@@ -258,7 +280,6 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, co
     }
     kinds = out + 1;
   }
-  uint64_t total = fixed;
   for (size_t k = 0; k < kinds; k++) {
     total += groups[k].span <= tracks ? tracks - groups[k].span + 1 : 0;
   }
@@ -271,7 +292,25 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, int x, co
   if (r == GLAY_OK) {
     for (size_t i = 0; i < g->count; i++) {
       const GridItem * it = &g->items[i];
-      if (it->want[x] && !it->lane_auto) {
+      if (!it->want[x]) {
+        continue;
+      }
+      if (it->sub[x]) {
+        for (size_t k = 0; k < glay__grid_sub_asks(g, i, x); k++) {
+          const GLAY_SubgridAsk e = glay__grid_sub_ask(g, i, x, k);
+          /* With no definite place, an item is asked for in every track the subgrid could take it to, wherever it lies in
+             the subgrid; the subgrid's own edges only where those could be. */
+          const uint32_t reach = e.edges ? e.start + e.span : e.span;
+          const uint32_t places = it->lane_auto ? (e.edges ? (tracks - it->lane_span) + 1 : tracks) : 1;
+          for (uint32_t t = 0; t < places && (it->lane_auto ? reach : e.start + e.span) + t <= tracks; t++) {
+            const uint32_t start = !it->lane_auto || e.edges ? e.start + t : t;
+            all[n++] = (GLAY_GridContribution){.start = start, .span = e.span,
+                .minimum = e.ask[0] + e.base[0], .min_content = e.ask[1] + e.base[1], .max_content = e.ask[2] + e.base[2],
+                .floor = e.ask[3] + e.base[3], .automatic = true, .edge = e.edges != 0};
+          }
+        }
+      }
+      else if (!it->lane_auto) {
         all[n] = lanes_ask(it, x);
         all[n].start = (uint32_t)g->areas[i].start[x];
         all[n++].span = it->lane_span;

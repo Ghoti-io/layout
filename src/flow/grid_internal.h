@@ -30,6 +30,7 @@
 #include <ghoti.io/layout/macros.h>
 
 #include "grid.h"
+#include "subgrid.h"
 
 typedef struct GridItem {
   const GLAY_Box * box;
@@ -180,6 +181,10 @@ bool glay__grid_lanes_display(const GMARK_CSS_Value * display);
 /** The axis the items of a grid lanes container stack in, from its two computed track lists (CSS Grid 3,
     #grid-lanes-orientation): 1 where its lanes are columns, 0 where they are rows. */
 int glay__grid_lanes_stack(const GMARK_CSS_Value * columns, const GMARK_CSS_Value * rows);
+/** How many asks the items of item `i`, a subgrid, gave for axis `x`, and the `k`th of them in this grid's lines. */
+size_t glay__grid_sub_asks(const GLAY_Grid * g, size_t i, int x);
+GLAY_SubgridAsk glay__grid_sub_ask(const GLAY_Grid * g, size_t i, int x, size_t k);
+
 /** Place what is definite in the grid axis, give every item its span there and the implicit grid its tracks. */
 GLAY_Result glay__grid_lanes_place(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridLines lines[2],
     const GLAY_GridItemLines * items, uint64_t max_tracks, uint64_t max_cells, GLAY_Error * error);

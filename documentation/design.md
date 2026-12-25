@@ -6882,9 +6882,18 @@ baseline alignment in the stacking axis.
 Along row lanes the items of one row align their baselines, as a grid's; along
 column lanes baseline alignment is refused by name (7.L3).
 
-**Refused by name:** a subgrid, of the container or an item (7.L4); gap
-decorations (7.L5); fragmentation (7.L6); baseline alignment along column lanes
-(7.L3).
+**Subgrids.** A grid lanes container may subgrid its grid axis, of a grid or of
+another grid lanes container, and its items may be subgrids of its grid axis. A
+subgrid with no definite place asks for every one of its items in every track it
+could take them to (css-grid-3, #track-sizing-subgrid), and inherits no line
+names; so does an item with no definite place in a grid lanes subgrid, in every
+track the subgrid spans. A grid lanes container never subgrids its stacking
+axis: its track list there is ignored like any other.
+
+**Refused by name:** a grid that subgrids a grid lanes container's stacking axis,
+which the text would have become a grid lanes container in that axis too (7.L4);
+gap decorations (7.L5); fragmentation (7.L6); baseline alignment along column
+lanes (7.L3).
 
 ## 15. Tables
 
