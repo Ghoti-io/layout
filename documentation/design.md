@@ -7856,8 +7856,8 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
 - *Aligned in a flex or grid container* that breaks, a static position is in the whole of that container. What contains the box from inside the
   same columns finds it there. What is around the columns places it in the column that has the edge or the point it is aligned by, from which it hangs
   (Chromium, but for one that is no further into the container than a column is high, which it leaves in the first; Firefox aligns it in the first
-  fragment alone). Inside the same columns, in a container whose height a later fragment
-  finds, it is *refused by name*.
+  fragment alone). Inside the same columns, in a grid whose height a later fragment finds, a child that is not aligned at the start is noted in
+  the grid's last fragment, as a flex container's child is, where the height is known.
 - *Contained by an inline box that is moved* by relative positioning, a box breaks where it would be without that, and each piece is moved
   (`GLAY_Oof::cb_moved`): the offset is applied after the breaks, as for blocks (both browsers).
 - *In a repeated header or footer* a box is in each copy if the header contains it, and in the first alone if a box around the table does (Chromium).
@@ -7879,7 +7879,10 @@ token keeps the pieces so far, also where only positioned boxes go on, which may
 fragment finds out whether any inline box needs that.
 
 *In a table* the cell, a box in it, the table's wrapper or a box around it contains what it does anywhere. A row or a row
-group that contains a box is *refused by name* where a break divides that box or the row.
+group that contains a box by `position: relative` alone (`glay__table_part_contains()`) leaves it, in a fragmentainer, to the table's wrapper,
+which takes the part's pieces end to end as it takes those of an inline box, and so divides the box and places one that begins before the row
+does (Chromium; Firefox does not divide such a table). A row or a row group that contains by a transform or another property, a sticky one, and
+one of a header or a footer keep it, and are *refused by name* where a break divides that box or the part.
 
 **Tables** (`table.c`). A table is first laid out as if nothing broke it. That gives its
 columns, how tall its rows are and where its baselines are, and decides no break. If the
