@@ -1719,7 +1719,12 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
       it->stretch[g->stack] = false;
       it->auto_margin[2 * g->stack] = it->auto_margin[2 * g->stack + 1] = false;
       it->fit = !it->replaced && (it->fit || !it->stretch[0]);
-      it->baseline = false;
+      /* Where the lanes are rows the grid axis is the block axis, and baseline alignment there is a grid's. Along columns
+         it is not built. */
+      it->baseline = it->baseline && g->stack == 0;
+      if (g->stack == 1 && (it->self[0].kind == GLAY_AK_BASELINE || it->self[0].kind == GLAY_AK_LAST_BASELINE)) {
+        refuse_lanes(g, "display: grid-lanes (baseline alignment in the grid axis)", "7.L3");
+      }
     }
     /* (what a subgrid's items ask of the columns may depend on the rows it shares) */
     g->turns = g->turns || (g->items[i].ortho && !g->items[i].replaced) || g->items[i].sub[1];

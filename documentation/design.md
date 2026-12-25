@@ -6878,10 +6878,13 @@ after it: up to the next item of one of its lanes, or the end of the stacking
 range; `stretch`, not `normal`, lays it out again over that. A column lanes
 container's first baseline is the highest among the items placed first in their
 lanes, its last the lowest among those placed last. No item takes part in
-baseline alignment.
+baseline alignment in the stacking axis.
+Along row lanes the items of one row align their baselines, as a grid's; along
+column lanes baseline alignment is refused by name (7.L3).
 
 **Refused by name:** a subgrid, of the container or an item (7.L4); gap
-decorations (7.L5); fragmentation (7.L6).
+decorations (7.L5); fragmentation (7.L6); baseline alignment along column lanes
+(7.L3).
 
 ## 15. Tables
 

@@ -229,6 +229,15 @@ TEST(GridLanes, RowLanesSelfAlignment) {
   check(lanes + "justify-items:stretch", body, {{"a", 0, 0, 80, 50}, {"b", 0, 50, 80, 50}});
 }
 
+TEST(GridLanes, GridAxisBaselines) {
+  check("grid-template-columns:none;grid-template-rows:50px 50px",
+      "<div id=a style='grid-row:1;align-self:baseline;font-size:40px'>a</div><div id=b style='grid-row:1;align-self:baseline'>b</div>",
+      {{"a", 0, 0, 40, 40}, {"b", 40, 16, 20, 20}});
+  LanesPage f("<div class=g><div style='justify-self:baseline'>a</div></div>");
+  ASSERT_FALSE(f.cx.refused.features.empty());
+  EXPECT_NE(f.cx.refused.features[0].find("baseline alignment in the grid axis"), std::string::npos);
+}
+
 // The first baseline is the highest of the items placed first in their lanes, the last the lowest of those placed last.
 TEST(GridLanes, ContainerBaselines) {
   LanesPage f("<div class=g id=g><div style='padding-top:30px'>a</div><div style='padding-top:5px'>b</div>"
