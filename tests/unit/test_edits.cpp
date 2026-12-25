@@ -661,7 +661,7 @@ Context * promised_context(const Page & p, const GLAY_Allocator * allocator = nu
 
 // An edit in one paragraph makes that paragraph's boxes and no others, however many paragraphs there are.
 TEST(Edits, ALetterGeneratesItsParagraphAlone) {
-  uint64_t boxes[2][3];
+  uint64_t boxes[2][3], layouts[2][3];
   for (int size = 0; size < 2; size++) {
     Page p(paragraphs(size ? 200 : 20), kSheet);
     std::unique_ptr<Context> inc(promised_context(p));
@@ -688,11 +688,26 @@ TEST(Edits, ALetterGeneratesItsParagraphAlone) {
       EXPECT_EQ(is.box_builds, was.box_builds) << step;
       EXPECT_EQ(is.list_builds, was.list_builds + 1) << step;
       boxes[size][step] = is.boxes - was.boxes;
+      layouts[size][step] = is.layouts - was.layouts;
     }
   }
   for (int step = 0; step < 3; step++) {
     EXPECT_EQ(boxes[0][step], boxes[1][step]) << step;
+    // (And the other paragraphs are not laid out again.)
+    EXPECT_EQ(layouts[0][step], layouts[1][step]) << step;
   }
+}
+
+// A float's content generated alone keeps the other results, but not that of an empty line the float now stands beside.
+TEST(Edits, ALineBesideAFloatFollowsTheTextPutIntoIt) {
+  Page p("<div class=l id=f></div><div><span></span></div>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  Node * f = p.el("#f");
+  const GLAY_ContextStats was = glay_context_stats(inc->c);
+  insert(f, text_node(p, "X"));
+  ASSERT_TRUE(equals_scratch(p, *inc, {f, GLAY_CHANGE_CHILDREN}));
+  EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1);
 }
 
 // What reaches from one element's content to another's makes all the boxes, whether the document held it or the edit brings it.

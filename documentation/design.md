@@ -6017,10 +6017,9 @@ list then generates again the content of one block container alone
 the nearest element above that is a block container with a box of its own that
 may be walked from. What is below that box goes, with its cached results, and
 the walk that makes the whole tree makes it again from the box. The boxes outside
-stay, but no layout result of theirs is kept: kept ones did not all hold, beside
-floats and in orthogonal flows and tables, so layout is done whole, as after a
-generation of everything, and what is saved is generation. All boxes are made, as without the promise, where the
-document holds anything that reaches from one element's content to another's: a
+stay, and those not above the box keep their layout results, each of which is
+taken again only where its constraint space admits it (§4). All boxes are made,
+as without the promise, where the document holds anything that reaches from one element's content to another's: a
 layout in pages, a refusal, counters or quotes, a run-in, `::first-line` and
 `::first-letter`, a scroll marker group, the top layer, named flows,
 cross-references, questions asked of the view source, container queries that a box

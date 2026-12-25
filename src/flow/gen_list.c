@@ -305,9 +305,7 @@ GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error) {
       c->rebuild = true;
       return GLAY_OK;
     }
-    /* No result kept by a box outside is trusted either: the random edits found ones that did not hold, beside floats and
-       in orthogonal flows and tables. So layout is done as after a generation of everything. */
-    glay__box_cache_drop_down((GLAY_Box *)glay__mutable(glay_box_tree_root(c->boxes)));
+    /* A box outside keeps its results: each is taken again only where its space admits it, as after a restyle in place. */
     glay__box_cache_drop_up(box);
     glay__box_renew_up(box);
     c->list_builds++;
