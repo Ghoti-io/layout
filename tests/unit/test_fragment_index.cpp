@@ -147,6 +147,16 @@ TEST(Fragment_index, ADividedBoxIsItsFragmentsPutTogether) {
   }
 }
 
+// A column and a column group of a table that columns divide are boxes of several fragments, so that what a painter positions by
+// them, their backgrounds, is positioned by the whole (CSS Fragmentation 3, 5.4).
+TEST(Fragment_index, TheColumnsOfADividedTableAreDividedBoxes) {
+  const Indexed i("<table><colgroup id=g><col id=a></colgroup><tr><td><div class=k></div></td></tr><tr><td><div class=k></div></td></tr>"
+                  "<tr><td><div class=k></div></td></tr></table>", " .k{width:20px;height:80px;break-inside:avoid}");
+  const std::string want = "0/3 0+80/240 e, 1/3 80+80/240 s e, 2/3 160+80/240 s";
+  EXPECT_EQ(i.of("a"), want);
+  EXPECT_EQ(i.of("g"), want);
+}
+
 // The room left under content that did not fit is a part of the box (CSS Fragmentation 3, 5.1): 20px in each column here.
 TEST(Fragment_index, TheRoomLeftInAFragmentainerIsPartOfTheBox) {
   const Indexed i("<div id=a><div class=k></div><div class=k></div><div class=k></div><div class=k></div><div class=k></div></div>", " .k{height:40px;break-inside:avoid}");

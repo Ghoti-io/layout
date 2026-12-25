@@ -2359,14 +2359,32 @@ static GLAY_LogicalRect column_rect(GridLocal * l, const ColumnParts * c, size_t
   return r;
 }
 
+/* A column or a column group of a table that breaks is a box in several fragments, as a row group is, so that its background is
+   positioned by the whole of it (CSS Fragmentation 3, 5.4, `slice`). */
+static GLAY_Result column_mark(GridLocal * l, Part * p, const GLAY_Box * box, GLAY_Error * error) {
+  const GridBreak * b = &l->brk;
+  const uint32_t rows = l->columns.grid.rows;
+  if (!b->on || !rows) {
+    return GLAY_OK;
+  }
+  const GLAY_TableTrack * tracks = l->record->whole.tracks;
+  const bool begun = b->from && (b->first > 0 || b->was.begun);
+  const bool goes_on = (b->stopped && (rows > b->end || b->goes_on)) || goes_out(l, 0, rows);
+  /* How much of it is in earlier fragments, by the places of its rows in the whole table. */
+  const GLAY_Unit before = !begun ? glay_unit_zero()
+      : b->first >= rows ? glay_unit_sub(glay_unit_add(tracks[rows - 1].start, tracks[rows - 1].size, &l->clamped), tracks[0].start, &l->clamped)
+      : glay_unit_sub(glay_unit_add(tracks[b->first].start, glay_unit_from_raw(b->was.done, NULL), &l->clamped), tracks[0].start, &l->clamped);
+  return part_mark(l, p, box, before, begun, goes_on, error);
+}
+
 static GLAY_Result make_column(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, const ColumnParts * c, size_t at,
     Part * in, GLAY_Error * error) {
   const GLAY_Box * box = l->columns.boxes.columns[at];
   uint32_t first, count;
   Part p = {0};
   GLAY_Result r = part_begin(l, box, column_rect(l, c, at, 1, &first, &count), &p, error);
-  if (r == GLAY_OK && (!count || (r = record_cells(props, l, &p, box, c->cells + c->begins[first], 0, c->begins[first + count] - c->begins[first],
-                                      error)) == GLAY_OK)) {
+  if (r == GLAY_OK && (r = column_mark(l, &p, box, error)) == GLAY_OK &&
+      (!count || (r = record_cells(props, l, &p, box, c->cells + c->begins[first], 0, c->begins[first + count] - c->begins[first], error)) == GLAY_OK)) {
     r = part_end(props, step, l, &p, box, in, error);
   }
   part_free(l->allocator, &p);
@@ -2421,6 +2439,9 @@ static GLAY_Result make_columns(const GLAY_FlowProps * props, GLAY_ModeStep * st
     uint32_t first, count;
     Part p = {0};
     r = part_begin(l, group, column_rect(l, &c, i, n, &first, &count), &p, error);
+    if (r == GLAY_OK) {
+      r = column_mark(l, &p, group, error);
+    }
     for (size_t k = i; r == GLAY_OK && k < i + n; k++) {
       r = make_column(props, step, l, &c, k, &p, error);
     }
