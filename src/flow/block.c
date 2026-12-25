@@ -2179,6 +2179,9 @@ static GLAY_Result finish_stopped(const GLAY_BlockModeData * data, GLAY_ModeStep
     memset(&init, 0, sizeof init);
     init.box = glay_step_box(step);
     init.before = true;
+    /* (finish() may have made a token before the box was found to stop: this one takes its place.) */
+    glay_break_token_unref(l->brk.token);
+    l->brk.token = NULL;
     if ((r = glay_break_token_create(l->allocator, &init, &l->brk.token, error)) != GLAY_OK) {
       glay_fragment_builder_discard(b);
       return r;
