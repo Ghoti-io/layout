@@ -936,7 +936,7 @@ GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocat
   }
   r = glay__gaps_lanes(a, gutters, tracks, extent,
       (GLAY_GapSpan){glay_unit_add(origin[s], g->lane_from, &clamped), glay_unit_add(origin[s], g->lane_to, &clamped)},
-      glay_unit_from_raw(g->lane_gap, &clamped), s ? GLAY_GAP_ROW : GLAY_GAP_COLUMN, items, g->count, limit, out, error);
+      glay_unit_from_raw(g->lane_gap, &clamped), s ? GLAY_GAP_ROW : GLAY_GAP_COLUMN, g->fill_reverse, g->track_reverse, items, g->count, limit, out, error);
   a->free_fn(a->ctx, items);
   return r;
 }

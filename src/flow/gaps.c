@@ -435,7 +435,8 @@ static size_t lane_runs(const LaneGap * g, GLAY_GapSpan range, GLAY_GapRun * run
 }
 
 GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent,
-    GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, const GLAY_LaneItem * items, size_t item_count, uint64_t limit,
+    GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, bool stacking_back, bool tracks_back, const GLAY_LaneItem * items,
+    size_t item_count, uint64_t limit,
     GLAY_FragmentGaps ** out, GLAY_Error * error) {
   const int s = stacking, x = 1 - s;
   const size_t grid_gaps = tracks ? tracks - 1 : 0;
@@ -510,7 +511,7 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
       }
       GLAY_Gap * to = &rec.gaps[x][t];
       set_gap(to, x, gutters[t], range);
-      to->number = t;
+      to->number = tracks_back ? grid_gaps - 1 - t : t;
       to->junctions = rec.junctions + m;
       to->junction_count = g.met_count;
       for (size_t i = 0; i < g.met_count; i++) {
@@ -536,7 +537,7 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
       const GLAY_Unit at = entries[first[t] + k].at;
       bool clamped = false;
       set_gap(to, s, (GLAY_GapSpan){glay_unit_sub(at, gap, &clamped), at}, along);
-      to->number = k - 1;
+      to->number = stacking_back ? here - 1 - k : k - 1;
       to->among = here - 1;
       to->runs = rec.runs;
       to->run_count = 1;

@@ -262,6 +262,21 @@ TEST(Gaps, GridLanesRowsAndRange) {
   EXPECT_EQ(e.col(0), "60+20 along 0+90 | 1:0");
 }
 
+// Lanes that are filled from their end, and searched from the last, count their gaps from there.
+TEST(Gaps, GridLanesReversedCountFromTheirEnd) {
+  GapPage f("<div id=g class=g style='display:grid-lanes;width:220px;grid-template-columns:repeat(3,60px);"
+            "grid-lanes-direction:column fill-reverse track-reverse'>"
+            "<i style='grid-column:1;height:40px'></i><i style='grid-column:1;height:40px'></i><i style='grid-column:1;height:40px'></i></div>");
+  const GLAY_FragmentGaps * g = f.gaps("#g");
+  ASSERT_NE(g, nullptr);
+  ASSERT_EQ(g->count[0], 2u);
+  ASSERT_EQ(g->count[1], 2u);
+  EXPECT_EQ(g->gaps[0][0].number, 1u);
+  EXPECT_EQ(g->gaps[0][1].number, 0u);
+  EXPECT_EQ(g->gaps[1][0].number, 1u); // the higher of the lane's two
+  EXPECT_EQ(g->gaps[1][1].number, 0u);
+}
+
 // Reversed in both axes: the first gap is the one nearest the right edge in the bottom line.
 TEST(Gaps, FlexReversed) {
   GapPage f("<div id=g class=f style='flex-flow:row-reverse wrap-reverse'><i></i><i></i><i></i><i></i><i></i></div>");

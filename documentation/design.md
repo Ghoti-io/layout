@@ -6938,6 +6938,10 @@ whose `align-self` is `normal` moving because another item has an `align-self`;
 a range mirrored within its content's extent where `min-height` makes the box
 larger; `safe` ignored.
 
+*Gap decorations* count the gaps in the order the lanes are filled and searched:
+from the end of the stacking axis with `fill-reverse`, and from the last track
+with `track-reverse` (as Chromium).
+
 *Absolutely positioned children* keep the areas their lines name. Their static
 position, as Chromium's: with `fill-reverse` at the filling end of the content box
 in the stacking axis, whatever their alignment; with `track-reverse` at the far
