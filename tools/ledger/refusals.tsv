@@ -13,7 +13,6 @@ a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1c
 a position option of a fragment box that its contents inherit from	7.Z1c
-a positioned box in a ruby annotation that breaks	7.B4b
 a positioned box in a table row that breaks	7.B4e
 a positioned box that goes on in a fragment box whose contents have other styles	7.Z1c
 a positioned box that is aligned in a flex or grid container that breaks	7.B4n
