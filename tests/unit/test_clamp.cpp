@@ -819,6 +819,32 @@ TEST(Clamp, BalanceMovesATallerBoxToAnotherLine) {
   }
 }
 
+// What a clamp keeps is rebalanced "after any necessary block overflow ellipsis has been inserted", and where that
+// makes it too tall for an automatic clamp point, the point is an earlier one: greedy, "1 2 3 4" and "5 6" fill three
+// line heights (#b, not balanced); balanced, "4" makes the second line too tall, and only "1 2 3" and the ellipsis stay.
+// #c is the same with the balanced text in a block inside the clamped one, after a line of its own.
+TEST(Clamp, BalancingWhatAnAutoClampKeepsMovesTheClampPoint) {
+  const std::string text = "1 2 <span>3</span> <span>4</span> 5 6 <span>999</span>";
+  Page p("<div id=a>" + text + "</div><div id=b>" + text + "</div><div id=c>0<div id=d>" + text + "</div></div>",
+      kBase + "#a,#b,#c{width:91px;line-clamp:auto;max-height:30px} #c{max-height:40px} #a,#d{text-wrap:balance} "
+      "span{font-size:20px;line-height:20px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  Lines a = lines_of(l.find(p.el("#a")));
+  ASSERT_GE(a.f.size(), 1u);
+  EXPECT_DOUBLE_EQ(ellipsis_of(a.f[0]).start, 60);
+  EXPECT_DOUBLE_EQ(glay_unit_to_px(glay_fragment_size(l.find(p.el("#a"))).block_size), 20);
+  Lines b = lines_of(l.find(p.el("#b")));
+  ASSERT_GE(b.f.size(), 2u);
+  EXPECT_DOUBLE_EQ(ellipsis_of(b.f[1]).start, 30);
+  EXPECT_DOUBLE_EQ(glay_unit_to_px(glay_fragment_size(l.find(p.el("#b"))).block_size), 30);
+  Lines d = lines_of(l.find(p.el("#d")));
+  ASSERT_GE(d.f.size(), 1u);
+  EXPECT_DOUBLE_EQ(ellipsis_of(d.f[0]).start, 60);
+  EXPECT_DOUBLE_EQ(glay_unit_to_px(glay_fragment_size(l.find(p.el("#c"))).block_size), 30);
+}
+
 // A `textarea` keeps its own lines: `line-clamp` on it clamps nothing, in both pinned browsers.
 TEST(Clamp, ATextareaIsNoLineClampContainer) {
   Page p("<textarea id=t>aa\nbb\ncc</textarea>",
