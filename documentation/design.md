@@ -6017,30 +6017,51 @@ box holds stays valid when markup makes the document's compute context again
 (an `@property` rule changed): the style holds the context it was made with.
 **Generating only what an edit reaches.** A caller that can say what an edit
 restyles promises it (`GLAY_ContextOptions::restyles_reported`: every element
-whose computed style changed, or one above it). A change of text or of a child
-list then generates again the content of one block container alone
+whose computed style changed, or one above it, and every change of the tree,
+those to a node while it is out of the document among them). A change of text or
+of a child list then generates again the content of one block container alone
 (`gen_list.c`): the text's parent, or the element whose child list changed, or
 the nearest element above that is a block container with a box of its own that
-may be walked from. What is below that box goes, with its cached results, and
-the walk that makes the whole tree makes it again from the box. The boxes outside
-stay, and those not above the box keep their layout results, each of which is
-taken again only where its constraint space admits it (§4). All boxes are made,
-as without the promise, where the document holds anything that reaches from one element's content to another's: a
-layout in pages, a refusal, counters or quotes, a run-in, `::first-line` and
-`::first-letter`, a scroll marker group, the top layer, named flows,
-cross-references, questions asked of the view source, container queries that a box
-answers, a table, a formula or an alignment of the HTML rendering rules round the
-block; or where the content holds a pseudo-element's box. That is asked before
-and again after the content is generated, so an edit that brings one in makes
-everything. `GLAY_ContextStats::list_builds` counts them.
+may be walked from. So does a restyle that cannot be taken in place (of inline
+content, of an element that changes what box it makes, of an element with an
+element below it, since what is below a kept box is not read again): it names
+the element's parent. What is below the box goes, with its cached results, and
+the walk that makes the whole tree makes it again from the box. The boxes
+outside stay, and those not above the box keep their layout results, each of
+which is taken again only where its constraint space admits it (§4).
 
-With the promise, a restyled element with an element below it takes no new style
-in place, since what is below a kept box is not read again. `check_restyles` asks
-the style version of every element box after an edit and fails the layout on one
-that moved unreported; a `br`, a `wbr` or a text box that shares its parent's
-style has no version of its own, and an element with no box none at all.
+**Children kept.** A child element's box that is a block-level box in flow, of
+a node no edit was reported in, and whose content does nothing to counters or
+quotes, is not walked again: it is taken out before the rest goes and put back
+where the walk meets its element, with its results. So a paragraph added to
+`body` makes its own boxes and no other paragraph's. No child is kept of an
+element reported restyled, or below one.
 
-Inline content is generated again whole: a restyle of an
+**What the content may not reach.** The walk notes on each element's box
+(`frame_alone()`) whether its content reaches a counter or a quote outside it:
+it does not where it touches none, or where no counter was in scope as it began
+and it has no quotes, so that all it reads and changes is made in it. The box
+walked from is the nearest of which that holds, both before and after; its
+content is counted with counters of its own, and the record of the whole walk
+stays.
+
+All boxes are made, as without the promise, where the document holds anything
+else that reaches from one element's content to another's: a layout in pages, a
+refusal, a run-in, `::first-line` and `::first-letter`, the top layer, named
+flows, cross-references, questions asked of the view source, container queries
+that a box answers, a counter style definition or a second walk that only the
+new content needs; and where a scroll marker group, a formula or an alignment of
+the HTML rendering rules is round the content, the walk goes further up. That is
+asked before and again after the content is generated, so an edit that brings
+one in makes everything. `GLAY_ContextStats::list_builds` counts the contents
+generated alone.
+
+`check_restyles` asks the style version of every element box after an edit and
+fails the layout on one that moved unreported; a `br`, a `wbr` or a text box
+that shares its parent's style has no version of its own, and an element with no
+box none at all.
+
+Without the promise inline content is generated again whole: a restyle of an
 inline box, of a box in an anonymous block, or of a block container with inline
 content rebuilds, because an inline box's style decides boxes that are not its
 own (its parts, and its text's checks). An environment change drops nothing: a

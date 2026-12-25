@@ -104,6 +104,7 @@ struct GLAY_Box {
   GLAY_PositionState position;
   bool position_tracked;
   GLAY_AncestorMemo memo;
+  bool quiet, untouched, apart; /* glay__box_set_reach() */
   bool freed; /* taken away (glay__box_drop_children()): its place waits for another box, chained by `next_sibling` */
 };
 
@@ -274,6 +275,41 @@ void glay__box_drop_children(GLAY_Box * box) {
   }
   box->first_child = box->last_child = NULL;
   tree->mutations++;
+}
+
+void glay__box_detach_children(GLAY_Box * parent, bool (*take)(void * user, GLAY_Box * child), void * user) {
+  GLAY_Box * before = NULL;
+  for (GLAY_Box * b = parent->first_child, * next; b; b = next) {
+    next = b->next_sibling;
+    if (!take(user, b)) {
+      before = b;
+      continue;
+    }
+    if (before) {
+      before->next_sibling = next;
+    }
+    else {
+      parent->first_child = next;
+    }
+    if (parent->last_child == b) {
+      parent->last_child = before;
+    }
+    b->parent = NULL;
+    b->next_sibling = NULL;
+  }
+  parent->tree->mutations++;
+}
+
+void glay__box_attach(GLAY_Box * parent, GLAY_Box * box) {
+  box->parent = parent;
+  if (parent->last_child) {
+    parent->last_child->next_sibling = box;
+  }
+  else {
+    parent->first_child = box;
+  }
+  parent->last_child = box;
+  parent->tree->mutations++;
 }
 
 void glay__box_set_mode(GLAY_Box * box, const GLAY_Mode * mode) {
@@ -561,6 +597,24 @@ void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching) {
 
 void glay__box_tree_set_small(GLAY_BoxTree * tree) {
   tree->chunk = BOXES_PER_SMALL_CHUNK;
+}
+
+void glay__box_set_reach(GLAY_Box * box, bool quiet, bool untouched, bool apart) {
+  box->quiet = quiet;
+  box->untouched = untouched;
+  box->apart = apart;
+}
+
+bool glay__box_quiet(const GLAY_Box * box) {
+  return box->quiet;
+}
+
+bool glay__box_untouched(const GLAY_Box * box) {
+  return box->untouched;
+}
+
+bool glay__box_apart(const GLAY_Box * box) {
+  return box->apart;
 }
 
 void glay__box_set_point(GLAY_Box * box, bool end, uint64_t at) {

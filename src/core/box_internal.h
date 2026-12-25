@@ -68,6 +68,19 @@ void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching);
 void glay__box_tree_set_small(GLAY_BoxTree * tree);
 /* Where the walk of the counters (glay__counters_now()) was when the box was made, before its own counter properties; and, with
    `end`, when all that is in an element's box had been walked, 0 for a box that is no element's or pseudo-element's with content. */
+/** What an element's box reaches through counters and quotes, as the walk that made its content found. `quiet`: the
+    element and all in it do nothing to them. `untouched`: its content does nothing to them. `apart`: no counter was in
+    scope where its content began, and the content has no quotes, so that a walk that begins with counters afresh gives
+    it what the walk of the whole tree does. */
+void glay__box_set_reach(GLAY_Box * box, bool quiet, bool untouched, bool apart);
+bool glay__box_quiet(const GLAY_Box * box);
+bool glay__box_untouched(const GLAY_Box * box);
+bool glay__box_apart(const GLAY_Box * box);
+/** Take out of `parent` each child that `take` answers true for, without freeing it: it has no parent until
+    glay__box_attach() gives it one. */
+void glay__box_detach_children(GLAY_Box * parent, bool (*take)(void * user, GLAY_Box * child), void * user);
+/** Make `box`, which has no parent, the last child of `parent`, of the same tree. */
+void glay__box_attach(GLAY_Box * parent, GLAY_Box * box);
 void glay__box_set_point(GLAY_Box * box, bool end, uint64_t at);
 uint64_t glay__box_point(const GLAY_Box * box, bool end);
 /* The box's cached layout result, or NULL (always NULL when the tree does not cache). Borrowed. */

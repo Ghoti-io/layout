@@ -289,6 +289,13 @@ struct GLAY_Context {
   GLAY_Node * listed; /* the elements an edit changed the text or the children of, to be generated alone (gen_list.c) */
   size_t listed_count, listed_cap;
   uint64_t list_builds; /* GLAY_ContextStats::list_builds */
+  GLAY_Counters * list_counters; /* what one element's content is counted with when it is generated alone, or NULL */
+  GLAY_Node * edited_at;         /* the nodes glay__gen_lists_add() was given since the last generation of them */
+  size_t edited_count, edited_cap;
+  GLAY_Box ** aside;             /* the boxes of the children kept while their parent's content is generated again */
+  size_t aside_count, aside_cap, aside_met;
+  size_t restyled_were;          /* how many of `restyled` this layout was told of */
+  bool points_stale;             /* some boxes' places in the counters' record are of another walk (glay__box_point()) */
   bool restyle_all; /* every style may be another than it was for a reason that is no edit's: nothing to check */
   /* The top layer at the last generation (the tree's top_layer), by node (top_read()). */
   struct TopElement * top;
@@ -557,6 +564,12 @@ typedef struct Frame {
   uint64_t fragment;    /* a fragment box's: its number */
   bool fragment_more;   /* and there is one after it */
   bool own_content;     /* a FRAME_FLOWED's: of the element's own flow, so its ::before and ::after are in it */
+  /* What the element's content does to counters and quotes (frame_closed()): the element's box, and where the walk stood
+     before the element's own counter properties and after them. */
+  GLAY_Box * element;
+  uint64_t entered;
+  GLAY_CounterStand inside;
+  bool inside_set;
 } Frame;
 
 /** What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an

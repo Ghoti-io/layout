@@ -320,6 +320,8 @@ typedef struct GLAY_ContextOptions {
    * True: the caller promises that after every edit it reports, as a ::GLAY_CHANGE_STYLE, every element whose computed
    * style, or that of one of its pseudo-elements, the edit changed, or an element above it. That includes what a
    * selector does elsewhere (`:empty`, `:has()`, `:nth-child()`, `+`, `~`). A style not reported may be left as it was.
+   * Every change of the tree is reported too, those to a node while it is out of the document among them: a node put
+   * back where it was may keep the boxes it had.
    * False (the default, and in a zeroed struct): nothing is relied on; slower and always right. Read only when `size`
    * reaches it.
    */
@@ -374,9 +376,9 @@ GLAY_API void glay_context_destroy(GLAY_Context * context);
  * - A change of text, of a child list, of replaced content or of a size given from outside generates the whole box tree
  *   again, wherever in the document it is, and no cached result is kept.
  * - With ::GLAY_ContextOptions::restyles_reported, a change of text or of a child list generates again the content of
- *   one block container alone where nothing in the document reaches from one element's content to another's
- *   (design.md §12), and a restyled element with an element among its children takes no new
- *   style in place: it is generated again with all in it.
+ *   one block container alone where nothing reaches from that content to another's (design.md §12), keeping the boxes of
+ *   the children that no edit is in; a restyle that cannot be taken in place generates the content of the element's
+ *   parent the same way, and a restyled element with an element among its children is such a one.
  * - An environment change drops nothing by itself: a cached result that read the environment is checked against the new
  *   one when it is next asked.
  *

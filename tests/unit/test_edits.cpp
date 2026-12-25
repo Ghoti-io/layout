@@ -714,33 +714,97 @@ TEST(Edits, ALineBesideAFloatFollowsTheTextPutIntoIt) {
 TEST(Edits, WhatReachesMakesEverything) {
   const struct {
     const char * body, * what;
-  } cases[] = {{"<div class=cr></div><div id=p>X</div>", "a counter"}, {"<ol><li>X</li></ol><div id=p>X</div>", "a list item"},
-      {"<div id=p>X</div><div class=qo>X</div>", "a quote"}, {"<b class=ri>X</b><div id=p>X</div>", "a run-in"},
-      {"<div class=fl><div id=p>X</div></div>", "a ::first-line"}, {"<div class=fe><div id=p>X</div></div>", "a ::first-letter"},
-      {"<div id=p><span class=be>X</span></div>", "a ::before"}, {"<div class=gr><div id=p>X</div></div>", "a marker group"}};
+  } cases[] = {{"<b class=ri>X</b><div id=p>X</div>", "a run-in"}, {"<div class=fl><div id=p>X</div></div>", "a ::first-line"},
+      {"<div class=fe><div id=p>X</div></div>", "a ::first-letter"}, {"<div class=gr><div id=p>X</div></div>", "a marker group"}};
   for (const auto & k : cases) {
     Page p(k.body, kSheet);
     std::unique_ptr<Context> inc(promised_context(p));
     ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK) << k.what;
-    Node * first = gmark_tree_node_first_child(p.el("#p"));
-    Node * target = is_text(first) ? first : gmark_tree_node_first_child(first);
+    Node * target = gmark_tree_node_first_child(p.el("#p"));
     ASSERT_EQ(gmark_tree_node_set_data(target, "XX", 2), GMARK_TREE_OK);
     const GLAY_ContextStats was = glay_context_stats(inc->c);
     ASSERT_TRUE(equals_scratch(p, *inc, {target, GLAY_CHANGE_TEXT})) << k.what;
     EXPECT_GE(glay_context_stats(inc->c).box_builds, was.box_builds + 1) << k.what;
     EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds) << k.what;
   }
-  // Brought by the edit: found when the content has been generated, and all is made.
-  for (const char * cls : {"ci", "cr", "fl", "be"}) {
-    Page p("<div id=p>X</div><div>X</div>", kSheet);
+  // Brought by the edit: found when the content has been generated, and all is made. A counter from outside it, and a
+  // ::first-line.
+  const struct {
+    const char * body, * cls;
+  } brought[] = {{"<div class=cr></div><div id=p>X</div><div>X</div>", "ci"}, {"<div id=p>X</div><div>X</div>", "fl"}};
+  for (const auto & k : brought) {
+    Page p(k.body, kSheet);
     std::unique_ptr<Context> inc(promised_context(p));
     ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
-    Node * n = element(p, "div", cls);
+    Node * n = element(p, "div", k.cls);
     insert(n, text_node(p, "X"));
     insert(p.el("#p"), n);
     const GLAY_ContextStats was = glay_context_stats(inc->c);
-    ASSERT_TRUE(equals_scratch(p, *inc, {p.el("#p"), GLAY_CHANGE_CHILDREN})) << cls;
-    EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds + 1) << cls;
+    ASSERT_TRUE(equals_scratch(p, *inc, {p.el("#p"), GLAY_CHANGE_CHILDREN})) << k.cls;
+    EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds + 1) << k.cls;
+  }
+}
+
+// Counters, quotes and ::before that stay inside the content an edit is in, or that it does not touch, do not make all the
+// boxes: the content generated alone is the nearest that nothing crosses.
+TEST(Edits, WhatIsNotReachedIsNotMadeAgain) {
+  const struct {
+    const char * body, * what;
+  } cases[] = {{"<div class=cr></div><div id=p>X</div>", "a counter elsewhere"}, {"<ol><li>X</li></ol><div id=p>X</div>", "a list elsewhere"},
+      {"<div id=p>X</div><div class=qo>X</div>", "a quote after it"}, {"<div id=p><span class=be>X</span></div>", "a ::before in it"},
+      {"<div id=p><ol><li id=q>X</li></ol></div>", "a list in it"}, {"<ol><li><div id=p>X</div></li></ol>", "a list item round it"}};
+  for (const auto & k : cases) {
+    Page p(k.body, kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK) << k.what;
+    Node * q = p.el("#q");
+    Node * first = gmark_tree_node_first_child(q ? q : p.el("#p"));
+    Node * target = is_text(first) ? first : gmark_tree_node_first_child(first);
+    ASSERT_EQ(gmark_tree_node_set_data(target, "XX", 2), GMARK_TREE_OK);
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    ASSERT_TRUE(equals_scratch(p, *inc, {target, GLAY_CHANGE_TEXT})) << k.what;
+    EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds) << k.what;
+    EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1) << k.what;
+  }
+}
+
+// A paragraph added to the body, and a restyle of inline content, make their own boxes and no other paragraph's.
+TEST(Edits, AParagraphPutIntoTheBodyMakesItsOwnBoxes) {
+  uint64_t boxes[2][3];
+  for (int size = 0; size < 2; size++) {
+    Page p(paragraphs(size ? 200 : 20) + "<ol><li id=q>X</li></ol>", kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+    Node * body = p.el("body");
+    for (int step = 0; step < 3; step++) {
+      const GLAY_ContextStats was = glay_context_stats(inc->c);
+      GLAY_Change change{body, GLAY_CHANGE_CHILDREN};
+      if (step == 0) {
+        Node * n = element(p, "div", "");
+        insert(n, text_node(p, "XX"));
+        insert(body, n, p.el("#p"));
+      }
+      else if (step == 1) {
+        Node * b = gmark_tree_node_next_sibling(gmark_tree_node_first_child(p.el("#p")));
+        set_class(b, "p");
+        change = {b, GLAY_CHANGE_STYLE};
+      }
+      else {
+        Node * item = gmark_tree_node_first_child(p.el("#q"));
+        change = {item, GLAY_CHANGE_TEXT};
+        ASSERT_EQ(gmark_tree_node_set_data(item, "XXXX", 4), GMARK_TREE_OK);
+      }
+      ASSERT_TRUE(equals_scratch(p, *inc, change)) << step;
+      const GLAY_ContextStats is = glay_context_stats(inc->c);
+      EXPECT_EQ(is.box_builds, was.box_builds) << step;
+      EXPECT_EQ(is.list_builds, was.list_builds + 1) << step;
+      boxes[size][step] = is.boxes - was.boxes;
+      std::printf("paragraphs %d step %d: %llu boxes made, %llu layouts\n", size ? 200 : 20, step,
+          (unsigned long long)(is.boxes - was.boxes), (unsigned long long)(is.layouts - was.layouts));
+    }
+  }
+  for (int step = 0; step < 3; step++) {
+    EXPECT_EQ(boxes[0][step], boxes[1][step]) << step;
   }
 }
 

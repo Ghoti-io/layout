@@ -101,6 +101,20 @@ GLAY_Result glay__gen_restyles_check(GLAY_Context * c, GLAY_Error * error) {
 
 /* ---- one element's content again ---- */
 
+/* `list`, with room for one more of `size` bytes after its `count`; NULL where there is no memory, `list` as it was. */
+static void * room(const GLAY_Allocator * a, void * list, size_t count, size_t * cap, size_t size) {
+  const size_t wider = *cap ? *cap * 2 : 8;
+  void * grown;
+  if (count < *cap) {
+    return list;
+  }
+  if (wider > SIZE_MAX / size || !(grown = a->realloc_fn(a->ctx, list, wider * size))) {
+    return NULL;
+  }
+  *cap = wider;
+  return grown;
+}
+
 bool glay__gen_lists_add(GLAY_Context * c, GLAY_Node node, bool text) {
   if (text) {
     node = c->tree->parent(c->tree->user, node);
@@ -108,15 +122,16 @@ bool glay__gen_lists_add(GLAY_Context * c, GLAY_Node node, bool text) {
       return true; /* a text node out of the document: the change of the child list it was taken from says so */
     }
   }
-  if (c->listed_count == c->listed_cap) {
-    const size_t cap = c->listed_cap ? c->listed_cap * 2 : 8;
-    GLAY_Node * grown;
-    if (cap > SIZE_MAX / sizeof *grown || !(grown = (GLAY_Node *)c->a->realloc_fn(c->a->ctx, c->listed, cap * sizeof *grown))) {
-      return false;
-    }
-    c->listed = grown;
-    c->listed_cap = cap;
+  GLAY_Node * grown = (GLAY_Node *)room(c->a, c->listed, c->listed_count, &c->listed_cap, sizeof *c->listed);
+  if (!grown) {
+    return false;
   }
+  c->listed = grown;
+  if (!(grown = (GLAY_Node *)room(c->a, c->edited_at, c->edited_count, &c->edited_cap, sizeof *c->edited_at))) {
+    return false;
+  }
+  c->edited_at = grown;
+  c->edited_at[c->edited_count++] = node;
   c->listed[c->listed_count++] = node;
   return true;
 }
@@ -149,18 +164,7 @@ bool glay__gen_lists_hold(const GLAY_Context * c, GLAY_Node node) {
    make all the boxes; what an edit brings in is found by asking again when the content has been generated. */
 static bool reaches(const GLAY_Context * c) {
   return c->paging || c->paged_boxes || c->parented || c->refusal_count || c->typo.count || c->twin_count || c->saw_runin ||
-      c->top_count || c->regions.on || c->regions.wanted || c->ref_count || c->asked_n || c->running || c->cq_boxes ||
-      !glay__counters_quiet(c->counters);
-}
-
-/* Whether a box below `top` is a pseudo-element's: its text may count or quote, and a marker is of a box further up. */
-static bool generated_below(const GLAY_Box * top) {
-  for (const GLAY_Box * b = glay__gen_next_in(top, top); b; b = glay__gen_next_in(b, top)) {
-    if (glay_box_pseudo(b) != GLAY_PSEUDO_NONE || glay__box_line_twin(b)) {
-      return true;
-    }
-  }
-  return false;
+      c->top_count || c->regions.on || c->regions.wanted || c->ref_count || c->asked_n || c->running || c->cq_boxes;
 }
 
 /* What box generation makes of element `n`, whose box is `box`, as a restyle of it asks. */
@@ -192,8 +196,13 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
       glay__gen_details_of(c, n, &summary)) {
     return GLAY_OK;
   }
+  if (!glay__box_untouched(b) && !glay__box_apart(b)) {
+    return GLAY_OK; /* what it does to counters or quotes is seen outside it, or comes from there */
+  }
+  /* (A scroll container further up keeps the ::scroll-marker of what is in it in a box beside it.) */
   for (const GLAY_Box * a = b; a; a = glay_box_parent(a)) {
-    if (glay__box_html(a)->aligned != GLAY_HTML_ALIGN_NONE || glay__box_math(a)) {
+    const GMARK_CSS_Computed_Style * s = a == b || glay_box_anonymous(a) ? NULL : (const GMARK_CSS_Computed_Style *)glay_box_style(a);
+    if (glay__box_html(a)->aligned != GLAY_HTML_ALIGN_NONE || glay__box_math(a) || (s && glay__gen_group_wanted(c, s))) {
       return GLAY_OK;
     }
   }
@@ -231,7 +240,7 @@ GLAY_Result glay__gen_lists_plan(GLAY_Context * c, GLAY_Error * error) {
         break;
       }
     }
-    if (!box || c->refusal_count || generated_below(box)) {
+    if (!box || c->refusal_count) {
       c->rebuild = true;
       return GLAY_OK;
     }
@@ -269,7 +278,76 @@ static void drop_content(GLAY_Context * c, GLAY_Box * box) {
   glay__box_drop_children(box);
 }
 
-GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error) {
+/* What is asked of each child of a box whose content is to be generated again: whether it is kept as it is. */
+typedef struct Keeping {
+  GLAY_Context * c;
+  GLAY_Node parent;
+  const Seen * dirty; /* the nodes an edit was reported in or on, and all above them */
+  bool oom;
+} Keeping;
+
+/* A child element's own box, in flow and at block level, is kept with all in it where no edit is in it, nothing in it
+   reaches a counter or a quote, and it is a child of the box round its parent's content. */
+static bool take_child(void * user, GLAY_Box * b) {
+  Keeping * k = (Keeping *)user;
+  GLAY_Context * c = k->c;
+  const GLAY_Node n = (GLAY_Node)glay_box_node(b);
+  const GLAY_TableBoxPart part = glay__box_table(b)->part;
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
+  if (k->oom || glay_box_anonymous(b) || !n || glay_box_pseudo(b) != GLAY_PSEUDO_NONE || !glay__box_quiet(b) ||
+      c->tree->kind(c->tree->user, n) != GLAY_NODE_ELEMENT || c->tree->parent(c->tree->user, n) != k->parent ||
+      glay__gen_map_get(&c->map, n) != b || glay__gen_seen_get(k->dirty, n) || glay__inline_level(&c->inl, b) ||
+      glay__box_out_of_flow(b) || glay__box_top(b) || glay__box_split_in(b) || glay__box_legend(b) || glay__box_math(b) ||
+      (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER) || (style && glay__gen_group_wanted(c, style))) {
+    return false;
+  }
+  GLAY_Box ** grown = (GLAY_Box **)room(c->a, c->aside, c->aside_count, &c->aside_cap, sizeof *c->aside);
+  if (!grown) {
+    k->oom = true;
+    return false;
+  }
+  c->aside = grown;
+  c->aside[c->aside_count++] = b;
+  return true;
+}
+
+/* The nodes an edit was reported in or on, with all above them. */
+static bool dirty_nodes(GLAY_Context * c, Seen * dirty) {
+  for (size_t i = 0; i < c->edited_count + c->restyled_were; i++) {
+    for (GLAY_Node n = i < c->edited_count ? c->edited_at[i] : c->restyled[i - c->edited_count];
+         n && !glay__gen_seen_get(dirty, n); n = c->tree->parent(c->tree->user, n)) {
+      if (!glay__gen_seen_add(c->a, dirty, n, 1)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/* Whether element `n` or one above it was reported restyled: what is below it may have any new style. */
+static bool restyled_at(const GLAY_Context * c, GLAY_Node n) {
+  for (; n; n = c->tree->parent(c->tree->user, n)) {
+    for (size_t i = 0; i < c->restyled_were; i++) {
+      if (c->restyled[i] == n) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/* Put the kept boxes still aside back under `box`, in no order, so that what takes the tree away finds them. */
+static void aside_return(GLAY_Context * c, GLAY_Box * box) {
+  for (size_t i = 0; i < c->aside_count; i++) {
+    if (!glay_box_parent(c->aside[i])) {
+      glay__box_attach(box, c->aside[i]);
+    }
+  }
+  c->aside_count = c->aside_met = 0;
+}
+
+/* Generate again the content of each element listed. */
+static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error * error) {
   for (size_t i = 0; i < c->listed_count; i++) {
     const GLAY_Node n = c->listed[i];
     GLAY_Box * box = glay__gen_map_get(&c->map, n);
@@ -284,13 +362,45 @@ GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error) {
       return r;
     }
     flow = glay__gen_box_flow(c, box);
+    Keeping keeping = {c, n, dirty, false};
+    c->aside_count = c->aside_met = 0;
+    if (!restyled_at(c, n)) {
+      glay__box_detach_children(box, take_child, &keeping);
+    }
+    if (keeping.oom) {
+      aside_return(c, box);
+      gmark_css_computed_free(made.style);
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping boxes", NULL);
+    }
+    const bool apart = glay__box_apart(box), quiet = glay__box_quiet(box);
     drop_content(c, box);
     glay__box_set_mode(box, made.mode);
+    /* The content is walked with counters of its own: the record of the whole generation stays as it is. */
+    GLAY_Counters * const record = c->counters;
+    uint64_t was = 0, now = 0;
+    const bool read = glay__counters_styles_read(record, &was);
+    if (!c->list_counters && (r = glay__counters_create(c->a, &c->list_counters, error)) != GLAY_OK) {
+      aside_return(c, box);
+      gmark_css_computed_free(made.style);
+      return r;
+    }
+    c->counters = c->list_counters;
     glay__counters_reset(c->counters, c->tree, &c->langs);
+    if (!apart) {
+      glay__counters_outside(c->counters);
+    }
     r = glay__gen_walk(c, n, box, &made, &flow, error);
     if (r == GLAY_OK) {
       r = glay__counters_finish(c->counters, glay__gen_counter_images, c, error);
     }
+    /* What the whole generation could not say of itself: a style definition that only this content reads, or a value that
+       only a second walk gives. */
+    const bool unsaid = r == GLAY_OK &&
+        ((glay__counters_styles_read(c->counters, &now) && (!read || now != was)) || glay__counters_again(c->counters));
+    c->counters = record;
+    /* (One not met has no place: everything is made again, which takes it away.) */
+    const bool lost = r == GLAY_OK && c->aside_met != c->aside_count;
+    aside_return(c, box);
     if (r == GLAY_OK) {
       r = glay__gen_check_boxes(c, box, true, error);
     }
@@ -298,7 +408,9 @@ GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error) {
     if (r == GLAY_ERR_OOM || r == GLAY_ERR_LIMIT) {
       return r;
     }
-    if (r != GLAY_OK || reaches(c) || generated_below(box)) {
+    /* What the new content does to counters is what the whole walk would give only where it does nothing, or where
+       nothing from outside was in scope. */
+    if (r != GLAY_OK || unsaid || lost || reaches(c) || (!glay__box_untouched(box) && !(apart && glay__box_apart(box)))) {
       /* What a generation of everything finds is what the caller is told. */
       if (error) {
         memset(error, 0, sizeof *error);
@@ -307,9 +419,23 @@ GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error) {
       return GLAY_OK;
     }
     /* A box outside keeps its results: each is taken again only where its space admits it, as after a restyle in place. */
+    /* (The element's own counter properties were not walked again as the whole walk walks them.) */
+    glay__box_set_reach(box, quiet, glay__box_untouched(box), apart && glay__box_apart(box));
     glay__box_cache_drop_up(box);
     glay__box_renew_up(box);
+    c->points_stale = true;
     c->list_builds++;
   }
   return GLAY_OK;
+}
+
+GLAY_Result glay__gen_lists_build(GLAY_Context * c, GLAY_Error * error) {
+  Seen dirty = {0};
+  if (!dirty_nodes(c, &dirty)) {
+    glay__gen_seen_clear(c->a, &dirty);
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory generating an element's content again", NULL);
+  }
+  const GLAY_Result r = lists_build(c, &dirty, error);
+  glay__gen_seen_clear(c->a, &dirty);
+  return r;
 }

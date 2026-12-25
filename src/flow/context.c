@@ -1018,6 +1018,9 @@ void glay_context_destroy(GLAY_Context * c) {
   glay_refusal_check_destroy(c->check);
   glay__counters_destroy(c->page_counters);
   glay__counters_destroy(c->counters);
+  glay__counters_destroy(c->list_counters);
+  c->a->free_fn(c->a->ctx, c->edited_at);
+  c->a->free_fn(c->a->ctx, c->aside);
   c->a->free_fn(c->a->ctx, c->inherited);
   c->a->free_fn(c->a->ctx, c->note_starts);
   c->a->free_fn(c->a->ctx, c->restyled);
@@ -2813,6 +2816,9 @@ GLAY_Result glay__gen_push(GLAY_Context * c, size_t count, const Frame * frame, 
   c->frames[count] = *frame;
   c->frames[count].base = frame->kind == FRAME_CONTENTS ? c->frames[count - 1].base : count;
   frame_place(c, count, &c->frames[count]);
+  GLAY_CounterStand stand;
+  glay__counters_stand(c->counters, &stand);
+  c->frames[count].entered = stand.touches;
   return GLAY_OK;
 }
 
@@ -3937,6 +3943,8 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
            error)) != GLAY_OK) {
     return r;
   }
+  glay__counters_stand(c->counters, &c->frames[count - 1].inside);
+  c->frames[count - 1].inside_set = true;
   if (f->node == c->running_node && f->pseudo == GLAY_PSEUDO_NONE && c->running_note != GLAY_NOTE_NONE && !f->skips &&
       (r = glay__gen_marker(c, count - 1, NULL, GLAY_PSEUDO_FOOTNOTE_MARKER, f->style, error)) != GLAY_OK) {
     return r;
@@ -4252,6 +4260,19 @@ static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLA
 }
 
 static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GLAY_Node n, GLAY_Pseudo np, GLAY_Error * error);
+
+/* What the content of the element whose frame `f` is did to counters and quotes, kept on its box. Content reaches nothing
+   outside it where it does nothing to them, or where no counter was in scope as it began and it has no quotes: then
+   every counter it reads or changes is made in it. */
+static void frame_alone(GLAY_Context * c, const Frame * f) {
+  GLAY_CounterStand now;
+  if (!f->element || !f->inside_set) {
+    return;
+  }
+  glay__counters_stand(c->counters, &now);
+  glay__box_set_reach(f->element, now.touches == f->entered, now.touches == f->inside.touches,
+      f->inside.none_in_scope && now.quotes == f->inside.quotes);
+}
 
 /* Whether another run-in follows `n` among the children of frame `fi`'s element, past what a run-in sequence holds:
    white space that collapses, elements that make no box and out-of-flow boxes. Asked quietly. */
@@ -4900,6 +4921,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         if (f->box) {
           glay__box_set_point(f->box, true, glay__counters_now(c->counters));
         }
+        frame_alone(c, f);
         glay__counters_close(c->counters);
       }
       if (f->group_after && fi && (r = glay__gen_scroll_group_left(c, f, error)) != GLAY_OK) {
@@ -4963,6 +4985,33 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       Place place = glay__gen_place_of(c, fi);
       bool deferred = false;
       GLAY_Box * part_parent = NULL;
+      if (c->aside_count && count == 1 && np == GLAY_PSEUDO_NONE) {
+        /* A child whose box was kept (gen_list.c) goes back where the walk meets it, with all in it. */
+        GLAY_Box * kept = glay__gen_map_get(&c->map, n);
+        if (kept && !glay_box_parent(kept)) {
+          GLAY_Box * parent = NULL;
+          memset(&made, 0, sizeof made);
+          made.makes_box = true;
+          made.mode = glay_box_mode(kept);
+          made.part = glay__box_table(kept)->part;
+          if ((r = glay__gen_table_item(c, fi, n, np, &made, &part_parent, error)) != GLAY_OK ||
+              (r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+            goto fail;
+          }
+          glay__box_attach(parent, kept);
+          GLAY_CounterStand stand;
+          glay__counters_stand(c->counters, &stand);
+          if (!stand.none_in_scope) {
+            /* A counter has come into scope before it: what was apart in it is so no more. */
+            for (GLAY_Box * b2 = kept; b2; b2 = (GLAY_Box *)glay__mutable(glay__gen_next_in(b2, kept))) {
+              glay__box_set_reach(b2, glay__box_quiet(b2), glay__box_untouched(b2), false);
+            }
+          }
+          c->aside_met++;
+          WALK_NEXT(n, np);
+          break;
+        }
+      }
       const GLAY_RegionElement * elsewhere = np == GLAY_PSEUDO_NONE && f->aside != FRAME_FLOW ? flowed(c, n, np) : NULL;
       if (elsewhere && elsewhere->into != GLAY_NO_FLOW && (!elsewhere->content || f->aside == FRAME_UNSEEN)) {
         if ((r = flow_enter(c, &count, elsewhere, false, &n, &np, error)) != GLAY_OK) {
@@ -5165,6 +5214,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         if (np == GLAY_PSEUDO_NONE) {
           glay__page_note_counts(c, n);
         }
+        GLAY_CounterStand before, after;
+        glay__counters_stand(c->counters, &before);
         if ((r = glay__box_set_replaced(b, &made.rep, error)) != GLAY_OK ||
             (made.style_contain && (r = glay__counters_contain(c->counters, error)) != GLAY_OK) ||
             (r = glay__counters_element(c->counters, &c->props, made.style, made.list_item, error)) != GLAY_OK ||
@@ -5173,6 +5224,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
                 GLAY_OK) {
           goto fail;
         }
+        glay__counters_stand(c->counters, &after);
+        glay__box_set_reach(b, before.touches == after.touches, false, false);
         glay__counters_close(c->counters);
         WALK_NEXT(n, np);
         break;
@@ -5333,6 +5386,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         f = &c->frames[fi];
       }
       fr.box = b;
+      fr.element = b;
       fr.style = made.style;
       const GLAY_RegionElement * region = flowed(c, n, np);
       fr.mixed = fr.mixed || (region && region->region); /* the box of its flow is a block */
@@ -5464,7 +5518,7 @@ GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box
   memset(&fr, 0, sizeof fr);
   fr.node = root;
   fr.kind = FRAME_BLOCK;
-  fr.box = root_box;
+  fr.box = fr.element = root_box;
   fr.style = (const GMARK_CSS_Computed_Style *)glay_box_style(root_box);
   fr.list_item = root_made->list_item;
   fr.skips = root_made->skips;
@@ -5483,7 +5537,8 @@ GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box
         ((root_made->math || root_made->math_table || root_made->math_cell) &&
             (r = glay__gen_math_box(c, root_made, root_box, &fr.box, error)) != GLAY_OK) ||
         (root_made->columns && (r = glay__gen_columns_box(c, root_box, &fr.box, error)) != GLAY_OK) ||
-        (!fr.skips && !fr.flex && !tabular && fr.math != GEN_MATH_ROW && (r = prescan(c, &kids, fr.style, list_flow ? list_flow : &c->icb_flow, root_made->math, &fr.mixed, error)) != GLAY_OK) ||
+        ((fr.mixed = fr.mixed || c->aside_count), false) ||
+        (!fr.mixed && !fr.skips && !fr.flex && !tabular && fr.math != GEN_MATH_ROW && (r = prescan(c, &kids, fr.style, list_flow ? list_flow : &c->icb_flow, root_made->math, &fr.mixed, error)) != GLAY_OK) ||
         (!list_flow && !fr.skips && !fr.mixed && !tabular && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||
         ((fr.mixed = fr.mixed || holds), false) ||
@@ -5895,6 +5950,7 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   GLAY_Result r;
   c->inl.feature_values_read = false;
   free_boxes(c);
+  c->points_stale = false;
   c->paged_boxes = c->paging != NULL;
   glay__page_refs_begin(c);
   glay__page_uses_begin(c);
@@ -6098,7 +6154,7 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   /* A page after the first goes on from a place in these boxes: what has no version to compare is asked again at the next page 1. (A change that was told of ends the token.) */
   const bool goes_on = c->paging && c->paging->in->number > 1;
   GLAY_Result r;
-  if ((c->running || c->ref_count) && c->boxes && c->paged_boxes != (c->paging != NULL)) {
+  if ((c->running || c->ref_count || (c->points_stale && c->paging)) && c->boxes && c->paged_boxes != (c->paging != NULL)) {
     c->rebuild = true; /* a running element is in the flow of a layout that is not in pages, and no reference has a page there */
   }
   if (c->parented && !goes_on) {
@@ -6148,6 +6204,7 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
       return r;
     }
   }
+  c->restyled_were = c->restyled_count;
   c->restyled_count = 0;
   if (!c->rebuild && c->boxes) {
     /* Generated text that read a counter style name depends on the definitions too, which no style version follows:
@@ -6192,9 +6249,11 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
     free_boxes(c);
     c->rebuild = true;
     c->listed_count = 0;
+    c->edited_count = 0;
     return r;
   }
   c->listed_count = 0;
+  c->edited_count = 0;
   if (c->rebuild || !c->boxes) {
     if ((r = build_settled(c, error)) == GLAY_OK) {
       bool more = false;

@@ -129,6 +129,9 @@ struct GLAY_Counters {
   size_t depth;        /* the depth the next element or pseudo-element is at */
   uint64_t seq;
   uint64_t quote_depth; /* CSS Generated Content 3, 4.2 */
+  uint64_t touches;     /* counters made, changed or read, and quotes, since the reset (glay__counters_stand()) */
+  uint64_t quotes;      /* and the quotes among them */
+  bool outside;         /* some counter is in scope that this walk does not have (glay__counters_outside()) */
   uint64_t births;      /* counters instantiated since the reset */
   bool pages;           /* `pages` is the number of pages: nothing changes it (glay__counters_seed()) */
   bool implied;         /* `page 1` is among the increments (glay__counters_page()) */
@@ -256,6 +259,8 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   c->depth = 0;
   c->seq = 0;
   c->quote_depth = 0;
+  c->touches = c->quotes = 0;
+  c->outside = false;
   c->births = 0;
   c->bound_count = 0;
   c->note = c->notes = false;
@@ -271,8 +276,14 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   }
 }
 
-bool glay__counters_quiet(const GLAY_Counters * c) {
-  return !c->inst_count && !c->op_count && !c->quote_depth && !c->styles_read;
+void glay__counters_stand(const GLAY_Counters * c, GLAY_CounterStand * out) {
+  out->touches = c->touches;
+  out->quotes = c->quotes;
+  out->none_in_scope = !c->scope_count && !c->outside;
+}
+
+void glay__counters_outside(GLAY_Counters * c) {
+  c->outside = true;
 }
 
 void glay__counters_refs(GLAY_Counters * c, GLAY_CounterRefFn fn, void * user) {
@@ -519,6 +530,7 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
   c->scope[c->scope_count].depth = c->depth;
   c->scope[c->scope_count].closed = false;
   c->scope_count++;
+  c->touches++;
   *out = c->inst_count++;
   return GLAY_OK;
 }
@@ -589,6 +601,7 @@ static GLAY_Result op(GLAY_Counters * c, size_t inst, bool set, int64_t amount, 
   c->ops[c->op_count].seq = c->seq;
   c->ops[c->op_count].set = set;
   c->ops[c->op_count].amount = amount;
+  c->touches++;
   c->op_count++;
   c->inst[inst].ops++;
   return GLAY_OK;
@@ -824,6 +837,7 @@ static GLAY_Result snap(GLAY_Counters * c, size_t inst, GLAY_Error * error) {
   c->snaps[c->snap_count].inst = inst;
   c->snaps[c->snap_count].k = c->inst[inst].ops;
   c->snaps[c->snap_count].value = 0;
+  c->touches++;
   c->snap_count++;
   return GLAY_OK;
 }
@@ -1083,6 +1097,8 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     GLAY_Error * error) {
   const GMARK_CSS_Value * quotes;
   uint64_t depth;
+  c->touches++;
+  c->quotes++;
   if (open) {
     depth = c->quote_depth++;
   }

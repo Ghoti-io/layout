@@ -1245,6 +1245,16 @@ typedef struct GLAY_GenContent {
 
 /** Whether the generation made no counter and no operation on one, ends at quote depth 0 and read no counter style. */
 bool glay__counters_quiet(const GLAY_Counters * c);
+/** What the walk has done to counters and quotes so far (gen_list.c: whether a box's content reaches anything outside it). */
+typedef struct GLAY_CounterStand {
+  uint64_t touches;   ///< Counters made, changed or read, and quotes, since the reset.
+  uint64_t quotes;    ///< The quotes among them.
+  bool none_in_scope; ///< No counter is in scope here.
+} GLAY_CounterStand;
+void glay__counters_stand(const GLAY_Counters * c, GLAY_CounterStand * out);
+/** A walk of one element's content has begun, after a reset: the whole tree's has counters in scope there that this one
+    has not, so none_in_scope is false throughout. */
+void glay__counters_outside(GLAY_Counters * c);
 
 GLAY_Result glay__counters_create(const GLAY_Allocator * allocator, GLAY_Counters ** out, GLAY_Error * error);
 /** What a target-counter(), target-counters() or target-text() shows: the counters of its name where its link leads, the outermost first, or text;
