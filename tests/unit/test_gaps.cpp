@@ -229,6 +229,25 @@ TEST(Gaps, GridLanes) {
   EXPECT_EQ(spans(g->gaps[0][0].both, g->gaps[0][0].both_count), "0-40 120-160");
 }
 
+// An item across both lanes, alone in one of 200 px: no gutter of the stacking axis is here, so the junction is the
+// spanning item's own, 20 px past its end.
+TEST(Gaps, GridLanesASpanningItemsOwnJunction) {
+  GapPage f("<div id=g class=g style='display:grid-lanes;width:140px;height:200px;grid-template-columns:60px 60px'>"
+            "<i style='grid-column:1/3;height:40px'></i></div>");
+  ASSERT_NE(f.gaps("#g"), nullptr);
+  EXPECT_EQ(f.col(0), "60+20 along 0+200 0-0>. 40-60>. | 2:7 3:0");
+}
+
+// Two items in the first lane, 20 px apart, beside one of 100 px: the lanes' own gutter does not part where both have one.
+TEST(Gaps, GridLanesAGutterDoesNotPartTheSides) {
+  GapPage f("<div id=g class=g style='display:grid-lanes;width:140px;grid-template-columns:60px 60px'>"
+            "<i style='grid-column:1;height:40px'></i><i style='grid-column:2;height:100px'></i><i style='grid-column:1;height:40px'></i></div>");
+  const GLAY_FragmentGaps * g = f.gaps("#g");
+  ASSERT_NE(g, nullptr);
+  ASSERT_EQ(g->gaps[0][0].both_count, 1u);
+  EXPECT_EQ(number(g->gaps[0][0].both[0].start) + "-" + number(g->gaps[0][0].both[0].end), "0-100");
+}
+
 // Row lanes, centered along the stacking axis: the column gutters are the lanes' own, and the row gap runs with the
 // stacking range, 60 px in, not over the content box. An empty container's gaps run over the content box.
 TEST(Gaps, GridLanesRowsAndRange) {
