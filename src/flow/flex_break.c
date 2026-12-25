@@ -1499,6 +1499,8 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
         return GLAY_OK;
       }
       k->waits = true;
+      glay__block_break_short(l,
+          glay_unit_sub(glay_unit_add(k->top, reach_of(l, k->is.result, true), &l->clamped), b->room, &l->clamped));
       continue;
     }
     ask(step, l, in, k, b->bottom);

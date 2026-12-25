@@ -842,6 +842,11 @@ std::vector<Balanced> balanced_rows() {
               "<div style='display:flex;align-items:start;break-inside:avoid;height:50px'>X</div>" +
               "<div style='display:flex;align-items:start;break-inside:avoid;height:80px'>X</div>" +
               "<div style='display:flex;align-items:start;break-inside:avoid;height:90px'>X</div>", "0,0 300x160"},
+      // And what alignment puts above the content: the line is past the column with room left over it.
+      {"columns:2", std::string() + "<div style='display:flex;align-items:end;break-inside:avoid;height:30px'>X</div>" +
+              "<div style='display:flex;align-items:end;break-inside:avoid;height:50px'>X</div>" +
+              "<div style='display:flex;align-items:end;break-inside:avoid;height:80px'>X</div>" +
+              "<div style='display:flex;align-items:end;break-inside:avoid;height:90px'>X</div>", "0,0 300x160"},
       {"columns:3;height:200px", high(90), "0,0 300x200"},
       {"columns:3;height:20px", high(90), "0,0 300x20"},
       {"columns:3;min-height:200px", high(90), "0,0 300x200"},
