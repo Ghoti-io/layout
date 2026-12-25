@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-lanes-direction</title>
+<meta name="spec" content="css-grid-3 #grid-lanes-orientation; css-grid-3 #grid-lanes-layout-algorithm; css-grid-3 #abspos">
+<meta name="assert" content="grid-lanes-direction names the lanes, searches them from the end or fills them from the end; grid-lanes-pack packs densely and grid-auto-flow does not.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid-lanes; width: 300px; margin-bottom: 4px; grid-template-columns: repeat(3, 100px); fit-tolerance: 0; }
+</style>
+<div class=g id=a style="grid-lanes-direction:row;grid-template-rows:20px 20px"><div id=a0 style="width:50px;height:5px"></div><div id=a1 style="width:30px;height:5px"></div><div id=a2 style="width:20px;height:5px"></div></div>
+<div class=g id=b style="grid-lanes-direction:column;grid-template-columns:none;grid-template-rows:20px 20px"><div id=b0 style="height:30px;"></div><div id=b1 style="height:10px;"></div></div>
+<div class=g id=c style="grid-lanes-direction:column track-reverse"><div id=c0 style="height:100px;"></div><div id=c1 style="height:40px;"></div><div id=c2 style="height:60px;"></div><div id=c3 style="height:30px;"></div></div>
+<div class=g id=d style="grid-lanes-direction:column track-reverse;grid-template-columns:repeat(3,50px);justify-content:flex-start"><div id=d0 style="height:10px;"></div></div>
+<div class=g id=e style="grid-lanes-direction:column track-reverse;grid-template-columns:repeat(3,50px);justify-content:flex-end"><div id=e0 style="height:10px;"></div></div>
+<div class=g id=f style="grid-lanes-direction:column track-reverse;grid-template-columns:repeat(3,50px);justify-content:start"><div id=f0 style="height:10px;"></div></div>
+<div class=g id=h style="grid-lanes-direction:column fill-reverse"><div id=h0 style="height:100px;"></div><div id=h1 style="height:40px;"></div><div id=h2 style="height:60px;"></div><div id=h3 style="height:30px;"></div></div>
+<div class=g id=i style="grid-lanes-direction:column fill-reverse;height:100px"><div id=i0 style="height:30px;margin:5px 0 10px"></div></div>
+<div class=g id=j style="grid-lanes-direction:column fill-reverse;height:50px;align-content:start"><div id=j0 style="height:30px;"></div></div>
+<div class=g id=k style="grid-lanes-direction:column fill-reverse;height:50px;align-content:flex-start"><div id=k0 style="height:30px;"></div></div>
+<div class=g id=l style="grid-lanes-direction:column fill-reverse;height:50px;align-content:flex-end"><div id=l0 style="height:30px;"></div></div>
+<div class=g id=m style="grid-lanes-direction:column fill-reverse;height:50px;align-content:end"><div id=m0 style="height:30px;"></div></div>
+<div class=g id=n style="grid-lanes-direction:column fill-reverse;height:50px;align-content:center"><div id=n0 style="height:30px;"></div></div>
+<div class=g id=o style="grid-lanes-direction:column fill-reverse"><div id=o0 style="height:60px"></div><div id=o1 style="height:20px;align-self:normal"></div></div>
+<div class=g id=p style="grid-lanes-direction:column fill-reverse"><div id=p0 style="height:60px"></div><div id=p1 style="height:20px;align-self:flex-end"></div></div>
+<div class=g id=q style="grid-lanes-direction:column fill-reverse"><div id=q0 style="height:60px"></div><div id=q1 style="height:20px;align-self:start"></div></div>
+<div class=g id=r style="grid-lanes-direction:column fill-reverse"><div id=r0 style="height:60px"></div><div id=r1 style="height:20px;align-self:end"></div></div>
+<div class=g id=s style="grid-lanes-direction:column fill-reverse"><div id=s0 style="height:60px"></div><div id=s1 style="height:20px;align-self:center"></div></div>
+<div class=g id=t style="grid-lanes-direction:row fill-reverse;grid-template-rows:20px 20px"><div id=t0 style="width:50px"></div><div id=t1 style="width:30px"></div><div id=t2 style="width:20px"></div></div>
+<div class=g id=u style="grid-lanes-direction:column fill-reverse;height:40px;position:relative;padding:4px 0 8px"><div id=u0 style="position:absolute;width:5px;height:5px;align-self:center"></div></div>
+<div class=g id=v style="grid-lanes-direction:column track-reverse;height:40px;position:relative"><div id=v0 style="position:absolute;width:5px;height:5px"></div></div>
+<div class=g id=w style="grid-lanes-direction:row track-reverse;grid-template-rows:20px;height:40px;position:relative"><div id=w0 style="position:absolute;width:5px;height:5px"></div></div>
+<div class=g id=x style="grid-lanes-pack:dense"><div id=x0 style="height:60px;"></div><div id=x1 style="height:30px;grid-column:span 3"></div><div id=y0 style="height:20px;"></div><div id=y1 style="height:20px;"></div></div>
+<div class=g id=z style="grid-auto-flow:dense"><div id=z0 style="height:60px;"></div><div id=z1 style="height:30px;grid-column:span 3"></div><div id=z2 style="height:20px"></div><div id=z3 style="height:20px"></div></div>
