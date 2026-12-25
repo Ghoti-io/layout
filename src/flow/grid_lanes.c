@@ -362,8 +362,11 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
   for (size_t i = 0; x == 0 && g->stack == 1 && i < g->count; i++) {
     for (size_t k = 0; g->items[i].sub[0] && k < glay__grid_sub_asks(g, i, 0); k++) {
       if (glay__grid_sub_ask(g, i, 0, k).group) {
-        g->refused = "display: grid-lanes (baseline alignment in a subgrid along column lanes)";
-        g->step = "7.L3";
+        static const struct {
+          const char * feature, * step;
+        } at = {"display: grid-lanes (baseline alignment in a subgrid along column lanes)", "7.L3"};
+        g->refused = at.feature;
+        g->step = at.step;
         return GLAY_OK;
       }
     }

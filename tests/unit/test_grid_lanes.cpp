@@ -358,6 +358,16 @@ TEST(GridLanes, ColumnBaselines) {
   check("justify-items:baseline", "<div id=a style='width:60px;height:10px;grid-column:2'></div>", {{"a", 100, 0, 60, 10}});
 }
 
+// An orthogonal item's baseline along the columns is its line's, known once it is measured, and the track has room for what
+// sharing it moves the item by: b's line is 40px from its edge and a's 10px, so a, 80px wide, moves by 30px.
+TEST(GridLanes, ColumnBaselinesOfOrthogonalItems) {
+  check("grid-template-columns:auto auto;justify-content:start",
+      "<div id=a style='writing-mode:vertical-lr;justify-self:baseline;grid-column:1;width:80px'>a</div>"
+      "<div id=b style='writing-mode:vertical-lr;justify-self:baseline;grid-column:1;padding-left:30px'>b</div>"
+      "<div id=c style='grid-column:2;width:10px;height:10px'></div>",
+      {{"c", 110, 0, 10, 10}});
+}
+
 TEST(GridLanes, WhatIsNotBuiltIsRefused) {
   const struct {
     const char * body, * feature;

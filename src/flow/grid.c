@@ -3424,6 +3424,10 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
             return r;
           }
           read_column_base(in, it, glay_layout_result_fragment(glay_step_child_layout(step)));
+          if (g->lanes && g->stack == 1) {
+            /* (kept for the shims of column lanes, whose items are in no sharing group yet) */
+            (void)glay__grid_column_distance(in, it, glay_layout_result_fragment(glay_step_child_layout(step)), 0);
+          }
           asks = glay__fragment_asks(glay_layout_result_fragment(glay_step_child_layout(step)));
         }
         else {
