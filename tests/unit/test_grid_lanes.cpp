@@ -256,6 +256,15 @@ TEST(GridLanes, GridAxisBaselines) {
       {{"a", 0, 0, 40, 40}, {"b", 40, 16, 20, 20}});
 }
 
+// An item with no definite row has its width from the row it is given: the subgrid goes to the second, 100px, and the
+// square in it makes it 100px wide, not the 50px of the first.
+TEST(GridLanes, RowLanesWidthFollowsTheRow) {
+  check("grid-template-columns:none;grid-template-rows:50px 100px",
+      "<div style='grid-row:1;width:40px;height:10px'></div>"
+      "<div id=s style='display:grid;grid-template-rows:subgrid'><div id=a style='aspect-ratio:1;height:100%'></div></div>",
+      {{"s", 0, 50, 100, 100}, {"a", 0, 50, 100, 100}});
+}
+
 // An item in another writing mode takes its place in the lanes like any other. (A box's size is read in its own flow: for
 // a vertical item its height and then its width.)
 TEST(GridLanes, OrthogonalItems) {

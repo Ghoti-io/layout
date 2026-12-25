@@ -91,6 +91,7 @@ typedef struct GridItem {
   int64_t lane_at, lane_size;  /* where its margin box starts there, and its outer size, not below zero */
   int64_t lane_free;           /* the gap after it, which self-alignment in the stacking axis has */
   int64_t lane_shim[4];        /* what baseline alignment along column lanes adds to the four sizes it asks of them */
+  uint8_t lane_measure;        /* in row lanes, measured again for its rows: 1 asked, 2 answered */
   bool lane_fill;              /* and whether it is stretched over that */
   GLAY_Unit lane_box[2];       /* its border box's inline and block sizes, in the container's flow */
   bool capped;                 /* it has a `max-height` */

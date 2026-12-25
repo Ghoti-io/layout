@@ -3835,6 +3835,21 @@ GLAY_Result glay__grid_run(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_
       return r;
     }
   }
+  else if (g->asked && g->items[g->next].lane_measure == 1) {
+    GridItem * it = &g->items[g->next];
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    if (!res) {
+      return grid_fail(error, GLAY_ERR_INTERNAL, "A grid item answered a measure with no sizes", NULL);
+    }
+    in->absorb(in->user, glay_measure_result_deps(res));
+    *in->clamped = *in->clamped || glay_measure_result_clamped(res);
+    it->min_content = glay_measure_result_min_content(res);
+    it->max_content = glay_measure_result_max_content(res);
+    it->grid = (GLAY_TableIntrinsic){{it->min_content, it->max_content}, glay__measure_result_table_automatic(res),
+        glay__measure_result_table_edges(res)};
+    it->lane_measure = 2;
+    g->asked = false;
+  }
   else if (g->asked) {
     GridItem * it = &g->items[g->next];
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
@@ -3878,6 +3893,19 @@ GLAY_Result glay__grid_run(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_
     return r;
   }
   if (g->next < g->count && !g->refused) {
+    /* In row lanes an item's width was found before it had rows. One whose width follows them, a subgrid of them or a box
+       with a ratio, is measured again in the ones it has. */
+    GridItem * it = &g->items[g->next];
+    if (g->lanes && g->stack == 0 && !g->refilling && !it->lane_measure && it->fit && !it->ortho && !it->replaced &&
+        (it->sub[1] || it->has_ratio)) {
+      glay__grid_lanes_choose(g, g->next);
+      it->lane_measure = 1;
+      if ((r = ask_measure_item(g, step, in, true, error)) != GLAY_OK) {
+        return r;
+      }
+      *waiting = g->asked;
+      return GLAY_OK;
+    }
     if ((r = ask_item(g, step, in, false, error)) != GLAY_OK) {
       return r;
     }

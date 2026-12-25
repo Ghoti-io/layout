@@ -6919,6 +6919,11 @@ range; `stretch`, not `normal`, lays it out again over that. A column lanes
 container's first baseline is the highest among the items placed first in their
 lanes, its last the lowest among those placed last. No item takes part in
 baseline alignment in the stacking axis.
+In row lanes an item's width is found before it has a row, so one whose width
+follows its rows, a subgrid of them or a box with a ratio, is measured again in
+the row it is given. That is not done for the items inside such a subgrid when it
+is itself lanes and is measured for its width.
+
 Along row lanes the items of one row align their baselines, as a grid's. Along
 column lanes those of one lane share the baseline along that axis, each group at
 its edge of the lane; they are aligned once placed, and for the sizes of the
