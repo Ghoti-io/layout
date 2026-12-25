@@ -104,6 +104,7 @@ typedef enum {
   GRID_ROWS,        /* laying them out at their widths for the rows */
   GRID_RECHECK,     /* measuring again with the rows known */
   GRID_ROWS_AGAIN,  /* the rows again, where a column moved */
+  GRID_LANES_WIDTH, /* the content widths of row lanes: the items placed in the rows one after the other */
   GRID_LAYOUT
 } GridPhase;
 
@@ -166,6 +167,7 @@ struct GLAY_Grid {
   int64_t * running;     /* by track of the grid axis: where the next item's margin box starts; */
   int64_t * reach;       /* and the same without the gap after the last, INT64_MIN with no item */
   int64_t lane_gap;      /* the gap in the stacking axis */
+  int lane_which;        /* GRID_LANES_WIDTH: 0 while the min-content width is found, 1 the max-content */
   int64_t tolerance;     /* `fit-tolerance`, INT64_MAX where it is infinite */
   int64_t lane_extent;   /* the stacking range */
   GLAY_Unit lane_from, lane_to; /* what the gaps of the grid axis cover in the stacking axis, in the content box */
@@ -210,10 +212,6 @@ GLAY_Result glay__grid_lanes_begin(GLAY_Grid * g, GLAY_ModeStep * step, const GL
 void glay__grid_lanes_choose(GLAY_Grid * g, size_t i);
 /** Item `i`, of the outer size `outer` in the stacking axis: its place there, the running positions moved on. */
 GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Error * error);
-/** A container's min-content or max-content size in the stacking axis, the inline one: the stacking range with every item
-    at that size. */
-GLAY_Result glay__grid_lanes_measure(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, bool max_content,
-    GLAY_Unit * out, GLAY_Error * error);
 /** Every item placed: the gap after each, and whether there is one to lay out again, stretched over it. */
 bool glay__grid_lanes_gaps(GLAY_Grid * g);
 /** The record of its gaps (gaps.h), in the border box its content box starts at `origin` of: `live[t]` says how many

@@ -170,6 +170,19 @@ TEST(GridLanes, NegativeMarginTakesBackTheGap) {
   check(style, body(-100), {{"d", 0, 40, 50, 10}, {"e", 60, 50, 50, 5}});
 }
 
+// The width of row lanes is found with the items in their rows where their own widths follow them: two subgrids of lanes,
+// each with a box before the next one down, around a grid whose box is as wide as its row is tall. It is placed in the
+// second row, so all are 200px wide and not the first row's 100px.
+TEST(GridLanes, WidthOfRowLanesFollowsTheRows) {
+  const std::string open = "<div style='display:grid-lanes;fit-tolerance:0;grid-template-rows:subgrid;grid-row:1/-1'>";
+  check("width:max-content;fit-tolerance:0;grid-template-columns:none;grid-template-rows:100px 200px",
+      "<div style='grid-row:1;width:40px;height:8px'></div>" + open + "<div style='grid-row:1;width:20px;height:8px'></div>" +
+          "<div id=s style='display:grid-lanes;fit-tolerance:0;grid-template-rows:subgrid'>"
+          "<div style='display:grid;grid-template-rows:subgrid;grid-row:1/-1'><div style='aspect-ratio:1;grid-row:1;min-height:0'>"
+          "</div></div></div></div>",
+      {{"g", 0, 0, 240, 300}, {"s", 40, 100, 200, 200}});
+}
+
 TEST(GridLanes, AutoFlowDenseIsNotPack) {
   check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",

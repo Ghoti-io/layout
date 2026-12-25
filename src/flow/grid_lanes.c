@@ -751,23 +751,6 @@ GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Er
   return GLAY_OK;
 }
 
-GLAY_Result glay__grid_lanes_measure(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, bool max_content,
-    GLAY_Unit * out, GLAY_Error * error) {
-  GLAY_Result r;
-  if ((r = glay__grid_lanes_begin(g, step, in, error)) != GLAY_OK) {
-    return r;
-  }
-  for (size_t i = 0; i < g->count; i++) {
-    glay__grid_lanes_choose(g, i);
-    if ((r = glay__grid_lanes_put(g, i, max_content ? g->items[i].ask[0].max_content : g->items[i].ask[0].min_content,
-             error)) != GLAY_OK) {
-      return r;
-    }
-  }
-  *out = glay_unit_from_raw(g->lane_extent, in->clamped);
-  return GLAY_OK;
-}
-
 /* Whether a self-alignment value stretches an item over the gap after it: `normal` does not in the stacking axis. */
 static bool fills(const GridItem * it, int s) {
   return it->self[s].kind == GLAY_AK_STRETCH && !it->replaced;

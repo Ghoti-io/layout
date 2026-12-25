@@ -3393,12 +3393,92 @@ static bool collects(const GLAY_Grid * g, int x) {
   return g->sub[x] && g->parent->axis[x].collect;
 }
 
+/* Whether an item of row lanes is as wide as the rows it is in make it: a subgrid of them or a box with a ratio, in rows
+   that have their sizes before any item is placed. */
+static bool follows_rows(const GLAY_Grid * g, size_t i) {
+  const GridItem * it = &g->items[i];
+  if (!it->fit || it->ortho || it->replaced || (!it->sub[1] && !it->has_ratio)) {
+    return false;
+  }
+  if (given(g, 1)) {
+    return true; /* (a subgrid of rows has them from its parent) */
+  }
+  for (int32_t t = g->areas[i].start[1]; t < g->areas[i].end[1]; t++) {
+    if (g->tracks[1][t].max_kind != GLAY_BREADTH_LENGTH || g->tracks[1][t].fit_content) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The min-content and max-content widths of row lanes: the stacking range with every item at that size. One whose width
+   follows its rows is measured again in the ones it is given, so this stops for it (`g->asked`) and is run again. */
+static GLAY_Result lanes_widths(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
+  GLAY_Result r;
+  bool answered = false;
+  if (g->asking_own) {
+    if ((r = own_answered(g, step, in, error)) != GLAY_OK ||
+        (r = ask_measure_item(g, step, in, true, error)) != GLAY_OK || g->asked) {
+      return r;
+    }
+  }
+  if (g->asked) {
+    GridItem * it = &g->items[g->next];
+    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    g->asked = false;
+    if (!res) {
+      return grid_fail(error, GLAY_ERR_INTERNAL, "A grid item answered a measure with no sizes", NULL);
+    }
+    in->absorb(in->user, glay_measure_result_deps(res));
+    *in->clamped = *in->clamped || glay_measure_result_clamped(res);
+    const GLAY_Intrinsic sizes = {glay_measure_result_min_content(res), glay_measure_result_max_content(res)};
+    it->min_content = sizes.min_content;
+    it->max_content = sizes.max_content;
+    if ((r = column_contribution(g, in, &sizes, false, error)) != GLAY_OK) {
+      return r;
+    }
+    answered = true;
+  }
+  for (; g->lane_which < 2; g->lane_which++, g->next = 0) {
+    if (!g->next && !answered && (r = glay__grid_lanes_begin(g, step, in, error)) != GLAY_OK) {
+      return r;
+    }
+    for (; g->next < g->count; g->next++) {
+      if (!answered) {
+        /* (the rows are the grid axis: the one chosen here is the one it is measured in) */
+        glay__grid_lanes_choose(g, g->next);
+        if (follows_rows(g, g->next)) {
+          return ask_measure_item(g, step, in, true, error);
+        }
+      }
+      answered = false;
+      const GLAY_GridContribution * ask = &g->items[g->next].ask[0];
+      if ((r = glay__grid_lanes_put(g, g->next, g->lane_which ? ask->max_content : ask->min_content, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    g->content[g->lane_which] = glay_unit_from_raw(g->lane_extent, in->clamped);
+  }
+  g->next = 0;
+  return GLAY_OK;
+}
+
 /* The sizing passes: they go on until an item is asked for (`g->asked`) or the run reaches the grid's layout, or, of a
    measure, is done. */
 static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
   GLAY_Result r;
   while (g->phase != GRID_LAYOUT && !g->refused) {
     const int x = g->phase == GRID_ROWS || g->phase == GRID_ROWS_AGAIN;
+    if (g->phase == GRID_LANES_WIDTH) {
+      if ((r = lanes_widths(g, step, in, error)) != GLAY_OK || g->asked) {
+        return r;
+      }
+      g->phase = GRID_LAYOUT;
+      if (collects(g, 0)) { /* (a subgrid's columns: what its items ask of them) */
+        return answer_parent(g, step, in, 0, error);
+      }
+      continue;
+    }
     if (g->asking_own) {
       if ((r = own_answered(g, step, in, error)) != GLAY_OK ||
           (r = x ? ask_item(g, step, in, true, error) : ask_measure_item(g, step, in, g->phase == GRID_RECHECK, error)) !=
@@ -3530,18 +3610,18 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
           }
           g->total[1] = glay_unit_from_raw(rows, in->clamped);
         }
+        if (g->stack == 0) {
+          g->phase = GRID_LANES_WIDTH;
+          g->lane_which = 0;
+          continue;
+        }
         for (int which = 0; which < 2; which++) {
-          if (g->stack == 1) {
-            if ((r = resolve_tracks(g, in, 0, NULL, error)) != GLAY_OK ||
-                (r = size_columns(g, step, in, which ? GLAY_GRID_SIZE_MAX_CONTENT : GLAY_GRID_SIZE_MIN_CONTENT, error)) !=
-                    GLAY_OK) {
-              return r;
-            }
-            g->content[which] = g->total[0];
-          }
-          else if ((r = glay__grid_lanes_measure(g, step, in, which != 0, &g->content[which], error)) != GLAY_OK) {
+          if ((r = resolve_tracks(g, in, 0, NULL, error)) != GLAY_OK ||
+              (r = size_columns(g, step, in, which ? GLAY_GRID_SIZE_MAX_CONTENT : GLAY_GRID_SIZE_MIN_CONTENT, error)) !=
+                  GLAY_OK) {
             return r;
           }
+          g->content[which] = g->total[0];
         }
         g->phase = GRID_LAYOUT;
         if (collects(g, 0)) { /* (a subgrid's columns: what its items ask of them) */
