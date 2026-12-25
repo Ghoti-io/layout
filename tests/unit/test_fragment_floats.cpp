@@ -1780,6 +1780,15 @@ TEST(FragmentFloats, ASlicedOneHasItsEndMarginOnItsLastPage) {
   }
 }
 
+// The paragraph after the empty block is nothing but the float and the end of the padded box, whose line does not fit
+// below the float in the first column: its break is at byte 0 of a text of no bytes.
+TEST(FragmentFloats, ALineOfPaddingAloneGoesOnFromBelowItsFloat) {
+  Flow f(R"(<div style="columns:2;column-gap:4px"><span style="padding:2px"><div></div><div id=f style="float:right">XX XX XX</div></span></div>)");
+  const Broken b = lay(f);
+  ASSERT_EQ(b.result, GLAY_OK) << b.field << " " << b.message;
+  EXPECT_EQ(places(f, b, "f"), "f 0:20+60");
+}
+
 TEST(FragmentFloats, FailedAllocations) {
   const char * const rows[] = {
       R"(<div id=z class=m style="height:50px"></div><div id=f style="float:left;width:30px"><div id=a class=m style="height:30px"></div><div id=b class=m style="height:40px"></div></div><div id=g class=m style="float:left;width:30px;height:60px"></div><div id=c class=m style="height:10px"></div>)",

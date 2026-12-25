@@ -185,7 +185,7 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
     io->from = from = &k->moved;
   }
   if (from) {
-    if (from->byte > p->b.length || (from->byte == p->b.length && !from->clear) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear && !from->shown)) {
+    if (from->byte > p->b.length || (from->byte == p->b.length && from->byte && !from->clear) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear && !from->shown)) {
       return glay__inline_fail(error, GLAY_ERR_INVALID, "The break token is of another text", NULL);
     }
     if (room->floats) {
