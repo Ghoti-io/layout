@@ -87,6 +87,9 @@ typedef struct BoxInfo {
   bool floats;      /* it is a float */
   size_t first_frag; /* 1 + its first PFrag, 0: none */
   bool whole;       /* a context whose style is applied to all of it at once: it has an effect, or `clips` */
+  bool blends;      /* and its only effect is `mix-blend-mode` */
+  bool twice;       /* two of its `own` fragments are of one page */
+  size_t own_page;  /* the page of the last of them */
   bool cut;         /* an inline box with an effect that is of the shape of each of its fragments (cut_whole()) */
   size_t parts;     /* such a box's: how many */
   bool clips;       /* absolutely positioned, with a `clip` other than auto */
@@ -584,6 +587,9 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
     bool positioned = position != GLAY_POSITION_STATIC, has_z = false;
     const bool whole = drawn_whole(p, style, !inline_box);
     b->clips = (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) && glay__set_to_other_than(style, p->clip, "auto");
+    b->blends = whole && !b->clips && !see_through(p, style) && !cut_whole(p, style) && !glay__set_to_other_than(style, p->filter, "none") &&
+               (inline_box || (!glay__transform_any(p, style) && !glay__set_to_other_than(style, p->perspective, "none") &&
+                                  !glay__set_to_other_than(style, p->transform_style, "flat")));
     b->preserves = !inline_box && gmark_css_computed_used_preserve_3d(style, b->replaced);
     b->rc = in_3d ? (m->boxes[element].rc != NONE ? m->boxes[element].rc : element) : b->preserves ? index : NONE;
     /* (The text gives a plane to the 3D transformed elements. In both pinned browsers a box that extends the context has one as well, and one
@@ -1563,7 +1569,10 @@ static bool read_fragments(Make * m) {
           : m->frags[at.parent].column;
     }
     if (f->box != NONE && own_fragment(m, i)) {
-      m->boxes[f->box].own++;
+      BoxInfo * b = &m->boxes[f->box];
+      b->twice = b->twice || (b->own && b->own_page == f->page);
+      b->own_page = f->page;
+      b->own++;
     }
     if (f->box != NONE && !m->boxes[f->box].first_frag && glay_fragment_part(at.f) != GLAY_FRAGMENT_AHEAD) {
       m->boxes[f->box].first_frag = i + 1;
@@ -1658,8 +1667,11 @@ static size_t host_of(Make * m, size_t i) {
 }
 
 /* Whether unit `i` is painted fragment by fragment. */
+/* A list of pages has a box's fragment here and what of the one before reaches this far. Both pinned browsers draw one group of the two for
+   `mix-blend-mode`, so a box with that alone is divided only between the fragmentainers of one page. */
 static bool divided(const Make * m, size_t i) {
-  return m->boxes[i].whole && (m->boxes[i].own > 1 || m->boxes[i].parts > 1);
+  const BoxInfo * b = &m->boxes[i];
+  return b->whole && ((b->blends ? b->twice : b->own > 1) || b->parts > 1);
 }
 
 /* BoxInfo::split of unit `i`. (The units round it are asked first, nearly always: this is a step or two.) */

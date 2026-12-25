@@ -50,7 +50,8 @@ typedef enum GLAY_PaintKind {
    *
    * A box that is divided between fragmentainers and has an effect (`opacity`, a filter, a blend mode, a clip path, a mask, a transform,
    * a perspective, the property `clip`) has a pair for each of its fragments, one after the other, with what is in that fragment: an
-   * effect is applied per fragment (CSS Fragmentation 3, 5.5). `fragment` and `rect` are that fragment's, also where the box had ended
+   * effect is applied per fragment (CSS Fragmentation 3, 5.5). A departure, as in the browsers: where `mix-blend-mode` is the
+   * only effect and no page holds two of the fragments, a list of several pages has one pair for what it shows of all of them. `fragment` and `rect` are that fragment's, also where the box had ended
    * before it and it only holds what overflows, and `copy` tells the places of a repeated header. A context without an effect has one pair,
    * which names its first fragment.
    *

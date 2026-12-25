@@ -5964,6 +5964,12 @@ the same stacking context" (CSS Multi-column Layout 1, 3.5). The two pinned brow
 all cases alike: Chromium paints one order over all fragments, with an effect too, and Firefox paints
 fragment by fragment, without one too, positioned boxes with `z-index: auto` included. So the text decides both.
 
+A departure, over pages: a list of several pages shows of a box its fragment on this page and what of the fragment before reaches this far.
+Where the box's only effect is `mix-blend-mode` and no page holds two of its fragments, the two are one group, painted in the one order, so
+that they are not blended with each other. Both pinned browsers draw one group there (Chromium paints the spill above this page's content,
+Firefox under it). With `opacity` or a `filter` they differ, one of them compositing the two once and the other twice, so the text stands, as
+it does for what is made for a fragment's shape: `clip-path`, masks, `clip`, transforms.
+
 *An inline box that is cut.* A mask, a clip path and a backdrop filter are of the shape of a fragment, so an inline box
 with one of these is a group for each of its fragments too: for each stretch of it on a line, with what is on the line in that stretch, and
 for each block that broke it. A float or a positioned box goes with the line it stands in. The two browsers have one group for all

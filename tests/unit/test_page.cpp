@@ -2319,6 +2319,36 @@ TEST(Page, WhatWasShownOfASliceIsNotPaintedOverTheRepeatedHeader) {
   glay_paint_list_destroy(list);
 }
 
+// What of the page before reaches this one is in one group with this page's fragment where the only effect is `mix-blend-mode`, as in both
+// pinned browsers, which do not blend the two with each other. With `opacity` or a `filter` they differ, and each fragment has its own group
+// (CSS Fragmentation 3, 5.5).
+TEST(Page, BlendingAloneIsOneGroupOverThePages) {
+  struct Case {
+    const char * effect;
+    int groups;
+  };
+  for (const Case & k : {Case{"mix-blend-mode:multiply", 1}, Case{"mix-blend-mode:difference", 1}, Case{"opacity:.5", 2}, Case{"opacity:.5;mix-blend-mode:multiply", 2},
+           Case{"filter:blur(1px)", 2}, Case{"opacity:.5;filter:blur(1px)", 2}, Case{"clip-path:inset(0)", 2}, Case{"translate:1px", 2}}) {
+    Page p("<div id=w><div style='height:180px'></div><div style='position:relative;top:40px;height:20px;background:blue'></div>"
+           "<div style='height:100px;background:red'></div></div>",
+        std::string("@page{size:400px 200px;margin:0}html,body{margin:0}#w{") + k.effect + "}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 2u) << all.error;
+    const GLAY_LayoutResult * pages[] = {all.pages[0].result, all.pages[1].result};
+    GLAY_PaintList * list = nullptr;
+    GLAY_Error e;
+    ASSERT_EQ(glay_context_paint_list_page(cx.c, pages, 2, 1, &list, &e), GLAY_OK) << e.message;
+    int groups = 0;
+    for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(list, i);
+      groups += it->kind == GLAY_PAINT_CONTEXT_BEGIN && it->box && glay_box_node(it->box) == p.el("#w");
+    }
+    EXPECT_EQ(groups, k.groups) << k.effect;
+    glay_paint_list_destroy(list);
+  }
+}
+
 // The margin after what is left of a line that no page holds is cut, as it is after what is left of a sliced box: nothing is placed
 // after the last slice, and the break adjoins the margin. Both pinned browsers.
 TEST(Page, TheMarginAfterASlicedLineIsCut) {
