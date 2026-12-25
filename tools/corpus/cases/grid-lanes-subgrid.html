@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>grid-lanes-subgrid</title>
+<meta name="spec" content="css-grid-3 #subgrids; css-grid-3 #track-sizing-subgrid">
+<meta name="assert" content="grid lanes take a parent's columns as a subgrid and size them by their items; a grid that subgrids grid lanes sizes their columns, in every place an automatically placed one could take.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+body { font: 10px/1 Ahem; }
+.g { display: grid; grid-template-columns: 50px 80px 100px; width: max-content; margin-bottom: 4px; }
+.a { display: grid; grid-template-columns: auto auto; width: max-content; margin-bottom: 4px; }
+.l { display: grid-lanes; grid-template-columns: auto auto auto; width: max-content; margin-bottom: 4px; fit-tolerance: 0; }
+.sl { display: grid-lanes; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.sg { display: grid; grid-template-columns: subgrid; }
+</style>
+<div class=g id=a><div class=sl><div id=a0 style="height:10px"></div><div id=a1 style="height:20px"></div><div id=a2 style="height:30px"></div><div id=a3 style="height:10px"></div></div></div>
+<div class=l id=d><div class=sg style="grid-column:span 2"><div id=d0 style="width:30px;height:10px"></div><div id=d1 style="width:70px;height:10px"></div></div></div>
+<div class=l id=e><div class=sg style="grid-column:2/4"><div id=e0 style="width:30px;height:10px"></div><div id=e1 style="width:70px;height:10px"></div></div></div>
+<div class=l id=f style="grid-template-columns:50px 80px 100px"><div class=sl style="grid-column:2/4"><div id=f0 style="height:10px"></div><div id=f1 style="height:20px"></div></div></div>
