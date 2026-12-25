@@ -481,6 +481,45 @@ TEST(Incremental, EqualsScratchOverPositionedBoxesAnchorsAndWhatACallerRemembers
   EXPECT_GT(records, 10u);
 }
 
+// A shadow root attached after the first layout changes what its host shows, and nothing of the host's child list. A caller
+// that finds what to report by markup's child list stamps reports the host, whose stamp the attachment moves.
+TEST(Incremental, AShadowRootAttachedAfterTheFirstLayout) {
+  const char * body = "<div id=h><p>XXXX</p><span slot=a>XX</span></div><div id=b>X</div>";
+  Page live(body, "body{font:10px/10px Ahem}"), shadow(body, "body{font:10px/10px Ahem}");
+  RecycledContext cx(live);
+  GLAY_Environment env = viewport(800, 600, 1);
+  std::map<const void *, int> none;
+  const std::vector<double> before = flatten(cx.c, env, none);
+  std::map<GMARK_Tree_Node *, uint64_t> seen;
+  for (const char * sel : {"body", "#h", "p", "span", "#b"}) {
+    seen[live.el(sel)] = gmark_tree_node_children_generation(live.el(sel));
+  }
+  for (Page * p : {&live, &shadow}) {
+    GMARK_Tree_Node * root = nullptr, * div = nullptr, * slot = nullptr, * text = nullptr;
+    ASSERT_EQ(gmark_tree_element_attach_shadow(p->el("#h"), nullptr, &root), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_create_element(p->markup, nullptr, nullptr, "div", &div), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_create_text(p->markup, "XXXXXXXX", 8, &text), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_create_element(p->markup, nullptr, nullptr, "slot", &slot), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_element_set_attribute(slot, nullptr, nullptr, "name", "a", 1), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_append_child(div, text), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_append_child(root, div), GMARK_TREE_OK);
+    ASSERT_EQ(gmark_tree_append_child(root, slot), GMARK_TREE_OK);
+    p->sync();
+  }
+  std::vector<GLAY_Change> changes;
+  for (const auto & [node, stamp] : seen) {
+    if (gmark_tree_node_children_generation(node) != stamp) {
+      changes.push_back({node, GLAY_CHANGE_CHILDREN});
+    }
+  }
+  EXPECT_EQ(changes.size(), 1u);
+  ASSERT_EQ(glay_context_changed(cx.c, changes.data(), changes.size(), nullptr), GLAY_OK);
+  Context fresh(shadow);
+  const std::vector<double> got = flatten(cx.c, env, none);
+  EXPECT_EQ(got, flatten(fresh.c, env, none));
+  EXPECT_NE(got, before);
+}
+
 // A change that leaves the element's own box of the same kind can still change what is under it: `block ruby` puts an
 // anonymous ruby container around the content (CSS Display 3, 2), as the root's `ruby` does, which is blockified to it;
 // and `zoom` multiplies every used length below (CSS Viewport 1).
