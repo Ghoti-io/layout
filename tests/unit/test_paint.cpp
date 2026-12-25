@@ -182,6 +182,7 @@ GLAY_Fragment * with_items(const GLAY_Fragment * f, const void * target, size_t 
     const GLAY_Fragment * child = glay_fragment_child(f, i);
     GLAY_Fragment * copy = here ? glay_fragment_ref(const_cast<GLAY_Fragment *>(child)) : with_items(child, target, count);
     EXPECT_EQ(glay_fragment_builder_add_child(b, copy, glay_fragment_child_offset(f, i), nullptr), GLAY_OK);
+    glay_fragment_unref(copy);
   }
   if (here) {
     std::vector<GLAY_MathItem> items(count);
@@ -214,6 +215,7 @@ std::string paint_items(const std::string & body, const std::string & sheet, con
   GLAY_Fragment * root = with_items(glay_layout_result_fragment(laid), p.el("#m"), 2);
   EXPECT_EQ(glay_layout_result_create(nullptr, root, nullptr, &deps, &space, &d.result, nullptr), GLAY_OK);
   glay_layout_result_unref(laid);
+  glay_fragment_unref(root); // the result holds it
   if (record) {
     const GLAY_Fragment * f = root;
     while (f && !(glay_fragment_box(f) && glay_box_node(glay_fragment_box(f)) == p.el("#m"))) {
