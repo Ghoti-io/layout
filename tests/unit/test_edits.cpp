@@ -520,8 +520,11 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
         ASSERT_EQ(fresh.boxes, want.count);
         one_build++;
       }
-      // (A content generated alone and then found to reach further is generated twice.)
-      ASSERT_LE(is.boxes - was.boxes, (std::max<uint64_t>(is.box_builds - was.box_builds, 1) + promised) * want.count);
+      // (A content generated alone and then found to reach further is generated twice. A layout that generates the tree a second
+      // time makes the first one with as many scroll markers for columns as the last layout had, so those may be more than the
+      // tree of the edited document has, by no more than the last tree's boxes.)
+      const uint64_t builds = std::max<uint64_t>(is.box_builds - was.box_builds, 1);
+      ASSERT_LE(is.boxes - was.boxes, (builds + promised) * want.count + (builds - 1) * last.count);
       if (edits.size() == 1 && !(got == last)) {
         changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
       }
@@ -552,7 +555,8 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Range(0u, 4u), ::testing::Bool(), ::testing::Bool()));
+// Seed 184 has an edit after which the first tree of a layout, made with the markers the columns had before it, is the larger.
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 184u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
