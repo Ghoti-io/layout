@@ -1958,7 +1958,7 @@ static int box_order(const void * a, const void * b) {
 /* The out-of-flow boxes that escape the atomic inlines on the lines: their static-position rectangles go where the lines
    put the atomic inline. Those of an atomic inline's twin for the first line, or of the box it twins, that is not on a
    line are the other's. */
-static GLAY_Result oof_from_atoms(const GLAY_BlockModeData * data, BlockLocal * l, GLAY_Error * error) {
+static GLAY_Result oof_from_atoms(BlockLocal * l, GLAY_Error * error) {
   GLAY_Result r;
   for (size_t k = 0; k < l->atom_count; k++) {
     const GLAY_LayoutOutputs * o = l->held[k] ? glay_layout_result_outputs(l->held[k]) : NULL;
@@ -1989,15 +1989,10 @@ static GLAY_Result oof_from_atoms(const GLAY_BlockModeData * data, BlockLocal * 
     }
     twinned = (k && glay__box_line_twin(l->atoms[k - 1].box) == l->atoms[k].box) ||
         (k + 1 < l->atom_count && glay__box_line_twin(l->atoms[k].box) == l->atoms[k + 1].box);
-    if (!found && !twinned && l->brk.on && (l->brk.from || l->brk.lines.broke)) {
-      /* Its line is in another fragment, which takes them; or no line of any shows it, and no fragment is the one to. */
-      if (glay__ruby_in_annotation(data->inl, l->atoms[k].box) && (r = glay__block_refusal_add(l->allocator, l, o->out_of_flow[0].box,
-              "a positioned box in a ruby annotation that breaks", "7.B4b", error)) != GLAY_OK) {
-        return r;
-      }
-      continue;
+    if (!found && !twinned && l->brk.on && !l->atoms[k].unshown && (l->brk.from || l->brk.lines.broke)) {
+      continue; /* its line is in another fragment, which takes them */
     }
-    if (!found && !twinned) {
+    if (!found && !twinned && !(l->atoms[k].unshown && l->brk.from)) { /* (one that none shows is taken by the first fragment) */
       /* One no line shows (in a ruby annotation that is hidden, CSS Ruby 1, 2.4) has nowhere it would have stood: the
          static position is a guess (CSS 2 §10.3.7), the start of the content box. */
       size_t from = l->oof.count;
@@ -2142,7 +2137,7 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (l->brk.on && (r = glay__block_break_floats_placed(l, &floats, error)) != GLAY_OK) {
     goto fail;
   }
-  if ((r = oof_from_atoms(data, l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK ||
+  if ((r = oof_from_atoms(l, error)) != GLAY_OK || (r = glay__block_text_floats_oofs(l, floats.placed, error)) != GLAY_OK ||
       (r = lines_from_atoms(l, floats.placed, error)) != GLAY_OK) {
     goto fail;
   }

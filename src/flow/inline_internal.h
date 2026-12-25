@@ -521,6 +521,8 @@ typedef struct GLAY_InlineAtom {
   GLAY_Unit margin_inline_start, margin_inline_end, margin_block_start, margin_block_end;
   /* Measured: its min-content and max-content contributions, margins included (CSS Sizing 3, 5.1). */
   GLAY_Intrinsic contribution;
+  /* Said by the lines: it is in a ruby annotation that is hidden (CSS Ruby 1, 2.4), so no line of any fragment shows it. */
+  bool unshown;
 } GLAY_InlineAtom;
 
 /** Whether `box` is inside an inter-character annotation (CSS Ruby 1, 4.1), which is a vertical-rl column in its

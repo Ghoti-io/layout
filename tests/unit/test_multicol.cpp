@@ -3380,14 +3380,43 @@ TEST(Multicol, APositionedBoxContainedByADividedRowOrRowGroup) {
   }
 }
 
+// A positioned box in an atomic inline of a ruby annotation is where the annotation's line is, also where the lines break. One in a hidden
+// annotation is on no line, and the first fragment has it, as where nothing breaks.
+TEST(Multicol, APositionedBoxInAnAtomicInlineOfAnAnnotation) {
+  const std::string atom = "<b style='display:inline-block'>XY<i id=f style='position:absolute;width:4px;height:4px'></i></b>";
+  for (const bool hidden : {false, true}) {
+    for (const int before : {0, 2}) {
+      std::string lines;
+      for (int i = 0; i < before; i++) {
+        lines += "X<br>";
+      }
+      lines += std::string("<ruby>X<rt style='") + (hidden ? "visibility:collapse" : "") + "'>" + atom + "</rt></ruby><br>X<br>X";
+      const auto in = [&](const char * style) { return places(cols(std::string(style) + ";width:200px;column-gap:0;line-height:20px;orphans:1;widows:1", lines), "f"); };
+      const std::string whole = in("columns:1;width:200px");
+      const std::string broken = in("columns:2;column-fill:auto;height:40px");
+      if (hidden || !before) {
+        EXPECT_EQ(broken, whole) << hidden << " " << before;
+      }
+      else {
+        double x = 0, y = 0;
+        char c;
+        std::istringstream(whole) >> x >> c >> y;
+        std::istringstream got(broken);
+        double bx = 0, by = 0;
+        got >> bx >> c >> by;
+        EXPECT_EQ(bx, x + 100) << broken << " " << whole; // the second column, as high in it as under one line less
+      }
+      EXPECT_NE(broken, "") << hidden << " " << before;
+    }
+  }
+}
+
 TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
   struct Case {
     const char * style, * inner, * want;
   };
   const Case rows[] = {
       {"columns:2", "<div style='column-span:2'>X</div>", "a column-span of some of the columns (7.M5)"},
-      {"columns:2;height:20px", "<ruby>X<rt><b style='display:inline-block'>X<i style='position:absolute'>X</i></b></rt></ruby><br>X<br>X<br>X",
-          "a positioned box in a ruby annotation that breaks (7.B4b)"},
   };
   for (const Case & k : rows) {
     const Page p(cols(k.style, k.inner), kBase);

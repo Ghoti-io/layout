@@ -1643,8 +1643,9 @@ void glay__inline_atom_pass(Build * b) {
 /* Each atomic inline of annotation `a` and the annotations nested in it found among b->atoms `from` to `to` (the ruby's,
    which it laid out in tree order): its twin restyled for the first line in the first line's paragraph, else itself, as
    glay__inline_collect_run() takes a base's. */
-static GLAY_Result ann_atoms_find(Build * b, RubyAnn * a, size_t from, size_t to, GLAY_Error * error) {
+static GLAY_Result ann_atoms_find(Build * b, RubyAnn * a, bool unshown, size_t from, size_t to, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
+  unshown = unshown || a->hidden; /* (with what is nested in it) */
   for (size_t i = 0; i < a->span_count; i++) {
     AnnSpan * s = &a->spans[i];
     const GLAY_Box * twin;
@@ -1660,9 +1661,16 @@ static GLAY_Result ann_atoms_find(Build * b, RubyAnn * a, size_t from, size_t to
       return glay__inline_fail(error, GLAY_ERR_INTERNAL, "An atomic inline its block container did not lay out", NULL);
     }
     s->atom_index = twin && b->first ? j + 1 : j;
+    if (unshown) {
+      GLAY_InlineAtom * at = (GLAY_InlineAtom *)glay__mutable(b->atoms);
+      at[j].unshown = true;
+      if (twin) {
+        at[j + 1].unshown = true;
+      }
+    }
   }
   for (size_t i = 0; i < a->child_count && r == GLAY_OK; i++) {
-    r = ann_atoms_find(b, &a->children[i], from, to, error);
+    r = ann_atoms_find(b, &a->children[i], unshown, from, to, error);
   }
   return r;
 }
@@ -1918,7 +1926,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
   glay__inline_atom_pass(b);
   b->ann_atom_count = ann_from;
   for (size_t i = 0; i < plan.annotation_count && r == GLAY_OK; i++) {
-    r = ann_atoms_find(b, &anns[i], atom_from, b->atom_next, error);
+    r = ann_atoms_find(b, &anns[i], false, atom_from, b->atom_next, error);
   }
   if (r != GLAY_OK) {
     goto done;

@@ -7771,8 +7771,10 @@ the box. The first fragment finds it on the whole text and the token keeps it. A
 factor by `per-line` is its own. Lines are fitted before a break is chosen, because it changes their heights.
 
 A positioned box in a child that no break divides (a scroll container, an atomic inline) goes up to its containing
-block from the fragment that has that child or, of an atomic inline, its line. *Refused by name:* one in an atomic inline in a ruby
-annotation that no line of the fragment shows, which any other may.
+block from the fragment that has that child or, of an atomic inline, its line. One in an atomic inline of a ruby
+annotation is no different. The lines say which atomic inlines are in an annotation that is hidden
+(CSS Ruby 1, 2.4): no line of any fragment shows those, and the first fragment has what is in
+them, at the start of its content box, as where nothing breaks.
 
 *Spreads.* For `hyphenate-limit-last: spread` the end of a recto page ends a spread,
 that of a verso page only a page (§18).
