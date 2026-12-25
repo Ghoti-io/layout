@@ -6113,23 +6113,40 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   }
   c->edited = false;
   c->restyle_all = false;
+  /* With the promise, an element that cannot take its new style in place is generated again in its parent's content. */
+  const bool lists = c->restyles_reported && !c->regions.own;
   if (!c->rebuild && c->boxes && c->listed_count && (r = glay__gen_lists_plan(c, error)) != GLAY_OK) {
     c->rebuild = true;
     return r;
   }
   if (!c->rebuild && c->boxes) {
     bool rebuild = c->regions.own && c->restyled_count; /* (a fragment box has a style that is not its element's) */
+    bool more = false;
     for (size_t i = 0; i < c->restyled_count && !rebuild; i++) {
-      if (c->listed_count && glay__gen_lists_hold(c, c->restyled[i])) {
+      const GLAY_Node n = c->restyled[i];
+      bool again = false;
+      if (c->listed_count && glay__gen_lists_hold(c, n)) {
         continue;
       }
-      if ((r = glay__gen_restyle(c, c->restyled[i], &rebuild, error)) != GLAY_OK) {
+      if ((r = glay__gen_restyle(c, n, &again, error)) != GLAY_OK) {
         c->rebuild = true;
         c->restyled_count = 0;
         return r;
       }
+      if (again) {
+        /* (The root element is in no one's content, and what is above it has no box to generate.) */
+        if (!lists || n == c->tree->root(c->tree->user) || !glay__gen_lists_add(c, n, true)) {
+          rebuild = true;
+        }
+        more = true;
+      }
     }
     c->rebuild = rebuild;
+    if (!c->rebuild && more && (r = glay__gen_lists_plan(c, error)) != GLAY_OK) {
+      c->rebuild = true;
+      c->restyled_count = 0;
+      return r;
+    }
   }
   c->restyled_count = 0;
   if (!c->rebuild && c->boxes) {

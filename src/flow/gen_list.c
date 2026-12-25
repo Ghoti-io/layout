@@ -187,19 +187,20 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
   *box = NULL;
   if (!b || n == c->tree->root(c->tree->user) || glay_box_anonymous(glay_box_parent(b)) || glay__box_flex_container(b) ||
       glay__inline_level(&c->inl, b) || glay__box_replaced(b) || glay__frameset_mode(glay_box_mode(b)) || glay__box_split_in(b) ||
-      glay__box_table(b)->part != GLAY_TABLE_BOX_NONE || glay__gen_details_of(c, n, &summary)) {
+      (glay__box_table(b)->part != GLAY_TABLE_BOX_NONE && glay__box_table(b)->part != GLAY_TABLE_BOX_CELL &&
+          glay__box_table(b)->part != GLAY_TABLE_BOX_CAPTION) ||
+      glay__gen_details_of(c, n, &summary)) {
     return GLAY_OK;
   }
-  /* (And nothing in a table: its parts' cached results do not all hold once one cell's content is another.) */
   for (const GLAY_Box * a = b; a; a = glay_box_parent(a)) {
-    if (glay__box_table(a)->part != GLAY_TABLE_BOX_NONE || glay__box_html(a)->aligned != GLAY_HTML_ALIGN_NONE || glay__box_math(a)) {
+    if (glay__box_html(a)->aligned != GLAY_HTML_ALIGN_NONE || glay__box_math(a)) {
       return GLAY_OK;
     }
   }
   if ((r = made_of(c, n, b, &made, error)) != GLAY_OK) {
     return r;
   }
-  if (made.makes_box && made.mode == glay_box_mode(b) && !made.columns && !made.flex && !made.part && !made.math && !made.math_table &&
+  if (made.makes_box && made.mode == glay_box_mode(b) && !made.columns && !made.flex && made.part == glay__box_table(b)->part && !made.math && !made.math_table &&
       !made.math_cell && !made.replaced && !made.fieldset && !made.legend && !made.top && !made.list_item && !made.skips &&
       !made.style_contain && made.html.align_descendants == GLAY_HTML_ALIGN_NONE && !made.html.applicable_align && !(glay__gen_scrolls_here(c, n, made.style) && glay__gen_group_wanted(c, made.style))) {
     *box = b;
