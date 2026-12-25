@@ -172,6 +172,10 @@ const GLAY_Box * glay__box_split_in(const GLAY_Box * box);
    fieldset's rendered legend, which its parent lays out in its block-start border and is no part of its content. */
 void glay__box_set_fieldset(GLAY_Box * box, bool fieldset, bool legend);
 bool glay__box_fieldset(const GLAY_Box * box);
+
+/* Whether a box is a `textarea` element's: it keeps its own lines and is no line-clamp container. */
+void glay__box_set_textarea(GLAY_Box * box, bool textarea);
+bool glay__box_textarea(const GLAY_Box * box);
 bool glay__box_legend(const GLAY_Box * box);
 
 /** What walks up a box's ancestors have answered for it, kept so that asking it of every box of a chain walks the chain

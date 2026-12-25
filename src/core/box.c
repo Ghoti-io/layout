@@ -95,6 +95,7 @@ struct GLAY_Box {
   const GLAY_Box * split_in;   /* a block-level box's innermost split inline box (box_internal.h); NULL: none */
   bool fieldset;               /* the box of an HTML fieldset element (box_internal.h) */
   bool legend;                 /* a fieldset's rendered legend */
+  bool textarea;               /* the box of a `textarea` element (box_internal.h) */
   GLAY_BoxTable table;         /* its part in a table (box_internal.h) */
   uint64_t points[2];          /* glay__box_point() */
   uint8_t out_of_flow;         /* GLAY_OutOfFlowBox (box_internal.h) */
@@ -1189,6 +1190,14 @@ const GLAY_Box * glay_box_split_inline(const GLAY_Box * box) {
 
 const GLAY_Box * glay__box_split_in(const GLAY_Box * box) {
   return box->split_in;
+}
+
+void glay__box_set_textarea(GLAY_Box * box, bool textarea) {
+  box->textarea = textarea;
+}
+
+bool glay__box_textarea(const GLAY_Box * box) {
+  return box->textarea;
 }
 
 void glay__box_set_fieldset(GLAY_Box * box, bool fieldset, bool legend) {

@@ -444,6 +444,7 @@ typedef struct Made {
   uint32_t top;          /* a box of the top layer: its rank in painting it (glay__box_top()); 0 for one that is not */
   bool flex;       /* a flex container: the boxes in it are its items */
   bool fieldset;   /* an HTML fieldset's box, and its rendered legend (box_internal.h) */
+  bool textarea;   /* a `textarea` element's box, never a line-clamp container (box_internal.h) */
   bool legend;
   GLAY_TableBoxPart part; /* what it is of a table; a table's element is the WRAPPER, whose grid is made with it */
   GenMath math;           /* a box of a formula, of the element `math_box` says */

@@ -2202,6 +2202,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
   }
   out->fieldset = fieldset;
+  out->textarea = pseudo == GLAY_PSEUDO_NONE && html_named(c, n, "textarea");
   out->legend = legend;
   if (display.math) {
     if ((r = glay__gen_math(c, n, pseudo, style, &display, out, error)) != GLAY_OK || display.kind == GLAY_DISPLAY_REFUSED) {
@@ -2867,6 +2868,7 @@ GLAY_Result glay__gen_append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, G
   }
   glay__box_set_point(*out, false, glay__counters_now(c->counters));
   glay__box_set_fieldset(*out, made->fieldset, made->legend);
+  glay__box_set_textarea(*out, made->textarea);
   if (glay__gen_style_block_dependent(c, made->style)) {
     glay__box_mark_block_dependent(*out);
   }

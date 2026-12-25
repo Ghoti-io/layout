@@ -1889,3 +1889,15 @@ TEST(Clamp, TheEllipsisLineStaysBesideAFloatItFitsBeside) {
   EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
   EXPECT_DOUBLE_EQ(top("#b"), 25);
 }
+
+// A `textarea` keeps its own lines: `line-clamp` on it clamps nothing, in both pinned browsers.
+TEST(Clamp, ATextareaIsNoLineClampContainer) {
+  Page p("<textarea id=t>aa\nbb\ncc</textarea>",
+      kBase + "#t{display:block;width:100px;margin:0;padding:0;border:0;font:10px/10px Ahem;white-space:pre-wrap;line-clamp:1}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_Fragment * t = l.find(p.el("#t"));
+  ASSERT_NE(t, nullptr);
+  EXPECT_DOUBLE_EQ(H(t), 30);
+}

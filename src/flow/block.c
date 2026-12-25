@@ -2356,7 +2356,7 @@ static void clamp_start(const GLAY_BlockModeData * data, GLAY_ModeStep * step, B
   l->clamp = glay_step_space(step)->line_clamp;
   const GLAY_FragmentWithin * within = clamps_within(data, step);
   l->clamp_root = within || (!data->anonymous && !glay__pseudo_marker(glay_box_pseudo(box)) && !glay__region_clamped(box) &&
-                                glay__line_clamp_container(data->props, glay__block_style_of(box)));
+                                !glay__box_textarea(box) && glay__line_clamp_container(data->props, glay__block_style_of(box)));
   if (l->clamp_root) {
     uint32_t n = 0;
     bool automatic = false;

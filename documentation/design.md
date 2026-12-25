@@ -5260,7 +5260,9 @@ container* is a block container whose `continue` is `collapse`, or
 A line-clamp container establishes an independent formatting context.
 `continue: discard` makes it a fragmentation container instead (§17, "Discarded
 content"), and `fragments` gives the element another box for what does not fit (§21,
-"Fragment boxes"). Refused by name and laid out as `auto`, on flex and grid containers
+"Fragment boxes"). A `textarea` element's box is never a line-clamp
+container, whatever its `continue`: it keeps its own lines, as in both pinned
+browsers, though the text excepts no such box. Refused by name and laid out as `auto`, on flex and grid containers
 too, is `paginate`, of which CSS Overflow 5 says no more than that it is a paginated
 view inside the element: the section that is to define it is empty ("Issue: Write
 this section").
