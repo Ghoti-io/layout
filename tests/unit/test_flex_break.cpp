@@ -1653,6 +1653,29 @@ TEST(FlexBreak, FailedAllocationsLeaveTheTokenUsable) {
   fail_each(column, [&](const Flow & f, const Broken & b) { return places_of(f, b, columns); }, columns);
 }
 
+// After an avoided break, a box is laid out again to break inside it rather than before its row. A container in it that would then hold none
+// of what does not divide has no point to break at, and the box begins the next fragmentainer (both pinned browsers).
+TEST(FlexBreak, AnAvoidedBreakIsNotTakenForAnEmptyContainer) {
+  const std::string tall = "<div id=d style='height:25px;" M "'></div>", low = "<div id=e style='height:5px;width:20px'></div>";
+  const struct {
+    const char * inner, * inside, * want;
+  } rows[] = {
+      {"display:flex", "", "b 1:0+25 | c 1:0+25 | d 1:0+25"},
+      {"display:flex", "low", "b 1:0+25 | c 1:0+25 | d 1:0+25"},
+      {"display:flex;flex-wrap:wrap", "", "b 1:0+25 | c 1:0+25 | d 1:0+25"},
+      {"display:flex;flex-direction:column", "", "b 1:0+25 | c 1:0+25 | d 1:0+25"},
+      {"display:grid", "", "b 1:0+25 | c 1:0+25 | d 1:0+25"},
+  };
+  for (const auto & k : rows) {
+    for (const char * avoid : {"break-after:avoid", ""}) {
+      const std::string body = std::string("<div style='height:10px'></div><div style='display:flex;flex-wrap:wrap'><div style='width:100%;height:20px;") + avoid +
+          "'></div><div id=b style='width:100%'><div id=c style='" + k.inner + "'>" + tall + (*k.inside ? low : std::string()) + "</div></div></div>";
+      const std::string name = std::string(k.inner) + " " + k.inside + " " + avoid;
+      compare(Case{name.c_str(), body.c_str(), k.want}, 50);
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char ** argv) {

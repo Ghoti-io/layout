@@ -1323,6 +1323,7 @@ static bool no_room(GLAY_ModeStep * step, BlockLocal * l, RowItem * k) {
   glay_layout_result_unref(k->result);
   k->result = NULL;
   if (spaced(step, l, k) || (!b->single && !may_stop(step, l)) || (b->begun && spans(k))) { /* (a line that nothing is before gains nothing by going) */
+    b->bare = b->bare || (!b->begun && !spaced(step, l, k));
     k->waits = true;
     return true;
   }
@@ -1443,7 +1444,9 @@ static GLAY_Result row_ask(GLAY_ModeStep * step, BlockLocal * l, const void * in
       if (k->again) {
         /* Text that `orphans` or `widows` alone keeps together breaks rather than leave its line (both pinned browsers). */
         const GLAY_Unit left = glay_unit_sub(b->room, k->top, &l->clamped);
-        if (!t || !glay_fragment_child_count(glay_layout_result_fragment(res)) || glay_unit_cmp(reach_of(l, res, true), left) > 0) {
+        /* (So does one in which a container would have to hold nothing.) */
+        if (!t || !glay_fragment_child_count(glay_layout_result_fragment(res)) || glay_unit_cmp(reach_of(l, res, true), left) > 0 ||
+            (k->rather && o->break_appeal == GLAY_BREAK_APPEAL_LAST_RESORT)) {
           if (k->rather) {
             if (!no_room(step, l, k)) {
               return GLAY_OK;
@@ -1693,6 +1696,9 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * er
   GLAY_Result r;
   passed(l, at->row);
   memset(&b->below, 0, sizeof b->below);
+  if (b->bare && !b->any && !b->resumed) {
+    appeal = GLAY_BREAK_APPEAL_LAST_RESORT; /* there was no point to break at before what waits */
+  }
   if ((r = put_row(l, b->goes_on ? b->part_end : b->bottom, b->bottom, b->goes_on, error)) != GLAY_OK) {
     return r;
   }

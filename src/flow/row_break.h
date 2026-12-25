@@ -215,6 +215,7 @@ struct GLAY_FlexBreak {
   bool leads;                   /* a flow begins past the room there is */
   bool blocked;                 /* a flow could place nothing of its first row */
   bool first_blocked;           /* ... of a line of a column, which no alignment puts lower */
+  bool bare;                    /* an item of a first row waits, as nothing is before it: see row_end() */
   bool forced;
   GLAY_BreakWish wish;
   GLAY_BreakAppeal took;

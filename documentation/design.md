@@ -8051,7 +8051,9 @@ if that line begins right at the end, or can be divided, the container moves, as
 break between the rows of a grid). An item that would rather begin in the
 next fragmentainer than break against `orphans` or `widows` breaks here if a break before its row
 is avoided, unless a better break is further up: §4.4 gives up `orphans` and `widows` only where
-the other rules leave too few break points. (Chromium does not look further up in a grid.) Where a
+the other rules leave too few break points. (Chromium does not look further up in a grid.) An item
+in which a container would then hold none of what no break divides has no point to break at, and
+begins the next fragmentainer, as in both pinned browsers. Where a
 break after a container is avoided, a grid moves whole though a break between its rows is allowed
 as well, and a column of flex items breaks between them: the text leaves that choice to us
 (§4.5), and both are as in Chromium. If the break before the grid is avoided too, the one after it
