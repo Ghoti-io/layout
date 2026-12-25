@@ -1118,28 +1118,19 @@ static bool inline_contains(const GLAY_FlowProps * props, const GLAY_Box * box, 
 bool glay__table_part_contains(const GLAY_FlowProps * props, const GLAY_Box * box) {
   const GLAY_TableBoxPart part = glay__box_table(box)->part;
   bool absolute, fixed;
-  if ((part != GLAY_TABLE_BOX_ROW && part != GLAY_TABLE_BOX_ROW_GROUP) || glay_box_anonymous(box)) {
-    return false;
-  }
-  const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
-  if (glay__position(props, style) != GLAY_POSITION_RELATIVE || !glay__is_keyword(gmark_css_computed_root(style, props->z_index), "auto")) {
+  if ((part != GLAY_TABLE_BOX_ROW && part != GLAY_TABLE_BOX_ROW_GROUP && part != GLAY_TABLE_BOX_HEADER_GROUP &&
+          part != GLAY_TABLE_BOX_FOOTER_GROUP) || glay_box_anonymous(box)) {
     return false;
   }
   glay__oof_contains(props, box, false, &absolute, &fixed);
-  if (!absolute || fixed) {
-    return false;
+  if (!absolute) {
+    return false; /* (what contains fixed boxes contains absolute ones) */
   }
-  const GLAY_Box * group = part == GLAY_TABLE_BOX_ROW ? glay_box_parent(box) : NULL;
-  if (group && glay__box_table(group)->part != GLAY_TABLE_BOX_GRID) {
-    if (glay__box_table(group)->part != GLAY_TABLE_BOX_ROW_GROUP) {
-      return false; /* a header's or a footer's row, which pages repeat */
-    }
-    if (!glay_box_anonymous(group)) {
-      glay__oof_contains(props, group, false, &absolute, &fixed);
-      return !fixed;
-    }
-  }
-  return true;
+  /* A header or a footer that may be repeated keeps what it contains: each copy has it. */
+  const GLAY_Box * head = part == GLAY_TABLE_BOX_ROW ? glay_box_parent(box) : box;
+  const GLAY_TableBoxPart kind = head ? glay__box_table(head)->part : GLAY_TABLE_BOX_NONE;
+  return (kind != GLAY_TABLE_BOX_HEADER_GROUP && kind != GLAY_TABLE_BOX_FOOTER_GROUP) ||
+      !glay__break_inside(props, glay__block_style_of(head));
 }
 
 /* Whether `box`, in the table wrapper of `data`, is a part of the grid that the parts above are looked for in. */
@@ -1159,8 +1150,12 @@ static const GLAY_Box * inline_cb_of(const GLAY_BlockModeData * data, const GLAY
         inline_contains(data->props, a, fixed_box)) {
       return a;
     }
-    if (a != box && data->wrapper && !fixed_box && glay__table_part_contains(data->props, a)) {
-      return a;
+    if (a != box && data->wrapper && glay__table_part_contains(data->props, a)) {
+      bool absolute, fixed;
+      glay__oof_contains(data->props, a, false, &absolute, &fixed);
+      if (!fixed_box || fixed) {
+        return a;
+      }
     }
     for (const GLAY_Box * x = glay__box_split_in(a); x && x != owner; x = glay_box_parent(x)) {
       if (!glay_box_anonymous(x) && glay_box_mode(x) == &data->inl->inline_mode &&

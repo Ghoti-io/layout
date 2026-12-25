@@ -7896,10 +7896,13 @@ token keeps the pieces so far, also where only positioned boxes go on, which may
 fragment finds out whether any inline box needs that.
 
 *In a table* the cell, a box in it, the table's wrapper or a box around it contains what it does anywhere. A row or a row
-group that contains a box by `position: relative` alone (`glay__table_part_contains()`) leaves it, in a fragmentainer, to the table's wrapper,
+group that contains a box (`glay__table_part_contains()`) leaves it, in a fragmentainer, to the table's wrapper,
 which takes the part's pieces end to end as it takes those of an inline box, and so divides the box and places one that begins before the row
-does (Chromium; Firefox does not divide such a table). A row or a row group that contains by a transform or another property, a sticky one, and
-one of a header or a footer keep it, and are *refused by name* where a break divides that box or the part.
+does (Chromium; Firefox does not divide such a table). What is done to the part, a transform
+among it, is done to the box, from the part's fragment beside it. So do the rows and groups of
+a header or a footer that nothing keeps from breaking inside, which is never repeated. One with
+`break-inside: avoid` may be, and keeps what it contains, so that each copy has it; a box of
+such a part that a break divides is *refused by name*.
 
 **Tables** (`table.c`). A table is first laid out as if nothing broke it. That gives its
 columns, how tall its rows are and where its baselines are, and decides no break. If the

@@ -3374,6 +3374,14 @@ TEST(Multicol, APositionedBoxContainedByADividedRowOrRowGroup) {
       {table(row(high(50), "") + row(box("top:80px;height:50px") + high(150)) + row(high(30), "")), "100,30 20x50"},
       {table(group(row(box("top:120px;height:50px") + high(80), "") + row(high(80), "") + row(high(80), ""))), "100,20 20x50"},
       {table(group(row(high(80), "") + row(box("top:0;bottom:0") + high(80), "") + row(high(80), ""))), "0,0 20x100 100,0 20x100 200,0 20x40"},
+      // A row that contains by a transform, a stacking context or stickiness, and one of a header or footer, is no different.
+      {table(row(box("top:120px;height:50px") + high(250), "transform:translate(3px,4px)")), "100,20 20x50"},
+      {table(row("<div id=f style='position:fixed;width:20px;bottom:0;height:50px'></div>" + high(250), "transform:scale(1)")), "200,0 20x50"},
+      {table(row(box("bottom:0;height:50px") + high(250), "position:relative;z-index:1")), "200,0 20x50"},
+      {table(row(box("top:120px;height:50px") + high(250), "position:sticky;top:0")), "100,20 20x50"},
+      {table("<thead>" + row(box("top:120px;height:50px") + high(20)) + "</thead>" + row(high(80), "") + row(high(80), "") + row(high(80), "")), "100,20 20x50"},
+      {table("<tfoot>" + row(box("top:120px;height:50px") + high(20)) + "</tfoot>" + row(high(80), "") + row(high(80), "") + row(high(80), "")), "300,60 20x40 400,0 20x10"},
+      {table("<thead>" + row(box("top:120px;height:50px") + high(150)) + "</thead>" + row(high(80), "") + row(high(80), "")), "100,20 20x50"},
   };
   for (const auto & k : rows) {
     EXPECT_EQ(places(k.body, "f"), k.f) << k.body;

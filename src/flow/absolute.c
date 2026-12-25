@@ -1596,6 +1596,10 @@ static GLAY_Result place_box(GLAY_OofSolve * s, GLAY_ModeStep * step, GLAY_Fragm
   if (r == GLAY_OK && list->items[s->next].of_legend && s->scrolls) {
     glay__fragment_builder_set_child_unscrolled(builder, index); /* only the content box scrolls */
   }
+  if (r == GLAY_OK && list->items[s->next].inline_cb && glay__box_table(list->items[s->next].cb_box)->part != GLAY_TABLE_BOX_NONE) {
+    /* A row or a row group: what is done to it, a transform among it, is done to what it contains. */
+    glay__fragment_builder_set_child_within(builder, index, list->items[s->next].cb_box);
+  }
   if (r == GLAY_OK && list->items[s->next].inline_cb && list->items[s->next].sticky) {
     r = glay__fragment_builder_follow_inline(builder, index, list->items[s->next].sticky, error);
   }

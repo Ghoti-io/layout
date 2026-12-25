@@ -250,6 +250,27 @@ std::string paint_items(const std::string & body, const std::string & sheet, con
   return d.words();
 }
 
+// A positioned box that a table row contains is drawn through what the row does to its content, also where columns divide the table and the
+// table's wrapper holds the box.
+TEST(PaintList, WhatARowContainsHasItsTransformWhereTheTableBreaks) {
+  const std::string body = "<div id=m><table><tr id=r><td><div id=f></div><div id=h></div></td></tr></table></div>";
+  const std::string sheet = "#m{columns:3;width:300px;height:100px;column-fill:auto;column-gap:0}table{border-spacing:0}td{padding:0}#h{height:250px;width:9px}"
+      "#f{position:absolute;width:20px;height:150px;top:0;background:blue}#r{transform:translate(3px,4px)}";
+  Page p(body.c_str(), std::string(kBase) + sheet);
+  Context cx(p);
+  Painted d;
+  d.paint(cx, p, {"f"});
+  std::string got;
+  for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+    const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+    if (d.item_name(it) == "f" && it->node) {
+      got += "[" + d.chain(it) + "]";
+    }
+  }
+  // (Three items of #f in each of the two columns it is in.)
+  EXPECT_EQ(got, "[scroll transform][scroll transform][scroll transform][scroll transform][scroll transform][scroll transform]");
+}
+
 } // namespace
 
 // MathML Core, "Stacking contexts": what a math element draws comes after the text and the backgrounds of its box and of
