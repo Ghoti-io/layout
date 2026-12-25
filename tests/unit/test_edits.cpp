@@ -725,6 +725,26 @@ TEST(Edits, WhatReachesMakesEverything) {
   }
 }
 
+// An element taken out, put back elsewhere and then edited is generated alone at its new place: nothing kept names its old
+// box.
+TEST(Edits, AnElementPutBackIsFoundAtItsNewPlace) {
+  Page p("<div id=a><div id=x><div class=h></div></div></div><div id=b><div class=h></div></div>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  Node * a = p.el("#a"), * b = p.el("#b"), * x = p.el("#x");
+  ASSERT_EQ(gmark_tree_remove(x), GMARK_TREE_OK);
+  ASSERT_TRUE(equals_scratch(p, *inc, {a, GLAY_CHANGE_CHILDREN}));
+  // (Before it, one whose box takes a place the removal freed, so that x's new box is not where its old one was.)
+  insert(b, element(p, "div", "h"), gmark_tree_node_first_child(b));
+  insert(b, x);
+  ASSERT_TRUE(equals_scratch(p, *inc, {b, GLAY_CHANGE_CHILDREN}));
+  const GLAY_ContextStats was = glay_context_stats(inc->c);
+  insert(x, element(p, "div", "w h"));
+  ASSERT_TRUE(equals_scratch(p, *inc, {x, GLAY_CHANGE_CHILDREN}));
+  EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds);
+  EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1);
+}
+
 // Ten thousand edits hold no more memory than ten: the boxes' places, the map's entries and the inline paragraphs of what
 // went are used again.
 TEST(Edits, ManyEditsHoldNoMore) {
