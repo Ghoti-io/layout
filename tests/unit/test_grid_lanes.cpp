@@ -146,6 +146,30 @@ TEST(GridLanes, DensePacking) {
 }
 
 // `grid-auto-flow` says nothing to grid lanes (as both pinned browsers).
+// The open end of a lane is no skipped space: the fifth box goes under the first, as fit-tolerance says, not under the third,
+// which ends a little higher. A space that is skipped in one lane and open in the next is one.
+TEST(GridLanes, DensePackingSkippedSpacesOnly) {
+  check("width:400px;grid-template-columns:repeat(4,100px);grid-lanes-pack:dense;fit-tolerance:20px", items({110, 200, 100, 90, 70}),
+      {{"d", 300, 0, 100, 90}, {"e", 0, 110, 100, 70}});
+  check("fit-tolerance:0;grid-lanes-pack:dense",
+      "<div id=a style='height:100px;grid-column:1'></div><div id=b style='height:20px;grid-column:2'></div>"
+      "<div id=s style='height:20px;grid-column:1/3'></div><div id=c style='height:10px;grid-column:3'></div>"
+      "<div id=w style='height:30px;grid-column:2/4'></div>",
+      {{"w", 100, 20, 200, 30}});
+}
+
+// An item moves its lane on by its margin box and the gap, never back past where it was put.
+TEST(GridLanes, NegativeMarginTakesBackTheGap) {
+  const char * style = "fit-tolerance:0;width:170px;grid-template-columns:50px 50px;gap:10px";
+  auto body = [](int margin) {
+    return "<div id=a style='height:30px'></div><div id=b style='height:40px'></div><div id=c style='height:15px;margin-bottom:" +
+        std::to_string(margin) + "px'></div><div id=d style='height:10px'></div><div id=e style='height:5px'></div>";
+  };
+  check(style, body(-5), {{"d", 60, 50, 50, 10}, {"e", 0, 60, 50, 5}});
+  check(style, body(-25), {{"d", 0, 40, 50, 10}, {"e", 60, 50, 50, 5}});
+  check(style, body(-100), {{"d", 0, 40, 50, 10}, {"e", 60, 50, 50, 5}});
+}
+
 TEST(GridLanes, AutoFlowDenseIsNotPack) {
   check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",

@@ -642,6 +642,18 @@ static bool lanes_free(GLAY_Grid * g, size_t i, uint32_t from, uint32_t span, in
   return true;
 }
 
+/* Whether a space that ends at `end` was skipped: in one of the `span` lanes from `from` on something placed lies after
+   it. Where every one of them is only open there, nothing was skipped (as Chromium has it of lanes open and skipped
+   together: one skipped is enough). */
+static bool lanes_skipped(const GLAY_Grid * g, uint32_t from, uint32_t span, int64_t end) {
+  for (uint32_t t = from; t < from + span; t++) {
+    if (end <= g->running[t]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* `grid-auto-flow: dense` (#grid-lanes-dense-packing): the highest space skipped before that item `i`, `size` long with
    its gap, fits, in lanes of the same size as its own; the start-most of those within the tolerance of the highest. Its
    area is moved there and `*at` set; false where there is none. An item with a definite place backfills in its own lanes
@@ -666,7 +678,7 @@ static bool lanes_backfill(GLAY_Grid * g, size_t i, int64_t size, int64_t * at) 
         if ((k < i && !it->lane_placed) || y < 0 || y >= top || y >= found) {
           continue;
         }
-        if (lanes_free(g, i, t, span, y, size)) {
+        if (lanes_skipped(g, t, span, y + size) && lanes_free(g, i, t, span, y, size)) {
           found = y;
         }
       }
@@ -723,8 +735,11 @@ GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Er
   }
   at = lanes_top(g, from, span);
   const int64_t end = at + size;
+  /* A negative margin box takes back the gap after it, down to where it was put and no further: the browsers, against the
+     text, which floors the size alone at zero (#grid-lanes-layout-algorithm). */
+  const int64_t taken = outer > -g->lane_gap ? outer + g->lane_gap : 0;
   for (uint32_t t = from; t < from + span; t++) {
-    g->running[t] = end + g->lane_gap;
+    g->running[t] = at + taken;
     g->reach[t] = end;
   }
   if (it->lane_auto) {

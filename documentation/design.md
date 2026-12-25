@@ -6939,8 +6939,14 @@ taken (`track-reverse`: the lanes are searched from the end). The item is laid o
 and the content box in the other, before the next is placed. With
 `grid-lanes-pack: dense` an item goes back to the highest space skipped before it
 that it fits, in lanes as large as its own; an item with a definite place only in
-the lanes it has, as Chromium does. An outer size below zero moves no lane
-back. In the stacking axis an automatic size is the content's and an `auto` margin
+the lanes it has, as Chromium does. A space is skipped where something placed
+lies after it in one of those lanes: the open end of a lane is none. An item
+moves its lanes on by its outer size and the gap together, and by nothing where
+those are less than nothing. That is a departure: the text floors the outer size
+at zero and then adds the gap (css-grid-3, "Grid Lanes Layout and Placement
+Algorithm"); Chromium and Firefox agree with each other down to an outer size of
+minus the gap, and below it Firefox moves the lane back, Chromium not. In the
+stacking axis an automatic size is the content's and an `auto` margin
 is zero; the stacking range as a whole is aligned by the axis's content
 distribution. The min-content and max-content sizes of row lanes are the stacking
 range with every item at that size.
