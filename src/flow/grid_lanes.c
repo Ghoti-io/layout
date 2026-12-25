@@ -341,7 +341,16 @@ GLAY_Result glay__grid_lanes_begin(GLAY_Grid * g, GLAY_ModeStep * step, const GL
     size = in->content_inline;
   }
   else if (in->content_block->kind == GLAY_SIZE_DEFINITE) {
+    /* (through a ratio, not below what the rows take, which the maximum caps) */
     size = in->content_block->value;
+    if (in->block_floor) {
+      const GLAY_Unit floor = in->has_max ? glay_unit_min_of(g->total[x], in->max_block) : g->total[x];
+      size = glay_unit_max_of(size, floor);
+    }
+  }
+  else if ((r = glay__block_held(&in->calc, size, in->has_max ? &in->max_block : NULL, in->min_block, &size, in->clamped,
+                error)) != GLAY_OK) {
+    return r; /* the percentage is of the size the container takes, within its limits */
   }
   if ((r = lanes_tolerance(g, in, &size, error)) != GLAY_OK) {
     return r;

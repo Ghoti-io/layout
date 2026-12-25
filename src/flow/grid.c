@@ -1421,11 +1421,16 @@ static GLAY_Result baseline_shims(GLAY_Grid * g, GLAY_ModeStep * step, GLAY_Erro
    sizes where every one of them has a definite maximum, else infinite, which is not definite here. "If both the grid
    container and all tracks have definite sizes, also apply align-content to find the final effective size of any gaps
    spanned by such items." */
+/* Whether the rows are a grid lanes container's stacking axis, whose one track says nothing of what an item has there. */
+static bool stacked_rows(const GLAY_Grid * g) {
+  return g->lanes && g->stack == 1;
+}
+
 static GLAY_Size fixed_rows(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i) {
   GLAY_Size out = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
   int64_t sum = 0, spanned = 0, all = 0, tracks = 0;
   bool definite = in->content_block->kind == GLAY_SIZE_DEFINITE;
-  if (!g->tracks[1]) {
+  if (!g->tracks[1] || stacked_rows(g)) {
     return out;
   }
   if (given(g, 1)) {
@@ -2833,6 +2838,7 @@ static GLAY_Result ask_measure_item(GLAY_Grid * g, GLAY_ModeStep * step, const G
   GLAY_Unit from, fixed = glay_unit_zero();
   bool impose = false, itself = false;
   GLAY_Result r;
+  rows = rows && !stacked_rows(g);
   if (it->replaced) {
     return replaced_column(g, in, rows, error);
   }

@@ -207,6 +207,18 @@ TEST(GridLanes, IntrinsicAutoRepeat) {
   }
 }
 
+// A percentage of the grid axis is of the size the container takes: here the minimum, or the size through a ratio.
+TEST(GridLanes, FitTolerancePercentageOfTheUsedSize) {
+  const std::string rows = "grid-template-columns:none;grid-template-rows:50px 50px;fit-tolerance:10%;";
+  const std::string body = "<div id=a style='width:50px'></div><div id=b style='width:26px'></div><div id=c style='width:10px'></div>";
+  // The lanes reach 50 and 26: of 100px a tenth is below the difference, of 300 and 400px above it.
+  check(rows, body, {{"c", 26, 50, 10, 50}});
+  check(rows + "min-height:300px", body, {{"c", 50, 0, 10, 50}});
+  check(rows + "width:200px;aspect-ratio:1/2", body, {{"c", 50, 0, 10, 50}});
+  check(rows + "min-height:300px;max-height:100px", body, {{"c", 50, 0, 10, 50}});
+  check(rows + "max-height:80px;height:300px", body, {{"c", 26, 50, 10, 50}});
+}
+
 // Self-alignment in the stacking axis has the gap after an item: to the next one of its lanes, or the end of the stacking
 // range - which the last items make, not the container.
 TEST(GridLanes, StackingSelfAlignment) {
@@ -236,6 +248,31 @@ TEST(GridLanes, GridAxisBaselines) {
   LanesPage f("<div class=g><div style='justify-self:baseline'>a</div></div>");
   ASSERT_FALSE(f.cx.refused.features.empty());
   EXPECT_NE(f.cx.refused.features[0].find("baseline alignment in the grid axis"), std::string::npos);
+}
+
+// An item in another writing mode takes its place in the lanes like any other. (A box's size is read in its own flow: for
+// a vertical item its height and then its width.)
+TEST(GridLanes, OrthogonalItems) {
+  // Two 20px lines of vertical text are 40px wide; in a column lane the item is its content's 80px long.
+  check("", "<div id=a style='writing-mode:vertical-rl'>aaaa<br>bb</div><div id=b style='height:10px'></div>",
+      {{"a", 0, 0, 80, 100}, {"b", 100, 0, 100, 10}, {"g", 0, 0, 300, 80}});
+  // Along row lanes its width is what stacks.
+  check("grid-template-columns:none;grid-template-rows:100px 100px;fit-tolerance:0",
+      "<div id=a style='writing-mode:vertical-rl'>aaaa<br>bb</div><div id=b style='writing-mode:vertical-rl'>a</div>"
+      "<div id=c style='writing-mode:vertical-rl'>a</div>",
+      {{"a", 0, 0, 100, 40}, {"b", 0, 100, 100, 20}, {"c", 20, 100, 100, 20}});
+}
+
+// The stacking axis gives an item no height while its column is measured: a vertical line is not wrapped into a narrower
+// column of none, and a percentage height stays indefinite.
+TEST(GridLanes, NothingDefiniteAlongTheStackingAxis) {
+  // The second column takes its one line of 20px, and not the four lines of its words.
+  check("grid-template-columns:auto auto;width:max-content",
+      "<div id=a style='grid-column:1;width:100px;height:10px'></div>"
+      "<div id=b style='grid-column:2;writing-mode:vertical-rl'>a a a a</div>",
+      {{"g", 0, 0, 120, 140}});
+  check("grid-template-columns:auto;width:max-content",
+      "<div id=a style='height:50%'><div style='width:100px;height:10px'></div></div>", {{"a", 0, 0, 100, 10}});
 }
 
 // The first baseline is the highest of the items placed first in their lanes, the last the lowest of those placed last.
