@@ -995,6 +995,26 @@ TEST(Edits, ARestyleOfACounterReachesLaterText) {
   }
 }
 
+// A paragraph of no height beside a float keeps beside it: a change of the float's size moves what is in the paragraph, which is
+// elsewhere in the tree from all that changed.
+TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
+  Page p("<div class=l id=f></div><div><span></span></div>", kSheet);
+  RecycledContext inc(p, false);
+  const GLAY_Environment env = viewport(300, 400, 1);
+  ASSERT_EQ(lay(inc, env).result, GLAY_OK);
+  Node * n = p.el("#f");
+  for (const char * cls : {"l w h", "l", "l w h"}) {
+    set_class(n, cls);
+    p.sync();
+    const GLAY_Change change{n, GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+    const Made got = lay(inc, env);
+    Context scratch(p, false);
+    const Made want = lay(scratch, env);
+    EXPECT_TRUE(got == want) << cls << ": " << apart(got, want);
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

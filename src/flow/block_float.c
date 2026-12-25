@@ -1180,6 +1180,9 @@ void glay__block_text_floats_take(BlockLocal * l, const GLAY_InlineFloats * floa
     }
     return;
   }
+  /* A paragraph of phantom lines only, or of floats only, has no height, but its lines still keep beside the floats that
+     are where it starts: its answer holds only where none reaches there. */
+  band_add(l, from, from);
   for (size_t i = f->first; i < floats->placed && l->leading; i++) {
     const GLAY_InlineFloat * fl = &f->text[i];
     if (!f->settled) {
