@@ -95,6 +95,7 @@ typedef struct GridItem {
   uint8_t lane_measure;        /* in row lanes, measured again for its rows: 1 asked, 2 answered */
   bool lane_fill;              /* and whether it is stretched over that */
   GLAY_Unit lane_box[2];       /* its border box's inline and block sizes, in the container's flow */
+  GLAY_Unit lane_synth;        /* the baseline its border box gives where it has none, from its block start */
   bool capped;                 /* it has a `max-height` */
   bool grows;                  /* its block size is its content's, so a break in it may make it longer */
 } GridItem;
@@ -221,9 +222,6 @@ bool glay__grid_lanes_gaps(GLAY_Grid * g);
 GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_Unit origin[2],
     const uint32_t * live, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent, uint64_t limit,
     GLAY_FragmentGaps ** out, GLAY_Error * error);
-/** The item the container's first (or `last`) baseline is taken from where the lanes are columns (#grid-lanes-baseline-
-    alignment); `(size_t)-1` with no item. */
-size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last);
 /** Every item laid out and placed: the stacking range aligned in the container, and the items' offsets. */
 GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in,
     GLAY_Error * error);

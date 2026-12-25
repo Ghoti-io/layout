@@ -346,6 +346,23 @@ typedef struct GLAY_LanesDirection {
 /** The direction of the grid lanes container whose computed style is `style`. `row` and `column` name the lanes; with
     `normal` they are rows where there is a list of rows and none of columns. */
 GLAY_LanesDirection glay__grid_lanes_direction(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+/** An item as the container's baselines are taken: its number, its alignment baseline from the container's block start
+    (synthesized from its border box where it has none), and whether that is its own. */
+typedef struct GLAY_LaneBaseline {
+  size_t item;
+  int64_t at;
+  bool own;
+} GLAY_LaneBaseline;
+/** The `k`th of the `n` items that are there. */
+typedef GLAY_LaneBaseline GLAY_LaneBaselineAt(const void * data, size_t k, bool last);
+/** The item the container's first (or `last`) baseline is taken from where the lanes are columns (#grid-lanes-baseline-
+    alignment), of those `get` gives: all of them, or a fragment's. `(size_t)-1` with no item. */
+size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last, size_t n, GLAY_LaneBaselineAt * get,
+    const void * data);
+
+/** Which of the container's axes reversed grid lanes fill from their end: there its scroll origin is at the end. */
+void glay__grid_reversed(const GLAY_Grid * state, bool * inline_axis, bool * block_axis);
+
 /** Whether the grid lanes are filled from the end of the stacking axis (`fill-reverse`). */
 bool glay__grid_lanes_filled_back(const GLAY_Grid * state);
 /** What glay__grid_lanes_axis() will say of the box's container. */

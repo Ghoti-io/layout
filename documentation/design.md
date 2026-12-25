@@ -6991,7 +6991,10 @@ side of the grid axis where their alignment says nothing.
 after it: up to the next item of one of its lanes, or the end of the stacking
 range; `stretch`, not `normal`, lays it out again over that. A column lanes
 container's first baseline is the highest among the items placed first in their
-lanes, its last the lowest among those placed last. No item takes part in
+lanes, its last the lowest among those placed last, one without a baseline
+counting with what its border box gives; of two at one place in a lane the later
+placed is the later. A fragment of a broken container takes them from the items
+that are first and last in their lanes there. No item takes part in
 baseline alignment in the stacking axis.
 In row lanes an item's width is found before it has a row, so one whose width
 follows its rows, a subgrid of them or a box with a ratio, is measured again in

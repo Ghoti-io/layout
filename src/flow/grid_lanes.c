@@ -780,36 +780,39 @@ bool glay__grid_lanes_gaps(GLAY_Grid * g) {
   return any;
 }
 
-size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last) {
+/* Whether `other` was put before `it` in a lane they share: higher in the stacking axis, or as high and earlier in the
+   order they are placed in, as where a negative margin takes back what an item took. */
+static bool placed_before(const GridItem * other, size_t k, const GridItem * it, size_t i) {
+  return other->lane_at < it->lane_at || (other->lane_at == it->lane_at && k < i);
+}
+
+size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last, size_t n, GLAY_LaneBaselineAt * get,
+    const void * data) {
   const int x = 0;
   size_t best = (size_t)-1;
   int64_t at = 0;
   bool own = false;
-  for (size_t i = 0; i < g->count; i++) {
+  for (size_t a = 0; a < n; a++) {
+    const GLAY_LaneBaseline one = get(data, a, last);
+    const size_t i = one.item;
     const GridItem * it = &g->items[i];
-    bool outer = true; /* the first (last) placed in one of its lanes */
-    for (int32_t t = g->areas[i].start[x]; t < g->areas[i].end[x]; t++) {
+    bool outer = false; /* the first (last) placed in one of its lanes */
+    for (int32_t t = g->areas[i].start[x]; t < g->areas[i].end[x] && !outer; t++) {
       outer = true;
-      for (size_t k = 0; k < g->count && outer; k++) {
-        const GridItem * other = &g->items[k];
+      for (size_t b = 0; b < n && outer; b++) {
+        const size_t k = get(data, b, last).item;
         if (k != i && g->areas[k].start[x] <= t && g->areas[k].end[x] > t) {
-          outer = last ? other->lane_at <= it->lane_at : other->lane_at >= it->lane_at;
+          outer = last ? placed_before(&g->items[k], k, it, i) : placed_before(it, i, &g->items[k], k);
         }
       }
-      if (outer) {
-        break;
-      }
     }
-    const bool has = last ? it->baselines.has_last : it->baselines.has_first;
-    if (!outer || (own && !has)) {
+    if (!outer || (own && !one.own)) {
       continue;
     }
-    const int64_t here = glay_unit_to_raw(it->offset_block) +
-                         (has ? glay_unit_to_raw(last ? it->baselines.last : it->baselines.first) : 0);
-    if (best == (size_t)-1 || (has && !own) || (last ? here > at : here < at)) {
+    if (best == (size_t)-1 || (one.own && !own) || (last ? one.at > at : one.at < at)) {
       best = i;
-      at = here;
-      own = has;
+      at = one.at;
+      own = one.own;
     }
   }
   return best;
@@ -872,6 +875,7 @@ GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, con
     const GLAY_LogicalSize box = glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow);
     it->lane_box[0] = box.inline_size;
     it->lane_box[1] = box.block_size;
+    it->lane_synth = glay__synthesized_item_baseline(&in->flow, box.block_size, in->clamped);
     if (g->fill_reverse) {
       /* The margin box, and the space it is aligned in, are turned about the middle of the stacking range: the space
          is then before it. */

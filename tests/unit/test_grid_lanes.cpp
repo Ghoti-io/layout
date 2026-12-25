@@ -37,6 +37,8 @@ struct LanesPage {
   std::string field;
   std::map<const void *, Rect> rects;
   std::map<const void *, GLAY_Baselines> baselines;
+  std::map<const void *, const GLAY_Fragment *> fragments;
+  std::map<const void *, int> pieces;
   explicit LanesPage(const std::string & body, const std::string & sheet = "")
       : p(body, "body{margin:0;font:20px/1 Ahem} .g{display:grid-lanes;width:300px;grid-template-columns:repeat(3,100px)}" + sheet), cx(p, false) {
     GLAY_Environment env = viewport();
@@ -59,9 +61,13 @@ struct LanesPage {
       Rect r{ox + glay_unit_to_raw(at.inline_offset), oy + glay_unit_to_raw(at.block_offset),
           glay_unit_to_raw(s.inline_size), glay_unit_to_raw(s.block_size)};
       const GLAY_Box * b = glay_fragment_box(k);
+      if (b && glay_box_node(b) && !glay_box_anonymous(b)) {
+        pieces[glay_box_node(b)]++;
+      }
       if (b && glay_box_node(b) && !glay_box_anonymous(b) && !rects.count(glay_box_node(b))) {
         rects[glay_box_node(b)] = r;
         baselines[glay_box_node(b)] = glay_fragment_baselines(k);
+        fragments[glay_box_node(b)] = k;
       }
       collect(k, r.x, r.y);
     }
@@ -282,6 +288,43 @@ TEST(GridLanes, ReversedStaticPositions) {
   check("height:100px;grid-lanes-direction:column track-reverse", body, {{"a", 295, 0, 5, 5}});
   check("height:100px;grid-lanes-direction:row fill-reverse;grid-template-rows:20px", body, {{"a", 295, 0, 5, 5}});
   check("height:100px;grid-lanes-direction:row track-reverse;grid-template-rows:20px", body, {{"a", 0, 95, 5, 5}});
+}
+
+// With no baseline among the items first (last) in their lanes, the container's is synthesized from the highest (lowest) of
+// their alignment baselines, which is where their border boxes end, not where they begin. Where a negative margin has two
+// items at one place in a lane, the later one is the last.
+TEST(GridLanes, ContainerBaselinesOfEmptyItems) {
+  const struct {
+    const char * body;
+    int first, last;
+  } cases[] = {
+      {"<div style='height:60px'></div><div style='height:20px'></div>", 20, 60},
+      {"<div style='height:20px'></div><div style='height:30px'></div><div style='height:60px;grid-column:1'></div>"
+       "<div style='height:10px;grid-column:2'></div>", 20, 80},
+      {"<div style='height:50px;margin-bottom:-80px'></div><div style='height:10px'></div>"
+       "<div style='height:20px;grid-column:1'></div>", 10, 20},
+  };
+  for (const auto & c : cases) {
+    LanesPage f("<div id=g class=g style='grid-template-columns:100px 100px'>" + std::string(c.body) + "</div>");
+    ASSERT_EQ(f.status, GLAY_OK) << c.body;
+    const GLAY_Baselines b = f.baselines[f.p.el("#g")];
+    EXPECT_EQ(glay_unit_to_raw(b.first), px(c.first)) << c.body;
+    EXPECT_EQ(glay_unit_to_raw(b.last), px(c.last)) << c.body;
+  }
+}
+
+// A fragment of column lanes takes its baselines from the items first and last in their lanes there: with `c` in the second
+// column, the multicol's first baseline is its (10px) and its last is `a`'s in the first (20px).
+TEST(GridLanes, BaselinesOfAFragment) {
+  const std::string lanes = "<div style='columns:2;column-fill:auto;column-gap:0;width:100px;height:50px'>"
+      "<div style='display:grid-lanes;grid-template-columns:20px 20px'><div style='height:20px;grid-column:1'></div>"
+      "<div style='height:15px;grid-column:2'></div><div style='height:10px;grid-column:1;break-before:column'></div></div></div>";
+  for (const auto & [align, y] : {std::pair<const char *, int>{"first baseline", 6}, {"last baseline", 16}}) {
+    LanesPage f("<div style='display:flex;align-items:" + std::string(align) + "'>" + lanes +
+        "<div id=m style='width:4px;height:4px'></div></div>");
+    ASSERT_EQ(f.status, GLAY_OK) << align;
+    EXPECT_EQ(f.at("#m").y, px(y)) << align;
+  }
 }
 
 // The gap of the stacking axis is between an item and the one before it in its lane, that of the grid axis between lanes.

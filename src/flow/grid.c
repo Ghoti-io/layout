@@ -4127,6 +4127,14 @@ GLAY_Unit glay__grid_block_extent(const GLAY_Grid * g) {
   return g->refused ? glay_unit_zero() : g->block_extent;
 }
 
+/* Item `i` of grid lanes, for the container's baselines. */
+static GLAY_LaneBaseline lane_baseline(const void * data, size_t i, bool last) {
+  const GridItem * it = &((const GLAY_Grid *)data)->items[i];
+  const bool own = last ? it->baselines.has_last : it->baselines.has_first;
+  const GLAY_Unit line = !own ? it->lane_synth : last ? it->baselines.last : it->baselines.first;
+  return (GLAY_LaneBaseline){i, glay_unit_to_raw(it->offset_block) + glay_unit_to_raw(line), own};
+}
+
 /* 10.6: the baseline set comes from the first (last) row that holds any item. An item aligned on its first baseline
    there gives it, else one aligned on its last (the other way round for the container's last baseline); else the first of
    its items in grid order that has a baseline; else one is synthesized from the first item in grid order. An item
@@ -4139,7 +4147,7 @@ size_t glay__grid_rows_baseline_item(const GLAY_Grid * g, size_t from, size_t to
     return (size_t)-1;
   }
   if (g->lanes && g->stack == 1) {
-    return glay__grid_lanes_baseline_item(g, last);
+    return glay__grid_lanes_baseline_item(g, last, g->count, lane_baseline, g);
   }
   for (size_t i = 0; i < g->count; i++) {
     const int32_t at = last ? g->areas[i].end[1] - 1 : g->areas[i].start[1];

@@ -339,11 +339,27 @@ size_t glay__grid_break_item(const BlockLocal * l, size_t index, GLAY_FlexPlaced
   return p->item;
 }
 
+/* The `k`th fragment of an item of grid lanes here, for the fragment's baselines. */
+static GLAY_LaneBaseline lane_here(const void * data, size_t k, bool last) {
+  const BlockLocal * l = (const BlockLocal *)data;
+  GLAY_FlexPlaced it;
+  const size_t item = glay__grid_break_item(l, k, &it);
+  const bool own = last ? it.baselines.has_last : it.baselines.has_first;
+  bool clamped = false; /* (what saturates here saturates again where the baseline is set) */
+  const GLAY_Unit line = !own ? glay__synthesized_item_baseline(&l->flow,
+                                    glay_fragment_size_in(glay_layout_result_fragment(it.result), &l->flow).block_size, &clamped)
+                         : last ? it.baselines.last
+                                : it.baselines.first;
+  return (GLAY_LaneBaseline){item, glay_unit_to_raw(it.block_offset) + glay_unit_to_raw(line), own};
+}
+
 size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * item_last) {
   const GLAY_FlexBreak * b = l->flex_break;
   *item_last = last;
   if (glay__grid_lanes_axis(glay__block_grid(l)) == 1) {
-    return glay__grid_baseline_item(glay__block_grid(l), last, item_last);
+    /* Of what is here: the items first and last in their lanes in this fragment, each with the baselines it has here
+       (web-platform-tests; #grid-lanes-baseline-alignment speaks of the container, not of its fragments). */
+    return glay__grid_lanes_baseline_item(glay__block_grid(l), last, b->placed_count, lane_here, l);
   }
   return b->row_count ? glay__grid_rows_baseline_item(glay__block_grid(l), b->rows[0].row, b->rows[b->row_count - 1].row, last, item_last) : (size_t)-1;
 }
