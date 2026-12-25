@@ -6938,7 +6938,8 @@ of the least tie, and the first of them at or after the auto-placement cursor is
 taken (`track-reverse`: the lanes are searched from the end). The item is laid out there, its containing block the lanes in the grid axis
 and the content box in the other, before the next is placed. With
 `grid-lanes-pack: dense` an item goes back to the highest space skipped before it
-that it fits, in lanes as large as its own; an item with a definite place only in
+that it fits, in lanes as large as its own, higher than where it would lie or as
+high in lanes nearer the start; an item with a definite place only in
 the lanes it has, as Chromium does. A space is skipped where something placed
 lies after it in one of those lanes: the open end of a lane is none. An item
 moves its lanes on by its outer size and the gap together, and by nothing where

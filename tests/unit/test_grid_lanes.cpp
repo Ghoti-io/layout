@@ -183,6 +183,14 @@ TEST(GridLanes, WidthOfRowLanesFollowsTheRows) {
       {{"g", 0, 0, 240, 300}, {"s", 40, 100, 200, 200}});
 }
 
+// A skipped space as high as the place an item would take is taken where it is in a lane nearer the start.
+TEST(GridLanes, DensePackingPrefersTheNearerOfTwoEqualPlaces) {
+  check("fit-tolerance:0;grid-lanes-pack:dense;gap:10px;width:290px;grid-template-columns:repeat(3,1fr)",
+      "<div style='height:110px'></div><div style='height:40px'></div><div style='height:40px'></div>"
+      "<div style='height:40px;grid-column:1/span 2'></div><div id=a style='height:60px'></div><div id=b style='height:40px'></div>",
+      {{"a", 100, 50, 90, 60}, {"b", 200, 50, 90, 40}});
+}
+
 TEST(GridLanes, AutoFlowDenseIsNotPack) {
   check("fit-tolerance:0;grid-auto-flow:dense", items({60}) + "<div id=b style='height:30px;grid-column:span 3'></div>"
                                               "<div id=c style='height:20px'></div><div id=d style='height:20px'></div>",

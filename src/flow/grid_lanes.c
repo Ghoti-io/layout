@@ -675,7 +675,9 @@ static bool lanes_backfill(GLAY_Grid * g, size_t i, int64_t size, int64_t * at) 
       for (size_t k = 0; k <= i; k++) {
         const GridItem * it = &g->items[k < i ? k : 0];
         const int64_t y = k == i ? 0 : it->lane_at + it->lane_size + g->lane_gap;
-        if ((k < i && !it->lane_placed) || y < 0 || y >= top || y >= found) {
+        /* Higher than where the item would lie, or as high in lanes nearer the start. */
+        const bool early = y < top || (y == top && (g->track_reverse ? t > own : t < own));
+        if ((k < i && !it->lane_placed) || y < 0 || !early || y >= found) {
           continue;
         }
         if (lanes_skipped(g, t, span, y + size) && lanes_free(g, i, t, span, y, size)) {
