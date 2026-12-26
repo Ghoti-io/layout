@@ -1881,6 +1881,10 @@ TEST(GridBreak, AnItemInSeveralLanesOfABrokenContainerFollowsEachOfThem) {
           lanes("grid-template-columns:20px 20px;row-gap:10px;height:180px;grid-lanes-direction:column fill-reverse",
               in_lane(1, 60, "a") + in_lane(2, 30, "b") + box(20, "s", M "grid-column:span 2")),
           "f 0:0+100 1:0+80 | a 1:30+60 | b 1:60+30 | s 1:0+20"},
+      {"a box that a negative margin lifts stays where it fits, though its margin box was placed past the end",
+          lanes("grid-template-columns:20px 20px;row-gap:20px", in_lane(1, 85, "a") + in_lane(1, 0, "b", "margin-top:-15px;contain:size;") +
+              in_lane(2, 150, "c")),
+          "f 0:0+100 1:0+50 | a 0:0+85 | b 0:90+0 | c 0:0+100 1:0+50"},
   };
   for (const auto & k : cases) {
     compare(k);

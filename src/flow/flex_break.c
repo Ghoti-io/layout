@@ -1469,7 +1469,17 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     stop(step, l, (FlowAt){at->flow, at->row, 0, 0, 0, gap_left(l), 0, 0}, GLAY_BREAK_APPEAL_PERFECT, false, NULL);
     return GLAY_OK;
   }
-  if (!b->begun && glay_unit_cmp(b->top, b->room) >= 0 && (glay_unit_cmp(b->high, glay_unit_zero()) > 0 || glay_unit_cmp(b->top, b->room) > 0) &&
+  /* (An item of a column lane, whose negative margin lifts its box above where its margin box was placed, begins where
+     its box does.) */
+  GLAY_Unit begins = b->top;
+  if (b->record->kind->across && !b->begun && row_items(b, at->flow, at->row, false) == 1) {
+    GLAY_RowFacts facts;
+    b->record->kind->facts(b->record->picture, false, b->record->kind->item(b->record->picture, at->flow, at->row, false, 0), &facts);
+    if (glay_unit_cmp(facts.above, glay_unit_zero()) < 0) {
+      begins = glay_unit_add(b->top, facts.above, &l->clamped);
+    }
+  }
+  if (!b->begun && glay_unit_cmp(begins, b->room) >= 0 && (glay_unit_cmp(b->high, glay_unit_zero()) > 0 || glay_unit_cmp(begins, b->room) > 0) &&
       glay_unit_cmp(glay_unit_add(b->above, b->top, &l->clamped), glay_unit_zero()) > 0) {
     /* It begins past the end of the fragmentainer. What is before it is a gap, which goes, but for the space alignment leaves before
        the first. */
