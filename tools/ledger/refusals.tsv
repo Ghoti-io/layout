@@ -11,7 +11,6 @@ a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1c
-a page float in a document of vertical text	7.Z4b
 a page float that is a pseudo-element	7.Z4b
 a page float that is a pseudo-element in a page float or a footnote	7.Z4b
 a page float that snaps	7.Z4b

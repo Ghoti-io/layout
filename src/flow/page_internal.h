@@ -262,6 +262,7 @@ typedef struct GLAY_FloatLaid {
   /* One at a side of the page (inline-start, inline-end): `at` is from that side, to its margin box, of the width `wide`. */
   bool side, right;
   GLAY_Unit wide;
+  GLAY_Unit line; /**< Where `laid`, which is as wide as the line, goes along it from the page area's line-left. */
 } GLAY_FloatLaid;
 /** What the document wraps around on the page: the floats at its sides (GLAY_Context::side_floats), in an area `height` high for it. A reference in
     `*out`, NULL for none. */
@@ -270,7 +271,8 @@ GLAY_Result glay__page_sides_wrap(GLAY_Context * c, GLAY_Unit width, GLAY_Unit h
 GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * env, const GMARK_CSS_Computed_Style * style, GLAY_Unit width, GLAY_Unit height,
     bool spread, bool document, GLAY_PageMargins * margins, GLAY_LayoutResult ** out, GLAY_Unit * room, bool * clamped, GLAY_Error * error);
 /** Put the page's floats in `page`, whose page area is `area`. */
-GLAY_Result glay__page_floats_place(GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page, bool * clamped, GLAY_Error * error);
+GLAY_Result glay__page_floats_place(const GLAY_Context * c, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page,
+    bool * clamped, GLAY_Error * error);
 void glay__page_floats_free(GLAY_Context * c, GLAY_PageMargins * margins);
 void glay__page_floats_record_free(GLAY_Context * c, GLAY_PageRecord * record);
 /** Find which of the named strings the running elements and the targets of cross-references are on the page `c` is laying out; `on` is its page area, NULL for a blank page. */

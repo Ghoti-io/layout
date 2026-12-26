@@ -3810,6 +3810,33 @@ TEST(Page, PageFloatsNest) {
   }
 }
 
+// In vertical text the floats at block-start and block-end are at the sides of the page, and those at an inline side at its top and foot.
+TEST(Page, PageFloatsInVerticalText) {
+  struct Case {
+    const char * sheet, * at;
+  };
+  const char * const body = "<p id=a>X<i id=f></i></p>";
+  for (const Case & k : std::vector<Case>{
+           // vertical-rl: block-start is the right, and the lines go down.
+           {"i{float:block-start}", "a 1:50,0+10x100 | f 1:60,0+40x20"},
+           {"i{float:right}", "a 1:50,0+10x100 | f 1:60,0+40x20"},
+           {"i{float:block-end}", "a 1:90,0+10x100 | f 1:0,80+40x20"},
+           {"i{float:inline-start}", "a 1:90,0+10x100 | f 1:60,0+40x20"},
+           {"i{float:top}", "a 1:90,0+10x100 | f 1:60,0+40x20"},
+           {"i{float:bottom}", "a 1:90,0+10x100 | f 1:0,80+40x20"},
+           {"html{writing-mode:vertical-lr}i{float:block-start}", "a 1:40,0+10x100 | f 1:0,0+40x20"},
+       }) {
+    Page p(body, std::string(kFloats) + "html{writing-mode:vertical-rl}" + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(refusedOn(all), "") << k.sheet;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet;
+  }
+}
+
 TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   struct Case {
     const char * sheet, * want;

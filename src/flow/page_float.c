@@ -53,7 +53,20 @@ static bool word(const GMARK_CSS_Value * v, const char * a, const char * b) {
    edges" and inline-end "the line-end and block-end" ones, and `left` and `right` are whichever of them the direction makes of it. */
 typedef enum Way { WAY_TOP, WAY_FOOT, WAY_START, WAY_END } Way;
 
-static Way way_of(const GMARK_CSS_Value * v, bool rtl) {
+static Way way_of(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * flow) {
+  const bool rtl = flow->direction == GMARK_CSS_DIRECTION_RTL;
+  if (gmark_css_flow_axis(flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
+    /* "top: Behave like block-start or inline-start depending on the float containing block's direction and writing mode": the lines go down or up
+       the page, and its blocks across it. */
+    const bool leftward = flow->writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_RL;
+    const bool upward = (flow->writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR) != rtl;
+    if (word(v, "top", "bottom")) {
+      return glay__is_keyword(v, "top") != upward ? WAY_START : WAY_END;
+    }
+    if (word(v, "left", "right")) {
+      return glay__is_keyword(v, "right") == leftward ? WAY_TOP : WAY_FOOT;
+    }
+  }
   return word(v, "block-start", "top") ? WAY_TOP
       : word(v, "block-end", "bottom") ? WAY_FOOT
       : glay__is_keyword(v, "inline-start") ? WAY_START
@@ -63,9 +76,9 @@ static Way way_of(const GMARK_CSS_Value * v, bool rtl) {
 }
 
 /* The ways `clear` closes, a bit for each. */
-static unsigned closes(const GMARK_CSS_Value * v, bool rtl) {
+static unsigned closes(const GMARK_CSS_Value * v, const GMARK_CSS_Flow * flow) {
   if (word(v, "block-start", "top") || word(v, "block-end", "bottom") || word(v, "inline-start", "inline-end") || word(v, "left", "right")) {
-    return 1u << way_of(v, rtl);
+    return 1u << way_of(v, flow);
   }
   /* ("both: Behave like both-inline.") */
   return word(v, "both", "both-inline") ? 1u << WAY_START | 1u << WAY_END
@@ -101,9 +114,6 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   /* An element in a page float or a footnote is noted with that (page_strings.c); a pseudo-element is not. */
   if (c->running_node && c->running_note != GLAY_NOTE_NONE && pseudo != GLAY_PSEUDO_NONE && (n != c->running_node || pseudo != c->running_pseudo)) {
     return glay__gen_refuse(c, n, pseudo, "a page float that is a pseudo-element in a page float or a footnote", "7.Z4b", error);
-  }
-  if (gmark_css_flow_axis(&c->icb_flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
-    return glay__gen_refuse(c, n, pseudo, "a page float in a document of vertical text", "7.Z4b", error);
   }
   if (!word(v, "block-start", "top") && !word(v, "block-end", "bottom") && !word(v, "left", "right") && !word(v, "inline-start", "inline-end")) {
     return glay__gen_refuse(c, n, pseudo, "a page float that snaps", "7.Z4b", error);
@@ -283,21 +293,25 @@ static GLAY_Result offset_of(Floats * w, const GMARK_CSS_Computed_Style * style,
   return r;
 }
 
-/* The width of the margin box of the float laid out in `laid`, the one box of its container. */
-static GLAY_Result margin_width(Floats * w, const GLAY_LayoutResult * laid, GLAY_Unit * out) {
+/* The margin box of the float laid out in `laid`, the one box of its container, along the line: how wide it is, and `*from`, its distance from the
+   container's line-left. */
+static GLAY_Result margin_width(Floats * w, const GLAY_LayoutResult * laid, GLAY_Unit * out, GLAY_Unit * from) {
   const GLAY_Fragment * f = glay_layout_result_fragment(laid);
   const GMARK_CSS_Flow flow = gmark_css_computed_flow(w->page);
   GLAY_Margin side[4];
   GLAY_Result r = GLAY_OK;
-  *out = glay_unit_zero();
+  *out = *from = glay_unit_zero();
   if (!glay_fragment_child_count(f)) {
     return GLAY_OK;
   }
+  GLAY_Unit at = glay_fragment_child_offset(f, 0).inline_offset;
   f = glay_fragment_child(f, 0);
   memset(side, 0, sizeof side);
   r = glay__read_margins(&w->c->props, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_fragment_box(f)), &flow, w->width, &side[0], &side[1], &side[2],
       &side[3], w->clamped, w->error);
   *out = glay_unit_max_of(glay_unit_add(glay_fragment_size(f).inline_size, glay_unit_add(side[0].value, side[1].value, w->clamped), w->clamped), glay_unit_zero());
+  at = glay_unit_sub(at, side[0].value, w->clamped);
+  *from = flow.direction == GMARK_CSS_DIRECTION_RTL ? glay_unit_sub(glay_unit_sub(w->width, at, w->clamped), *out, w->clamped) : at;
   return r;
 }
 
@@ -305,14 +319,15 @@ static GLAY_Result margin_width(Floats * w, const GLAY_LayoutResult * laid, GLAY
 static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   GLAY_Context * c = w->c;
   const GMARK_CSS_Computed_Style * style = c->page_names[name].style;
-  const bool rtl = gmark_css_computed_flow(w->page).direction == GMARK_CSS_DIRECTION_RTL;
-  const Way way = way_of(gmark_css_computed_root(style, c->inl.p.float_), rtl);
+  const GMARK_CSS_Flow flow = gmark_css_computed_flow(w->page);
+  const bool rtl = flow.direction == GMARK_CSS_DIRECTION_RTL;
+  const Way way = way_of(gmark_css_computed_root(style, c->inl.p.float_), &flow);
   const bool side = way == WAY_START || way == WAY_END, foot = way == WAY_FOOT || way == WAY_END;
   const bool right = side && (way == WAY_END) != rtl;
   GLAY_BoxTree * tree = NULL;
   GLAY_LayoutResult * laid = NULL;
   GLAY_ConstraintSpace space;
-  GLAY_Unit extent, wide = glay_unit_zero(), offset, need, both;
+  GLAY_Unit extent, wide = glay_unit_zero(), from = glay_unit_zero(), line, offset, need, both;
   bool fits, fills;
   GLAY_Result r;
   *placed = false;
@@ -331,7 +346,7 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   space.percent_block.value = w->height;
   space.fixed_inline = space.available_inline;
   if ((r = glay_layout(glay_box_tree_root(tree), &space, &c->limits, c->a, &laid, w->error)) != GLAY_OK ||
-      (side && (r = margin_width(w, laid, &wide)) != GLAY_OK)) {
+      (r = margin_width(w, laid, &wide, &from)) != GLAY_OK) {
     goto done;
   }
   extent = glay_fragment_size(glay_layout_result_fragment(laid)).block_size;
@@ -374,6 +389,12 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   w->items[w->count].wide = wide;
   w->items[w->count].at = side ? glay_unit_add(w->beside[right], offset, w->clamped) : foot ? w->foot : glay_unit_add(w->top, offset, w->clamped);
   w->items[w->count].extent = side ? extent : need;
+  /* Where the container goes along the line for the float's margin box to be at its side's distance, or, at the top or foot, at the line's start or
+     end. */
+  line = side ? (right ? glay_unit_sub(glay_unit_sub(w->width, w->items[w->count].at, w->clamped), wide, w->clamped) : w->items[w->count].at)
+      : foot != rtl ? glay_unit_sub(w->width, wide, w->clamped)
+                    : glay_unit_zero();
+  w->items[w->count].line = glay_unit_sub(line, from, w->clamped);
   w->items[w->count].laid = laid;
   w->trees[w->count++] = tree;
   if (side) {
@@ -388,7 +409,7 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
     w->top = glay_unit_add(w->top, need, w->clamped);
   }
   c->page_names[name].on = c->paging->in->number;
-  w->closed |= closes(gmark_css_computed_root(style, c->props.clear), rtl);
+  w->closed |= closes(gmark_css_computed_root(style, c->props.clear), &flow);
   *placed = true;
   return GLAY_OK;
 done:
@@ -412,8 +433,10 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
   w.c = c;
   w.env = env;
   w.page = style;
-  w.width = width;
-  w.height = height;
+  /* (Along the line, and along the blocks: of the page area, `width` by `height`, which what follows turns for vertical text.) */
+  const bool lines = gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  w.width = lines ? width : height;
+  w.height = lines ? height : width;
   w.clamped = clamped;
   w.error = error;
   for (size_t i = 0; i < c->page_name_count; i++) {
@@ -435,7 +458,7 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
   ended = before && before->ended && had_count;
   while (r == GLAY_OK) {
     const GLAY_Unit both = glay_unit_add(w.top, w.foot, clamped);
-    const GLAY_Unit between = glay_unit_max_of(glay_unit_sub(height, both, clamped), glay__least_progress(env));
+    const GLAY_Unit between = glay_unit_max_of(glay_unit_sub(w.height, both, clamped), glay__least_progress(env));
     glay_layout_result_unref(res);
     res = NULL;
     glay__page_margins_free(c, margins);
@@ -443,7 +466,8 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
     margins->now.ended = false;
     c->side_floats = w.items;
     c->side_float_count = w.count;
-    if ((r = glay__page_notes_settle(c, env, style, width, between, spread, document && (ended || glay_unit_cmp(both, glay_unit_zero()) == 0 || glay_unit_cmp(both, height) < 0),
+    if ((r = glay__page_notes_settle(c, env, style, lines ? width : between, lines ? between : height, spread,
+             document && (ended || glay_unit_cmp(both, glay_unit_zero()) == 0 || glay_unit_cmp(both, w.height) < 0),
              margins, &res, room, clamped, error)) != GLAY_OK) {
       break;
     }
@@ -528,22 +552,34 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
   return r;
 }
 
-GLAY_Result glay__page_floats_place(GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page, bool * clamped, GLAY_Error * error) {
-  /* The floats at the foot end above the footnote area, in document order. */
-  const GLAY_Unit foot = glay_unit_sub(margins->notes_top, margins->floats_foot, clamped);
+GLAY_Result glay__page_floats_place(const GLAY_Context * c, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page,
+    bool * clamped, GLAY_Error * error) {
+  const GMARK_CSS_Writing_Mode mode = c->icb_flow.writing_mode;
+  const bool lines = gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  const bool leftward = mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_RL;
+  /* The floats at the foot end above the footnote area (which there is none of in vertical text), in document order. */
+  const GLAY_Unit foot = glay_unit_sub(lines ? margins->notes_top : area->size.inline_size, margins->floats_foot, clamped);
   GLAY_Result r = GLAY_OK;
   for (size_t i = 0; r == GLAY_OK && i < margins->float_count; i++) {
     const GLAY_FloatLaid * f = &margins->floats[i];
+    const GLAY_LogicalSize size = glay_fragment_size(glay_layout_result_fragment(f->laid));
     GLAY_LogicalOffset at = area->offset;
-    GLAY_Unit down;
+    GLAY_Unit down, along = f->line;
     if (f->side) {
       /* At the line's start under the floats at the top, and at its end over those at the foot. */
       down = f->foot ? glay_unit_sub(foot, f->extent, clamped) : glay_unit_add(margins->notes_above, margins->floats_top, clamped);
-      at.inline_offset = f->right ? glay_unit_sub(at.inline_offset, f->at, clamped) : glay_unit_add(at.inline_offset, f->at, clamped);
     }
     else {
       down = glay_unit_add(f->foot ? foot : margins->notes_above, f->at, clamped);
     }
+    if (!lines) {
+      /* The page is horizontal: across it go the blocks, and down it, or up it in `sideways-lr`, the lines. */
+      const GLAY_Unit across = leftward ? glay_unit_sub(glay_unit_sub(area->size.inline_size, down, clamped), size.block_size, clamped) : down;
+      down = mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_LR
+          ? glay_unit_sub(glay_unit_sub(area->size.block_size, along, clamped), size.inline_size, clamped) : along;
+      along = across;
+    }
+    at.inline_offset = glay_unit_add(at.inline_offset, along, clamped);
     at.block_offset = glay_unit_add(at.block_offset, down, clamped);
     r = glay_fragment_builder_add_child(page, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(f->laid)), at, error);
   }

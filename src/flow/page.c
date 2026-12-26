@@ -501,9 +501,8 @@ GLAY_Result glay__page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY
   space.fragmentainer.followed = followed;
   space.fragmentainer.blank = c->paging->context.blank;
   space.placed = c->page_told;
-  /* (Floats at a side are refused in vertical text, so `width` is the line's.) */
   GLAY_WrapContext * sides = NULL;
-  if ((r = glay__page_sides_wrap(c, width, height, &sides, error)) != GLAY_OK) {
+  if ((r = glay__page_sides_wrap(c, lines ? width : height, lines ? height : width, &sides, error)) != GLAY_OK) {
     return r;
   }
   space.wrap = sides;
@@ -731,7 +730,10 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   }
   noted = c->column_notes.used || margins.noted_count || margins.now.rest_count || margins.float_count || margins.now.floats_left_count ||
           (p->in->number > 1 && (c->page_records[p->in->number - 2].rest_count || c->page_records[p->in->number - 2].floats_left_count));
-  c->page_records[p->in->number - 1].extent = glay_unit_to_px(gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL ? room : x.content);
+  const bool lines = gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  /* In vertical text the floats at the top and foot are at the sides of the page, and the document is as wide as what is between them. */
+  const GLAY_Unit between = lines ? x.content : glay_unit_sub(glay_unit_sub(x.content, margins.floats_top, &clamped), margins.floats_foot, &clamped);
+  c->page_records[p->in->number - 1].extent = glay_unit_to_px(lines ? room : between);
   c->page_records[p->in->number - 1].moved = reach.moved;
   if (res && !p->context.blank && !glay_fragment_break_token(glay_layout_result_fragment(res)) && (margins.now.rest_count || margins.now.floats_left_count || moved_past(c, p->in->number))) {
     /* The document ends here and something moved is on the pages after, or what is left of footnotes, which the last one has to say. */
@@ -740,7 +742,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     res = NULL;
     c->side_floats = margins.floats;
     c->side_float_count = margins.float_count;
-    r = glay__page_area(c, env, x.content, room, p->context.side == recto, true, p->in->after, &res, error);
+    r = glay__page_area(c, env, between, room, p->context.side == recto, true, p->in->after, &res, error);
     c->side_float_count = 0;
     if (r != GLAY_OK || (r = pages_find(c, res, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
@@ -760,7 +762,13 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
       (r = glay_fragment_builder_set_overflow(b, all, error)) == GLAY_OK && res) {
     GLAY_Fragment * on = (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res));
     GLAY_LogicalOffset below = area; /* (under the footnote area and the floats at the top) */
-    below.block_offset = glay_unit_add(below.block_offset, glay_unit_add(margins.notes_above, margins.floats_top, &clamped), &clamped);
+    if (lines) {
+      below.block_offset = glay_unit_add(below.block_offset, glay_unit_add(margins.notes_above, margins.floats_top, &clamped), &clamped);
+    }
+    else { /* (block-start is the right of the page in text whose lines go leftward) */
+      const bool leftward = c->icb_flow.writing_mode == GMARK_CSS_WRITING_MODE_VERTICAL_RL || c->icb_flow.writing_mode == GMARK_CSS_WRITING_MODE_SIDEWAYS_RL;
+      below.inline_offset = glay_unit_add(below.inline_offset, leftward ? margins.floats_foot : margins.floats_top, &clamped);
+    }
     p->next = p->context.blank ? NULL : glay_break_token_ref((GLAY_BreakToken *)glay__mutable(glay_fragment_break_token(on)));
     r = glay_fragment_builder_add_child(b, on, below, error);
   }
@@ -779,7 +787,7 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     if ((r = glay__page_margins_make(c, res ? glay_layout_result_fragment(res) : NULL, style, &margins, error)) == GLAY_OK) {
       margins.notes_top = content.size.block_size;
       r = glay__page_notes_place(c, env, &margins, &content, b, &clamped, error);
-      r = r != GLAY_OK ? r : glay__page_floats_place(&margins, &content, b, &clamped, error);
+      r = r != GLAY_OK ? r : glay__page_floats_place(c, &margins, &content, b, &clamped, error);
       r = r != GLAY_OK ? r : glay__page_margins_lay(c, env, &margins, &x, &y, b, &clamped, error);
     }
     glay_fragment_builder_set_clamped(b, clamped);
