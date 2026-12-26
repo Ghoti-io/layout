@@ -508,7 +508,7 @@ static void lanes_begin(GLAY_FlexBreak * b) {
     n->at = i;
     n->from = *at;
     n->row = at->row;
-    n->resumed = at->row || at->begun || at->at;
+    n->resumed = b->continued || at->row || at->begun || at->at;
     n->end = glay_unit_from_raw(at->begun ? 0 : at->at, NULL);
   }
   b->swept = 0;
@@ -2118,6 +2118,9 @@ static GLAY_Result overflowing(GLAY_ModeStep * step, BlockLocal * l, const void 
   }
   b->stage = NEXT_FLOW;
   if (b->across) {
+    /* In a later part every flow that goes on was stopped in an earlier one: it goes on at the top, wherever in the picture
+       what it goes on with lies (`fill-reverse` begins a lane low). */
+    b->continued = l->brk.from != NULL;
     b->base_placed = b->placed_count;
     b->base_open = b->open_count;
     b->base_rows = b->row_count;

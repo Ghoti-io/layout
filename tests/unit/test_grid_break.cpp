@@ -1877,6 +1877,10 @@ TEST(GridBreak, AnItemInSeveralLanesOfABrokenContainerFollowsEachOfThem) {
       {"a lane with nothing before it gives way as one of the others does",
           lanes(two, box(20, "a", M "grid-column:span 2") + box(40, "b", M "grid-column:span 2") + in_lane(2, 60, "c", M "break-before:avoid")),
           "f 0:0+100 1:0+100 | a 0:0+20 | b 1:0+40 | c 1:40+60"},
+      {"`fill-reverse` begins the lanes low, past the first part, and they go on at the top of the next",
+          lanes("grid-template-columns:20px 20px;row-gap:10px;height:180px;grid-lanes-direction:column fill-reverse",
+              in_lane(1, 60, "a") + in_lane(2, 30, "b") + box(20, "s", M "grid-column:span 2")),
+          "f 0:0+100 1:0+80 | a 1:30+60 | b 1:60+30 | s 1:0+20"},
   };
   for (const auto & k : cases) {
     compare(k);

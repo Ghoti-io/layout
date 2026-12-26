@@ -196,6 +196,7 @@ struct GLAY_FlexBreak {
   /* Flows that items cross, walked together: */
   bool across;
   LaneState * lanes;            /* by flow; NULL until the walk begins */
+  bool continued; /**< and whether the container goes on from an earlier part */
   size_t swept;                 /* the next item in the order */
   size_t base_placed, base_open, base_rows, base_child; /* what was there before them */
   GLAY_Unit base_end, base_over;
