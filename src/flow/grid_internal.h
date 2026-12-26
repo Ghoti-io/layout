@@ -221,7 +221,8 @@ bool glay__grid_lanes_gaps(GLAY_Grid * g);
     tracks of the grid axis before `t` hold their place, of which there are `tracks`, `gutters` between them over
     `extent`. */
 GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_Unit origin[2],
-    const uint32_t * live, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent, uint64_t limit,
+    const uint32_t * live, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent,
+    const GLAY_GridPart * part, size_t before, size_t all, uint64_t limit,
     GLAY_FragmentGaps ** out, GLAY_Error * error);
 /** Every item laid out and placed: the stacking range aligned in the container, and the items' offsets. */
 GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in,

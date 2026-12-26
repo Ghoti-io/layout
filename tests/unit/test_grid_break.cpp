@@ -1883,13 +1883,51 @@ TEST(GridBreak, AnItemInSeveralLanesOfABrokenContainerFollowsEachOfThem) {
   }
 }
 
-TEST(GridBreak, GapDecorationsOfBrokenColumnLanesAreRefused) {
-  Flow f(lanes("grid-template-columns:30px 30px;column-rule:2px solid", box(150, "c")), kGrid, "width:100px");
+// The gap decorations of the items in each fragment: the number of each gap, its rectangle and, between two columns, how many
+// junctions it has.
+std::string lane_gaps(const std::string & body) {
+  Flow f(body, kGrid, "width:100px");
   Rooms in = high_of(100 * 64);
   in.wide = 100 * 64;
   in.kind = GLAY_FRAGMENTATION_COLUMN;
   const Broken b = lay(f, in);
-  ASSERT_EQ(b.result, GLAY_OK);
-  ASSERT_FALSE(b.refused.empty());
-  EXPECT_NE(b.refused[0].find("gap decorations of a broken container"), std::string::npos) << b.refused[0];
+  EXPECT_EQ(b.result, GLAY_OK) << b.field;
+  EXPECT_TRUE(b.refused.empty()) << b.refused[0];
+  std::string out;
+  for (size_t i = 0; i < b.pieces.size(); i++) {
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(b.pieces[i])};
+    while (!todo.empty()) {
+      const GLAY_Fragment * g = todo.back();
+      todo.pop_back();
+      if (const GLAY_FragmentGaps * gaps = glay_fragment_gaps(g)) {
+        for (int x = 0; x < 2; x++) {
+          for (size_t k = 0; k < gaps->count[x]; k++) {
+            const GLAY_Gap & gap = gaps->gaps[x][k];
+            const GLAY_LogicalRect & r = gap.rect;
+            out += std::to_string(i) + (x ? "r" : "c") + std::to_string(gap.number) + ":" + px(glay_unit_to_raw(r.offset.inline_offset)) + "," +
+                px(glay_unit_to_raw(r.offset.block_offset)) + "+" + px(glay_unit_to_raw(r.size.inline_size)) + "x" + px(glay_unit_to_raw(r.size.block_size)) + " ";
+          }
+        }
+      }
+      for (size_t k = 0; k < glay_fragment_child_count(g); k++) {
+        todo.push_back(glay_fragment_child(g, k));
+      }
+    }
+  }
+  return out;
+}
+
+// CSS Gap Decorations 1, "fragmentation" (web-platform-tests css-gaps/grid-lanes/fragmentation; no engine draws these).
+TEST(GridBreak, GapDecorationsOfABrokenGridLanesContainer) {
+  const std::string rules = "row-gap:10px;column-gap:10px;column-rule:2px solid;row-rule:2px solid;";
+  // Columns: the gap between them is in each part, as high as that; a lane's gaps are between two items that are both here, and
+  // the second lane's second gap keeps its number.
+  EXPECT_EQ(lane_gaps(lanes(rules + "grid-template-columns:20px 20px", in_lane(1, 60, "a") + in_lane(2, 30, "b") +
+                in_lane(1, 60, "c") + in_lane(2, 30, "d") + in_lane(2, 50, "e"))),
+      "0c0:20,0+10x100 0r0:0,60+20x10 0r0:30,30+20x10 0r1:30,70+20x10 1c0:20,0+10x30 ");
+  // Rows: broken as a grid's, the gap that the break takes counted, and what is between two items of a row that is here.
+  EXPECT_EQ(lane_gaps(lanes(rules + "grid-template-rows:40px 40px 40px;width:100px",
+                in_lane(1, 1, "a", "grid-area:1;height:auto;width:30px") + box(40, "b", "grid-row:1;width:30px") +
+                box(40, "c", "grid-row:3;width:30px") + box(40, "d", "grid-row:3;width:30px"))),
+      "0c0:30,0+10x40 0r0:0,40+100x10 1c0:30,0+10x40 ");
 }

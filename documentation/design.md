@@ -7104,8 +7104,11 @@ the lanes are walked again to stop there. The items are taken in the order of th
 once, so the lanes are walked together. A break is not looked for inside an earlier item where one before this
 item is avoided.
 
-**Refused by name:** of a container that is broken, any gap decorations (7.L6); along column lanes, baseline
-alignment of the items of a subgrid (7.L3).
+*Gap decorations of a broken one* are of what of its items is in the fragment: between the columns over all of the
+part, between the items of a lane where both are here, and in row lanes between the rows that are. A gap that a break
+takes still counts in the lists of rules (css-gaps-1, "fragmentation"), as a grid's does.
+
+**Refused by name:** along column lanes, baseline alignment of the items of a subgrid (7.L3).
 
 ## 15. Tables
 

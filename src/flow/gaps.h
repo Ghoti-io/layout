@@ -76,6 +76,14 @@ typedef struct GLAY_LaneItem {
   GLAY_GapSpan across, along;
 } GLAY_LaneItem;
 
+/** What of a container that breaks a record of its grid lanes counts: the gaps of the grid axis that are before those here
+    and there are in all (`all` 0: these are all), and, of each track here, how many of its items are before the first here
+    and how many it has (NULL: all are here). */
+typedef struct GLAY_GapNumbering {
+  size_t before, all;
+  const size_t * skipped, * whole;
+} GLAY_GapNumbering;
+
 /**
  * A grid lanes container's record. `gutters` are the `tracks - 1` gutters of the grid axis, `extent` what its tracks and
  * their gaps cover there, `range` what its gaps cover in the stacking axis, `gap` the gutter there, and `stacking` that
@@ -83,7 +91,7 @@ typedef struct GLAY_LaneItem {
  * direction the lanes are filled and searched in. The record is linear in the items and the tracks they cover; ::GLAY_ERR_LIMIT where those are more than `limit`.
  */
 GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent,
-    GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, bool stacking_back, bool tracks_back, const GLAY_LaneItem * items, size_t item_count, uint64_t limit,
+    GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, bool stacking_back, bool tracks_back, const GLAY_LaneItem * items, size_t item_count, const GLAY_GapNumbering * numbering, uint64_t limit,
     GLAY_FragmentGaps ** out, GLAY_Error * error);
 
 /** A row of a multi-column container's columns. */

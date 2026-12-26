@@ -911,6 +911,10 @@ GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, con
   return GLAY_OK;
 }
 
+GLAY_GapSpan glay__grid_lanes_range(const GLAY_Grid * g) {
+  return (GLAY_GapSpan){g->lane_from, g->lane_to};
+}
+
 GLAY_Unit glay__grid_lanes_gap(const GLAY_Grid * g) {
   return glay_unit_from_raw(g->lane_gap, NULL);
 }
@@ -918,36 +922,88 @@ GLAY_Unit glay__grid_lanes_gap(const GLAY_Grid * g) {
 /* ---- gaps (CSS Gap Decorations 1) ---- */
 
 GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_Unit origin[2],
-    const uint32_t * live, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent, uint64_t limit,
+    const uint32_t * live, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent, const GLAY_GridPart * part,
+    size_t before, size_t all, uint64_t limit,
     GLAY_FragmentGaps ** out, GLAY_Error * error) {
   const int s = g->stack, x = 1 - s;
   bool clamped = false; /* (what saturates here has saturated in the items' own places) */
   GLAY_LaneItem * items = NULL;
+  size_t * skipped = NULL, * whole = NULL;
   GLAY_Result r;
-  if (g->count && !(items = (GLAY_LaneItem *)a->calloc_fn(a->ctx, g->count, sizeof *items))) {
+  const size_t count = part ? part->piece_count : g->count;
+  if (count && !(items = (GLAY_LaneItem *)a->calloc_fn(a->ctx, count, sizeof *items))) {
     return lanes_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps");
   }
   const GLAY_Unit shift = g->start[s][0];
-  for (size_t i = 0; i < g->count; i++) {
+  size_t held = 0;
+  for (size_t n = 0; n < count; n++) {
+    const GLAY_LanePiece * piece = part ? &part->pieces[n] : NULL;
+    const size_t i = piece ? piece->item : n;
     const GridItem * it = &g->items[i];
-    GLAY_LaneItem * to = &items[i];
-    const GLAY_Unit offset[2] = {it->offset_inline, it->offset_block};
+    GLAY_LaneItem * to = &items[held];
+    GLAY_Unit offset[2] = {it->offset_inline, it->offset_block}, box_size[2] = {it->lane_box[0], it->lane_box[1]},
+              margin[4];
+    memcpy(margin, it->margin, sizeof margin);
+    if (piece) {
+      offset[1] = piece->top;
+      box_size[1] = piece->size;
+      margin[2] = piece->begins ? margin[2] : glay_unit_zero();
+      margin[3] = piece->ends ? margin[3] : glay_unit_zero();
+    }
     to->start = live[g->areas[i].start[x]];
     to->end = live[g->areas[i].end[x]];
-    to->at = glay_unit_add(origin[s], glay_unit_add(shift, glay_unit_from_raw(it->lane_at, &clamped), &clamped), &clamped);
-    to->margin.start = glay_unit_add(origin[s], glay_unit_sub(offset[s], it->margin[2 * s], &clamped), &clamped);
+    if (to->start == to->end) {
+      continue; /* none of its rows is here */
+    }
+    held++;
+    to->at = piece && s ? glay_unit_add(origin[s], glay_unit_sub(offset[s], margin[2], &clamped), &clamped)
+                        : glay_unit_add(origin[s], glay_unit_add(shift, glay_unit_from_raw(it->lane_at, &clamped), &clamped), &clamped);
+    to->margin.start = glay_unit_add(origin[s], glay_unit_sub(offset[s], margin[2 * s], &clamped), &clamped);
     /* (where negative margins leave less than nothing, the end lies before the start) */
-    const GLAY_Unit outer = it->lane_fill ? glay_unit_from_raw(it->lane_size + it->lane_free, &clamped)
-                                          : glay_unit_add(it->lane_box[s],
-                                                glay_unit_add(it->margin[2 * s], it->margin[2 * s + 1], &clamped), &clamped);
+    const GLAY_Unit outer = it->lane_fill && !(piece && s) ? glay_unit_from_raw(it->lane_size + it->lane_free, &clamped)
+                                          : glay_unit_add(box_size[s],
+                                                glay_unit_add(margin[2 * s], margin[2 * s + 1], &clamped), &clamped);
     to->margin.end = glay_unit_add(to->margin.start, outer, &clamped);
     const GLAY_Unit ax = glay_unit_add(origin[x], offset[x], &clamped), al = glay_unit_add(origin[s], offset[s], &clamped);
-    to->across = (GLAY_GapSpan){ax, glay_unit_add(ax, it->lane_box[x], &clamped)};
-    to->along = (GLAY_GapSpan){al, glay_unit_add(al, it->lane_box[s], &clamped)};
+    to->across = (GLAY_GapSpan){ax, glay_unit_add(ax, box_size[x], &clamped)};
+    to->along = (GLAY_GapSpan){al, glay_unit_add(al, box_size[s], &clamped)};
   }
+  /* The gaps between the items of a column that a break leaves in other fragments are counted: how many of each track's items
+     are before the first of those here, and how many it has in all. */
+  if (part && s && tracks) {
+    int64_t * first = (int64_t *)a->calloc_fn(a->ctx, tracks, sizeof *first);
+    skipped = (size_t *)a->calloc_fn(a->ctx, tracks, sizeof *skipped);
+    whole = (size_t *)a->calloc_fn(a->ctx, tracks, sizeof *whole);
+    if (!first || !skipped || !whole) {
+      a->free_fn(a->ctx, first);
+      r = lanes_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps");
+      goto done;
+    }
+    for (size_t t = 0; t < tracks; t++) {
+      first[t] = INT64_MAX;
+    }
+    for (size_t n = 0; n < count; n++) {
+      const size_t i = part->pieces[n].item;
+      for (uint32_t t = live[g->areas[i].start[x]]; t < live[g->areas[i].end[x]]; t++) {
+        first[t] = g->items[i].lane_at < first[t] ? g->items[i].lane_at : first[t];
+      }
+    }
+    for (size_t i = 0; i < g->count; i++) {
+      for (uint32_t t = live[g->areas[i].start[x]]; t < live[g->areas[i].end[x]]; t++) {
+        whole[t]++;
+        skipped[t] += g->items[i].lane_at < first[t];
+      }
+    }
+    a->free_fn(a->ctx, first);
+  }
+  const GLAY_GapSpan range = part && s ? part->range : (GLAY_GapSpan){g->lane_from, g->lane_to};
   r = glay__gaps_lanes(a, gutters, tracks, extent,
-      (GLAY_GapSpan){glay_unit_add(origin[s], g->lane_from, &clamped), glay_unit_add(origin[s], g->lane_to, &clamped)},
-      glay_unit_from_raw(g->lane_gap, &clamped), s ? GLAY_GAP_ROW : GLAY_GAP_COLUMN, g->fill_reverse, g->track_reverse, items, g->count, limit, out, error);
+      (GLAY_GapSpan){glay_unit_add(origin[s], range.start, &clamped), glay_unit_add(origin[s], range.end, &clamped)},
+      glay_unit_from_raw(g->lane_gap, &clamped), s ? GLAY_GAP_ROW : GLAY_GAP_COLUMN, g->fill_reverse, g->track_reverse, items, held,
+      &(GLAY_GapNumbering){before, all, skipped, whole}, limit, out, error);
+done:
+  a->free_fn(a->ctx, skipped);
+  a->free_fn(a->ctx, whole);
   a->free_fn(a->ctx, items);
   return r;
 }

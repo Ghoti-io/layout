@@ -463,7 +463,7 @@ static size_t lane_runs(const LaneGap * g, GLAY_GapSpan range, GLAY_GapRun * run
 
 GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent,
     GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, bool stacking_back, bool tracks_back, const GLAY_LaneItem * items,
-    size_t item_count, uint64_t limit,
+    size_t item_count, const GLAY_GapNumbering * numbering, uint64_t limit,
     GLAY_FragmentGaps ** out, GLAY_Error * error) {
   const int s = stacking, x = 1 - s;
   const size_t grid_gaps = tracks ? tracks - 1 : 0;
@@ -538,7 +538,8 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
       }
       GLAY_Gap * to = &rec.gaps[x][t];
       set_gap(to, x, gutters[t], range);
-      to->number = tracks_back ? grid_gaps - 1 - t : t;
+      const size_t all = numbering->all ? numbering->all : grid_gaps;
+      to->number = tracks_back ? all - 1 - numbering->before - t : numbering->before + t;
       to->junctions = rec.junctions + m;
       to->junction_count = g.met_count;
       for (size_t i = 0; i < g.met_count; i++) {
@@ -564,8 +565,10 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
       const GLAY_Unit at = entries[first[t] + k].at;
       bool clamped = false;
       set_gap(to, s, (GLAY_GapSpan){glay_unit_sub(at, gap, &clamped), at}, along);
-      to->number = stacking_back ? here - 1 - k : k - 1;
-      to->among = here - 1;
+      const size_t items_in = numbering->whole ? numbering->whole[t] : here;
+      const size_t at_gap = (numbering->skipped ? numbering->skipped[t] : 0) + k - 1;
+      to->number = stacking_back ? items_in - 2 - at_gap : at_gap;
+      to->among = items_in - 1;
       to->runs = rec.runs;
       to->run_count = 1;
       if (t) {
@@ -575,6 +578,9 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
         to->after = (GLAY_GapJunction){along.end, gutters[t].end, t, GLAY_GAP_NONE};
       }
     }
+  }
+  if (numbering->all) {
+    rec.out->total[x] = numbering->all; /* (as the grid's: those that a break took are counted) */
   }
   *out = rec.out;
   r = GLAY_OK;

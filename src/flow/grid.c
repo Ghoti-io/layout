@@ -4392,7 +4392,8 @@ GLAY_Result glay__grid_gaps(const GLAY_Grid * g, const GLAY_Allocator * a, GLAY_
   }
   if (g->lanes) {
     const int x = 1 - g->stack;
-    r = glay__grid_lanes_gaps_record(g, a, origin, live[x], gutters[x], (size_t)count[x] + 1, extent[x], limit, out, error);
+    r = glay__grid_lanes_gaps_record(g, a, origin, live[x], gutters[x], (size_t)count[x] + 1, extent[x], part,
+        x && part ? before : 0, x && part ? all - 1 : 0, limit, out, error);
     goto done;
   }
   /* Those that no row here is of are not here; of the others the rows that are not here are at its ends. */

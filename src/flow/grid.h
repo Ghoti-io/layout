@@ -380,7 +380,20 @@ GLAY_Unit glay__grid_block_extent(const GLAY_Grid * state);
 typedef struct GLAY_GridPart {
   size_t first, count;
   const GLAY_GapSpan * rows;
+  /* Of grid lanes, besides: what of its items is here, and what the gaps of the grid axis cover in the stacking one, in the
+     content box. */
+  const struct GLAY_LanePiece * pieces;
+  size_t piece_count;
+  GLAY_GapSpan range;
 } GLAY_GridPart;
+/** What of an item of grid lanes is in a fragment: its border box's start and size there, and whether it begins and ends. */
+typedef struct GLAY_LanePiece {
+  size_t item;
+  GLAY_Unit top, size;
+  bool begins, ends;
+} GLAY_LanePiece;
+/** What the gaps of the grid axis of column lanes cover in the whole of the content box. */
+GLAY_GapSpan glay__grid_lanes_range(const GLAY_Grid * state);
 /** The gaps of a container the run is done with, or those between the rows of `part` where that is given (gaps.h), in the border box its content box starts at (`inline_start`,
     `block_start`) of; `*out` is NULL where it has no tracks or was refused. ::GLAY_ERR_LIMIT where the items span more than
     `limit` tracks in all. */

@@ -411,16 +411,6 @@ static bool in_parts(const BlockLocal * l) {
   return l->brk.from || l->flex_break->later_count;
 }
 
-const char * glay__grid_break_refused(const BlockLocal * l, bool gaps_wanted, const char ** step) {
-  static const char * const kRefused[2] = {"display: grid-lanes (gap decorations of a broken container)", "7.L6"};
-  const GridPicture * p = l->flex_break && l->flex_break->record ? (const GridPicture *)l->flex_break->record->picture : NULL;
-  if (!p || !glay__grid_lanes_axis(p->grid) || !in_parts(l) || !gaps_wanted) {
-    return NULL;
-  }
-  *step = kRefused[1];
-  return kRefused[0];
-}
-
 const GLAY_Grid * glay__block_grid(const BlockLocal * l) {
   return l->data->grid && l->flex_break && l->flex_break->record ? grid_of(l->flex_break->record->picture) : l->grid;
 }
@@ -458,6 +448,64 @@ size_t glay__grid_break_baseline_item(const BlockLocal * l, bool last, bool * it
   return b->row_count ? glay__grid_rows_baseline_item(glay__block_grid(l), b->rows[0].row, b->rows[b->row_count - 1].row, last, item_last) : (size_t)-1;
 }
 
+/* The gaps of the part of a grid lanes container that is here (CSS Gap Decorations 1, "fragmentation"): of what of its items is,
+   between the columns over all of the part, between rows over the rows that are here. */
+static GLAY_Result lane_part_gaps(BlockLocal * l, int axis, GLAY_Unit inline_start, GLAY_Unit block_start, uint64_t limit,
+    GLAY_FragmentGaps ** out, GLAY_Error * error) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_Allocator * a = l->allocator;
+  const GLAY_Grid * grid = glay__block_grid(l);
+  GLAY_LanePiece * pieces = NULL;
+  GLAY_GapSpan * rows = NULL;
+  GLAY_GridPart part;
+  GLAY_Result r;
+  memset(&part, 0, sizeof part);
+  if ((b->placed_count && !(pieces = (GLAY_LanePiece *)a->calloc_fn(a->ctx, b->placed_count, sizeof *pieces))) ||
+      (axis == 2 && !(rows = (GLAY_GapSpan *)a->calloc_fn(a->ctx, b->row_count, sizeof *rows)))) {
+    r = glay__block_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
+    goto done;
+  }
+  for (size_t i = 0; i < b->placed_count; i++) {
+    const Placed * p = &b->placed[i];
+    const GLAY_Fragment * f = glay_layout_result_fragment(p->result);
+    const GLAY_BreakToken * on = glay_fragment_break_token(f);
+    pieces[i] = (GLAY_LanePiece){p->item, p->top, glay_fragment_size_in(f, &l->flow).block_size,
+        glay_fragment_part(f) == GLAY_FRAGMENT_FIRST, !on || glay_break_token_ended(on)};
+  }
+  part.pieces = pieces;
+  part.piece_count = b->placed_count;
+  if (axis == 2) {
+    for (size_t i = 0; i < b->row_count; i++) {
+      rows[i] = (GLAY_GapSpan){b->rows[i].top, b->rows[i].bottom};
+    }
+    part.first = b->rows[0].row;
+    part.count = b->row_count;
+    part.rows = rows;
+  }
+  else {
+    /* The stacking range as far as it is here: what is left of the picture's, within the room, where the height is given. */
+    const GLAY_GapSpan whole = glay__grid_lanes_range(grid);
+    const GLAY_Unit done = l->brk.from ? glay_break_token_consumed_block_size(l->brk.from) : glay_unit_zero();
+    part.range = (GLAY_GapSpan){l->brk.from ? glay_unit_zero() : whole.start, b->end};
+    if (((const GridPicture *)b->record->picture)->definite) {
+      part.range.end = glay_unit_max_of(b->end, glay_unit_min_of(b->room, glay_unit_sub(whole.end, done, NULL)));
+    }
+    rows = (GLAY_GapSpan *)a->calloc_fn(a->ctx, 1, sizeof *rows);
+    if (!rows) {
+      r = glay__block_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
+      goto done;
+    }
+    rows[0] = part.range;
+    part.count = 1;
+    part.rows = rows;
+  }
+  r = glay__grid_gaps(grid, a, inline_start, block_start, &part, limit, out, error);
+done:
+  a->free_fn(a->ctx, rows);
+  a->free_fn(a->ctx, pieces);
+  return r;
+}
+
 GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_Unit block_start, uint64_t limit, GLAY_FragmentGaps ** out, GLAY_Error * error) {
   const GLAY_FlexBreak * b = l->flex_break;
   const GLAY_Allocator * a = l->allocator;
@@ -467,9 +515,13 @@ GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
   if (!b->row_count) {
     return GLAY_OK;
   }
-  if (glay__grid_lanes_axis(glay__block_grid(l))) {
-    /* All of it is as it was: its gaps are those. In parts they are not built. */
-    return in_parts(l) ? GLAY_OK : glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, NULL, limit, out, error);
+  const int axis = glay__grid_lanes_axis(glay__block_grid(l));
+  if (axis) {
+    /* All of it is as it was: its gaps are those. */
+    if (!in_parts(l)) {
+      return glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, NULL, limit, out, error);
+    }
+    return lane_part_gaps(l, axis, inline_start, block_start, limit, out, error);
   }
   if (!(rows = (GLAY_GapSpan *)a->calloc_fn(a->ctx, b->row_count, sizeof *rows))) {
     return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory recording a container's gaps", NULL);
@@ -481,7 +533,7 @@ GLAY_Result glay__grid_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
     /* What is between the last row here and the end of the fragment is no gap, so what is between the columns goes on beside it. */
     rows[b->row_count - 1].end = glay_unit_max_of(rows[b->row_count - 1].end, b->end);
   }
-  r = glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, &(GLAY_GridPart){b->rows[0].row, b->row_count, rows}, limit, out, error);
+  r = glay__grid_gaps(glay__block_grid(l), a, inline_start, block_start, &(GLAY_GridPart){.first = b->rows[0].row, .count = b->row_count, .rows = rows}, limit, out, error);
   a->free_fn(a->ctx, rows);
   return r;
 }
