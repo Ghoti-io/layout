@@ -74,6 +74,7 @@ typedef struct GLAY_LaneItem {
   GLAY_Unit at;
   GLAY_GapSpan margin;
   GLAY_GapSpan across, along;
+  bool leads; /**< a part's: the gap before it is beside it even where what it follows is in an earlier part */
 } GLAY_LaneItem;
 
 /** What of a container that breaks a record of its grid lanes counts: the gaps of the grid axis that are before those here

@@ -1934,4 +1934,13 @@ TEST(GridBreak, GapDecorationsOfABrokenGridLanesContainer) {
                 in_lane(1, 1, "a", "grid-area:1;height:auto;width:30px") + box(40, "b", "grid-row:1;width:30px") +
                 box(40, "c", "grid-row:3;width:30px") + box(40, "d", "grid-row:3;width:30px"))),
       "0c0:30,0+10x40 0r0:0,40+100x10 1c0:30,0+10x40 ");
+  // The second lane has nothing before the spanner in the second part, and its gap before it is there all the same: what it
+  // follows is in the first.
+  EXPECT_EQ(lane_gaps(lanes(rules + "grid-template-columns:20px 20px", in_lane(1, 130, "a") + in_lane(2, 90, "b") +
+                box(20, "s", M "grid-column:span 2"))),
+      "0c0:20,0+10x100 1c0:20,0+10x60 1r0:0,30+20x10 1r0:30,30+20x10 ");
+  // `fill-reverse`: the second lane's free space is between its gap, under the spanner, and its item.
+  EXPECT_EQ(lane_gaps(lanes(rules + "grid-template-columns:20px 20px;grid-lanes-direction:column fill-reverse;height:180px",
+                in_lane(1, 60, "a") + in_lane(2, 30, "b") + box(20, "s", M "grid-column:span 2"))),
+      "1c0:20,0+10x90 1r0:0,20+20x10 1r0:30,20+20x10 ");
 }

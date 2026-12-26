@@ -1038,6 +1038,14 @@ GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocat
     to->at = piece && s ? glay_unit_add(origin[s], glay_unit_sub(offset[s], margin[2], &clamped), &clamped)
                         : glay_unit_add(origin[s], glay_unit_add(shift, glay_unit_from_raw(it->lane_at, &clamped), &clamped), &clamped);
     to->margin.start = glay_unit_add(origin[s], glay_unit_sub(offset[s], margin[2 * s], &clamped), &clamped);
+    if (piece && s && piece->begins) {
+      /* The gap before an item lies before what it was placed in, not before where its alignment in that put it
+         (`fill-reverse` has the free space before it). */
+      const GLAY_Unit own = glay_unit_sub(glay_unit_sub(it->offset_block, it->margin[2], &clamped),
+          glay_unit_add(shift, glay_unit_from_raw(it->lane_at, &clamped), &clamped), &clamped);
+      to->at = glay_unit_sub(to->at, own, &clamped);
+      to->leads = true;
+    }
     /* (where negative margins leave less than nothing, the end lies before the start) */
     const GLAY_Unit outer = it->lane_fill && !(piece && s) ? glay_unit_from_raw(it->lane_size + it->lane_free, &clamped)
                                           : glay_unit_add(box_size[s],

@@ -461,6 +461,15 @@ static size_t lane_runs(const LaneGap * g, GLAY_GapSpan range, GLAY_GapRun * run
   return n;
 }
 
+/* Whether the first item of track `t` that is here has a gap before it though what it follows is not: that is in an
+   earlier part, and there is room for the gap between where this part begins and the item. */
+static size_t lane_leads(const GLAY_GapNumbering * numbering, size_t t, const GLAY_LaneItem * item, GLAY_Unit start,
+    GLAY_Unit gap) {
+  bool clamped = false;
+  return numbering->skipped && numbering->skipped[t] && item->leads &&
+      glay_unit_cmp(glay_unit_sub(item->at, gap, &clamped), start) >= 0;
+}
+
 GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutters, size_t tracks, GLAY_GapSpan extent,
     GLAY_GapSpan range, GLAY_Unit gap, GLAY_GapAxis stacking, bool stacking_back, bool tracks_back, const GLAY_LaneItem * items,
     size_t item_count, const GLAY_GapNumbering * numbering, uint64_t limit,
@@ -502,7 +511,7 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
     const size_t here = first[t + 1];
     first[t + 1] += first[t];
     base[t] = within;
-    within += here ? here - 1 : 0;
+    within += here ? here - 1 + lane_leads(numbering, t, &items[entries[first[t]].item], range.start, gap) : 0;
   }
   /* A gap of the grid axis is beside two tracks, and an item of them gives it at most four junctions. */
   for (size_t t = 0; t < grid_gaps; t++) {
@@ -560,8 +569,9 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
   for (size_t t = 0; t < tracks; t++) {
     const GLAY_GapSpan along = {t ? gutters[t - 1].end : extent.start, t < grid_gaps ? gutters[t].start : extent.end};
     const size_t here = first[t + 1] - first[t];
-    for (size_t k = 1; k < here; k++) {
-      GLAY_Gap * to = &rec.gaps[s][base[t] + k - 1];
+    const size_t lead = here ? lane_leads(numbering, t, &items[entries[first[t]].item], range.start, gap) : 0;
+    for (size_t k = 1 - lead; k < here; k++) {
+      GLAY_Gap * to = &rec.gaps[s][base[t] + k - 1 + lead];
       const GLAY_Unit at = entries[first[t] + k].at;
       bool clamped = false;
       set_gap(to, s, (GLAY_GapSpan){glay_unit_sub(at, gap, &clamped), at}, along);
