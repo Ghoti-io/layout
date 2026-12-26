@@ -7563,8 +7563,9 @@ It is aligned by the size it was laid out at, which collapsed tracks make smalle
 
 That a `table` takes its color from the body is the user-agent style's, which is markup's.
 
-**Refused by name:** the scroll buttons or marker group of a root element that is a table
-(7.T9). The page is laid out all the same.
+A root element that is a table takes its scroll buttons and marker group into anonymous
+cells, as it takes anything that is no part of a table; a group that follows is in the cell
+that ends the table (CSS Overflow 5, "the last child of the originating element"; §12).
 
 ### Collapsed borders
 

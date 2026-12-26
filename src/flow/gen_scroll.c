@@ -29,6 +29,7 @@
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/run.h>
 
+#include "../core/box_table.h"
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
 #include "gen_internal.h"
@@ -107,6 +108,53 @@ GLAY_Result glay__gen_scroll_group_left(GLAY_Context * c, const Frame * f, GLAY_
   g.refuse = glay__gen_content_refuse;
   g.user = c;
   return glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
+}
+
+static bool is_box(void * user, GLAY_Box * child) {
+  return child == user;
+}
+
+/* The anonymous row or cell, as `part` says, that ends `parent`; NULL for none. */
+static GLAY_Box * anonymous_last(const GLAY_Box * parent, GLAY_TableBoxPart part) {
+  GLAY_Box * last = glay__box_last_child(parent);
+  const GLAY_BoxTable * t = last ? glay__box_table(last) : NULL;
+  return t && t->part == part && glay_box_anonymous(last) ? last : NULL;
+}
+
+GLAY_Result glay__gen_scroll_group_last(GLAY_Context * c, GLAY_Box * group, GLAY_Error * error) {
+  GLAY_Box * cell = (GLAY_Box *)glay__mutable(glay_box_parent(group));
+  const GLAY_BoxTable * t = glay__box_table(cell);
+  GLAY_Box * row, * table, * end, * into;
+  GLAY_Result r;
+  if (!t || t->part != GLAY_TABLE_BOX_CELL || !glay_box_anonymous(cell)) {
+    glay__box_move_to_end(group);
+    return GLAY_OK;
+  }
+  /* A root element that is a table: the group is in the anonymous cell round what was no part of the table where it began.
+     As the last child of the root it is in the anonymous cell that ends the table, one made for it where parts of the
+     table follow. */
+  row = (GLAY_Box *)glay__mutable(glay_box_parent(cell));
+  table = (GLAY_Box *)glay__mutable(glay_box_parent(row));
+  end = anonymous_last(table, GLAY_TABLE_BOX_ROW);
+  if (end == row && glay__box_last_child(row) == cell) {
+    glay__box_move_to_end(group);
+    return GLAY_OK;
+  }
+  if (glay_box_first_child(cell) == group && !glay_box_next_sibling(group) && glay_box_first_child(row) == cell &&
+      !glay_box_next_sibling(cell) && !end) {
+    glay__box_move_to_end(row); /* its row holds nothing else: the row goes */
+    return GLAY_OK;
+  }
+  into = end ? anonymous_last(end, GLAY_TABLE_BOX_CELL) : NULL;
+  if (!end && (r = glay__gen_table_anonymous(c, table, GLAY_TABLE_BOX_ROW, &end, error)) != GLAY_OK) {
+    return r;
+  }
+  if (!into && (r = glay__gen_table_anonymous(c, end, GLAY_TABLE_BOX_CELL, &into, error)) != GLAY_OK) {
+    return r;
+  }
+  glay__box_detach_children(cell, is_box, group);
+  glay__box_attach(into, group);
+  return GLAY_OK;
 }
 
 /* How a position chooses the containing blocks it is scrolled with: 0 in flow, 1 absolute, 2 fixed. */

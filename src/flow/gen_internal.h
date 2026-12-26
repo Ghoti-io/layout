@@ -820,6 +820,13 @@ GLAY_Result glay__gen_table_box(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseud
     `b`'s own style. `*in`: that box. */
 GLAY_Result glay__gen_columns_box(GLAY_Context * c, GLAY_Box * b, GLAY_Box ** in, GLAY_Error * error);
 
+/** An anonymous row or cell of a table, appended to its part `parent`. */
+GLAY_Result glay__gen_table_anonymous(GLAY_Context * c, GLAY_Box * parent, GLAY_TableBoxPart part, GLAY_Box ** out,
+    GLAY_Error * error);
+
+/** The root's ::scroll-marker-group that follows its content, box `group`, moved after all of it. */
+GLAY_Result glay__gen_scroll_group_last(GLAY_Context * c, GLAY_Box * group, GLAY_Error * error);
+
 /** Push the slot of frame `count - 1`, a part's (Frame::slot). */
 GLAY_Result glay__gen_table_slot(GLAY_Context * c, size_t count, GLAY_Error * error);
 

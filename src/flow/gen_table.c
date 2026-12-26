@@ -160,6 +160,11 @@ static GLAY_Result anonymous_in(GLAY_Context * c, GLAY_Box * parent, GLAY_TableB
       (const GMARK_CSS_Computed_Style *)glay_box_style(parent), glay_box_style_version(parent), out, error);
 }
 
+GLAY_Result glay__gen_table_anonymous(GLAY_Context * c, GLAY_Box * parent, GLAY_TableBoxPart part, GLAY_Box ** out,
+    GLAY_Error * error) {
+  return anonymous_in(c, parent, part, out, error);
+}
+
 /* Open the anonymous table of the parts among the children of frame `b`, a block's or an inline box's: an inline-table in
    an inline box, else a table. It has no line of the block it is in, whose first letter is not in it. */
 static GLAY_Result open_table(GLAY_Context * c, size_t b, GLAY_Error * error) {

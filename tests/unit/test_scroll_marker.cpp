@@ -515,6 +515,71 @@ TEST(ScrollMarker, AColumnsMarkerIsABoxByItself) {
   EXPECT_EQ(by, (std::vector<double>{15, 5, 0}));
 }
 
+namespace {
+
+// Where the root's marker group and its block-end button are, and the element #a, as "x,y" of each.
+std::string root_parts(const std::string & sheet_of_root) {
+  Page q("<div id=a></div><div id=b></div>",
+      "body{margin:0;width:120px;height:60px} html::scroll-marker-group{width:200px;height:20px;display:flex}"
+      " html::scroll-button(down){content:'';display:block;width:40px;height:16px} div{height:30px}"
+      " div::scroll-marker{content:'';width:10px;height:10px} " + sheet_of_root);
+  Context cx(q);
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_Error e{};
+  Made m;
+  if (glay_context_layout(cx.c, &env, &m.result, &e) != GLAY_OK) {
+    return std::string("error: ") + e.message + " " + (e.field ? e.field : "");
+  }
+  std::string group = "-", button = "-", a = "-";
+  struct At {
+    const GLAY_Fragment * f;
+    double x, y;
+  };
+  std::vector<At> open{{glay_layout_result_fragment(m.result), 0, 0}};
+  while (!open.empty()) {
+    const At at = open.back();
+    open.pop_back();
+    const GLAY_Box * box = glay_fragment_box(at.f);
+    if (box && !glay_box_anonymous(box)) {
+      const std::string here = std::to_string((int)at.x) + "," + std::to_string((int)at.y);
+      if (glay_box_pseudo(box) == GLAY_PSEUDO_SCROLL_MARKER_GROUP) {
+        group = here;
+      }
+      else if (glay_box_pseudo(box) == GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END) {
+        button = here;
+      }
+      else if (glay_box_node(box) == q.el("#a") && glay_box_pseudo(box) == GLAY_PSEUDO_NONE) {
+        a = here;
+      }
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(at.f); i++) {
+      const GLAY_LogicalOffset o = glay_fragment_child_offset(at.f, i);
+      open.push_back({glay_fragment_child(at.f, i), at.x + glay_unit_to_px(o.inline_offset), at.y + glay_unit_to_px(o.block_offset)});
+    }
+  }
+  return group + " " + button + " " + a;
+}
+
+} // namespace
+
+// The root's group and buttons are its boxes, whatever it is: a table takes them into anonymous cells as anything that is
+// no part of a table, and a multi-column container flows them in its columns (CSS Overflow 5; Chromium has the group there).
+TEST(ScrollMarker, ARootThatIsATableOrHasColumns) {
+  const std::string box = "margin:10px;border:4px solid;";
+  const std::string table = "html{display:table;" + box + "border-spacing:6px;padding:3px;scroll-marker-group:";
+  EXPECT_EQ(root_parts(table + "before}"), "23,23 23,43 23,59");
+  EXPECT_EQ(root_parts(table + "after}"), "23,99 23,23 23,39");
+  // The parts of the table are between: the group that follows is after them, and the one before is not.
+  const std::string rows = "body{display:table-row-group} div{display:table-row} html{display:table;scroll-marker-group:";
+  EXPECT_EQ(root_parts(rows + "after}"), "0,76 0,0 0,16");
+  EXPECT_EQ(root_parts(rows + "before}"), "0,0 0,20 0,36");
+  EXPECT_EQ(root_parts(rows + "after} html::scroll-button(down){content:none}"), "0,60 - 0,0");
+  const std::string columns = "body{height:150px} html{columns:2;column-gap:10px;column-fill:auto;height:100px;" + box +
+      "scroll-marker-group:";
+  EXPECT_EQ(root_parts(columns + "before}"), "14,14 14,34 14,50");
+  EXPECT_EQ(root_parts(columns + "after}"), "405,80 14,14 14,30");
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

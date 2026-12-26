@@ -5637,16 +5637,6 @@ GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box
     if ((r = glay__gen_scroll_buttons(c, count, root, GLAY_PSEUDO_NONE, fr.style, error)) != GLAY_OK) {
       return r;
     }
-    if (tabular && c->frames[1].cell &&
-        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a table", "7.T9",
-             error)) != GLAY_OK) {
-      return r; /* they are the viewport's, and have no place among the parts of a table */
-    }
-    if (root_made->columns && glay_box_first_child(fr.box) &&
-        (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element that is a multi-column container",
-             "7.M5", error)) != GLAY_OK) {
-      return r; /* nor in a column */
-    }
   }
   if ((root_made->top &&
           (r = glay__gen_generated_for(c, count, root, fr.style, GLAY_PSEUDO_BACKDROP, false, error)) != GLAY_OK) ||
@@ -5669,7 +5659,9 @@ GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box
     return glay__gen_fail(error, GLAY_ERR_INTERNAL, "A run-in sequence's block box was not generated", "run-in");
   }
   if (c->frames[0].group_after) {
-    glay__box_move_to_end(c->frames[0].group);
+    if ((r = glay__gen_scroll_group_last(c, c->frames[0].group, error)) != GLAY_OK) {
+      return r;
+    }
     return glay__gen_scroll_group_left(c, &c->frames[0], error);
   }
   return GLAY_OK;
