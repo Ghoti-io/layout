@@ -110,8 +110,8 @@ static void set_gap(GLAY_Gap * g, int x, GLAY_GapSpan across, GLAY_GapSpan along
   g->rect.offset.block_offset = x == GLAY_GAP_COLUMN ? along.start : across.start;
   g->rect.size.inline_size = x == GLAY_GAP_COLUMN ? width : length;
   g->rect.size.block_size = x == GLAY_GAP_COLUMN ? length : width;
-  g->before = (GLAY_GapJunction){along.start, along.start, GLAY_GAP_NONE};
-  g->after = (GLAY_GapJunction){along.end, along.end, GLAY_GAP_NONE};
+  g->before = (GLAY_GapJunction){along.start, along.start, GLAY_GAP_NONE, GLAY_GAP_NONE};
+  g->after = (GLAY_GapJunction){along.end, along.end, GLAY_GAP_NONE, GLAY_GAP_NONE};
 }
 
 /* ---- grid ---- */
@@ -208,7 +208,7 @@ GLAY_Result glay__gaps_grid(const GLAY_Allocator * a, const GLAY_GapSpan * const
   for (int x = 0; x < 2; x++) {
     size_t m = 0;
     for (size_t i = 0; i < count[1 - x]; i++) {
-      met[x][i] = (GLAY_GapJunction){gutters[1 - x][i].start, gutters[1 - x][i].end, i};
+      met[x][i] = (GLAY_GapJunction){gutters[1 - x][i].start, gutters[1 - x][i].end, i, GLAY_GAP_NONE};
     }
     for (size_t i = 0; i < count[x]; i++) {
       set_gap(&rec.gaps[x][i], x, gutters[x][i], extent[1 - x]);
@@ -327,7 +327,7 @@ static void lane_junction(LaneGap * g, GLAY_Unit start, GLAY_Unit end, GLAY_GapS
   start = glay_unit_max_of(start, range.start);
   end = glay_unit_min_of(end, range.end);
   if (glay_unit_cmp(start, end) <= 0) {
-    g->met[g->met_count++] = (GLAY_GapJunction){start, end, crossing};
+    g->met[g->met_count++] = (GLAY_GapJunction){start, end, crossing, GLAY_GAP_NONE};
   }
 }
 
@@ -371,7 +371,12 @@ static void lane_gap_of(LaneGap * g, size_t t, const LaneEntry * entries, const 
     for (size_t i = 1; i < g->met_count; i++) {
       if (glay_unit_cmp(g->met[i].start, g->met[out].end) <= 0) {
         g->met[out].end = glay_unit_max_of(g->met[out].end, g->met[i].end);
-        g->met[out].crossing = g->met[out].crossing == GLAY_GAP_NONE ? g->met[i].crossing : g->met[out].crossing;
+        if (g->met[out].crossing == GLAY_GAP_NONE) {
+          g->met[out].crossing = g->met[i].crossing;
+        }
+        else if (g->met[i].crossing != GLAY_GAP_NONE && g->met[i].crossing != g->met[out].crossing) {
+          g->met[out].beside = g->met[i].crossing;
+        }
       }
       else {
         g->met[++out] = g->met[i];
@@ -564,10 +569,10 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
       to->runs = rec.runs;
       to->run_count = 1;
       if (t) {
-        to->before = (GLAY_GapJunction){gutters[t - 1].start, along.start, t - 1};
+        to->before = (GLAY_GapJunction){gutters[t - 1].start, along.start, t - 1, GLAY_GAP_NONE};
       }
       if (t < grid_gaps) {
-        to->after = (GLAY_GapJunction){along.end, gutters[t].end, t};
+        to->after = (GLAY_GapJunction){along.end, gutters[t].end, t, GLAY_GAP_NONE};
       }
     }
   }
@@ -702,10 +707,10 @@ GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_ColumnRow * 
     }
     for (size_t k = 0; k + 1 < n; k++) {
       const GLAY_GapSpan here = row_along(row, n, k), next = row_along(row, n, k + 1);
-      *met++ = (GLAY_GapJunction){here.end, next.start, GLAY_GAP_NONE};
+      *met++ = (GLAY_GapJunction){here.end, next.start, GLAY_GAP_NONE, GLAY_GAP_NONE};
       if (row[k + 1].under) {
         GLAY_Gap * g = &rec.gaps[1][under];
-        met[-1] = (GLAY_GapJunction){row[k + 1].gap.start, row[k + 1].gap.end, under++};
+        met[-1] = (GLAY_GapJunction){row[k + 1].gap.start, row[k + 1].gap.end, under++, GLAY_GAP_NONE};
         set_gap(g, GLAY_GAP_ROW, row[k + 1].gap, across);
         g->number = row[k + 1].number;
         g->runs = run;
@@ -735,7 +740,7 @@ GLAY_Result glay__gaps_columns(const GLAY_Allocator * a, const GLAY_ColumnRow * 
       for (size_t k = 0; k < inner; k++) {
         const GLAY_LogicalRect * rect = &rec.gaps[0][base + k].rect;
         bool clamped = false;
-        *met++ = (GLAY_GapJunction){rect->offset.inline_offset, glay_unit_add(rect->offset.inline_offset, rect->size.inline_size, &clamped), base + k};
+        *met++ = (GLAY_GapJunction){rect->offset.inline_offset, glay_unit_add(rect->offset.inline_offset, rect->size.inline_size, &clamped), base + k, GLAY_GAP_NONE};
       }
       for (size_t k = 0; k < rec.out->count[1]; k++) {
         rec.gaps[1][k].junctions = inner ? crossed : NULL;
@@ -823,7 +828,7 @@ GLAY_Result glay__gaps_flex(const GLAY_Allocator * a, const GLAY_GapLine * lines
         first[made - 1].end = glay_unit_max_of(first[made - 1].end, e);
       }
       else {
-        first[made++] = (GLAY_GapJunction){s, e, GLAY_GAP_NONE};
+        first[made++] = (GLAY_GapJunction){s, e, GLAY_GAP_NONE, GLAY_GAP_NONE};
       }
     }
     g->junctions = first;

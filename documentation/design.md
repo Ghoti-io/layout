@@ -6943,7 +6943,9 @@ item's margin box was placed before it was aligned, and an item over several
 tracks has one in each (css-grid-3, "Gutters"). Their values are a list per track.
 A gap of the grid axis is junctioned where the gutters of the two tracks beside it
 are, and by a gutter's size before and after each item that lies across it, once
-that item is aligned (css-gaps-1, "segment endpoints"). `rule-visibility-items`
+that item is aligned (css-gaps-1, "segment endpoints"). Where a gap of each of
+the two tracks meets it at one place, the junction names both (`crossing` and
+`beside`). `rule-visibility-items`
 does nothing in the stacking axis. In the grid axis `around` reads a segment's flags,
 as in a grid, and `between` is by position, for the tracks' items lie at their own
 places: the record says where both sides have one (`both`), by the items' border

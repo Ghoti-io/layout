@@ -69,6 +69,9 @@ typedef struct GLAY_GapJunction {
   /** The gap of the other axis met there, an index into its ::GLAY_FragmentGaps::gaps. ::GLAY_GAP_NONE where nothing
       is, and between flex lines, where the gaps met are the two lines' own and may be several. */
   size_t crossing;
+  /** A second gap of the other axis met there, ::GLAY_GAP_NONE where there is none: in grid lanes the two tracks beside
+      a gap of the grid axis each have gaps of their own, and two of them may meet it at one place. */
+  size_t beside;
 } GLAY_GapJunction;
 
 /** @brief What a segment of a gap has beside it, as bits. */

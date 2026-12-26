@@ -41,7 +41,7 @@ std::string number(GLAY_Unit u) {
 
 // `start+length`, or `start-end>crossing` for a junction (`>.` where no one gap crosses).
 std::string junction(const GLAY_GapJunction & j) {
-  return number(j.start) + "-" + number(j.end) + ">" + (j.crossing == GLAY_GAP_NONE ? "." : std::to_string(j.crossing));
+  return number(j.start) + "-" + number(j.end) + ">" + (j.crossing == GLAY_GAP_NONE ? "." : std::to_string(j.crossing) + (j.beside == GLAY_GAP_NONE ? "" : "," + std::to_string(j.beside)));
 }
 
 // One gap in words: where it lies across, where along, its junctions, its runs as `end:flags`, and what touches its ends.
@@ -211,7 +211,7 @@ TEST(Gaps, GridLanes) {
   EXPECT_EQ(g->stacking, GLAY_GAP_ROW);
   ASSERT_EQ(g->count[0], 1u);
   ASSERT_EQ(g->count[1], 3u);
-  EXPECT_EQ(f.col(0), "60+20 along 0+220 100-120>0 160-180>1 | 1:6 2:7 3:2");
+  EXPECT_EQ(f.col(0), "60+20 along 0+220 100-120>0,2 160-180>1 | 1:6 2:7 3:2");
   EXPECT_EQ(f.row(0), "100+20 along 0+60 | 1:6 after 60-80>0");
   EXPECT_EQ(f.row(1), "160+20 along 0+60 | 1:6 after 60-80>0");
   EXPECT_EQ(f.row(2), "100+20 along 80+60 | 1:6 before 60-80>0");
@@ -227,6 +227,15 @@ TEST(Gaps, GridLanes) {
     return out;
   };
   EXPECT_EQ(spans(g->gaps[0][0].both, g->gaps[0][0].both_count), "0-40 120-160");
+}
+
+// Gaps of the two tracks that meet a column gap at one place are both named there.
+TEST(Gaps, GridLanesAJunctionOfBothTracksGaps) {
+  GapPage f("<div id=g class=g style='display:grid-lanes;width:180px;column-gap:20px;row-gap:20px;grid-template-columns:80px 80px'>"
+            "<i style='grid-column:1;height:60px'></i><i style='grid-column:2;height:20px'></i>"
+            "<i style='grid-column:2;height:20px'></i><i style='grid-column:1/3;height:60px'></i></div>");
+  ASSERT_NE(f.gaps("#g"), nullptr);
+  EXPECT_EQ(f.col(0), "80+20 along 0+140 20-40>1 60-80>0,2 140-140>. | 2:6 4:7");
 }
 
 // An item across both lanes, alone in one of 200 px: no gutter of the stacking axis is here, so the junction is the
@@ -245,7 +254,7 @@ TEST(Gaps, GridLanesASpanningItemOfNegativeMargin) {
   GapPage f("<div id=g class=g style='display:grid-lanes;width:140px;column-gap:20px;row-gap:20px;"
             "grid-template-columns:60px 60px'><div style='height:40px'></div><div style='height:40px'></div>"
             "<div style='grid-column:1/-1;height:20px;margin-bottom:-30px'></div><div style='height:40px'></div><div style='height:40px'></div></div>");
-  EXPECT_EQ(f.col(0), "60+20 along 0+110 40-70>0 40-70>0 | 1:6 2:7 3:6");
+  EXPECT_EQ(f.col(0), "60+20 along 0+110 40-70>0,3 40-70>0,3 | 1:6 2:7 3:6");
 }
 
 // Two items in the first lane, 20 px apart, beside one of 100 px: the lanes' own gutter does not part where both have one.
