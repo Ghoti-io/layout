@@ -7762,6 +7762,13 @@ as Chromium has it (Firefox prints no scrollbars). Which of its `auto` scrollbar
 found by laying it out whole first, since what overflows on a later page takes room on the
 first; the token keeps the answer.
 
+**Overflow of a low line.** An atomic inline is monolithic too, and may run far past the line
+it is in: one of a given height whose content overflows it (an `inline-block`, or an
+`inline-flex` at the line's top). Where such a line ends on its page and what overflows the atom
+does not, the block's break token holds the atom's fragment (`BlockOverhangs`), which each page it
+reaches has again, as much higher as was shown, beside the lines and boxes that follow. Both
+pinned browsers begin the pages.
+
 **Edges in every fragment.** By `box-decoration-break: clone` each fragment has the start and
 the end edges (`glay__fragment_edges()`), and the content's fragmentainer is what is between
 them (`glay__fragmentainer_within()`). They are no progress: a `height` is of the content, and
@@ -8784,13 +8791,8 @@ background covers it. Neither pinned browser has the two descriptors.
 **Not built yet.**
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
 repeat none until the slice ends.
-What overflows a line below a page's end, past every line and box, is on no page:
-an inline-level box of a fixed height whose baseline is not its last one (an
-`inline-table`, an `inline-flex`, a table made `inline-block`) makes a low line
-that its content runs far below, and both pinned browsers begin more pages for
-it. A flex or grid container beside a float that goes on to a page without the
-float lays its items again in the full width there; both pinned browsers keep
-the items' widths.
+A flex or grid container beside a float that goes on to a page without the float lays its items again in the
+full width there; both pinned browsers keep the items' widths.
 References to later pages need
 pages that are not laid out yet, as `counter(pages)` does. How often to lay a document out again is
 the caller's choice, because one can be written that never settles.

@@ -791,12 +791,29 @@ void glay__block_break_room(GLAY_ModeStep * step, BlockLocal * l) {
   }
 }
 
+static void overhangs_ref(void * record) {
+  gcu_atomic_size_fetch_add(&((BlockOverhangs *)record)->refs, 1);
+}
+
+static void overhangs_unref(void * record) {
+  BlockOverhangs * o = (BlockOverhangs *)record;
+  if (o && gcu_atomic_size_fetch_sub(&o->refs, 1) == 1) {
+    const GLAY_Allocator * a = o->allocator;
+    for (size_t i = 0; i < o->count; i++) {
+      glay_fragment_unref((GLAY_Fragment *)glay__mutable(o->items[i].fragment));
+    }
+    a->free_fn(a->ctx, o->items);
+    a->free_fn(a->ctx, o);
+  }
+}
+
 void glay__block_break_free(const GLAY_Allocator * a, BlockLocal * l) {
   BlockBreak * b = &l->brk;
   for (size_t i = 0; i < b->beside_count; i++) {
     glay_break_token_unref(b->beside[i]);
   }
   a->free_fn(a->ctx, b->beside);
+  overhangs_unref(b->over);
   glay_break_token_unref(b->next);
   glay_break_token_unref(b->token);
   glay_break_token_unref(b->parted_from);
@@ -1761,6 +1778,68 @@ static bool clones(const BlockLocal * l) {
          glay__is_keyword(gmark_css_computed_root(glay__block_style_of(l->box), l->data->props->box_decoration_break), "clone");
 }
 
+static GLAY_Result overhang_add(BlockLocal * l, const GLAY_Fragment * f, GLAY_Unit at, GLAY_Unit consumed, GLAY_Error * error) {
+  BlockBreak * b = &l->brk;
+  const GLAY_Allocator * a = l->allocator;
+  BlockOverhangs * o = b->over;
+  if (!o) {
+    if (!(o = (BlockOverhangs *)a->calloc_fn(a->ctx, 1, sizeof *o))) {
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory keeping what overflows a box's lines", NULL);
+    }
+    gcu_atomic_size_store(&o->refs, 1);
+    o->allocator = a;
+    b->over = o;
+  }
+  if (o->count == o->capacity) {
+    const size_t cap = o->capacity ? o->capacity * 2 : 4;
+    BlockOverhang * grown = cap > SIZE_MAX / sizeof *grown ? NULL : (BlockOverhang *)a->realloc_fn(a->ctx, o->items, cap * sizeof *grown);
+    if (!grown) {
+      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory keeping what overflows a box's lines", NULL);
+    }
+    o->items = grown;
+    o->capacity = cap;
+  }
+  o->items[o->count].fragment = glay_fragment_ref((GLAY_Fragment *)glay__mutable(f));
+  o->items[o->count].at = at;
+  o->items[o->count].consumed = consumed;
+  o->count++;
+  b->exact = true;
+  return GLAY_OK;
+}
+
+GLAY_Result glay__block_break_overhang(BlockLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error) {
+  BlockBreak * b = &l->brk;
+  const GLAY_Unit top = glay_unit_add(glay__block_starts_at(l, &l->strut), at.block_offset, &l->clamped);
+  const GLAY_Unit end = glay_unit_add(top, glay_fragment_size_in(f, &l->flow).block_size, &l->clamped);
+  const GLAY_Unit last = glay_unit_add(b->end, b->within.cloned_end, &l->clamped);
+  if (!b->pages || glay_unit_cmp(top, last) >= 0 || glay_unit_cmp(reach_of(l, WHOLE, f, top, end), last) <= 0) {
+    return GLAY_OK;
+  }
+  return overhang_add(l, f, at.inline_offset, glay_unit_sub(last, top, &l->clamped), error);
+}
+
+GLAY_Result glay__block_break_overhangs_resume(BlockLocal * l, GLAY_Error * error) {
+  const BlockBreak * b = &l->brk;
+  if (!b->from || !b->was.overhangs) {
+    return GLAY_OK;
+  }
+  const BlockOverhangs * o = (const BlockOverhangs *)glay_break_token_record(b->from);
+  for (size_t i = 0; o && i < o->count; i++) {
+    const BlockOverhang * h = &o->items[i];
+    const GLAY_LogicalOffset at = {h->at, glay_unit_sub(glay__block_content_block_start(l), h->consumed, &l->clamped)};
+    GLAY_Result r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(h->fragment), at, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    glay__fragment_builder_set_child_again(l->builder, glay__fragment_builder_child_count(l->builder) - 1);
+    glay__fragment_builder_set_child_sliced(l->builder, glay__fragment_builder_child_count(l->builder) - 1);
+    if ((r = glay__block_break_overhang(l, h->fragment, at, error)) != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 static GLAY_Result slice(BlockLocal * l, Kind kind, GLAY_Unit top, GLAY_Unit end, GLAY_Error * error) {
   BlockBreak * b = &l->brk;
   GLAY_BreakTokenInit init;
@@ -2367,6 +2446,7 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
   data.past_first = l->past_first;
   data.run = b->run;
   data.through = through;
+  data.overhangs = b->over ? (uint32_t)b->over->count : 0;
   /* Its outside marker is beside its first line, which is still to come. */
   b->owes_marker = l->marker_res && !l->baselines.has_first && (b->next || b->lines.broke);
   data.marker = b->owes_marker;
@@ -2410,6 +2490,11 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
     init.record = b->mode_record;
     init.record_ref = b->mode_record_ref;
     init.record_unref = b->mode_record_unref;
+  }
+  if (b->over) {
+    init.record = b->over; /* (a box of lines has no record of a mode's) */
+    init.record_ref = overhangs_ref;
+    init.record_unref = overhangs_unref;
   }
   init.children = b->beside;
   init.child_count = b->beside_count;
@@ -2480,7 +2565,7 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   const GLAY_Unit before = b->from ? glay_break_token_consumed_block_size(b->from) : zero;
   const bool stays = space->fragmentainer_start == GLAY_FRAGMENTAINER_FIXED || (space->fragmentainer_held.kind == GLAY_SIZE_DEFINITE && holds(space, l));
   const bool moves = may_move(space, l) && (glay_unit_cmp(left, zero) <= 0 || !stays);
-  const bool open = b->next || b->beside_count || b->waits || b->lines.broke || (b->mode_data && b->stopped);
+  const bool open = b->next || b->over || b->beside_count || b->waits || b->lines.broke || (b->mode_data && b->stopped);
   bool own = false, edges = true; /* its own size goes on; its end edges are here */
   GLAY_Result r;
   b->place = offset;

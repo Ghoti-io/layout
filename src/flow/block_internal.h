@@ -31,6 +31,7 @@
 #define GHOTI_IO_GLAY_BLOCK_INTERNAL_H
 
 #include "break_internal.h"
+#include <ghoti.io/cutil/atomic.h>
 #include "../core/error_internal.h"
 #include <ghoti.io/layout/macros.h>
 
@@ -252,7 +253,23 @@ typedef struct BlockBreakData {
   uint32_t inline_oofs; /* glay__inline_boxes_contain(), which the first of them finds for all */
   uint32_t run;        /* BlockBreak::run */
   uint32_t through;    /* content that no break divides is sliced through the fragmentainer's end, where no cloned edge is repeated */
+  uint32_t overhangs;  /* a box of lines': how many atomic inlines in them go on past them, which the token's record holds */
 } BlockBreakData;
+
+/** An atomic inline that runs past the end of a page further than its line does: it is on each page it reaches, as a slice is. */
+typedef struct BlockOverhang {
+  const GLAY_Fragment * fragment;
+  GLAY_Unit at;       /* its inline offset in the box */
+  GLAY_Unit consumed; /* and how much of it, from its block start, the pages before have shown */
+} BlockOverhang;
+
+/** Those of one box of lines, which its break token counts a reference to. */
+typedef struct BlockOverhangs {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
+  size_t count, capacity;
+  BlockOverhang * items;
+} BlockOverhangs;
 
 /** What a multi-column container's holds more where its flow goes on, whose token is its first child if it has `begun`. */
 typedef struct MulticolBreakData {
@@ -322,6 +339,7 @@ typedef struct BlockBreak {
   GLAY_Unit content;            /* how far its content reaches with the last margin, from its content edge */
   GLAY_BreakToken * next;
   GLAY_BreakToken ** beside;    /* the tokens of flows parallel to its own, in tree order */
+  BlockOverhangs * over;        /* what of its lines the next page has, beside what goes on */
   size_t beside_count, beside_cap;
   const GLAY_Box * waits;       /* the first of the floats put off since the last of those tokens, one token for all of them; NULL: none */
   GLAY_BreakWish waits_wish;    /* what forced the break they are after, if one was */
@@ -1013,6 +1031,12 @@ bool glay__block_break_lines(GLAY_ModeStep * step, BlockLocal * l);
 void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats);
 /** What it takes that the floats before `floats->placed` are in it, and the others not. */
 GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFloats * floats, GLAY_Error * error);
+
+/** `f`, an atomic inline at `at` in a line that ends here: kept for the pages after this one, where it runs past this one's end. */
+GLAY_Result glay__block_break_overhang(BlockLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error);
+
+/** Place what pages before this one handed on (glay__block_break_overhang()). */
+GLAY_Result glay__block_break_overhangs_resume(BlockLocal * l, GLAY_Error * error);
 /** Whether `box`, a float in the lines, may be divided, and whether a forced break is in it. */
 void glay__block_break_float_kind(const BlockLocal * l, GLAY_InlineFloat * fl);
 

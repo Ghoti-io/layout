@@ -1733,6 +1733,12 @@ GLAY_Result glay__block_content_start(const GLAY_BlockModeData * data, GLAY_Mode
     l->child = l->legend; /* first, since its size is the block-start border's (legend_place()) */
     return GLAY_OK;
   }
+  if (l->brk.from && l->brk.was.overhangs) {
+    GLAY_Result r = glay__block_break_overhangs_resume(l, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
   if (l->brk.from && !l->column_flow && (glay_break_token_finished(l->brk.from) || (!data->math && (!data->inl || !glay__inline_owner(data->inl, glay_step_box(step)))))) {
     size_t n = glay_break_token_child_count(l->brk.from);
     l->child = n ? glay_break_token_box(glay_break_token_child(l->brk.from, 0)) : NULL;
@@ -2062,6 +2068,56 @@ static GLAY_Result lines_from_atoms(BlockLocal * l, size_t placed, GLAY_Error * 
   return r;
 }
 
+/* The atomic inlines in the lines placed here that run past the page's end further than their line does, which lays claim to pages of
+   its own (CSS Fragmentation 3, 4.4: what is monolithic may be sliced; both pinned browsers). A line that runs past the end itself is
+   sliced whole, and has what is in it with it. */
+static GLAY_Result overhangs_from_atoms(BlockLocal * l, GLAY_Error * error) {
+  const size_t children = glay__fragment_builder_child_count(l->builder);
+  size_t line = 0; /* where the last one is: they are mostly in order */
+  if (l->clamp_found || l->brk.uncut || glay__overflow_block(&l->ov, &l->flow) != GLAY_OVERFLOW_VISIBLE) {
+    return GLAY_OK;
+  }
+  for (size_t k = 0; k < l->atom_count; k++) {
+    GLAY_LogicalOffset at = {glay_unit_zero(), glay_unit_zero()}, in = at;
+    const GLAY_Fragment * f = l->held[k] ? glay_layout_result_fragment(l->held[k]) : NULL;
+    GLAY_LogicalRect all;
+    bool found = false;
+    GLAY_Result r;
+    if (!f) {
+      continue;
+    }
+    const GLAY_LogicalSize size = glay_fragment_size_in(f, &l->flow);
+    const GLAY_LogicalSize basis = {l->content_inline, l->brk.end};
+    /* (Only one that something overflows can run past its line.) */
+    if (!glay__fragment_contribution(f, at, &l->flow, basis, NULL, &all, &l->clamped) ||
+        glay_unit_cmp(glay_unit_add(all.offset.block_offset, all.size.block_size, &l->clamped), size.block_size) <= 0) {
+      continue;
+    }
+    for (size_t n = 0; n < children && !found; n++, line = found ? line : (line + 1) % children) {
+      const GLAY_Fragment * row = glay__fragment_builder_child(l->builder, line, &at);
+      if (glay_fragment_box(row)) {
+        continue; /* a float */
+      }
+      if ((r = find_atom(l, row, l->atoms[k].box, &found, &in, &l->clamped, error)) != GLAY_OK) {
+        return r;
+      }
+      if (found && glay_unit_cmp(glay_unit_add(glay_unit_add(glay__block_starts_at(l, &l->strut), at.block_offset, &l->clamped),
+                                     glay_fragment_size_in(row, &l->flow).block_size, &l->clamped),
+                       l->brk.end) > 0) {
+        break;
+      }
+      if (found) {
+        in.block_offset = glay_unit_add(in.block_offset, at.block_offset, &l->clamped);
+        in.inline_offset = glay_unit_add(in.inline_offset, at.inline_offset, &l->clamped);
+        if ((r = glay__block_break_overhang(l, f, in, error)) != GLAY_OK) {
+          return r;
+        }
+      }
+    }
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error) {
   size_t oofs = l->oof.count;
   GLAY_InlineOut io;
@@ -2141,6 +2197,9 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   }
   if (!in_order) {
     qsort(l->oof.items + oofs, l->oof.count - oofs, sizeof *l->oof.items, box_order);
+  }
+  if (l->brk.on && (r = overhangs_from_atoms(l, error)) != GLAY_OK) {
+    goto fail;
   }
   io.block_size = glay_unit_max_of(glay_unit_sub(io.block_size, shown, &l->clamped), glay_unit_zero());
   /* (Text that has ended goes on without a line where its last break clears floats that do: it is as high as that takes.) */
