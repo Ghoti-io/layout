@@ -68,6 +68,7 @@ struct GLAY_NoteStart {
 };
 
 static const GLAY_Box * column_of(const GLAY_Context * c, size_t i);
+static GLAY_Result outs_take(GLAY_Context * c, const GLAY_Fragment * f, GLAY_PageRecord * now, GLAY_Error * error);
 
 /* ---- the counter ---- */
 
@@ -1193,6 +1194,9 @@ GLAY_Result glay__page_notes_settle(GLAY_Context * c, const GLAY_Environment * e
     }
   }
 done:
+  if (r == GLAY_OK && res) {
+    r = outs_take(c, glay_layout_result_fragment(res), &margins->now, error);
+  }
   filled_free(&w, &f);
   group_unref(c, w.group);
   glay__page_counters_free(c->a, &w.shown);
@@ -1217,11 +1221,101 @@ struct GLAY_ColumnGroup {
   GLAY_Unit width; /* and the width it was made for */
 };
 
+/* What a multi-column container's last column left, found again by that column's fragment in the page's area. */
+struct GLAY_ColumnOut {
+  GLAY_Fragment * in; /* a reference */
+  uint32_t page;
+  GLAY_ColumnRest rest;
+};
+
+void glay__column_rest_clear(GLAY_ColumnRest * rest) {
+  if (rest->c) {
+    rest_free(rest->c, rest->parts, rest->count);
+  }
+  memset(rest, 0, sizeof *rest);
+}
+
+void glay__column_rest_move(GLAY_ColumnRest * to, GLAY_ColumnRest * from) {
+  glay__column_rest_clear(to);
+  *to = *from;
+  memset(from, 0, sizeof *from);
+}
+
+static void outs_drop(GLAY_ColumnNoteHook * h) {
+  for (size_t i = 0; i < h->out_count; i++) {
+    glay_fragment_unref(h->outs[i].in);
+    glay__column_rest_clear(&h->outs[i].rest);
+  }
+  h->out_count = 0;
+}
+
+GLAY_Result glay__column_rest_out(GLAY_ColumnNoteHook * h, const GLAY_Fragment * in, GLAY_ColumnRest * rest, GLAY_Error * error) {
+  GLAY_Context * c = h->c;
+  const uint32_t number = c->paging->in->number;
+  size_t at = 0;
+  if (h->out_count && h->outs[0].page != number) {
+    outs_drop(h);
+  }
+  while (at < h->out_count && h->outs[at].in != in) {
+    at++;
+  }
+  if (at == h->out_count) {
+    if (h->out_count == h->out_cap) {
+      const size_t cap = h->out_cap ? 2 * h->out_cap : 4;
+      struct GLAY_ColumnOut * grown = (struct GLAY_ColumnOut *)c->a->realloc_fn(c->a->ctx, h->outs, cap * sizeof *grown);
+      if (!grown) {
+        return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping the footnotes of a column", NULL);
+      }
+      h->outs = grown;
+      h->out_cap = cap;
+    }
+    memset(&h->outs[at], 0, sizeof *h->outs);
+    h->outs[at].in = glay_fragment_ref((GLAY_Fragment *)glay__mutable(in));
+    h->outs[at].page = number;
+    h->out_count++;
+  }
+  glay__column_rest_move(&h->outs[at].rest, rest);
+  return GLAY_OK;
+}
+
+/* Add to what `now` leaves to the next page what the columns in `f`, of the page's area, did. */
+static GLAY_Result outs_take(GLAY_Context * c, const GLAY_Fragment * f, GLAY_PageRecord * now, GLAY_Error * error) {
+  const GLAY_ColumnNoteHook * h = &c->column_notes;
+  for (size_t i = 0; i < h->out_count; i++) {
+    const GLAY_ColumnRest * rest = &h->outs[i].rest;
+    if (h->outs[i].in != f || h->outs[i].page != c->paging->in->number || !rest->count) {
+      continue;
+    }
+    GLAY_NoteRest * grown = (GLAY_NoteRest *)c->a->realloc_fn(c->a->ctx, now->rest, (now->rest_count + rest->count) * sizeof *grown);
+    if (!grown) {
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping the footnotes of a page", NULL);
+    }
+    now->rest = grown;
+    for (size_t k = 0; k < rest->count; k++) {
+      GLAY_NoteRest one = rest->parts[k];
+      one.group->refs++;
+      one.from = one.from ? glay_break_token_ref(one.from) : NULL;
+      now->rest[now->rest_count++] = one;
+    }
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Result r = outs_take(c, glay_fragment_child(f, i), now, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 void glay__column_notes_free(GLAY_ColumnNoteHook * h) {
   GLAY_Context * c = h->c;
   if (!c) {
     return;
   }
+  outs_drop(h);
+  c->a->free_fn(c->a->ctx, h->outs);
+  h->outs = NULL;
+  h->out_cap = 0;
   for (size_t i = 0; i < h->group_count; i++) {
     group_unref(c, h->groups[i].group);
     c->a->free_fn(c->a->ctx, h->groups[i].names);
@@ -1238,6 +1332,7 @@ void glay__column_notes_free(GLAY_ColumnNoteHook * h) {
 }
 
 void glay__column_notes_clear(const GLAY_Allocator * a, GLAY_ColumnNotes * n) {
+  glay__column_rest_clear(&n->rest);
   glay_fragment_unref(n->area);
   a->free_fn(a->ctx, n->names);
   a->free_fn(a->ctx, n->refusals);
@@ -1323,7 +1418,7 @@ static GLAY_Result column_need(GLAY_ColumnNoteHook * h, Notes * w, const Call * 
     }
   }
   (void)glay_unit_from_px(1e6, &most, w->clamped);
-  if ((r = column_group(h, w, names, n, &g)) != GLAY_OK || (r = fill(w, g, most, true, &f)) != GLAY_OK) {
+  if ((n && (r = column_group(h, w, names, n, &g)) != GLAY_OK) || (r = fill(w, g, most, true, &f)) != GLAY_OK) {
     return r;
   }
   *out = px(f.outer);
@@ -1332,8 +1427,8 @@ static GLAY_Result column_need(GLAY_ColumnNoteHook * h, Notes * w, const Call * 
 }
 
 /* The room a column of `height` is to have instead of `had`, in which its part is `on`, in `*next`; `had` itself: it stands. A footnote is not divided
-   between columns, so a line stays in a column only with all of its own under it, and within the area's `max-height`; but the first line there stays,
-   whatever is under it. */
+   between columns where one can hold it, so a line stays in a column only with all of its own under it, and within the area's `max-height`; but the first line
+   there stays, whatever is under it. */
 static GLAY_Result column_share(GLAY_ColumnNoteHook * h, Notes * w, const GLAY_Fragment * on, GLAY_Unit had, GLAY_Unit * next) {
   GLAY_Context * c = w->c;
   const double one = 1.0 / GLAY_UNIT_PER_PX, height = px(w->height);
@@ -1346,6 +1441,11 @@ static GLAY_Result column_share(GLAY_ColumnNoteHook * h, Notes * w, const GLAY_F
   if (r != GLAY_OK) {
     c->a->free_fn(c->a->ctx, names);
     return r;
+  }
+  /* What the column before left has its room first, but leaves the column its first line. */
+  if (w->left_count) {
+    r = column_need(h, w, k.calls, 0, names, &need);
+    under = need;
   }
   /* The lines from the top that have room. */
   while (r == GLAY_OK && stay < k.count) {
@@ -1361,7 +1461,10 @@ static GLAY_Result column_share(GLAY_ColumnNoteHook * h, Notes * w, const GLAY_F
     under = need;
   }
   if (r == GLAY_OK && !(stay == k.count && k.last + under <= height + one / 2)) {
-    if (stay) {
+    if (!k.count) {
+      room = height - (w->room.has_most ? gmath_fmin(under, px(w->room.most) + px(w->room.outside)) : under);
+    }
+    else if (stay) {
       room = height - under;
       room = stay < k.count ? gmath_fmin(room, k.calls[stay].bottom - one) : room;
     }
@@ -1454,16 +1557,20 @@ static GLAY_Result column_names(Notes * w, const GLAY_Box * flow, const GLAY_Fra
 }
 
 GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, const GLAY_Fragment * column, GLAY_Unit width, GLAY_Unit height, bool limited,
-    GLAY_Unit had, const size_t * taken, size_t taken_count, GLAY_ColumnNotes * out, GLAY_Unit * next, bool * clamped, GLAY_Error * error) {
+    bool divides, const GLAY_ColumnRest * left, GLAY_Unit had, const size_t * taken, size_t taken_count, GLAY_ColumnNotes * out, GLAY_Unit * next, bool * clamped,
+    GLAY_Error * error) {
+  const size_t left_count = left ? left->count : 0;
   GLAY_Context * c = h->c;
   GLAY_PageMargins margins;
   GLAY_PageCounters after = {0};
+  GLAY_LayoutResult ** noted = NULL;
+  GLAY_Unit * noted_at = NULL;
   Filled f;
   Notes w;
   GLAY_Result r;
   *next = had;
   memset(out, 0, sizeof *out);
-  if (!c || !h->env || !c->page_name_count) {
+  if (!c || !h->env || (!c->page_name_count && !left_count)) {
     return GLAY_OK;
   }
   memset(&margins, 0, sizeof margins);
@@ -1477,25 +1584,30 @@ GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, c
   w.height = limited ? height : h->page_height; /* (what percentages there are of) */
   w.clamped = clamped;
   w.error = error;
-  if ((r = column_names(&w, flow, column, taken, taken_count, &out->names, &out->count)) != GLAY_OK || !out->count) {
+  w.left = left_count ? left->parts : NULL;
+  w.left_count = left_count;
+  if (column && (r = column_names(&w, flow, column, taken, taken_count, &out->names, &out->count)) != GLAY_OK) {
     return r;
+  }
+  if (!out->count && !left_count) {
+    return GLAY_OK;
   }
   h->used = true;
   w.own = out->names;
   w.own_count = out->count;
-  {
+  if (out->count) { /* (what goes on has been made) */
     const uint32_t number = c->paging->in->number;
     const GLAY_PageRecord * before = number > 1 && number - 2 < c->page_box_count ? &c->page_records[number - 2] : NULL;
     r = glay__page_counters_step(c, glay__page_counters_point(c, column), before ? &before->after : NULL, w.page, &after, &w.shown, error);
     glay__page_counters_free(c->a, &after);
   }
   r = r != GLAY_OK ? r : column_area(h, &w);
-  r = r != GLAY_OK ? r : column_group(h, &w, out->names, out->count, &w.group);
+  r = r != GLAY_OK || !out->count ? r : column_group(h, &w, out->names, out->count, &w.group);
   if (r != GLAY_OK) {
     goto done;
   }
-  double last = content_end(column, 0);
-  if (limited) {
+  double last = column ? content_end(column, 0) : 0;
+  if (limited && column) {
     GLAY_Unit to = had;
     if ((r = column_share(h, &w, column, had, &to)) != GLAY_OK) {
       goto done;
@@ -1507,25 +1619,56 @@ GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, c
     }
     last = content_end(column, 0);
   }
-  /* Whole, whatever `max-height` says: there is nowhere for the rest to go. */
+  /* Whatever `max-height` says, all that there is room for under the column's content, where what is left has somewhere to go, and else whole. */
   GLAY_Unit most = glay_unit_zero();
   (void)glay_unit_from_px(1e6, &most, clamped);
+  if (limited && divides) {
+    most = units(&w, px(height) - last);
+  }
   if ((r = fill(&w, w.group, most, true, &f)) != GLAY_OK) {
     goto done;
   }
+  if (limited && divides && glay_unit_cmp(f.outer, most) > 0) {
+    /* Not a line of it has room under the column's content, or the first thing in it is higher than that and nothing divides it: it all goes on. */
+    for (size_t i = 0; i < f.count; i++) {
+      glay_layout_result_unref(f.parts[i].laid);
+      f.parts[i].laid = NULL;
+    }
+    f.outer = glay_unit_zero();
+  }
   out->extent = f.outer;
   out->top = w.room.top;
-  if (f.count && f.parts[0].laid) { /* (an area that takes no height is there too, as a page's is) */
-    GLAY_LayoutResult * noted = f.parts[0].laid;
-    GLAY_Unit noted_at = f.parts[0].at, used[4];
+  if (!(noted = (GLAY_LayoutResult **)c->a->calloc_fn(c->a->ctx, f.count + 1, sizeof *noted)) ||
+      !(noted_at = (GLAY_Unit *)c->a->calloc_fn(c->a->ctx, f.count + 1, sizeof *noted_at)) ||
+      !(out->rest.parts = (GLAY_NoteRest *)c->a->calloc_fn(c->a->ctx, f.count + 1, sizeof *out->rest.parts))) {
+    r = glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory laying the footnotes of a column", NULL);
+    goto done;
+  }
+  out->rest.c = c;
+  size_t laid = 0;
+  for (size_t i = 0; i < f.count; i++) {
+    const Part * p = &f.parts[i];
+    const GLAY_BreakToken * token = p->laid ? glay_fragment_break_token(glay_layout_result_fragment(p->laid)) : p->from;
+    if (!p->laid || token) {
+      p->group->refs++;
+      out->rest.parts[out->rest.count].group = p->group;
+      out->rest.parts[out->rest.count++].from = token ? glay_break_token_ref((GLAY_BreakToken *)glay__mutable(token)) : NULL;
+    }
+    if (p->laid) {
+      noted[laid] = p->laid;
+      noted_at[laid++] = p->at;
+    }
+  }
+  if (laid) { /* (an area that takes no height is there too, as a page's is) */
+    GLAY_Unit used[4];
     GLAY_LogicalRect area;
     memset(&area, 0, sizeof area);
     area.size.inline_size = width;
     area.size.block_size = limited ? height : glay_unit_add(units(&w, last), f.outer, clamped);
     margins.now.notes = h->areas[h->area_count - 1];
-    margins.noted = &noted;
-    margins.noted_at = &noted_at;
-    margins.noted_count = 1;
+    margins.noted = noted;
+    margins.noted_at = noted_at;
+    margins.noted_count = laid;
     margins.notes_height = f.used;
     margins.notes_width = w.room.width;
     margins.notes_content_wide = w.room.content_wide;
@@ -1535,13 +1678,11 @@ GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, c
     margins.noted = NULL;
     margins.noted_at = NULL;
     margins.noted_count = 0;
-    if (r == GLAY_OK && limited && glay_unit_to_px(height) + 1.0 / 32 < last + glay_unit_to_px(f.outer)) {
-      out->needs = glay_unit_add(units(&w, last), f.outer, clamped);
-      r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL,
-          "a footnote taller than its column has room for", "7.Z5b", error);
+    if (r == GLAY_OK && limited && !divides && glay_unit_to_px(height) + 1.0 / 32 < last + glay_unit_to_px(f.outer)) {
+      out->needs = glay_unit_add(units(&w, last), f.outer, clamped); /* (a height being looked for is then too low) */
     }
   }
-  for (size_t i = 0; r == GLAY_OK && i < w.group->refusal_count; i++) {
+  for (size_t i = 0; r == GLAY_OK && w.group && i < w.group->refusal_count; i++) {
     r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL, w.group->refusals[i].feature, w.group->refusals[i].step, error);
   }
   for (size_t i = 0; r == GLAY_OK && i < margins.refusal_count; i++) {
@@ -1549,6 +1690,8 @@ GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, c
   }
 done:
   filled_free(&w, &f);
+  c->a->free_fn(c->a->ctx, noted);
+  c->a->free_fn(c->a->ctx, noted_at);
   c->a->free_fn(c->a->ctx, margins.refusals);
   glay__page_counters_free(c->a, &w.shown);
   return r;

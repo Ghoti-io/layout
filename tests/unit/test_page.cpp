@@ -2832,6 +2832,45 @@ TEST(Page, FootnotesAtTheFootOfAColumn) {
   }
 }
 
+// A footnote that no column has room for under its call's line is divided: it goes on at the foot of the next column, in a column that holds footnotes
+// alone where the text has ended, and from the last column at the foot of the next page. Worked by hand: ten letters a page line, five a column line, 10px
+// lines; a footnote is its number, a period, a space and its words.
+TEST(Page, AFootnoteNoColumnCanHoldIsDivided) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const sheet = "section{columns:2;column-gap:0;column-fill:auto;height:20px}i{float-reference:column;orphans:1;widows:1}"
+      "b{display:inline-block;width:5px;height:5px;vertical-align:top}";
+  for (const Case & k : std::vector<Case>{
+           // "1. aaaa bbbb cccc" is three lines of a column: one under X, two in the column beside it, which holds nothing else.
+           {"", "<section>X<i id=f>aaaa bbbb cccc</i></section>", "f 1:0,10+50x10 1:50,0+50x20 2:0,90+100x10"},
+           // Five lines: the two that neither column holds are at the foot of the next page.
+           {"", "<section>X<i id=f>aaaa bbbb cccc dddd eeee</i></section>", "f 1:0,10+50x10 1:50,0+50x20 2:0,80+100x20"},
+           // Two on a line that has room under it for one.
+           {"", "<section>X<i id=f>n</i><i id=g>o</i></section>", "f 1:0,10+50x10 | g 1:50,10+50x10"},
+           // The next column has text too: what goes on is at its foot, and the text over it.
+           {"section{height:30px}", "<section>X<i id=f>aaaa bbbb</i><br>Y<br><b id=a></b></section>", "a 1:50,10+5x5 | f 1:0,10+50x20 1:50,20+50x10"},
+           // What goes on has its room first, and the text gives way, as a page's does: the last line of this column is in the one past the used count.
+           {"", "<section>X<i id=f>aaaa</i><br>Y<br><b id=a></b></section>", "a 1:100,0+5x5 | f 1:0,10+50x10 1:50,10+50x10"},
+           // Where what no break divides fills the column, what goes on passes it by.
+           {"#a{height:20px}", "<section>X<i id=f>aaaa</i><br><b id=a></b></section>", "a 1:50,0+5x20 | f 1:0,10+50x10 2:0,90+100x10"},
+           // What nothing divides and no column is high enough for is the next page's.
+           {"i b{height:40px}", "<section>X<i id=f><b></b></i></section>", "f 2:0,60+100x40"},
+           // Nor has a column of one line room for any of it under that line.
+           {"section{height:10px}", "<section>X<i id=f>n</i></section>", "f 1:50,0+50x10"},
+           // Three columns.
+           {"section{columns:3}@page{size:150px 100px}", "<section>X<i id=f>aaaa bbbb cccc</i></section>", "f 1:0,10+50x10 1:50,0+50x20 1:100,10+50x10"},
+       }) {
+    Page p(k.body, std::string(kNotes) + sheet + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+  }
+}
+
 // Footnotes of many lengths in columns of many heights: the columns settle, and every footnote is shown once.
 TEST(Page, EveryFootnoteOfTheColumnsIsShownOnce) {
   uint32_t seed = 7;
@@ -2867,13 +2906,64 @@ TEST(Page, EveryFootnoteOfTheColumnsIsShownOnce) {
         const GLAY_Fragment * f = todo.back();
         todo.pop_back();
         const GLAY_Box * box = glay_fragment_box(f);
-        shown += box && glay_box_pseudo(box) == GLAY_PSEUDO_PAGE_FOOTNOTES ? glay_fragment_child_count(glay_fragment_child(f, 0)) : 0;
+        shown += box && glay_box_pseudo(box) == GLAY_PSEUDO_PAGE_FOOTNOTES ? glay_fragment_child_count(glay_fragment_child(f, 0)) : 0; /* (none is divided here) */
         for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
           todo.push_back(glay_fragment_child(f, i));
         }
       }
     }
     EXPECT_EQ(shown, n) << round << " " << sheet << body;
+  }
+}
+
+// The same in columns too low for them, where lines share footnotes and footnotes are divided: the pages end, and no footnote is lost.
+TEST(Page, DividedFootnotesAreAllShown) {
+  uint32_t seed = 11;
+  const auto draw = [&seed](uint32_t below) {
+    seed = seed * 1664525u + 1013904223u;
+    return (seed >> 16) % below;
+  };
+  for (int round = 0; round < 60; round++) {
+    const uint32_t n = 1 + draw(8), height = 10 + 10 * draw(5), columns = 2 + draw(2);
+    std::string body = "<section><p>x";
+    for (uint32_t i = 0; i < n; i++) {
+      for (uint32_t k = draw(3); k; k--) {
+        body += "<br>x";
+      }
+      body += "<i>";
+      for (uint32_t k = 0, words = 1 + draw(6); k < words; k++) {
+        body += k ? " nnn" : "nnn";
+      }
+      body += draw(5) ? "</i>" : "</i></p><p>y";
+    }
+    body += "</p></section>";
+    const std::string sheet = "section{columns:" + std::to_string(columns) + ";column-gap:0;" +
+        (draw(2) ? "column-fill:auto;height:" : "height:") + std::to_string(height) + "px}i{float-reference:column}@page{size:100px 100px}";
+    Page p(body, std::string(kNotes) + sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.error, "") << round << " " << sheet << body;
+    std::set<GLAY_Node> shown;
+    for (const GLAY_Page & page : all.pages) {
+      std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(page.result)};
+      while (!todo.empty()) {
+        const GLAY_Fragment * f = todo.back();
+        todo.pop_back();
+        const GLAY_Box * box = glay_fragment_box(f);
+        if (box && glay_box_pseudo(box) == GLAY_PSEUDO_PAGE_FOOTNOTES) {
+          for (size_t part = 0; part < glay_fragment_child_count(f); part++) { /* (what went on, and the column's own) */
+            const GLAY_Fragment * in = glay_fragment_child(f, part);
+            for (size_t i = 0; i < glay_fragment_child_count(in); i++) {
+              shown.insert(glay_box_node(glay_fragment_box(glay_fragment_child(in, i))));
+            }
+          }
+        }
+        for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+          todo.push_back(glay_fragment_child(f, i));
+        }
+      }
+    }
+    EXPECT_EQ(shown.size(), n) << round << " " << sheet << body;
   }
 }
 
@@ -2890,7 +2980,6 @@ TEST(Page, AColumnsFootnotesArePainted) {
 // What a column has no room for, and what has no call, is said.
 TEST(Page, AColumnsFootnoteThatCannotBeShownSoSaysIt) {
   for (const auto & [body, rule, feature] : std::vector<std::tuple<const char *, const char *, const char *>>{
-           {"<section>X<i>aaaa bbbb cccc</i></section>", "section{height:20px}", "a footnote taller than its column has room for"},
            {"<section>X<i>n</i></section>", "i::footnote-call{content:none}", "a footnote with no call at the foot of a column"},
        }) {
     Page p(body, std::string(kNotes) + "section{columns:2;column-gap:0;column-fill:auto;height:60px}i{float-reference:column}" + rule, false, true);

@@ -279,6 +279,9 @@ struct GLAY_Multicol {
   bool noting;
   GLAY_Unit note_room;
   uint64_t note_tries;
+  GLAY_ColumnRest carried;   /* what the rows above left of their footnotes, */
+  size_t alone;              /* how many columns of this row after the fed ones hold footnotes alone, */
+  GLAY_Fragment * last_fed;  /* and the last column that was placed: a reference */
   GLAY_WrapContext * wrap;  /* what the one asked for wraps around */
 };
 
@@ -293,6 +296,8 @@ void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m) {
       glay__column_notes_clear(a, &m->noted[i]);
     }
     a->free_fn(a->ctx, m->noted);
+    glay__column_rest_clear(&m->carried);
+    glay_fragment_unref(m->last_fed);
     glay__wrap_unref(m->wrap);
     glay_break_token_unref(m->from);
     a->free_fn(a->ctx, m->rows);
@@ -611,6 +616,43 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
 
 static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m);
 
+static GLAY_Result noted_room(const GLAY_Allocator * a, GLAY_Multicol * m, size_t at, GLAY_Error * error) {
+  if (at >= m->noted_cap) {
+    const size_t cap = 2 * m->noted_cap > at + 1 ? 2 * m->noted_cap : at + 4;
+    GLAY_ColumnNotes * grown = (GLAY_ColumnNotes *)a->realloc_fn(a->ctx, m->noted, cap * sizeof *grown);
+    if (!grown) {
+      return multicol_oom(error);
+    }
+    memset(grown + m->noted_cap, 0, (cap - m->noted_cap) * sizeof *grown);
+    m->noted = grown;
+    m->noted_cap = cap;
+  }
+  return GLAY_OK;
+}
+
+/* The flow of the row has ended, and its footnotes have not: they go on in the columns that are left of the used count, which hold nothing else. */
+static GLAY_Result columns_alone(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, GLAY_Error * error) {
+  const uint64_t most = glay_step_limits(step)->max_columns, columns = m->count < most ? m->count : most;
+  GLAY_ColumnNoteHook * hook = l->data->column_notes;
+  GLAY_Result r = GLAY_OK;
+  m->alone = 0;
+  while (r == GLAY_OK && hook && hook->env && m->limited && m->feed.count && !m->wraps && (uint64_t)(m->feed.count + m->alone) < columns) {
+    const size_t at = m->feed.count + m->alone;
+    GLAY_Unit next = m->height;
+    if (!m->noted || !m->noted[at - 1].rest.count) {
+      break;
+    }
+    if ((r = noted_room(l->allocator, m, at, error)) != GLAY_OK) {
+      break;
+    }
+    glay__column_notes_clear(l->allocator, &m->noted[at]);
+    r = glay__column_notes(hook, l->column_flow, NULL, m->width, m->height, true, true, &m->noted[at - 1].rest, m->height, NULL, 0, &m->noted[at], &next,
+        &l->clamped, error);
+    m->alone++;
+  }
+  return r;
+}
+
 /* The last column that was taken has footnotes: find them, and whether it is to be laid out again with less room for them. */
 static GLAY_Result column_noted(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * again, GLAY_Error * error) {
   const GLAY_Allocator * a = l->allocator;
@@ -624,15 +666,8 @@ static GLAY_Result column_noted(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multi
   if (!hook || !hook->env || !glay__multicol_on(l->data->props, glay__block_style_of(l->box))) {
     return GLAY_OK;
   }
-  if (at >= m->noted_cap) {
-    const size_t cap = 2 * m->noted_cap > at + 1 ? 2 * m->noted_cap : at + 4;
-    GLAY_ColumnNotes * grown = (GLAY_ColumnNotes *)a->realloc_fn(a->ctx, m->noted, cap * sizeof *grown);
-    if (!grown) {
-      return multicol_oom(error);
-    }
-    memset(grown + m->noted_cap, 0, (cap - m->noted_cap) * sizeof *grown);
-    m->noted = grown;
-    m->noted_cap = cap;
+  if ((r = noted_room(a, m, at, error)) != GLAY_OK) {
+    return r;
   }
   for (size_t i = 0; i < at; i++) {
     count += m->noted[i].count;
@@ -646,8 +681,9 @@ static GLAY_Result column_noted(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multi
     }
   }
   glay__column_notes_clear(a, &m->noted[at]);
-  r = glay__column_notes(hook, l->column_flow, glay_layout_result_fragment(m->feed.held[at]), m->width, m->height, m->limited && !takes_rest(step, m), room, taken, count,
-      &m->noted[at], &next, &l->clamped, error);
+  const bool limited = m->limited && !takes_rest(step, m);
+  r = glay__column_notes(hook, l->column_flow, glay_layout_result_fragment(m->feed.held[at]), m->width, m->height, limited, limited && !m->trying && !m->finding,
+      at ? &m->noted[at - 1].rest : &m->carried, room, taken, count, &m->noted[at], &next, &l->clamped, error);
   a->free_fn(a->ctx, taken);
   if (r == GLAY_OK && glay_unit_cmp(next, room) < 0 && m->note_tries++ < glay_step_limits(step)->max_restarts) {
     glay__column_notes_clear(a, &m->noted[at]);
@@ -911,7 +947,7 @@ static GLAY_Result column_take(BlockLocal * l, GLAY_Multicol * m, const GLAY_Lay
 
 /* The footnotes of column `i` of those held; NULL: it has none. */
 static const GLAY_ColumnNotes * notes_of(const GLAY_Multicol * m, size_t i) {
-  return i < m->noted_cap && m->noted[i].count ? &m->noted[i] : NULL;
+  return i < m->noted_cap && i < m->feed.count + m->alone && (m->noted[i].count || m->noted[i].area) ? &m->noted[i] : NULL;
 }
 
 static GLAY_Unit notes_extent(const GLAY_Multicol * m, size_t i) {
@@ -923,6 +959,7 @@ static GLAY_Unit notes_extent(const GLAY_Multicol * m, size_t i) {
    that is what it comes to and content is left over, for columns past the used count. */
 static void balance_try(BlockLocal * l, GLAY_Multicol * m, bool known) {
   m->noting = false;
+  m->alone = 0;
   m->trying = !known;
   m->passed_avoided = false;
   m->passed_short = 0;
@@ -1118,7 +1155,7 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   if (parts) {
     return glay__block_refusals_take(l->allocator, l, m->feed.held[0], error);
   }
-  columns_spread(l, m, columns, &lead, &between);
+  columns_spread(l, m, columns + m->alone, &lead, &between);
   if (glay__block_wraps(l) && m->justified && columns > m->count) {
     /* Those past the used count move the others, which were told of a place without them. */
     int64_t was[2];
@@ -1190,6 +1227,36 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
       }
     }
   }
+  for (size_t i = m->feed.count; i < m->feed.count + m->alone; i++) { /* columns of footnotes alone, each as high as the others */
+    const GLAY_ColumnNotes * notes = notes_of(m, i);
+    if (!notes || !notes->area) {
+      continue;
+    }
+    const GLAY_LogicalSize area = glay_fragment_size_in(notes->area, &l->flow);
+    GLAY_LogicalOffset to = {glay_unit_add(origin.inline_offset, glay_unit_from_raw(column_start(m, i) + (int64_t)i * between + lead, &l->clamped), &l->clamped),
+        origin.block_offset};
+    to.inline_offset = glay_unit_add(to.inline_offset, notes->at.inline_offset, &l->clamped);
+    to.block_offset = glay_unit_add(to.block_offset, notes->at.block_offset, &l->clamped);
+    if ((r = glay_fragment_builder_add_child(l->builder, notes->area, to, error)) != GLAY_OK ||
+        (r = glay__block_record_used(l, glay__fragment_builder_child_count(l->builder) - 1, false, false, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__block_inflow_reach(l, glay_unit_add(to.inline_offset, area.inline_size, &l->clamped), glay_unit_add(to.block_offset, area.block_size, &l->clamped));
+    for (size_t k2 = 0; k2 < notes->refusal_count; k2++) {
+      if ((r = glay__block_refusal_add(l->allocator, l, l->box, notes->refusals[k2].feature, notes->refusals[k2].step, error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    high = glay_unit_max_of(high, m->height);
+  }
+  if (m->feed.count) { /* what the last column left goes on: in the row under, or at the next page */
+    const size_t at = m->feed.count + m->alone - 1;
+    if (at < m->noted_cap) {
+      glay__column_rest_move(&m->carried, &m->noted[at].rest);
+    }
+    glay_fragment_unref(m->last_fed);
+    m->last_fed = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(m->feed.held[m->feed.count - 1])));
+  }
   if (m->balanced || (m->spanned && glay_unit_to_raw(m->tallest))) {
     /* What margins and gaps lost at the breaks is left at the end of the columns, and what overflows a box in them is in them. */
     high = glay_unit_max_of(high, m->height);
@@ -1250,7 +1317,9 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
       high = glay_unit_max_of(rest, high);
     }
     return !glay_unit_to_raw(high) && !m->wraps ? GLAY_OK
-        : row_note(l, m, (GLAY_ColumnRow){.along = {origin.block_offset, glay_unit_add(origin.block_offset, high, &l->clamped)}, .lead = lead, .between = between, .columns = columns}, error);
+        : row_note(l, m,
+              (GLAY_ColumnRow){.along = {origin.block_offset, glay_unit_add(origin.block_offset, high, &l->clamped)}, .lead = lead, .between = between, .columns = columns + m->alone},
+              error);
   }
   return GLAY_OK;
 }
@@ -1474,6 +1543,9 @@ static GLAY_Result content_end(BlockLocal * l, GLAY_Multicol * m, const GLAY_Lim
   l->child = NULL;
   l->placed = true;
   l->leading = false;
+  if (m->carried.count && m->last_fed && l->data->column_notes && (r = glay__column_rest_out(l->data->column_notes, m->last_fed, &m->carried, error)) != GLAY_OK) {
+    return r;
+  }
   l->columns_used = glay__multicol_on(l->data->props, style) ? m->count : 0;
   l->multicol_goes_on.lines = m->lines;
   if (m->lines != UINT32_MAX && m->feed.count) {
@@ -1504,6 +1576,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol
   const bool columns = glay__multicol_on(props, style);
   *stops = false;
   glay__feed_drop(&m->feed);
+  m->alone = 0;
   m->feed.from = m->from;
   m->above_count = 0;
   l->allocator->free_fn(l->allocator->ctx, (void *)m->above);
@@ -1609,7 +1682,8 @@ static GLAY_Result row_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol *
   const GLAY_Box * next = spanner_next(t);
   bool stops = false, parts;
   const bool empty = row_empty(m, &parts);
-  GLAY_Result r = columns_place(step, l, m, !next, error);
+  GLAY_Result r = next || !t ? columns_alone(step, l, m, error) : GLAY_OK;
+  r = r != GLAY_OK ? r : columns_place(step, l, m, !next, error);
   if (r != GLAY_OK || (l->brk.on && !empty && (r = outside_end(step, l, m, next, &stops, error)) != GLAY_OK)) {
     return r;
   }

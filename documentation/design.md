@@ -591,7 +591,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
 | 7.Z3, 7.Z4, 7.Z5 | `wrap-flow` and `wrap-through`; page floats; footnotes |
-| 7.Z5b | footnotes in vertical text; in columns, one with no call or one that no column has room for; a footnote area of vertical text, positioned or at a side |
+| 7.Z5b | footnotes in vertical text; in columns, one with no call; a footnote area of vertical text, positioned or at a side |
 | 7.Z6, 7.Z7, 7.Z8 | `block-step-*` and `line-height-step`; line grids; `shape-inside` and `border-boundary` |
 | 7.PT1 to 7.PT4 | layout-paint's part: floats; tables; fragments; pages |
 | 7.F8, 7.T9, 7.B8, 7.M5 | the conformance suites' failures, each fixed or ruled on |
@@ -8597,9 +8597,13 @@ A page with footnotes is always laid out again. An area whose `float` is `top` o
 **At the foot of a column** (`float-reference: column`; no browser has it, and the text does not say how a column is shared). The call's innermost multi-column
 container has the footnote at the foot of the column the call is in; a call in no column, or in what spans them, is the page's. The column's area is that of
 `@footnote`, as wide as the column, at its foot, or at its top where the area's `float` says so. A column is laid out, the footnotes whose calls are in it are
-found, and where they have no room under it, it is laid out again with less. A footnote is not divided between columns or pages: its line goes to the next
-column with it, but the first line of a column stays, whatever is under it. A balanced row is as high as the text and the footnotes need. `max-height` of the
-area holds but for the footnotes of a column's first line. One that no column has room for is refused, as is one with no call to be found by.
+found, and where they have no room under it, it is laid out again with less: its line goes to the next column with it. The first line of a column stays,
+whatever is under it, and what of its footnotes has no room in the column is divided as a footnote of a page is, by lines, and goes on at the foot of the next
+column, ahead of that column's own, which waits if it has no room after it. Where the text has ended and columns of the used count are left, they hold
+footnotes alone; from the last column of a row it goes to the next row, and from the last of a page to the foot of the next page, in the page's footnote area
+(the next page's columns have their own). Where the column's content leaves not one line of room under it, or the first thing there is higher than that
+and nothing divides it, all of it goes on so. A balanced row is as high as the text and the footnotes need, and divides none unless the container lets it be no
+higher. `max-height` of the area holds but for the footnotes of a column's first line. One with no call to be found by is refused.
 
 **Page floats** (`page_float.c`; CSS Page Floats 3). No browser has them. Where the float reference of a box is a line, as it is by default, and wherever there is
 no page, `block-start` and `top` float it as `inline-start` does, `block-end` and `bottom` as `inline-end`, and the snap values do nothing. With `float-reference: page`
