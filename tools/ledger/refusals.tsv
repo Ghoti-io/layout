@@ -2,7 +2,7 @@
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
 a ::scroll-marker in a named flow	7.Z2b
 a box whose place in a wrapping context does not settle	7.Z9
-a column-span of some of the columns	7.M5
+a column-span of some of the columns	7.Z11
 a divided region that does not end where it did undivided	7.Z2b
 a footnote area of vertical text	7.Z5b
 a footnote area that is positioned, or floated to a side	7.Z5b
@@ -30,14 +30,14 @@ block-step-insert: a table whose columns have no less room	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
 clear of page floats	7.Z4
-column-height or column-wrap in a region	7.M5
-column-span in a region with columns	7.M5
+column-height or column-wrap in a region	7.Z2b
+column-span in a region with columns	7.Z2b
 columns that move in a wrapping context	7.Z9
 contents with other boxes, or lines of other text, in a fragment box than in the one before it	7.Z1c
 continue: fragments on a scroll marker, a marker group or a scroll button	7.Z1c
 continue: fragments on the root of a document laid out in a rectangle	7.Z1c
 continue: paginate	7.Z1
-copy-into	7.P3c
+copy-into	7.Z10
 display: run-in at the top of a named flow	7.Z2b
 float: footnote in a document of vertical text	7.Z5b
 a footnote with no call at the foot of a column	7.Z5b
@@ -50,7 +50,7 @@ line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
 line-grid: a region with an end in a fragmentainer	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
 position options or the top layer in fragment boxes whose contents have other styles	7.Z1c
-position: running() on a ::backdrop, a part of a details element or a scroll control	7.P3c
+position: running() on a ::backdrop, a part of a details element or a scroll control	7.Z10
 regions in pages	7.Z2b
 scroll buttons or a marker group of a root element with fragment boxes	7.Z1c
 an in-flow exclusion that a break divides	7.Z9

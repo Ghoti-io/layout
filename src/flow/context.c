@@ -2134,7 +2134,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
        is: both pinned browsers, which know no `running()`, show it there. */
     c->running = true;
     if (c->paging && !glay__page_runs(pseudo)) {
-      if ((r = glay__gen_refuse(c, n, pseudo, "position: running() on a ::backdrop, a part of a details element or a scroll control", "7.P3c", error)) != GLAY_OK) {
+      if ((r = glay__gen_refuse(c, n, pseudo, "position: running() on a ::backdrop, a part of a details element or a scroll control", "7.Z10", error)) != GLAY_OK) {
         goto done;
       }
     }
@@ -2144,7 +2144,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
     }
   }
   if (c->paging && !glay__is_keyword(gmark_css_computed_root(style, c->props.copy_into), "none") &&
-      (r = glay__gen_refuse(c, n, pseudo, "copy-into", "7.P3c", error)) != GLAY_OK) {
+      (r = glay__gen_refuse(c, n, pseudo, "copy-into", "7.Z10", error)) != GLAY_OK) {
     goto done;
   }
   embedded_root = c->embedded && is_root && pseudo == GLAY_PSEUDO_NONE;
@@ -2603,7 +2603,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   }
   if (!out->inline_level && !glay__column_span_all(&c->props, style) &&
       !glay__is_keyword(glay__value_single(gmark_css_computed_root(style, c->props.column_span)), "none") &&
-      (r = glay__gen_refuse(c, n, pseudo, "a column-span of some of the columns", "7.M5", error)) != GLAY_OK) {
+      (r = glay__gen_refuse(c, n, pseudo, "a column-span of some of the columns", "7.Z11", error)) != GLAY_OK) {
     goto done;
   }
   /* A fragment box is the fragmentation container itself, one with `continue: discard` too. */

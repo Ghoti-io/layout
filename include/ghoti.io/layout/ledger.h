@@ -80,7 +80,7 @@ typedef struct GLAY_PropertyEntry {
   const char * name;               ///< The property, lower case.
   const char * module;             ///< The pin's module it is defined in (`css-box`).
   GLAY_PropertyRole role;          ///< What layout does with it.
-  const char * steps;              ///< The planned steps that build it (`3,6`, or a slice of step 7, `7.F2`), `?` for none yet, `out` for ruled out of scope, `-` for no step.
+  const char * steps;              ///< The planned steps that build it (`3,6`, or a slice, `7.F2`), `?` for none yet, `out` for ruled out of scope, `-` for no step.
   const char * paint_steps;        ///< The planned steps at which layout-paint draws it (`5b`, `7.PT2`), `?` or `out` as for `steps`, `-` when layout-paint
                                    ///< does not read it. Set for every paint entry; for a layout or inline entry, its drawing half (opacity: 4, then 5b).
   const char * alias_of;           ///< For an alias, its target; else NULL.

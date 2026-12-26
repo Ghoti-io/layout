@@ -67,7 +67,7 @@ const char * const kBase = "body{font:20px Ahem}";
 } // namespace
 
 TEST(Errors, ARefusedPropertyNamesItsElement) {
-  // "copy-into" is not built (7.P3c), so this stays refused.
+  // "copy-into" is not built (7.Z10), so this stays refused.
   Page p("<div>X</div><div id=a style='copy-into:h element'>X</div>", kBase, false, true);
   GLAY_Error e = fails(p, GLAY_ERR_UNSUPPORTED);
   EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);

@@ -16,7 +16,7 @@
 #           paint    no effect on geometry; layout-paint's;
 #           none     neither layout nor painting reads it; the note says whose it is.
 #   steps   for layout and inline, the Build Order steps that own it (comma-separated: 1b, 3, 4, 5, 6, 8, 9, and for
-#           step 7 the slice of it, 7.F1 to 7.Z8, which design.md §9 lists),
+#           step 7 the slice of it, 7.F1 to 7.Z11, which design.md §9 lists),
 #           `?` when no step owns it yet, which is an unscheduled row and needs a ruling, or `out` when it is ruled
 #           out of scope and refused by name for good;
 #           `-` for paint and none.
@@ -65,7 +65,7 @@ module	css-fonts-5	inline	3	-
 module	css-forms	none	-	-	form controls are the caller's replaced content, which the caller measures
 module	css-gaps	paint	-	6,7.PT3	gap decorations; the gaps themselves are classified below
 module	css-gcpm	layout	7.Z5	-	paged media
-module	css-gcpm-4	layout	7.P3c	-	paged media
+module	css-gcpm-4	layout	7.Z10	-	paged media
 module	css-grid	layout	6	-
 module	css-grid-3	layout	7.L1	-	
 module	not in the pin; as Chromium 159 takes it behind its grid lanes feature (supplement)	layout	7.L1	-	grid-lanes-direction and grid-lanes-pack, which the pin does not name; markup takes them as Chromium does, and layout reads them
@@ -304,7 +304,7 @@ property	margin-break	layout	7.B3	-
 property	orphans	layout	7.B2	-
 property	widows	layout	7.B2	-
 property	caption-side	layout	7.T5	-
-property	column-span	layout	7.M3	-	an integer and auto are multi-column level 2's (7.M5)
+property	column-span	layout	7.M3	-	an integer and auto are multi-column level 2's (7.Z11)
 property	column-height	layout	7.M4	-	one in a region is refused by name
 property	column-wrap	layout	7.M4	-	one in a region is refused by name
 property	column-fill	layout	7.M1,7.M2	-	auto (7.M1); balance and balance-all (7.M2)

@@ -3424,7 +3424,7 @@ TEST(Multicol, WhatIsNotBuiltIsRefusedByName) {
     const char * style, * inner, * want;
   };
   const Case rows[] = {
-      {"columns:2", "<div style='column-span:2'>X</div>", "a column-span of some of the columns (7.M5)"},
+      {"columns:2", "<div style='column-span:2'>X</div>", "a column-span of some of the columns (7.Z11)"},
   };
   for (const Case & k : rows) {
     const Page p(cols(k.style, k.inner), kBase);

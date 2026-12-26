@@ -558,7 +558,7 @@ by hand, in the same way.
 | Floats and clearance; `shape-outside` | 7.F1 to 7.F8 | the slices are listed below |
 | Tables | 7.T1 to 7.T9 | boxes, widths, rows and baselines built (§15); the slices of the rest are listed below |
 | Fragmentation; multi-column; pagination | 7.B1 to 7.B8; 7.M1 to 7.M5; 7.P1 to 7.P8 | pages are built (§18) |
-| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions"), `continue: discard` (§17, "Discarded content"), regions and overflow fragments (§21), and footnotes (§18) are built |
+| `continue: discard`; overflow fragments; regions; exclusions with text on both sides; page floats; footnotes | 7.R1; 7.Z1; 7.Z2; 7.Z3; 7.Z4; 7.Z5 | no pinned browser lays any of them out: built from the spec text with written cases. Exclusions (§12, "Exclusions"), `continue: discard` (§17, "Discarded content"), regions and overflow fragments (§21), page floats and footnotes (§18) are built |
 | Ruby: `display: ruby` and the internal ruby boxes, the anonymous ruby boxes and pairing, `ruby-position`, `ruby-align`, `ruby-merge`, `ruby-overhang` | 3 | built (3.3h, 3.9f) |
 | Vertical rhythm; line grids; text inside a shape, round displays | 7.Z6; 7.Z7; 7.Z8 | no pinned browser lays these out: built from the spec text with written cases (§12, "Vertical rhythm", "Line grids", "Lines in a shape"); `border-boundary` changes no layout and is layout-paint's |
 | The HTML Standard's rendering rules that have no computed value, which markup's opt-in presentational hints report rather than map: aligning descendants for an `align` attribute and an image's `align=middle` on the parent baseline (3, through `gmark_css_html_alignment()`); which box an image makes from its loading state, the widgets' rendering and intrinsic sizes (`field-sizing`, a `textarea`'s `cols` and `rows`), a `marquee`'s natural height (3); `clear` on an inline `br` (7.F3); `col`, `colgroup`, `colspan` and `rowspan` (7.T1); frameset grids (built, §19) | 3, 7.F3, 7.T1 | markup's legacy value parsers read the attributes |
@@ -567,8 +567,9 @@ by hand, in the same way.
 | MathML beyond Core | 8 | `menclose`, elementary math, lines in a formula and `maction` with `selection` are built, each where the caller asks (§20) |
 | Layouts defined by a script worklet (CSS Layout API) | 9 | a mode through the mode table, once a script engine runs worklets; until then refused by name |
 
-Step 7 is owned by its slices, and a refusal or a ledger row names the slice and
-not the step. A bare `7` in the rules is refused by the generator:
+Floats, tables, fragmentation, multi-column and pages are owned by slices, and a
+refusal or a ledger row names the slice. A bare `7` in the rules is refused by the
+generator. The slices whose letter is Z hold what is still to be built:
 
 | Slice | Builds |
 | --- | --- |
@@ -587,18 +588,23 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.P1, 7.P2, 7.P5 to 7.P8 | pages, `@page`, named pages; margin boxes, page counters; container queries in pages; what goes past its page; positioned and fixed boxes in pages |
 | 7.P3, 7.P4 | named strings and running elements; cross-references |
 | 7.P3b | `string()` outside a margin box; a running root or pseudo-element |
-| 7.P3c | `copy-into`; `running()` on a `::backdrop`, a part of a `details` element or a scroll control |
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
 | 7.Z3, 7.Z4, 7.Z5 | `wrap-flow` and `wrap-through`; page floats; footnotes |
 | 7.Z5b | footnotes in vertical text; in columns, one with no call; a footnote area of vertical text, positioned or at a side |
 | 7.Z6, 7.Z7, 7.Z8 | `block-step-*` and `line-height-step`; line grids; `shape-inside` and `border-boundary` |
+| 7.Z1c | fragment boxes whose contents differ from one to the next |
+| 7.Z2b | regions that an outer break would divide, regions in pages, and rows and spanners in a region with columns |
+| 7.Z4b | page floats that are pseudo-elements, in vertical text, with `float-reference: region`, or in columns without pages |
+| 7.Z9 | what exclusions, `block-step-*`, line grids and `shape-inside` still refuse; a region break beside an initial letter several lines high |
+| 7.Z10 | `copy-into`; `running()` on a `::backdrop`, a part of a `details` element or a scroll control. It waits for the draft's text, or a browser that builds it |
+| 7.Z11 | `column-span` of some of the columns, for which the text gives no usable definition |
 | 7.PT1 to 7.PT4 | layout-paint's part: floats; tables; fragments; pages |
 | 7.F8, 7.T9, 7.B8, 7.M5 | the conformance suites' failures, each fixed or ruled on |
 | 7.L1, 7.L2, 7.L3 | grid lanes (§14): the container and its tracks; placement; alignment, baselines, positioned boxes |
 | 7.L4, 7.L5, 7.L6 | grid lanes: subgrids; gap decorations; fragmentation |
 
-Step 8 is built. What a formula still refuses belongs to a slice of step 7.
+Step 8 is built. What a formula still refuses belongs to 7.Z9.
 
 Painting's features are classified the same way, with layout-paint's steps:
 
@@ -6496,8 +6502,7 @@ Alignment 3, CSS Gap Decorations 1, CSS Grid Layout 3 (grid lanes) and, for
 **Two modes (§7).** Flex and grid are modes of the mode table: resumable, with
 every question to a child a request and no recursion on the C stack. One module
 generates their items (anonymous items, out-of-flow children, `order`), and
-`resume`, their fragmentation, stays refused by name until fragmentation of
-these containers is built.
+`resume`, their fragmentation, is §16's.
 
 **Measures are cached and the work is bounded.** Both modes ask one child
 several times. Each answer is cached on the key of §4, and nesting must not make
@@ -6985,7 +6990,8 @@ as in a grid, and `between` is by position, for the tracks' items lie at their o
 places: the record says where both sides have one (`both`), by the items' border
 boxes, a gutter between two parting nothing.
 
-Not built: the gaps of a grid lanes container that is broken.
+A grid lanes container that is broken decorates each of its parts ("Grid lanes",
+below).
 
 ### Grid lanes
 
@@ -7650,14 +7656,14 @@ a box broke is in its token and its result (§5). A box is laid out up to the
 break and resumed after it from the token; nothing is laid out whole and cut
 afterwards, which would give a wrong answer as soon as two fragmentainers differ
 in size. The parts every mode shares are in `fragment_break.c`, and so is the
-block box's. Block containers break, of block-level boxes and of lines, and tables. Every
-other content stays whole and is refused by name where it would cross a break,
+block box's. Block containers break, of block-level boxes and of lines, and so do
+tables, flex containers, grids and grid lanes containers. Other content stays whole and is refused by name where it would cross a break,
 until it is built (§9): what is named with each kind of container below. It is refused too where it fits, but
 what overflows it does not or a break is forced in it: divided, it would be another box.
 What a box clips after its end needs no other fragmentainer: in the one that such a box ends in, nothing in it is divided and no break is
 forced, as in both pinned browsers where the box has a `height`. One that is as high as its content, or that `max-height` ends, is so in
 Chromium alone; the text says nothing of it. The first is laid out twice, as its end is found by its content (`BlockBreak::uncut`).
-Multi-column containers make fragmentainers (§17); pages are not built yet.
+Multi-column containers (§17) and pages (§18) make fragmentainers.
 
 **Who breaks.** A box that does not begin in a fragmentainer answers with a token
 that has `before` and an empty fragment. Its parent breaks before it if a sibling
@@ -8624,7 +8630,7 @@ boxes of the next pass. Where no string is made of others two passes are enough.
 in passes that did not settle keeps what it has, so its boxes no longer change, and `glay_context_pages_settled()` stays false to say that what it shows is not so. The count begins again with a change of a style or of the size of the pages, and
 after a pass in which no text changed.
 
-`copy-into` is refused (7.P3c). Its draft (CSS Generated Content for Paged Media 4, "Not Ready") has `content` take the bare name of a copy without saying so in
+`copy-into` is refused (7.Z10). Its draft (CSS Generated Content for Paged Media 4, "Not Ready") has `content` take the bare name of a copy without saying so in
 the grammar of `content`, and without its page selectors (`:first-of-page`), which style an element by the page it is on, a name holds the copies of the whole
 document.
 
@@ -8778,6 +8784,7 @@ background covers it. Neither pinned browser has the two descriptors.
 **Not built yet.**
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
 repeat none until the slice ends.
+
 References to later pages need
 pages that are not laid out yet, as `counter(pages)` does. How often to lay a document out again is
 the caller's choice, because one can be written that never settles.

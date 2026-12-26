@@ -291,7 +291,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `column-rule-style` | css-gaps | paint | - | 6,7.PT3 |  |  | gap decorations; the gaps themselves are classified below |
 | `column-rule-visibility-items` | css-gaps | paint | - | 6,7.PT3 |  |  | gap decorations; the gaps themselves are classified below |
 | `column-rule-width` | css-gaps | paint | - | 6,7.PT3 |  | yes | gap decorations; the gaps themselves are classified below |
-| `column-span` | css-multicol | layout | 7.M3 | - | implemented (not-a-length, not-a-length) |  | an integer and auto are multi-column level 2's (7.M5) |
+| `column-span` | css-multicol | layout | 7.M3 | - | implemented (not-a-length, not-a-length) |  | an integer and auto are multi-column level 2's (7.Z11) |
 | `column-width` | css-sizing | layout | 7.M1 | - | implemented (saturate, zero) | yes |  |
 | `column-wrap` | css-multicol | layout | 7.M4 | - | implemented (not-a-length, not-a-length) |  | one in a region is refused by name |
 | `columns` | css-multicol | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
@@ -307,7 +307,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `content` | css-content | layout | 3 | 5 | implemented (not-a-length, not-a-length) | yes | images in generated content are drawn |
 | `content-visibility` | css-contain | layout | 3 | 5 | implemented (not-a-length, not-a-length) |  |  |
 | `continue` | css-overflow-4 | layout | 3,7.R1,7.Z1 | 5 | implemented (not-a-length, not-a-length) |  | collapse, and -webkit-legacy on a vertical legacy box, make a block container a line-clamp container (3); discard makes it a fragmentation container (7.R1), and fragments gives it as many boxes as its content needs (7.Z1); paginate is refused by name (7.Z1); leaving out what a clamp point suppresses is layout-paint's |
-| `copy-into` | css-gcpm-4 | layout | 7.P3c | - | refused | yes | paged media |
+| `copy-into` | css-gcpm-4 | layout | 7.Z10 | - | refused | yes | paged media |
 | `corner` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-block-end` | css-borders | shorthand | - | - |  | yes | expanded by markup; its longhands are classified |
 | `corner-block-end-shape` | css-borders | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
