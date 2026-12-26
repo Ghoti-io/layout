@@ -311,7 +311,6 @@ GLAY_Result glay__gen_column_markers(GLAY_Context * c, size_t count, GLAY_Error 
   const GLAY_Box * around = f->box ? glay_box_parent(f->box) : NULL;
   GLAY_FragmentCount * k;
   uint64_t boxes;
-  const bool pieces = c->paging || f->fragment;
   bool shown = false;
   GLAY_Result r;
   if (!around || glay__multicol_flow(around) != f->box) {
@@ -334,10 +333,6 @@ GLAY_Result glay__gen_column_markers(GLAY_Context * c, size_t count, GLAY_Error 
     if (!c->made_box) {
       return GLAY_OK; /* it has no `content`, or there is no group for it */
     }
-  }
-  if (pieces) {
-    /* A page is laid out before the next, in which the container may go on; and of an element with fragment boxes each has its columns. */
-    return glay__gen_refuse(c, n, glay__gen_pseudo_of(owner, GLAY_PSEUDO_COLUMN_SCROLL_MARKER), "a ::column::scroll-marker of a container in pages or with fragment boxes", "7.M5", error);
   }
   if (!(k = glay__gen_count_of(c->a, &c->marks[owner != GLAY_PSEUDO_NONE], n, GLAY_PSEUDO_NONE))) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting columns", NULL);
@@ -388,6 +383,60 @@ GLAY_Result glay__gen_column_markers_judge(GLAY_Context * c, const GLAY_Fragment
       if (k->many && (grow ? k->few > k->boxes : k->few != k->boxes)) {
         k->boxes = k->few;
         *again = true;
+      }
+    }
+  }
+  return GLAY_OK;
+}
+
+GLAY_Result glay__gen_column_markers_paged(GLAY_Context * c, const GLAY_Fragment * page, uint32_t number, bool last, GLAY_Error * error) {
+  size_t kept = 0;
+  if (!c->marked) {
+    return GLAY_OK;
+  }
+  /* What this page had of an earlier layout goes, and at the last page what the pages after it had. */
+  for (size_t i = 0; i < c->column_pages_count; i++) {
+    if (c->column_pages[i].page != number && !(last && c->column_pages[i].page > number)) {
+      c->column_pages[kept++] = c->column_pages[i];
+    }
+  }
+  c->column_pages_count = kept;
+  for (int s = 0; s < 2; s++) {
+    for (size_t i = 0; i < c->marks[s].cap; i++) {
+      c->marks[s].counts[i].few = 0;
+    }
+  }
+  if (!glay__gen_each_fragment(c, page, column_count)) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting columns", NULL);
+  }
+  for (int s = 0; s < 2; s++) {
+    for (size_t i = 0; i < c->marks[s].cap; i++) {
+      GLAY_FragmentCount * k = &c->marks[s].counts[i];
+      if (!k->many) {
+        continue;
+      }
+      if (k->few) {
+        if (c->column_pages_count == c->column_pages_cap) {
+          const size_t cap = c->column_pages_cap ? c->column_pages_cap * 2 : 8;
+          GLAY_ColumnsOnPage * grown = cap <= SIZE_MAX / sizeof *grown
+              ? c->a->realloc_fn(c->a->ctx, c->column_pages, cap * sizeof *grown) : NULL;
+          if (!grown) {
+            return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory counting columns", NULL);
+          }
+          c->column_pages = grown;
+          c->column_pages_cap = cap;
+        }
+        c->column_pages[c->column_pages_count++] = (GLAY_ColumnsOnPage){k->node, s, number, k->few};
+      }
+      if (last) {
+        uint64_t all = 0;
+        for (size_t j = 0; j < c->column_pages_count; j++) {
+          all += c->column_pages[j].node == k->node && c->column_pages[j].slot == s ? c->column_pages[j].columns : 0;
+        }
+        if (all && all != k->boxes) {
+          k->boxes = all;
+          c->refs_told = c->refs_off = true; /* the document's boxes are made again, and its pages laid out again */
+        }
       }
     }
   }

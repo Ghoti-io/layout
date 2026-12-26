@@ -140,6 +140,14 @@ typedef struct GLAY_PageUses GLAY_PageUses; /* page_uses.c */
 /** How what is made out of the document's boxes is shown: a footnote in its area, or a page float (page_float.c), which floats beside in a box of its own. */
 typedef enum GLAY_NoteDisplay { GLAY_NOTE_NONE = 0, GLAY_NOTE_BLOCK, GLAY_NOTE_INLINE, GLAY_NOTE_FLOAT } GLAY_NoteDisplay;
 
+/** How many columns page `page` has of the container that is element `node`, or in `slot` 1 its ::details-content. */
+typedef struct GLAY_ColumnsOnPage {
+  GLAY_Node node;
+  int slot;
+  uint32_t page;
+  uint64_t columns;
+} GLAY_ColumnsOnPage;
+
 struct GLAY_Context {
   const GLAY_StyledTree * tree;
   const GMARK_CSS_Registry * registry;
@@ -193,6 +201,10 @@ struct GLAY_Context {
   bool marked; /* `many` is set somewhere */
   /* The states of the ::column::scroll-markers the last layout found, which box generation gives their boxes
      (scroll_state.h), and those of the marker being made. */
+  /* The columns that each page has of each multi-column container whose columns have scroll markers
+     (glay__gen_column_markers_paged()). */
+  GLAY_ColumnsOnPage * column_pages;
+  size_t column_pages_count, column_pages_cap;
   GLAY_ScrollControl * column_states;
   size_t column_states_count, column_states_cap;
   uint32_t marker_states;
@@ -1149,6 +1161,10 @@ GLAY_Result glay__gen_column_markers(GLAY_Context * c, size_t count, GLAY_Error 
 
 /** A box tree is begun: it has none of them yet. */
 void glay__gen_column_markers_begin(GLAY_Context * c);
+
+/** Count the columns that page `number`, whose page area is `page`, has of the containers with markers. After the `last`
+    page, where a container has another number of them than of markers, the document is not settled. */
+GLAY_Result glay__gen_column_markers_paged(GLAY_Context * c, const GLAY_Fragment * page, uint32_t number, bool last, GLAY_Error * error);
 
 /** Whether `*again`: a container has another number of columns in the layout `root` than of markers. The boxes are then made again.
     With `grow` none loses markers, so that a container whose columns depend on how many markers there are comes to an end. */

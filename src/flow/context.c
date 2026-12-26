@@ -1015,6 +1015,7 @@ void glay_context_destroy(GLAY_Context * c) {
   free_boxes(c);
   glay__gen_fragments_free(c->a, &c->fragments);
   c->a->free_fn(c->a->ctx, c->column_states);
+  c->a->free_fn(c->a->ctx, c->column_pages);
   glay__gen_fragments_free(c->a, &c->marks[0]);
   glay__gen_fragments_free(c->a, &c->marks[1]);
   glay__gen_seen_clear(c->a, &c->typo);
@@ -7035,7 +7036,10 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
       c->rebuild = true;
       continue;
     }
-    if ((r = glay__gen_column_markers_judge(c, glay_layout_result_fragment(res), marking >= 4, &more, error)) != GLAY_OK) {
+    /* In pages a container's columns are those of all of them: they are counted page by page, and after the last the
+       pages are laid out again where their number is not what the markers were made for (glay_context_pages_settled()). */
+    if ((r = c->paging ? glay__gen_column_markers_paged(c, glay_layout_result_fragment(res), c->paging->in->number, !c->paging->next, error)
+                       : glay__gen_column_markers_judge(c, glay_layout_result_fragment(res), marking >= 4, &more, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       return r;
     }

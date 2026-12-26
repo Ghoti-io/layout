@@ -5925,6 +5925,12 @@ boxes were made for, the boxes are made and laid out again; past four such layou
 no container loses a marker, and `GLAY_Limits::max_restarts` bounds them. One
 selector stands for all the columns' markers, so the tree is asked the style of each
 in its state (`state_style`).
+A container in an element with fragment boxes has the columns of each of them. One
+divided between pages has those of every page, so the markers in the group on its
+first page are of columns of pages not yet laid out (Chromium's print has them all
+there): the columns are counted page by page, and where the last page finds another
+number than the markers were made for, the document is not settled
+(`glay_context_pages_settled()`).
 A group of an inline-level display is block-level, and
 one of `display: contents` has no box and so no markers. What a marker or a button
 does when activated is the host's.

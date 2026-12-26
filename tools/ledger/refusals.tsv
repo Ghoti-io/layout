@@ -1,6 +1,5 @@
 # What the sources refuse for a later slice or step to build: the feature, and its owner (design.md section 9).
 # check-refusals.py requires this to be what src/ has; `check-refusals.py list` prints it.
-a ::column::scroll-marker of a container in pages or with fragment boxes	7.M5
 a ::scroll-marker in a named flow	7.Z2b
 a box whose place in a wrapping context does not settle	7.Z9
 a column-span of some of the columns	7.M5

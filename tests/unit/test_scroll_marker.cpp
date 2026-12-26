@@ -424,38 +424,88 @@ TEST(ScrollMarker, TheFragmentBoxesAreKept) {
   EXPECT_EQ(least[1], least[0]);
 }
 
-// Of a container that is divided between pages, or that is in an element with fragment boxes, the columns are not counted yet.
-TEST(ScrollMarker, ColumnsInPiecesAreRefused) {
-  const std::string refusal = "a ::column::scroll-marker of a container in pages or with fragment boxes (7.M5)";
-  const std::string sheet = "body{font:10px/10px Ahem;margin:0} #s{overflow:hidden;scroll-marker-group:after;width:100px;columns:2;height:20px}"
-                            "#s::column::scroll-marker{content:'x'}";
-  for (const char * more : {"", "#s::column::scroll-marker{content:none}"}) {
-    const auto times = [&](const Context & cx) { return std::count(cx.refused.features.begin(), cx.refused.features.end(), refusal); };
-    {
-      Page p("<div id=s><div id=a></div></div>", sheet + more);
-      Context cx(p, false);
-      GLAY_Environment env = viewport(400, 400);
-      GLAY_PageInput in{};
-      GLAY_Page page{};
-      GLAY_Error e{};
-      in.size = sizeof in;
-      page.size = sizeof page;
-      in.number = 1;
-      in.width = in.height = U(400);
-      ASSERT_EQ(glay_context_layout_page(cx.c, &in, &env, &page, &e), GLAY_OK) << e.message;
-      EXPECT_EQ(times(cx), *more ? 0 : 1) << "pages " << more;
-      glay_page_release(&page);
-    }
-    {
-      Page p("<div id=s><div id=a></div></div>", sheet + "#s{continue:fragments}" + more);
-      Context cx(p, false);
-      Made m;
-      GLAY_Environment env = viewport(400, 400);
-      GLAY_Error e{};
-      ASSERT_EQ(glay_context_layout(cx.c, &env, &m.result, &e), GLAY_OK) << e.message;
-      EXPECT_EQ(times(cx), *more ? 0 : 1) << "fragments " << more;
+namespace {
+
+size_t column_marker_count(const GLAY_Fragment * from) {
+  size_t n = 0;
+  std::vector<const GLAY_Fragment *> open{from};
+  while (!open.empty()) {
+    const GLAY_Fragment * f = open.back();
+    open.pop_back();
+    const GLAY_Box * b = glay_fragment_box(f);
+    n += b && !glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_COLUMN_SCROLL_MARKER;
+    for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+      open.push_back(glay_fragment_child(f, i));
     }
   }
+  return n;
+}
+
+} // namespace
+
+// A container that is divided between pages has the columns of all of them, so the group on its first page has a marker for
+// each (Chromium): the count is known after the last page, and the pages are then laid out again. One in an element with
+// fragment boxes has those of each.
+TEST(ScrollMarker, ColumnsInPieces) {
+  const std::string sheet = "body{font:10px/10px Ahem;margin:0;orphans:1;widows:1} #s{overflow:hidden;width:100px;columns:2;gap:0;orphans:1;widows:1}"
+                            "#s::scroll-marker-group{height:10px;display:flex} #s::column::scroll-marker{content:'';width:5px}";
+  std::string text = "<div id=s>";
+  for (int i = 0; i < 30; i++) {
+    text += "a<br>a<br>a<br>";
+  }
+  text += "</div>";
+  for (const char * side : {"before", "after"}) {
+    Page p(text, sheet + "#s{scroll-marker-group:" + side + "}");
+    Context cx(p);
+    GLAY_Environment env = viewport(400, 400);
+    std::vector<size_t> marks;
+    int passes = 0;
+    for (; passes < 5 && (!passes || !glay_context_pages_settled(cx.c)); passes++) {
+      marks.clear();
+      GLAY_BreakToken * after = nullptr;
+      for (uint32_t number = 1; number == 1 || after; number++) {
+        GLAY_PageInput in{};
+        GLAY_Page page{};
+        GLAY_Error e{};
+        in.size = sizeof in;
+        page.size = sizeof page;
+        in.number = number;
+        in.width = U(400);
+        in.height = U(150);
+        in.after = after;
+        ASSERT_EQ(glay_context_layout_page(cx.c, &in, &env, &page, &e), GLAY_OK) << e.message;
+        ASSERT_LT(number, 10u);
+        // A page laid out again as it was counts its columns once.
+        GLAY_Page again{};
+        again.size = sizeof again;
+        ASSERT_EQ(glay_context_layout_page(cx.c, &in, &env, &again, &e), GLAY_OK) << e.message;
+        glay_page_release(&again);
+        marks.push_back(column_marker_count(glay_layout_result_fragment(page.result)));
+        glay_break_token_unref(after);
+        after = page.next;
+        page.next = nullptr;
+        glay_page_release(&page);
+      }
+    }
+    EXPECT_EQ(passes, 2) << side;
+    ASSERT_GT(marks.size(), 1u) << side;
+    // 90 lines: a group before takes a line of each of the first page's columns, and the last lines need an eighth; a
+    // group after has a page to itself beyond six full columns.
+    EXPECT_EQ(marks.size(), 4u) << side;
+    EXPECT_EQ(std::string(side) == "before" ? marks.front() : marks.back(), std::string(side) == "before" ? 8u : 6u) << side;
+    EXPECT_TRUE(cx.refused.features.empty());
+  }
+  // In an element with fragment boxes each has its columns: two boxes of two.
+  Page p("<div id=f><div id=s><div id=a></div></div></div>",
+      "body{margin:0} #f{continue:fragments;height:40px;width:100px} #s{overflow:hidden;scroll-marker-group:after;columns:2;gap:0;"
+      "column-fill:auto;height:40px} #a{height:150px} #s::column::scroll-marker{content:''}");
+  Context cx(p, false);
+  Made m;
+  GLAY_Environment env = viewport(400, 400);
+  GLAY_Error e{};
+  ASSERT_EQ(glay_context_layout(cx.c, &env, &m.result, &e), GLAY_OK) << e.message;
+  EXPECT_EQ(column_marker_count(glay_layout_result_fragment(m.result)), 4u);
+  EXPECT_TRUE(cx.refused.features.empty());
 }
 
 // The markers of a container's columns are boxes of their own, though they have one element and one pseudo-element: each sticks by itself, and
