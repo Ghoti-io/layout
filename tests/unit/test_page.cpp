@@ -3715,6 +3715,10 @@ TEST(Page, FloatsAtTheTopAndFootOfAPage) {
            {"#a::before{content:'';float-reference:page;float:top;width:40px;height:20px}", "<p id=a>X</p><p id=b>X</p>", "a 1:0,20+100x10 | b 1:0,30+100x10"},
            {"#b::after{content:'n';float-reference:page;float:top;width:40px;height:30px}", "<p id=a>X</p><p id=b>X</p>", "a 1:0,30+100x10 | b 1:0,40+100x10"},
            {"#a::before{content:'';float-reference:page;float:bottom;width:40px;height:90px}", "<p id=a>X</p><p id=b>X</p>", "a 1:0,0+100x10 | b 2:0,0+100x10"},
+           // A ::first-letter too: the line goes on without its letter. (Its box inherits the lines of 10px.)
+           {"i{float-reference:inline}#b::first-letter{float-reference:page;float:bottom;font-size:20px;line-height:20px}", "<p id=a>X</p><p id=b>XX XXXXXXXXX</p>",
+               "a 1:0,0+100x10 | b 1:0,10+100x20"},
+           {"i{float-reference:inline}#a::first-letter{float-reference:page;float:top;font-size:30px;line-height:30px}", "<p id=a>X</p><p id=b>X</p>", "a 1:0,30+100x0 | b 1:0,30+100x10"},
            // With no page for its reference it floats by its line, and "block-start behaves like inline-start".
            {"i{float-reference:inline;float:block-end}", one, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:60,10+40x20"},
        }) {
@@ -3784,7 +3788,6 @@ TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   };
   for (const Case & k : std::vector<Case>{
            {"i{float:snap-block}", "a page float that snaps"},
-           {"i{float-reference:inline}p::first-letter{float-reference:page;float:top}", "a page float that is a pseudo-element"},
            {"i::after{content:'n';float-reference:page;float:top}", "a page float in a page float or a footnote"},
            {"b{float:footnote}", "a footnote in a page float"},
            {"b{float-reference:page;float:top}", "a page float in a page float or a footnote"},

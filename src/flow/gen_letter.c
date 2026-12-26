@@ -130,10 +130,43 @@ static GLAY_Result letter_float(GLAY_Context * c, const Place * place, Made * ma
     GMARK_CSS_Flow own = gmark_css_computed_flow(made->style);
     r = glay__gen_container_check(c, c->fl_node, c->fl_pseudo, made->style, &own, ok, error);
   }
+  if (r == GLAY_OK && made->floated) {
+    /* A page float: it makes no box here, and what it sets is asked for as of one in a line. */
+    GMARK_CSS_Flow own = gmark_css_computed_flow(c->fl_style);
+    r = glay__gen_container_check(c, c->fl_node, c->fl_pseudo, c->fl_style, &own, ok, error);
+    made->floated = *ok;
+  }
   if (r != GLAY_OK || !*ok) {
     gmark_css_computed_free(made->style);
     memset(made, 0, sizeof *made);
   }
+  return r;
+}
+
+GLAY_Result glay__gen_letter_float_boxes(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style, uint64_t version,
+    const char * text, size_t length, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * around = (const GMARK_CSS_Computed_Style *)glay_box_style(in);
+  GMARK_CSS_Flow flow = gmark_css_computed_flow(around);
+  Place place = {around, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE, false};
+  GLAY_BoxTree * const boxes = c->boxes;
+  GLAY_Box * box = NULL;
+  Made made;
+  GLAY_Result r;
+  memset(&made, 0, sizeof made);
+  c->boxes = glay__box_tree(in);
+  c->running_node = n;
+  c->running_pseudo = pseudo;
+  c->running_note = GLAY_NOTE_FLOAT;
+  if ((r = glay__gen_float(c, n, pseudo, style, version, &flow, &place, &made, error)) == GLAY_OK && made.makes_box &&
+      (r = glay__gen_append(c, in, n, pseudo, &made, &box, error)) == GLAY_OK &&
+      (r = glay__gen_append_sharing(c, box, n, pseudo, &c->inl.text_mode, (const GMARK_CSS_Computed_Style *)glay_box_style(box), glay_box_style_version(box), 0,
+           &box, error)) == GLAY_OK) {
+    r = glay__box_set_text(box, text, length, error);
+  }
+  c->running_node = NULL;
+  c->running_pseudo = GLAY_PSEUDO_NONE;
+  c->running_note = GLAY_NOTE_NONE;
+  c->boxes = boxes;
   return r;
 }
 
@@ -208,7 +241,15 @@ static GLAY_Result letter_build(GLAY_Context * c, GLAY_Box * parent, Made * made
   GLAY_Box * box = NULL;
   GLAY_Node node = c->fl_node;
   GLAY_Pseudo pseudo = c->fl_pseudo;
-  GLAY_Result r = glay__gen_append(c, parent, node, pseudo, made, &box, error);
+  GLAY_Result r;
+  if (made->floated) {
+    /* A page float: the text goes on without its letter, which is met where it was (but not again in a float's own). */
+    r = c->running_node ? GLAY_OK : glay__page_letter_float_meet(c, parent, node, pseudo, c->fl_style, c->fl_version, text, k, error);
+    *out = NULL;
+    glay__gen_fl_cancel(c);
+    return r;
+  }
+  r = glay__gen_append(c, parent, node, pseudo, made, &box, error);
   if (r != GLAY_OK) {
     glay__gen_fl_cancel(c);
     return r;
@@ -262,7 +303,7 @@ static GLAY_Result letter_from_punctuation(GLAY_Context * c, size_t fi, GLAY_Nod
   if (r == GLAY_OK && ok && (r = glay__box_set_text(run, t, skip, error)) != GLAY_OK) {
     gmark_css_computed_free(made.style);
   }
-  if (r == GLAY_OK && ok && (r = letter_build(c, glay_box_parent(run), &made, buf, n0 - skip, &box, error)) == GLAY_OK) {
+  if (r == GLAY_OK && ok && (r = letter_build(c, glay_box_parent(run), &made, buf, n0 - skip, &box, error)) == GLAY_OK && box) {
     glay__box_move_after(box, run);
     /* It is where it was in its node's data (nothing for generated content's). */
     if (glay_box_text_source(run, &node, &from)) {
@@ -366,14 +407,16 @@ static GLAY_Result first_letter_in(GLAY_Context * c, size_t fi, GLAY_Node n, con
     if ((r = letter_build(c, parent, &made, s + skip, k, &box, error)) != GLAY_OK) {
       return r;
     }
-    glay__box_move_after(box, run);
+    if (box) {
+      glay__box_move_after(box, run);
+    }
     if (skip + k < len) {
       if ((r = glay__gen_append_sharing(c, parent, glay_box_node(run), glay_box_pseudo(run), &c->inl.text_mode, style,
                glay_box_style_version(run), 0, &rest, error)) != GLAY_OK ||
           (r = glay__box_set_text(rest, s + skip + k, len - skip - k, error)) != GLAY_OK) {
         return r;
       }
-      glay__box_move_after(rest, box);
+      glay__box_move_after(rest, box ? box : run);
     }
     return glay__box_set_text(run, s, skip, error);
   }

@@ -94,7 +94,8 @@ static uint32_t deferred_to(GLAY_Context * c, const GMARK_CSS_Computed_Style * s
 GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * built, GLAY_Error * error) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
   *built = false;
-  if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER) {
+  if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER && pseudo != GLAY_PSEUDO_FIRST_LETTER &&
+      pseudo != GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
     return glay__gen_refuse(c, n, pseudo, "a page float that is a pseudo-element", "7.Z4b", error);
   }
   if (c->running_node && c->running_note != GLAY_NOTE_NONE && (n != c->running_node || pseudo != c->running_pseudo)) {
@@ -234,7 +235,14 @@ static GLAY_Result float_boxes(Floats * w, size_t name, GLAY_BoxTree ** out) {
   }
   else if ((r = glay__page_counters_step(c, w->at, number > 1 && number - 2 < c->page_box_count ? &c->page_records[number - 2].after : NULL, w->page, &after,
                 &m.shown, w->error)) == GLAY_OK) {
-    r = glay__gen_running(c, in, &one, 1, making, &m, w->error);
+    if (c->page_names[name].letter) {
+      /* (A letter counts nothing and has no content of its own: its box is made as where it floats in a line.) */
+      r = glay__gen_letter_float_boxes(c, in, c->page_names[name].node, c->page_names[name].pseudo, c->page_names[name].style,
+          c->page_names[name].letter_version, c->page_names[name].letter, c->page_names[name].letter_length, w->error);
+    }
+    else {
+      r = glay__gen_running(c, in, &one, 1, making, &m, w->error);
+    }
     c->page_total_read = c->page_total_read || glay__counters_pages_read(c->page_counters);
   }
   glay__page_counters_free(c->a, &after);

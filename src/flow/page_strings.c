@@ -48,6 +48,7 @@ struct GLAY_PageText {
 void glay__page_names_free(GLAY_Context * c) {
   for (size_t i = 0; i < c->page_name_count; i++) {
     gmark_css_computed_free(c->page_names[i].style);
+    c->a->free_fn(c->a->ctx, c->page_names[i].letter);
   }
   c->a->free_fn(c->a->ctx, c->page_names);
   c->page_names = NULL;
@@ -527,6 +528,29 @@ GLAY_Result glay__page_pseudo_float_meet(GLAY_Context * c, size_t depth, GLAY_No
   r = note(c, &one, error);
   gmark_css_computed_free(one.style);
   return r != GLAY_OK ? r : pseudo_counts(c, n, pseudo, of, true, around, error);
+}
+
+GLAY_Result glay__page_letter_float_meet(GLAY_Context * c, const GLAY_Box * around, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style,
+    uint64_t version, const char * text, size_t length, GLAY_Error * error) {
+  GLAY_PageName one;
+  GLAY_Result r;
+  memset(&one, 0, sizeof one);
+  if (!(one.letter = (char *)c->a->malloc_fn(c->a->ctx, length ? length : 1))) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a ::first-letter", NULL);
+  }
+  memcpy(one.letter, text, length);
+  one.letter_length = length;
+  one.letter_version = version;
+  one.node = n;
+  one.pseudo = pseudo;
+  one.style = style;
+  one.floated = true;
+  one.place.at = glay__counters_now(c->counters) + 1;
+  one.place.around = around;
+  if ((r = note(c, &one, error)) != GLAY_OK) {
+    c->a->free_fn(c->a->ctx, one.letter);
+  }
+  return r;
 }
 
 GLAY_Result glay__page_note_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error) {

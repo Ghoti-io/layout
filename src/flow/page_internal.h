@@ -243,6 +243,9 @@ struct GLAY_PageName {
   size_t outer;                      /**< It is in the footnote that is one less than this in the list; 0: in none. */
   bool floated;                      /**< A page float: `name` is NULL, `place` its anchor's, */
   uint32_t taken;                    /**< and the page that took it, to show it or to leave it for a later one; 0: none has. */
+  char * letter;                     /**< Of a floated ::first-letter, which `style` is that of: its text, owned, of `letter_length` bytes; */
+  size_t letter_length;              /**< and the version of the style. */
+  uint64_t letter_version;
 };
 /** Where the `i`th target of the cross-references is, NULL while that is not known; how many there are. */
 size_t glay__page_refs_places(GLAY_Context * c, size_t i, GLAY_PagePlace ** out);
