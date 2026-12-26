@@ -908,7 +908,7 @@ static GLAY_Result column_tell(const GLAY_ModeStep * step, BlockLocal * l, GLAY_
   m->wrap = NULL;
   const GLAY_ColumnNotes * noted = m->noting && (size_t)m->feed.count < m->noted_cap ? &m->noted[m->feed.count] : NULL;
   if (!glay__block_wraps(l)) {
-    if (noted && noted->float_across.raw) {
+    if (noted && glay_unit_cmp(noted->float_across, glay_unit_zero()) > 0) {
       const GLAY_Result r = glay__floats_wrap(l->data->column_notes->c, noted->floats, noted->float_count, NULL, m->width, m->note_room, &m->wrap, error);
       l->child_space.wrap = m->wrap;
       return r;
@@ -918,7 +918,7 @@ static GLAY_Result column_tell(const GLAY_ModeStep * step, BlockLocal * l, GLAY_
   columns_spread(l, m, 0, &lead, &between);
   rect.offset.inline_offset = glay_unit_add(rect.offset.inline_offset, glay_unit_from_raw(column_start(m, k) + (int64_t)k * between + lead, &l->clamped), &l->clamped);
   GLAY_Result r = glay__block_wrap_into(l, l->column_flow, glay__block_wrap_moved(l, glay__block_wrap_context(l)), &rect, &m->wrap, error);
-  if (r == GLAY_OK && noted && noted->float_across.raw) {
+  if (r == GLAY_OK && noted && glay_unit_cmp(noted->float_across, glay_unit_zero()) > 0) {
     GLAY_WrapContext * more = NULL;
     r = glay__floats_wrap(l->data->column_notes->c, noted->floats, noted->float_count, m->wrap, m->width, m->note_room, &more, error);
     glay__wrap_unref(m->wrap);
@@ -1081,8 +1081,8 @@ static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
   for (size_t i = 0; i < m->feed.count; i++) {
     const GLAY_ColumnNotes * n = notes_of(m, i);
     needs = n ? glay_unit_max_of(needs, glay_unit_max_of(n->needs, n->float_tall)) : needs;
-    if (n && i < m->feed.count && (n->float_top.raw || n->float_foot.raw)) {
-      const GLAY_Unit floated = glay_unit_add(n->float_top, n->float_foot, &l->clamped);
+    const GLAY_Unit floated = n ? glay_unit_add(n->float_top, n->float_foot, &l->clamped) : glay_unit_zero();
+    if (glay_unit_cmp(floated, glay_unit_zero()) > 0) {
       needs = glay_unit_max_of(needs, glay_unit_add(floated, glay_fragment_size_in(glay_layout_result_fragment(m->feed.held[i]), &l->flow).block_size,
           &l->clamped));
     }
