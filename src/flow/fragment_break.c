@@ -2560,8 +2560,9 @@ GLAY_Result glay__block_break_hold(GLAY_ModeStep * step, BlockLocal * l, void * 
 
 bool glay__block_break_content_parted(const BlockLocal * l) {
   const BlockBreak * b = &l->brk;
-  /* (A cell comes here only in a row that breaks, where every cell's content is at its top: both browsers.) */
-  return b->on && (l->cell || b->from || b->next || b->beside_count || b->waits || b->lines.broke);
+  /* (In a row that breaks every cell's content is at its top, both browsers. A cell comes here in one, or in a row that does not
+     for what begins above it: `whole_row`.) */
+  return b->on && ((l->cell && !b->within.whole_row) || b->from || b->next || b->beside_count || b->waits || b->lines.broke);
 }
 
 GLAY_Result glay__block_break_answer(BlockLocal * l, const GLAY_ConstraintSpace * space, GLAY_LayoutOutputs * out, GLAY_Dependencies * deps,

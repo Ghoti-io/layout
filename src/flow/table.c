@@ -2792,8 +2792,12 @@ static GLAY_Unit bottom_of(const GridLocal * l) {
   return glay_unit_add(last->start, last->size, NULL);
 }
 
+static bool cell_fits(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell);
+static bool before_here(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit y);
+static GLAY_Unit rise_of(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, const GLAY_LayoutResult * res, size_t cell, GLAY_Unit start);
+
 /* Ask `cell` for what of it is here. */
-static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool whole) {
+static void ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell, bool whole) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
   const GLAY_TableArea * at = &l->columns.grid.areas[cell];
@@ -2823,6 +2827,12 @@ static void ask_broken(GLAY_ModeStep * step, GridLocal * l, size_t cell, bool wh
   sp->fragmentainer.spanners = sp->fragmentainer.spanned = sp->fragmentainer.contained = false;
   sp->fragmentainer.spanner = NULL;
   sp->fragmentainer.yields = sp->fragmentainer.yields && t; /* (a row that begins goes whole) */
+  /* A cell that is asked only for what is above the fragmentainer (before_here()) is in a row that ends here. */
+  sp->fragmentainer.whole_row = b->stage != STAGE_SPANS && cell_fits(props, step, l, cell) &&
+      before_here(step, l, rise_of(props, step, l, l->record->whole.held[cell], cell, top));
+  if (sp->fragmentainer.whole_row) {
+    sp->flex_block = resolves(l, cell) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE; /* as where nothing breaks */
+  }
   glay__fragmentainer_within(&sp->fragmentainer, &b->cloned, &l->clamped);
   if (at->row >= b->head && at->row < b->foot) {
     /* The rows have what is between the repeated header and footer. */
@@ -2883,7 +2893,7 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
 static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l) {
   GridBreak * b = &l->brk;
   if (b->back) {
-    ask_broken(step, l, b->list[l->cell], false);
+    ask_broken(props, step, l, b->list[l->cell], false);
     return true;
   }
   for (; l->cell < b->list_count; l->cell++) {
@@ -2892,7 +2902,7 @@ static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
         glay_unit_cmp(tall_of(l, cell), glay_unit_sub(bottom_of(l), cell_top(l, cell), &l->clamped)) < 0);
     if (!cell_whole(props, step, l, cell)) {
       if (lower) {
-        ask_broken(step, l, cell, false);
+        ask_broken(props, step, l, cell, false);
         return true;
       }
       continue;
@@ -2901,14 +2911,14 @@ static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
        placed again for what was not seen of it. */
     if (b->stage != STAGE_STRETCH && (!cell_from(l, cell) || (slices(step) && glay_unit_cmp(cell_sliced(l, cell), whole_tall(l, cell)) < 0))) {
       if (!cell_from(l, cell) && off_grid(l, cell, l->record->whole.held[cell])) {
-        ask_broken(step, l, cell, true);
+        ask_broken(props, step, l, cell, true);
         return true;
       }
       hold(l, cell, l->record->whole.held[cell]);
       b->tallest = glay_unit_max_of(b->tallest, tall_of(l, cell));
     }
     else if (b->stage == STAGE_STRETCH && lower && !b->goes_on && !cell_from(l, cell)) {
-      ask_broken(step, l, cell, true);
+      ask_broken(props, step, l, cell, true);
       return true;
     }
   }
@@ -3022,18 +3032,23 @@ static GLAY_Unit rise_of(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gri
    that is there begins in that one, which a cell that is not divided does not find. */
 static bool before_here(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit y) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
-  return space->fragmentainer.later && !l->brk.from && glay_unit_cmp(glay_unit_add(space->fragmentainer.block_offset, y, &l->clamped), glay_unit_zero()) < 0;
+  return space->fragmentainer.later && glay_unit_cmp(glay_unit_add(space->fragmentainer.block_offset, y, &l->clamped), glay_unit_zero()) < 0;
 }
 
-/* Whether a cell that ends in the row being placed is as in the whole table: it began here, its rows are as tall as there, and
-   neither a forced break in it nor its overflow is to break. */
-static bool cell_same(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell) {
+/* Whether no break is to divide a cell that ends in the row being placed: it began here, its rows are as tall as in the whole
+   table, and neither a forced break in it nor its overflow is to break. */
+static bool cell_fits(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell) {
   const uint32_t y = l->columns.grid.areas[cell].row;
   return y >= l->brk.first && !cell_from(l, cell) && !off_grid(l, cell, l->record->whole.held[cell]) && (l->columns.grid.areas[cell].rows == 1 || y >= l->brk.grown) &&
       glay_unit_cmp(glay_unit_add(cell_top(l, cell), reach_of(props, step, l, l->record->whole.held[cell], cell), &l->clamped), limit(l, y)) <= 0 &&
-      !before_here(step, l, rise_of(props, step, l, l->record->whole.held[cell], cell, cell_top(l, cell))) &&
       !(l->forces && glay__break_forces(props, &l->columns.flow, glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE,
           l->columns.boxes.cells[cell]));
+}
+
+/* Whether such a cell is as in the whole table: it also has nothing above the fragmentainer to go back to the one before. */
+static bool cell_same(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell) {
+  return cell_fits(props, step, l, cell) &&
+      !before_here(step, l, rise_of(props, step, l, l->record->whole.held[cell], cell, cell_top(l, cell)));
 }
 
 /* Whether a cell that avoids breaks in it spans over the next row's start. */

@@ -992,6 +992,20 @@ TEST(TableBreak, APositionedBoxOfARepeatedHeaderIsInEachCopyWhole) {
   EXPECT_EQ(where(head(60)), "p 0:0+100 1:0+50");
 }
 
+// What begins above the column of its containing block, in a cell of a row that ends here, goes back to the column before, and the
+// cell's content is aligned all the same: "d" is in the second row, at the foot of its cell, and "p" ends where "d" does
+// (css-break/table/oof-in-cell-with-alignment-004).
+TEST(TableBreak, APositionedBoxGoesBackFromAnAlignedCellWhoseRowEnds) {
+  Flow f("<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'>"
+         "<table style='width:100%'><tr><td style='height:150px;padding:0'></td></tr><tr><td style='padding:0;vertical-align:bottom'>"
+         "<div id=d style='position:relative;height:10px'><div id=p style='position:absolute;bottom:0;width:5px;height:200px'></div></div></td>"
+         "<td style='padding:0'>" + mono(50) + "</td></tr></table></div>", kTables);
+  const Broken b = lay(f, high_of(10000 * 64));
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  EXPECT_EQ(b.refused, std::vector<std::string>{});
+  EXPECT_EQ(places_of(f, b, "d | p"), "d 0:90+10 0:0+0 | p 0:0+100 0:0+100");
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {

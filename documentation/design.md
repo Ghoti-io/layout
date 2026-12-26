@@ -7911,7 +7911,7 @@ beside it. Such a fragment is no break of the containing block's own flow (`glay
   the containing block and of the boxes round it (`positioned_ahead.c`, `GLAY_OutOfFlow::ahead`), and is then as one that an inline box contains.
   Relative positioning of any of them moves the pieces and not the breaks. In a fragmentainer that the containing block is not in, a piece is in
   empty fragments of those boxes (`GLAY_FRAGMENT_AHEAD`), so that their opacity and transforms are on it, these about where it begins, but not their
-  clips; where it is in one, the piece is painted as if it were inside. A cell with such a box is laid out as one that a break divides. In regions,
+  clips; where it is in one, the piece is painted as if it were inside. A cell with such a box is laid out as one that a break divides. Where no break is known to divide its row, its content is aligned by `vertical-align` as in an unbroken row (`GLAY_Fragmentainer::whole_row`; css-break/table/oof-in-cell-with-alignment-004). In regions,
   whose sizes differ, it is *refused by name*.
 - *What clips* its overflow and ends in a fragmentainer has all that is left of the box there, undivided (both browsers, and Chromium where its
   height is its content's).
