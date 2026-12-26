@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-marker-root-table</title>
+<meta name="spec" content="css-overflow-5 #scroll-marker-group-property">
+<meta name="assert" content="A root table takes its marker group into the anonymous cell of its content.">
+<meta name="hit" content="15 5">
+<meta name="hit" content="30 5">
+<meta name="hit" content="50 5">
+<meta name="hit" content="90 5">
+<meta name="hit" content="15 25">
+<meta name="hit" content="30 25">
+<meta name="hit" content="50 25">
+<meta name="hit" content="90 25">
+<meta name="hit" content="15 45">
+<meta name="hit" content="30 45">
+<meta name="hit" content="50 45">
+<meta name="hit" content="90 45">
+<meta name="hit" content="15 65">
+<meta name="hit" content="30 65">
+<meta name="hit" content="50 65">
+<meta name="hit" content="90 65">
+<meta name="hit" content="15 85">
+<meta name="hit" content="30 85">
+<meta name="hit" content="50 85">
+<meta name="hit" content="90 85">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+html, body { margin: 0; padding: 0; }
+html { font: 10px/10px Ahem; display: table; width: 120px; border-spacing: 6px; padding: 3px; border: 4px solid; margin: 10px; scroll-marker-group: before; }
+::scroll-marker-group { width: 100px; height: 12px; display: flex; }
+.i { height: 20px; width: 80px; }
+.i::scroll-marker { content: 'm'; display: block; width: 20px; height: 10px; }
+</style>
+<div class=i id=a></div><div class=i id=b></div>
