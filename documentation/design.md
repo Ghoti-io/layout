@@ -8788,8 +8788,16 @@ In a ruby box, where only a script can put one, a frameset is inlinified as anyt
 atomic inline as large as the viewport. Both pinned browsers do so in a base and an annotation, and break the ruby around one that is
 in the ruby itself.
 
-**Refused by name** (slice 7.T9): a frameset as the root element, in the top layer, or in a sticky inline box; and
-`offset-path` on one or on a frame.
+**Elsewhere than in the body's place** only script or XML puts a frameset, and the
+text says nothing of it but that it is a box. As the root element it is the
+initial containing block's child, of the viewport's size, with its margins and
+transform (Chromium; Firefox draws no such frameset). In a sticky inline box the
+holder moves with the box's other pieces. In the top layer it has no holder: it is
+absolutely positioned whatever its `position` says, keeps the viewport's size and
+is placed by its insets and margins, as in both pinned browsers, which differ on
+where the user agent's popover rules alone would put it; ours is what the rules
+give a box of that size, as Firefox. A frameset and a frame go along an offset
+path as other boxes do, in both. No fragmentainer divides a frameset (Chromium).
 
 ## 20. MathML
 

@@ -971,6 +971,17 @@ static GLAY_Result ask(GLAY_OofSolve * s, GLAY_ModeStep * step, const GLAY_Box *
     glay_step_layout(step, box, &s->space);
     return GLAY_OK;
   }
+  if (glay__frameset_mode(glay_box_mode(box))) {
+    /* One in the top layer: the viewport's size whatever its style says (frameset.c). */
+    const bool across = glay_flow_inline_is_horizontal(&s->flow);
+    const GLAY_Unit width = glay__viewport_width(s->environment), height = glay__viewport_height(s->environment);
+    glay__child_space(&s->flow, cb_inline.value, &cb_block, &room_block, across ? width : height, s->environment, s->scrollport,
+        &s->space);
+    s->space.fixed_block = definite(across ? height : width);
+    s->asked = 2;
+    glay_step_layout(step, box, &s->space);
+    return GLAY_OK;
+  }
   if ((r = glay__box_read_size(box, g->style, glay__axis_property(props, &g->flow, true, 0), &own[0], error)) != GLAY_OK ||
       (r = glay__box_read_size(box, g->style, glay__axis_property(props, &g->flow, false, 0), &own[1], error)) != GLAY_OK) {
     return r;

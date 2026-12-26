@@ -5209,7 +5209,10 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           glay__gen_fl_cancel(c); /* content before any letter, which has none */
         }
         GLAY_Box * parent = NULL;
-        if ((r = made.atomic ? glay__gen_inline_target(c, fi, &parent, error) : glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+        if (made.top) {
+          parent = glay_box_tree_root(c->boxes);
+        }
+        else if ((r = made.atomic ? glay__gen_inline_target(c, fi, &parent, error) : glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
           gmark_css_computed_free(made.style);
           goto fail;
         }
@@ -6107,6 +6110,11 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   if (own && own->own) {
     r = roots_walk(c, icb, root, made.style, error);
     gmark_css_computed_free(made.style);
+    root_box = glay_box_first_child(icb);
+  }
+  else if (made.frameset) {
+    glay__counters_reset(c->counters, t, &c->langs);
+    r = glay__gen_frameset_boxes(c, 1, root, &made, icb, error);
     root_box = glay_box_first_child(icb);
   }
   else if ((r = glay__gen_append(c, icb, root, GLAY_PSEUDO_NONE, &made, &root_box, error)) == GLAY_OK) {

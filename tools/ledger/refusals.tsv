@@ -7,9 +7,6 @@ a column-span of some of the columns	7.M5
 a divided region that does not end where it did undivided	7.Z2b
 a footnote area of vertical text	7.Z5b
 a footnote area that is positioned, or floated to a side	7.Z5b
-a frameset as the root element	7.T9
-a frameset in a sticky inline box	7.T9
-a frameset in the top layer	7.T9
 a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1c
 a page float that is a pseudo-element	7.Z4b
 a page float that is a ::first-letter in a page float or a footnote	7.Z4b
@@ -60,7 +57,6 @@ line-grid: a box whose place in its line grid does not settle	7.Z9
 line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
 line-grid: a region with an end in a fragmentainer	7.Z9
 line-snap: lines whose place in their line grid is not known	7.Z9
-offset-path on a frameset or a frame	7.T9
 position options or the top layer in fragment boxes whose contents have other styles	7.Z1c
 position: running() on a ::backdrop, a part of a details element or a scroll control	7.P3c
 regions in pages	7.Z2b

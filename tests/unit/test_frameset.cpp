@@ -29,6 +29,7 @@
 #include <map>
 #include <random>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -45,7 +46,8 @@ struct Framed {
   std::map<const void *, Rect> rects;
   std::map<const void *, const GLAY_Fragment *> fragments;
   GLAY_Error e{};
-  explicit Framed(const std::string & html, bool strict = true) : p("", "", false, false, nullptr, nullptr, nullptr, nullptr, html.c_str()), cx(p, strict) {
+  explicit Framed(const std::string & html, bool strict = true, TopLayer * top = nullptr)
+      : p("", "", false, false, nullptr, nullptr, top, nullptr, html.c_str()), cx(p, strict) {
   }
   ~Framed() {
     glay_layout_result_unref(result);
@@ -371,24 +373,90 @@ TEST(Frameset, IsTheViewportsSizeWhereverItIs) {
   }
 }
 
-// What is asked of a frameset that is not built is refused by name.
-TEST(Frameset, WhatIsRefused) {
-  const auto refusals = [](const std::string & body, const std::string & sheet, const char * parent) {
-    Framed f(document(body, sheet), false);
-    if (parent) {
-      GMARK_Tree_Node * s = nullptr;
-      EXPECT_EQ(gmark_tree_create_element(f.p.markup, GMARK_TREE_NS_HTML, nullptr, "frameset", &s), GMARK_TREE_OK);
-      EXPECT_EQ(gmark_tree_append_child(f.p.el(parent), s), GMARK_TREE_OK);
-      f.p.sync();
-    }
-    EXPECT_EQ(f.lay(), GLAY_OK) << (f.e.message ? f.e.message : "");
-    EXPECT_TRUE(f.cx.refused.once());
-    return f.cx.refused.features;
-  };
-  using Names = std::vector<std::string>;
-  EXPECT_EQ(refusals("<frameset><frame></frameset>", "frame{offset-path:ray(45deg)}", nullptr),
-      Names{"offset-path on a frameset or a frame (7.T9)"});
-  EXPECT_EQ(refusals("<body>X<span id=i>X</span></body>", "#i{position:sticky;top:0}", "#i"), Names{"a frameset in a sticky inline box (7.T9)"});
+namespace {
+
+// A frameset of two frames with `style`, put last in `parent`: only script can put one anywhere but in the body's place.
+GMARK_Tree_Node * scripted(Framed & f, GMARK_Tree_Node * parent, const char * style) {
+  GMARK_Tree_Node * s = nullptr;
+  EXPECT_EQ(gmark_tree_create_element(f.p.markup, GMARK_TREE_NS_HTML, nullptr, "frameset", &s), GMARK_TREE_OK);
+  EXPECT_EQ(gmark_tree_element_set_attribute(s, nullptr, nullptr, "cols", "30%,*", 5), GMARK_TREE_OK);
+  EXPECT_EQ(gmark_tree_element_set_attribute(s, nullptr, nullptr, "style", style, std::strlen(style)), GMARK_TREE_OK);
+  for (const char * id : {"a", "b"}) {
+    GMARK_Tree_Node * k = nullptr;
+    EXPECT_EQ(gmark_tree_create_element(f.p.markup, GMARK_TREE_NS_HTML, nullptr, "frame", &k), GMARK_TREE_OK);
+    EXPECT_EQ(gmark_tree_element_set_attribute(k, nullptr, nullptr, "id", id, 1), GMARK_TREE_OK);
+    EXPECT_EQ(gmark_tree_append_child(s, k), GMARK_TREE_OK);
+  }
+  EXPECT_EQ(gmark_tree_append_child(parent, s), GMARK_TREE_OK);
+  return s;
+}
+
+} // namespace
+
+// A frameset as the root element: the viewport's size, with its margins and transform (Chromium; Firefox does not draw one).
+TEST(Frameset, AsTheRootElementIsTheViewportsSize) {
+  Framed f(document("<body></body>"));
+  GMARK_Tree_Node * html = f.p.el("html"), * top = gmark_tree_node_parent(html);
+  ASSERT_EQ(gmark_tree_remove(html), GMARK_TREE_OK);
+  GMARK_Tree_Node * s = scripted(f, top, "margin:20px 30px;width:10px;position:absolute;top:50px;transform:translate(1px,2px)");
+  f.p.sync();
+  ASSERT_EQ(f.lay(), GLAY_OK) << f.e.message;
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  EXPECT_EQ(f.rects[s], R(30, 20, 1000, 600));
+  EXPECT_EQ(f.at("#a").x, px(30));
+  EXPECT_EQ(f.at("#b").w + f.at("#a").w, px(994));
+}
+
+// In a sticky inline box the frameset moves with it, as any block that breaks an inline box does.
+TEST(Frameset, AStickyInlineBoxMovesOne) {
+  Framed f(document("<body><div id=w><span id=i></span></div></body>", "body{margin:0}#w{height:3000px}#i{position:sticky;top:5px}"));
+  scripted(f, f.p.el("#i"), "");
+  f.p.sync();
+  ASSERT_EQ(f.lay(), GLAY_OK) << f.e.message;
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  GLAY_ScrollState at{};
+  at.size = sizeof at;
+  at.block_offset = U(100);
+  size_t count = 0;
+  const GLAY_Fragment * root = glay_layout_result_fragment(f.result);
+  ASSERT_EQ(glay_fragment_sticky_shifts(root, &at, nullptr, 0, &count, &f.e), GLAY_OK);
+  std::vector<GLAY_StickyShift> shifts(count);
+  ASSERT_EQ(glay_fragment_sticky_shifts(root, &at, shifts.data(), count, &count, &f.e), GLAY_OK);
+  bool moved = false;
+  for (const GLAY_StickyShift & k : shifts) {
+    const bool holder = glay_fragment_child_count(k.fragment) == 1 && glay_fragment_frameset(glay_fragment_child(k.fragment, 0));
+    moved = moved || (holder && glay_unit_cmp(k.y, U(105)) == 0); // what is at 0 stays 5 under the top
+  }
+  EXPECT_TRUE(moved) << count;
+}
+
+// In the top layer it is positioned, whatever its `position` says, keeps the viewport's size, and takes its insets and margins.
+TEST(Frameset, InTheTopLayerIsPlacedByItsInsets) {
+  TopLayer top;
+  Framed f(document("<body><div style='height:3000px'></div></body>", "body{margin:0}"), true, &top);
+  GMARK_Tree_Node * s = scripted(f, f.p.el("body"), "position:fixed;width:20px;left:40px;top:30px;margin:11px");
+  top.nodes.push_back(s);
+  top.modal.push_back(false);
+  f.p.sync();
+  ASSERT_EQ(f.lay(), GLAY_OK) << f.e.message;
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  EXPECT_EQ(f.rects[s], R(51, 41, 1000, 600));
+}
+
+// A frameset and a frame go along their offset paths, as other boxes (both pinned browsers).
+TEST(Frameset, GoesAlongItsOffsetPath) {
+  Framed f(document("<frameset id=s cols='30%,*' border=0><frame id=a><frame id=b></frameset>",
+      "body,html{margin:0}#s{offset-path:path(\"M 100 100 L 200 100\");offset-distance:50px}"
+      "#a{offset-path:path(\"M 0 0 L 9 0\")}"));
+  ASSERT_EQ(f.lay(), GLAY_OK) << f.e.message;
+  EXPECT_TRUE(f.cx.refused.features.empty());
+  // Each is turned about its anchor, its center: the frameset's to (150, 100), the frame's to (0, 0) of the frameset.
+  for (const auto & [id, x, y] : {std::tuple<const char *, double, double>{"#s", -350, -200}, {"#a", -150, -300}}) {
+    const GLAY_FragmentTransform * m = glay_fragment_transform(f.fragments[f.p.el(id)]);
+    ASSERT_NE(m, nullptr) << id;
+    EXPECT_NEAR(m->m[12], x, 1e-6) << id;
+    EXPECT_NEAR(m->m[13], y, 1e-6) << id;
+  }
 }
 
 // No fragmentainer divides a frameset: it goes whole to the next column (Chromium).

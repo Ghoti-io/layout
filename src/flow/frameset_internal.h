@@ -43,6 +43,7 @@ typedef struct GLAY_FramesetModes {
   GLAY_Mode holder;
   GLAY_Mode frameset;
   GLAY_Mode frame;
+  GLAY_Mode root; /**< A frameset that is the root element: of the viewport's size, which nothing gives it. */
 } GLAY_FramesetModes;
 
 /** Set the modes up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */

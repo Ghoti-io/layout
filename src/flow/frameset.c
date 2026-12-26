@@ -24,7 +24,9 @@
  * Framesets (frameset_internal.h; HTML, Rendering, "Frames and framesets"; design.md §19). A frameset that is in no other is a
  * block-level box of the viewport's size, whatever properties are set on it: only its margins, its transform and what is
  * inherited or drawn apply, as in both pinned browsers (whatwg/html 12501). So that nothing that lays blocks out reads the others, it is in an
- * anonymous block box, the holder, which is in the flow in its place and has its margins.
+ * anonymous block box, the holder, which is in the flow in its place and has its margins. One that is the root element is the
+ * initial containing block's child itself, and one in the top layer is an absolutely positioned box of the viewport's size,
+ * which its insets and margins place.
  */
 
 #include "../core/scale.h"
@@ -254,7 +256,14 @@ static GLAY_Result start(const GLAY_BlockModeData * data, const GLAY_Allocator *
   if (r == GLAY_OK && glay__perspective_matrix(data->props, style, width, height, &content, m.m, clamped, error, &r)) {
     r = glay_fragment_builder_set_perspective(b, &m, error);
   }
-  if (r == GLAY_OK && glay__transform_any(data->props, style) &&
+  if (r == GLAY_OK && glay__motion_any(data->props, style)) {
+    /* An offset path: its containing block places it (glay__motion_place()). */
+    GLAY_FragmentMotion motion;
+    if ((r = glay__transform_matrix(data->props, style, width, height, &content, m.m, &motion, clamped, error)) == GLAY_OK) {
+      r = glay__fragment_builder_set_motion(b, &motion, error);
+    }
+  }
+  else if (r == GLAY_OK && glay__transform_any(data->props, style) &&
       (r = glay__transform_matrix(data->props, style, width, height, &content, m.m, NULL, clamped, error)) == GLAY_OK) {
     r = glay_fragment_builder_set_transform(b, &m, error);
   }
@@ -322,6 +331,7 @@ typedef struct FramesetLocal {
   const GLAY_FragmentFrameset * grid; /* the builder's */
   const GLAY_Box * child;             /* the one being laid out */
   size_t index;                       /* its cell */
+  GLAY_Unit width, height;            /* the frameset's */
   GLAY_ConstraintSpace space;
   GLAY_LogicalRect overflow; /* the frameset's box and what its children with an area add to it */
   bool reaches;              /* there is a child without one */
@@ -337,10 +347,12 @@ static void frameset_release(const GLAY_Mode * mode, void * local) {
   }
 }
 
-/* A frameset on a line, which its parent does not size: it is as large as the viewport. */
-static bool on_line(const GLAY_Mode * mode, const GLAY_ConstraintSpace * s, GLAY_Unit * width, GLAY_Unit * height, GLAY_Dependencies * deps) {
-  if (!((const GLAY_BlockModeData *)mode->ctx)->inl || !glay__inline_frameset(((const GLAY_BlockModeData *)mode->ctx)->inl, mode) ||
-      !s->environment) {
+static const char root_name[] = "root frameset";
+
+/* A frameset on a line, or the root element, which its parent does not size: it is as large as the viewport. */
+static bool own_size(const GLAY_Mode * mode, const GLAY_ConstraintSpace * s, GLAY_Unit * width, GLAY_Unit * height, GLAY_Dependencies * deps) {
+  const GLAY_BlockModeData * data = (const GLAY_BlockModeData *)mode->ctx;
+  if ((mode->name != root_name && (!data->inl || !glay__inline_frameset(data->inl, mode))) || !s->environment) {
     return false;
   }
   glay_deps_init(deps);
@@ -392,7 +404,7 @@ static GLAY_Result frameset_step(const GLAY_Mode * mode, GLAY_ModeStep * step, G
   if (!l) {
     GLAY_FragmentFrameset * grid;
     GLAY_Unit w, h;
-    const bool line = on_line(mode, s, &w, &h, &deps);
+    const bool line = own_size(mode, s, &w, &h, &deps);
     if (line && glay_step_op(step) == GLAY_OP_MEASURE) {
       const GLAY_Unit along = glay_flow_inline_is_horizontal(&s->flow) ? w : h;
       GLAY_MeasureResult * out = NULL;
@@ -417,6 +429,8 @@ static GLAY_Result frameset_step(const GLAY_Mode * mode, GLAY_ModeStep * step, G
     }
     glay__fragment_builder_set_frameset(l->builder, grid);
     l->grid = grid;
+    l->width = w;
+    l->height = h;
     l->overflow = (GLAY_LogicalRect){.size = {.inline_size = w, .block_size = h}};
     l->child = glay_box_first_child(glay_step_box(step));
   }
@@ -427,7 +441,7 @@ static GLAY_Result frameset_step(const GLAY_Mode * mode, GLAY_ModeStep * step, G
     const GLAY_LayoutResult * res = glay_step_child_layout(step);
     const GMARK_CSS_Flow physical = {.writing_mode = GMARK_CSS_WRITING_MODE_HORIZONTAL_TB};
     GLAY_LogicalSize size;
-    if (!on_line(mode, s, &size.inline_size, &size.block_size, &deps) && !imposed(s, &size.inline_size, &size.block_size)) {
+    if (!own_size(mode, s, &size.inline_size, &size.block_size, &deps) && !imposed(s, &size.inline_size, &size.block_size)) {
       return not_imposed(error);
     }
     if ((r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res)), at, error)) !=
@@ -458,10 +472,22 @@ static GLAY_Result frameset_step(const GLAY_Mode * mode, GLAY_ModeStep * step, G
     return GLAY_OK;
   }
   GLAY_Unit width, height;
-  if (!on_line(mode, s, &width, &height, &deps)) {
+  if (!own_size(mode, s, &width, &height, &deps)) {
     imposed_deps(s, &deps);
   }
   GLAY_FragmentBuilder * b = l->builder;
+  {
+    /* The frames on offset paths are placed in the frameset, which has no border or padding, so the three boxes are one. */
+    GLAY_MotionFrame frame = {.props = data->props, .allocator = a, .style = glay__block_style_of(glay_step_box(step)),
+        .clamped = &l->clamped, .tree = data->inl->tree, .url_read = &data->inl->url_shape_read};
+    const GLAY_PhysicalRect whole = {.width = l->width, .height = l->height};
+    for (int k = 0; k < GLAY_MOTION_BOXES; k++) {
+      glay__block_frame_box(&whole, frame.boxes[k]);
+    }
+    if ((r = glay__fragment_builder_place(b, glay__motion_through, glay__motion_place, &frame, error)) != GLAY_OK) {
+      return r;
+    }
+  }
   if (l->reaches && (r = glay_fragment_builder_set_overflow(b, l->overflow, error)) != GLAY_OK) {
     return r;
   }
@@ -608,6 +634,8 @@ void glay__frameset_modes_init(GLAY_FramesetModes * modes, const GLAY_BlockModeD
   modes->holder = (GLAY_Mode){.name = "frameset holder", .step = holder_step, .release = holder_release, .ctx = &modes->data};
   modes->frameset = (GLAY_Mode){.name = "frameset", .step = frameset_step, .release = frameset_release, .ctx = &modes->data};
   modes->frame = (GLAY_Mode){.name = "frame", .step = frame_step, .ctx = &modes->data};
+  modes->root = modes->frameset;
+  modes->root.name = root_name;
 }
 
 bool glay__frameset_whole(const GLAY_Mode * mode) {
@@ -622,17 +650,21 @@ bool glay__frameset_mode(const GLAY_Mode * mode) {
 
 GLAY_Result glay__gen_frameset(GLAY_Context * c, GLAY_Node n, GMARK_CSS_Computed_Style * style, uint64_t version, bool is_root,
     const Place * place, Made * out, GLAY_Error * error) {
-  if (is_root) {
-    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a frameset as the root element", "7.T9", error);
-  }
-  if (glay__gen_top_index(c, n)) {
-    return glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a frameset in the top layer", "7.T9", error);
-  }
+  /* (CSS Positioned Layout 4: in the top layer while its `overlay` is `auto`.) */
+  const uint32_t at = is_root ? 0 : glay__gen_top_index(c, n);
+  const bool top = at && glay__is_keyword(gmark_css_computed_root(style, c->props.overlay), "auto");
+  (void)error;
   out->makes_box = true;
   out->frameset = true;
+  if (top) {
+    /* Both pinned browsers: absolutely positioned whatever its `position` says, the viewport's size, placed by its insets
+       and margins. */
+    out->top = 2 * at;
+    out->oof = GLAY_OOF_WAS_BLOCK; /* (where it would be, for insets that are `auto`) */
+  }
   /* CSS Ruby 1, 2.2 inlinifies what a ruby box holds. */
-  out->atomic = out->inline_level = place && place->ruby;
-  out->mode = out->atomic ? &c->inl.atomic_frameset_mode : &c->frameset.frameset;
+  out->atomic = out->inline_level = !top && !is_root && place && place->ruby;
+  out->mode = out->atomic ? &c->inl.atomic_frameset_mode : is_root ? &c->frameset.root : &c->frameset.frameset;
   out->style = style;
   out->version = version;
   return GLAY_OK;
@@ -683,13 +715,6 @@ static GLAY_Result open_frameset(GLAY_Context * c, GLAY_Node n, GLAY_Box * box, 
   return GLAY_OK;
 }
 
-/* What asks for more of a frameset's or a frame's box than is built. */
-static GLAY_Result check(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
-  return glay__motion_any(&c->props, style)
-      ? glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "offset-path on a frameset or a frame", "7.T9", error)
-      : GLAY_OK;
-}
-
 static GLAY_Result count_in(GLAY_Context * c, const GLAY_Box * box, GLAY_Error * error) {
   return glay__counters_element(c->counters, &c->props, (const GMARK_CSS_Computed_Style *)glay_box_style(box), false, error);
 }
@@ -698,20 +723,12 @@ static GLAY_Result count_in(GLAY_Context * c, const GLAY_Box * box, GLAY_Error *
    other child, and one past the last cell, has no box. `display` and `position` and the rest say nothing of them. */
 GLAY_Result glay__gen_frameset_boxes(GLAY_Context * c, size_t count, GLAY_Node n, const Made * made, GLAY_Box * parent, GLAY_Error * error) {
   const GLAY_StyledTree * t = c->tree;
-  const GLAY_Box * host = c->split_host;
   GLAY_Box * holder = NULL, * box = NULL;
   Open * open = NULL;
   size_t depth = 0, cap = 0;
   GLAY_Result r;
-  for (const GLAY_Box * in = host; in && glay_box_mode(in) == &c->inl.inline_mode; in = glay_box_parent(in)) {
-    if (glay__box_position(&c->props, in) == GLAY_POSITION_STICKY &&
-        (r = glay__gen_refuse(c, n, GLAY_PSEUDO_NONE, "a frameset in a sticky inline box", "7.T9", error)) != GLAY_OK) {
-      gmark_css_computed_free(made->style);
-      return r;
-    }
-  }
-  if (made->atomic) {
-    holder = parent; /* it is on a line, which it has no box for */
+  if (made->atomic || made->oof || made->mode == &c->frameset.root) {
+    holder = parent; /* it is on a line, which it has no box for, or positioned, or the root */
   }
   else if ((r = glay__gen_append_sharing(c, parent, NULL, GLAY_PSEUDO_NONE, &c->frameset.holder,
            (const GMARK_CSS_Computed_Style *)glay_box_style(parent), glay_box_style_version(parent), 0, &holder, error)) != GLAY_OK) {
@@ -723,8 +740,7 @@ GLAY_Result glay__gen_frameset_boxes(GLAY_Context * c, size_t count, GLAY_Node n
   }
   for (;;) {
     /* `box` of `n` has just been made. */
-    if ((r = check(c, n, (const GMARK_CSS_Computed_Style *)glay_box_style(box), error)) != GLAY_OK ||
-        (r = count_in(c, box, error)) != GLAY_OK) {
+    if ((r = count_in(c, box, error)) != GLAY_OK) {
       break;
     }
     if (glay_box_mode(box)->step == frameset_step) {

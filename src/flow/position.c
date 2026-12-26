@@ -56,7 +56,8 @@ GLAY_Position glay__position(const GLAY_FlowProps * props, const GMARK_CSS_Compu
 GLAY_Position glay__box_position(const GLAY_FlowProps * props, const GLAY_Box * box) {
   GLAY_Position at = glay__position(props, (const GMARK_CSS_Computed_Style *)glay_box_style(box));
   if (glay__frameset_mode(glay_box_mode(box))) {
-    return GLAY_POSITION_STATIC; /* whatever its style says (frameset.c) */
+    /* Whatever its style says (frameset.c): in the top layer it is absolute, and never fixed (both pinned browsers). */
+    return glay__box_top(box) ? GLAY_POSITION_ABSOLUTE : GLAY_POSITION_STATIC;
   }
   if (glay__box_top(box) && at != GLAY_POSITION_FIXED) {
     return GLAY_POSITION_ABSOLUTE;

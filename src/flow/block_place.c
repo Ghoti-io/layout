@@ -1222,7 +1222,9 @@ static bool sticky_inline(const GLAY_BlockModeData * data, const GLAY_Box * box)
 /* Marks child `index` of the fragment being built, the block placed, as a piece of each sticky inline box it broke:
    it moves with that box's pieces on the lines (CSS Positioned Layout 3, 3.4), an outer box's before an inner's. */
 static GLAY_Result mark_split_sticky(BlockLocal * l, size_t index, GLAY_Error * error) {
-  const GLAY_Box * split = glay_box_anonymous(l->child) || l->column_flow ? NULL : glay__box_split_in(l->child);
+  /* (The box round a frameset is anonymous, and the frameset in it is what the inline boxes broke round.) */
+  const GLAY_Box * in = glay__frameset_whole(glay_box_mode(l->child)) && glay_box_anonymous(l->child) ? glay_box_first_child(l->child) : l->child;
+  const GLAY_Box * split = glay_box_anonymous(in) || l->column_flow ? NULL : glay__box_split_in(in);
   size_t count = 0;
   for (const GLAY_Box * x = split; l->data->inl && x && x != l->box; x = glay_box_parent(x)) {
     count += sticky_inline(l->data, x);
