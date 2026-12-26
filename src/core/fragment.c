@@ -593,6 +593,16 @@ static void sticky_unref(StickyList * l) {
   }
 }
 
+/* What few fragments have: a scroll container's, a fieldset's and a transformed box's. It is in the fragment's own block,
+   after its children, where the fragment has any of them; one that has none points at rare_none, which is never written. */
+typedef struct FragmentRare {
+  GLAY_FragmentScroll scroll;
+  GLAY_FragmentFieldset fieldset;
+  GLAY_FragmentTransform transform, perspective;
+} FragmentRare;
+
+static const FragmentRare rare_none;
+
 struct GLAY_Fragment {
   GCU_Atomic_Size refs;
   const GLAY_Allocator * allocator;
@@ -610,11 +620,9 @@ struct GLAY_Fragment {
   bool has_padding;        /* a box's used padding (glay__fragment_padding()) */
   GLAY_Unit padding[4];
   bool has_scroll;
-  GLAY_FragmentScroll scroll;
   bool has_transform, has_perspective;
   bool has_fieldset; /* a fieldset with a rendered legend */
-  GLAY_FragmentFieldset fieldset;
-  GLAY_FragmentTransform transform, perspective;
+  const FragmentRare * rare; /* never NULL */
   bool preserve_3d;        /* its used transform-style is preserve-3d (glay__fragment_builder_set_preserve_3d()) */
   bool has_bare;           /* a line's own extent, without its children (glay__fragment_builder_set_bare()) */
   GLAY_LogicalRect bare;
@@ -644,6 +652,17 @@ struct GLAY_Fragment {
   size_t child_count;
   Child children[];
 };
+
+_Static_assert(_Alignof(FragmentRare) <= _Alignof(Child), "the rare part of a fragment follows its children");
+
+/* The bytes of a fragment of `children` children, with or without a rare part; and where that part is in one that has it. */
+static size_t fragment_bytes(size_t children, bool rare) {
+  return sizeof(GLAY_Fragment) + children * sizeof(Child) + (rare ? sizeof(FragmentRare) : 0);
+}
+
+static FragmentRare * own_rare(GLAY_Fragment * f) {
+  return (FragmentRare *)(void *)(f->children + f->child_count);
+}
 
 struct GLAY_FragmentBuilder {
   bool oom; /* the children's overflow could not be walked for want of memory: finishing fails */
@@ -746,7 +765,7 @@ GLAY_Result glay_fragment_builder_add_child(GLAY_FragmentBuilder * builder, GLAY
   if (builder->child_count == builder->child_capacity) {
     size_t grown = builder->child_capacity ? builder->child_capacity * 2 : 4;
     Child * bigger;
-    if (grown < builder->child_capacity || grown > (SIZE_MAX - sizeof(GLAY_Fragment)) / sizeof(Child)) {
+    if (grown < builder->child_capacity || grown > (SIZE_MAX - sizeof(GLAY_Fragment) - sizeof(FragmentRare)) / sizeof(Child)) {
       fail(error, GLAY_ERR_OOM, "The fragment has too many children to allocate", NULL);
       return GLAY_ERR_OOM;
     }
@@ -1183,7 +1202,7 @@ static void project_logical(const GLAY_Fragment * f, const GLAY_LogicalRect * r,
    overflow. */
 static GLAY_LogicalRect flat_extent(const GLAY_Fragment * f) {
   GLAY_LogicalRect r;
-  if (f->has_scroll && f->scroll.scroll_container) {
+  if (f->has_scroll && f->rare->scroll.scroll_container) {
     r.offset.inline_offset = glay_unit_zero();
     r.offset.block_offset = glay_unit_zero();
     r.size = f->size;
@@ -1279,7 +1298,7 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
     }
     translated(t, bp, ox, oy);
     if (k->has_transform) {
-      multiply(m, t, k->transform.m);
+      multiply(m, t, k->rare->transform.m);
     }
     else {
       memcpy(m, t, sizeof m);
@@ -1289,7 +1308,7 @@ static void collect_child(const GLAY_Fragment * k, GLAY_LogicalOffset at, const 
       r.offset.block_offset = glay_unit_zero();
       r.size = k->size;
       project_logical(k, &r, m, acc, clamped);
-      collect(k, m, k->has_perspective ? k->perspective.m : NULL, k->box, walk);
+      collect(k, m, k->has_perspective ? k->rare->perspective.m : NULL, k->box, walk);
     }
     else {
       r = flat_extent(k);
@@ -1368,7 +1387,7 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
   GLAY_PhysicalRect p, origin;
   GLAY_Unit cw, ch, pw, ph;
   bool flat = extent == EXTENT_INFLOW;
-  if (extent == EXTENT_BORDER || (child->has_scroll && child->scroll.scroll_container)) {
+  if (extent == EXTENT_BORDER || (child->has_scroll && child->rare->scroll.scroll_container)) {
     box.offset.inline_offset = glay_unit_zero();
     box.offset.block_offset = glay_unit_zero();
     box.size = child->size;
@@ -1399,7 +1418,7 @@ static bool contribution(const GLAY_Fragment * child, GLAY_LogicalOffset at, con
       multiply(pt, perspective->m, t);
       memcpy(t, pt, sizeof t);
     }
-    multiply(m, t, child->transform.m);
+    multiply(m, t, child->rare->transform.m);
     if (!map_rect(m, &p, extent == EXTENT_OVERFLOW, clamped)) {
       return false;
     }
@@ -1645,7 +1664,7 @@ void glay__fragment_builder_set_fieldset(GLAY_FragmentBuilder * builder, const G
 }
 
 const GLAY_FragmentFieldset * glay_fragment_fieldset(const GLAY_Fragment * fragment) {
-  return fragment && fragment->has_fieldset ? &fragment->fieldset : NULL;
+  return fragment && fragment->has_fieldset ? &fragment->rare->fieldset : NULL;
 }
 
 void glay__fragment_builder_set_gaps(GLAY_FragmentBuilder * builder, GLAY_FragmentGaps * gaps) {
@@ -1840,7 +1859,8 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
     return GLAY_ERR_INVALID;
   }
   a = builder->allocator;
-  f = (GLAY_Fragment *)a->malloc_fn(a->ctx, sizeof(GLAY_Fragment) + builder->child_count * sizeof(Child));
+  const bool rare = builder->has_scroll || builder->has_fieldset || builder->has_transform || builder->has_perspective;
+  f = (GLAY_Fragment *)a->malloc_fn(a->ctx, fragment_bytes(builder->child_count, rare));
   if (!f) {
     fail(error, GLAY_ERR_OOM, "Out of memory sealing a fragment", NULL);
     glay_fragment_builder_discard(builder);
@@ -1861,12 +1881,18 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   memcpy(f->padding, builder->padding, sizeof f->padding);
   f->has_scroll = builder->has_scroll;
   f->has_fieldset = builder->has_fieldset;
-  f->fieldset = builder->fieldset;
-  f->scroll = builder->scroll;
   f->has_transform = builder->has_transform;
-  f->transform = builder->transform;
   f->has_perspective = builder->has_perspective;
-  f->perspective = builder->perspective;
+  f->child_count = builder->child_count; /* where the rare part starts */
+  f->rare = &rare_none;
+  if (rare) {
+    FragmentRare * own = own_rare(f);
+    own->scroll = builder->scroll;
+    own->fieldset = builder->fieldset;
+    own->transform = builder->transform;
+    own->perspective = builder->perspective;
+    f->rare = own;
+  }
   f->preserve_3d = builder->preserve_3d;
   f->has_bare = builder->has_bare;
   f->bare = builder->bare;
@@ -1981,15 +2007,25 @@ static GLAY_Fragment * mutable_fragment(const GLAY_Fragment * f) {
 }
 
 /* A copy of `f` sharing what it holds: its children and break token referenced again, its attachment and motion parts
-   its original's, which it keeps a reference to (`f` itself where `f` is a copy with an attachment of its own). */
-static GLAY_Fragment * copy_of(const GLAY_Fragment * f, GLAY_Error * error) {
+   its original's, which it keeps a reference to (`f` itself where `f` is a copy with an attachment of its own). With
+   `transformed`, the copy has a transform of its own for the caller to write, `*transform`. */
+static GLAY_Fragment * copy_of(const GLAY_Fragment * f, GLAY_FragmentTransform ** transform, GLAY_Error * error) {
   const GLAY_Allocator * a = f->allocator;
-  GLAY_Fragment * c = (GLAY_Fragment *)a->malloc_fn(a->ctx, sizeof(GLAY_Fragment) + f->child_count * sizeof(Child));
+  const bool rare = transform || f->rare != &rare_none;
+  GLAY_Fragment * c = (GLAY_Fragment *)a->malloc_fn(a->ctx, fragment_bytes(f->child_count, rare));
   if (!c) {
     fail(error, GLAY_ERR_OOM, "Out of memory copying a placed fragment", NULL);
     return NULL;
   }
-  memcpy(c, f, sizeof(GLAY_Fragment) + f->child_count * sizeof(Child));
+  memcpy(c, f, fragment_bytes(f->child_count, false));
+  if (rare) {
+    FragmentRare * own = own_rare(c);
+    *own = *f->rare;
+    c->rare = own;
+    if (transform) {
+      *transform = &own->transform;
+    }
+  }
   gcu_atomic_size_init(&c->refs, 1);
   for (size_t i = 0; i < c->child_count; i++) {
     (void)glay_fragment_ref(c->children[i].fragment);
@@ -2038,11 +2074,12 @@ static GLAY_Result place_enter(PlacingStack * s, const GLAY_Fragment * k, double
       fail(error, GLAY_ERR_INVALID, "A fragment's matrix holds a number that is not finite", "transform");
       return GLAY_ERR_INVALID;
     }
-    if (!(c = copy_of(k, error))) {
+    GLAY_FragmentTransform * own = NULL;
+    if (!(c = copy_of(k, &own, error))) {
       return GLAY_ERR_OOM;
     }
     c->has_transform = true;
-    c->transform = t;
+    *own = t;
     *out = c;
     return GLAY_OK;
   }
@@ -2079,7 +2116,7 @@ static GLAY_Result place_leave(Placing * f, GLAY_Fragment ** out, GLAY_Error * e
   if (!f->any) {
     return GLAY_OK;
   }
-  if (!(c = copy_of(k, error))) {
+  if (!(c = copy_of(k, NULL, error))) {
     for (size_t i = 0; i < k->child_count; i++) {
       glay_fragment_unref(f->placed[i]);
     }
@@ -2095,7 +2132,7 @@ static GLAY_Result place_leave(Placing * f, GLAY_Fragment ** out, GLAY_Error * e
      child adds, as glay_fragment_builder_finish() and a line's layout find it. What it holds as layout placed it is
      unchanged: no transform is in that. */
   c->overflow = glay__fragment_bare(c);
-  children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->perspective : NULL,
+  children_overflow(c->children, c->child_count, c->box, &c->flow, c->size, c->has_perspective ? &c->rare->perspective : NULL,
       c->preserve_3d, NULL, NULL, &c->overflow, &clamped, &oom);
   c->clamped = c->clamped || clamped;
   c->clamped_inside = c->clamped_inside || c->clamped;
@@ -2253,7 +2290,7 @@ static GLAY_Result judge_one(const GLAY_Fragment * k, double x, double y, GLAY_F
   if (!transparent(k)) {
     return GLAY_OK;
   }
-  if (!(c = copy_of(k, error))) {
+  if (!(c = copy_of(k, NULL, error))) {
     return GLAY_ERR_OOM;
   }
   if (k->judge) {
@@ -2297,7 +2334,7 @@ bool glay__fragment_seen(const GLAY_Fragment * f, double x, double y, const GLAY
   }
   translated(at, m, x, y);
   if (f->has_transform) {
-    multiply(tmp, at, f->transform.m);
+    multiply(tmp, at, f->rare->transform.m);
     memcpy(at, tmp, sizeof at);
   }
   memset(&b, 0, sizeof b);
@@ -2437,15 +2474,15 @@ bool glay_fragment_clamped(const GLAY_Fragment * fragment) {
 }
 
 const GLAY_FragmentTransform * glay_fragment_transform(const GLAY_Fragment * fragment) {
-  return fragment && fragment->has_transform ? &fragment->transform : NULL;
+  return fragment && fragment->has_transform ? &fragment->rare->transform : NULL;
 }
 
 const GLAY_FragmentTransform * glay_fragment_perspective(const GLAY_Fragment * fragment) {
-  return fragment && fragment->has_perspective ? &fragment->perspective : NULL;
+  return fragment && fragment->has_perspective ? &fragment->rare->perspective : NULL;
 }
 
 const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * fragment) {
-  return fragment && fragment->has_scroll ? &fragment->scroll : NULL;
+  return fragment && fragment->has_scroll ? &fragment->rare->scroll : NULL;
 }
 
 bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRect * out) {
@@ -3120,7 +3157,7 @@ static bool sticky_group(const GLAY_FragmentBuilder * builder, StickyList * l, b
    its scrollport less its padding, as both pinned browsers have it (design.md, "Positioning"). False where it does not fit. */
 static bool sticky_port(const GLAY_Fragment * f, Area * port, bool * clamped) {
   const GLAY_Unit * p = f->padding;
-  if (!area_of(&f->flow, f->size, &f->scroll.scrollport, port)) {
+  if (!area_of(&f->flow, f->size, &f->rare->scroll.scrollport, port)) {
     return false;
   }
   if (f->has_padding) {
@@ -3430,17 +3467,17 @@ static bool sticky_gather(const GLAY_FragmentBuilder * builder, GLAY_Fragment * 
       }
     }
   }
-  if (f->has_scroll && f->scroll.scroll_container) {
+  if (f->has_scroll && f->rare->scroll.scroll_container) {
     bool horizontal = gmark_css_flow_axis(&f->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
     uint8_t takes = 0;
     Area port, view;
-    if (!area_of(&f->flow, f->size, &f->scroll.scrollport, &port) || !sticky_port(f, &view, &clamped)) {
+    if (!area_of(&f->flow, f->size, &f->rare->scroll.scrollport, &port) || !sticky_port(f, &view, &clamped)) {
       return true;
     }
-    if (f->scroll.inline_axis != GLAY_OVERFLOW_CLIP) {
+    if (f->rare->scroll.inline_axis != GLAY_OVERFLOW_CLIP) {
       takes |= horizontal ? AXIS_X : AXIS_Y;
     }
-    if (f->scroll.block_axis != GLAY_OVERFLOW_CLIP) {
+    if (f->rare->scroll.block_axis != GLAY_OVERFLOW_CLIP) {
       takes |= horizontal ? AXIS_Y : AXIS_X;
     }
     Area scrolled;
@@ -3715,7 +3752,7 @@ GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment, const GL
   }
   *count = 0;
   l = fragment->sticky;
-  if (!l || !fragment->has_scroll || !fragment->scroll.scroll_container ||
+  if (!l || !fragment->has_scroll || !fragment->rare->scroll.scroll_container ||
       !sticky_port(fragment, &at.port, &clamped)) {
     return GLAY_OK;
   }
@@ -3800,7 +3837,7 @@ GLAY_Result glay__fragment_sticky_ramps(const GLAY_Fragment * scroller, const GL
   *ramps = NULL;
   *ramp_count = 0;
   memset(&at, 0, sizeof at);
-  if (!l || !scroller->has_scroll || !scroller->scroll.scroll_container ||
+  if (!l || !scroller->has_scroll || !scroller->rare->scroll.scroll_container ||
       !sticky_port(scroller, &at.port, &at.clamped)) {
     return GLAY_OK;
   }
