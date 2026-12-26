@@ -1419,6 +1419,12 @@ double glay__inline_static_offset(const GLAY_InlineEnv * env, const GMARK_CSS_Co
 }
 
 size_t glay__inline_oof_tree_box(const Para * p, const OofAnchor * an) {
+  /* Between the ellipsis and the end of the white space or forced break its box took in, past which every box of the
+     content begins (boxes_make()): in the ellipsis's box, on the line that ends with it. */
+  if (p->b.mark_span < p->b.count && an->at > p->b.info[p->b.mark_span].start &&
+      an->at < p->b.info[p->b.mark_span].end + p->b.mark->spaces) {
+    return p->b.mark_box + 1;
+  }
   for (size_t x = an->owner; x != SIZE_MAX; x = p->b.elems[x].parent) {
     const Elem * e = &p->b.elems[x];
     if (e->tree2 && p->b.mark_span < p->b.count && an->at > p->b.info[p->b.mark_span].start) {

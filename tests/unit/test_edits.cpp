@@ -1165,6 +1165,14 @@ TEST(Edits, ARubyInDisplayContentsIsInItsBox) {
   EXPECT_EQ(m.result, GLAY_OK) << m.said;
 }
 
+// A float between a clamp's ellipsis and the forced break the ellipsis takes in is at a place in the text.
+TEST(Edits, AFloatBeforeTheBreakAfterAnEllipsisIsPlaced) {
+  Page p("<div class='lc pr'>X<div><span><div class=r></div>\n</span></div>X</div>", kSheet);
+  Context c(p, false);
+  const Made m = lay(c, viewport(300, 400, 1));
+  EXPECT_EQ(m.result, GLAY_OK) << m.said;
+}
+
 // A paragraph of no height beside a float keeps beside it: a change of the float's size moves what is in the paragraph, which is
 // elsewhere in the tree from all that changed.
 TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
