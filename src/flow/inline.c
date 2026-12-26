@@ -3383,11 +3383,21 @@ static bool elem_around(const Build * b, size_t i, const AnonBox * k) {
   return k->parent_elem != SIZE_MAX && elem_within(b, k->parent_elem, i);
 }
 
+/* Whether anonymous box `a` was made in the content of `display: contents` element `g` (of Build::contents), so that
+   `g`'s box goes round it even where both hold the same spans. */
+static bool made_in(const Build * b, const AnonBox * a, size_t g) {
+  size_t c = a->in;
+  while (c != SIZE_MAX && c != g) {
+    c = b->contents[c].parent;
+  }
+  return c != SIZE_MAX;
+}
+
 /* The parent, in pass `pass`, of a box whose parent would otherwise be `parent` (a tree index + 1) and whose spans are
    `sf` to `se` (`sf` == `se`: empty there): the innermost anonymous ruby box already made in that parent that holds
    those spans. A `display: contents` element's box goes inside an anonymous box that holds all it does (and its text
    is then treated as its own white space says: anon_emit()). */
-static size_t anon_holder(const Build * b, size_t parent, size_t sf, size_t se, int pass) {
+static size_t anon_holder(const Build * b, size_t parent, size_t sf, size_t se, size_t contents, int pass) {
   size_t from = 0;
   for (size_t to = b->anon_count; from < to;) { /* the first that one round `sf` can be */
     size_t mid = from + (to - from) / 2;
@@ -3401,7 +3411,8 @@ static size_t anon_holder(const Build * b, size_t parent, size_t sf, size_t se, 
   for (size_t k = from; k < b->anon_count && b->anon[k].least <= sf; k++) {
     const AnonBox * a = &b->anon[k];
     size_t piece = piece_of(pass, a->tree, a->tree2);
-    if (piece && piece != parent && a->parent_box == parent && a->sf <= sf && (sf == se ? sf < a->se : se <= a->se)) {
+    if (piece && piece != parent && a->parent_box == parent && a->sf <= sf && (sf == se ? sf < a->se : se <= a->se) &&
+        (contents == SIZE_MAX || !made_in(b, a, contents))) {
       parent = piece;
     }
   }
@@ -3488,7 +3499,7 @@ static void contents_emit(Para * p, size_t g, int pass, size_t m, size_t mbe) {
   Contents * c = &b->contents[g];
   GLAYINLINE_InlineBox * x = &h->boxes[h->box_count];
   bool second = pass > 0 && contents_side(c, m) == MARK_AROUND;
-  x->parent = c->parent_box = anon_holder(b, elem_piece(b, c->owner, c->parent, pass), c->first, c->end, pass);
+  x->parent = c->parent_box = anon_holder(b, elem_piece(b, c->owner, c->parent, pass), c->first, c->end, g, pass);
   glay__inline_spans_text(b, c->first, c->end, &x->start, &x->end);
   x->no_strut = true;
   if (pass > 0 && m != SIZE_MAX) {
@@ -3518,7 +3529,7 @@ static bool anon_first(const Build * b, size_t i, const AnonBox * a) {
 /* The anonymous boxes and `display: contents` elements' boxes of pass `pass` not yet made that go before Elem `i`
    (SIZE_MAX: all that are left): anonymous boxes that begin before it, or where it begins and first (anon_first()), and
    Contents begun before it; each in the order they begin, and of two that begin together the one that holds the
-   other first (a Contents with the same spans as an anonymous box inside it). `g` and `from` are how far the pass is:
+   other first (a Contents with the same spans as an anonymous box inside it, unless the box was made in its content). `g` and `from` are how far the pass is:
    every Contents and every anonymous box before them is made or not one of the pass's. */
 static GLAY_Result loose_flush(Para * p, size_t i, int pass, size_t * g, size_t * from, size_t m, size_t mbe,
     bool * clamped, GLAY_Error * error) {
@@ -3554,7 +3565,7 @@ static GLAY_Result loose_flush(Para * p, size_t i, int pass, size_t * g, size_t 
     if (!a && !c) {
       return GLAY_OK;
     }
-    if (c && (!a || c->first < a->sf || (c->first == a->sf && c->end > a->se))) {
+    if (c && (!a || c->first < a->sf || (c->first == a->sf && (c->end > a->se || made_in(b, a, (size_t)(c - b->contents)))))) {
       contents_emit(p, (*g)++, pass, m, mbe);
     }
     else if ((r = anon_emit(p, k++, pass, m, mbe, clamped, error)) != GLAY_OK) {
@@ -3644,7 +3655,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
         continue;
       }
       x = &h->boxes[h->box_count];
-      x->parent = anon_holder(b, elem_piece(b, e->parent, e->in, pass), e->first, e->empty ? e->first : e->last + 1, pass);
+      x->parent = anon_holder(b, elem_piece(b, e->parent, e->in, pass), e->first, e->empty ? e->first : e->last + 1, SIZE_MAX, pass);
       x->start = e->empty ? e->at : b->info[e->first].start;
       x->end = e->empty ? e->at : b->info[e->last].end;
       if ((r = box_fill(p, e, x, clamped, error)) != GLAY_OK) {

@@ -1157,6 +1157,14 @@ TEST(Edits, AFragmentBoxIsNoUnreportedRestyle) {
   EXPECT_TRUE(equals_scratch(p, *inc, {text, GLAY_CHANGE_TEXT}));
 }
 
+// The box of a `display: contents` element goes round the anonymous ruby made in it, though both hold the same text.
+TEST(Edits, ARubyInDisplayContentsIsInItsBox) {
+  Page p("<span><span class='co pr'><span class=rt></span></span></span>", kSheet);
+  Context c(p, false);
+  const Made m = lay(c, viewport(300, 400, 1));
+  EXPECT_EQ(m.result, GLAY_OK) << m.said;
+}
+
 // A paragraph of no height beside a float keeps beside it: a change of the float's size moves what is in the paragraph, which is
 // elsewhere in the tree from all that changed.
 TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
