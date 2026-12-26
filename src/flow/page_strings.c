@@ -288,6 +288,7 @@ typedef struct UnseenWalk {
   bool note;        /* it is a footnote, */
   size_t name;      /* noted as this one, */
   size_t depth;     /* whose call goes where the children of the walk's last frame of so many do */
+  bool floats;      /* it is a page float, noted as `name` */
 } UnseenWalk;
 
 /* Whether `float` of `style` makes a footnote of an element that nothing around it keeps from floating. */
@@ -332,15 +333,18 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
   }
   one->counts = counts && d.kind != GLAY_DISPLAY_NONE;
   one->items = d.kind == GLAY_DISPLAY_CONTENTS ? item : d.flex || d.grid || d.math;
-  footnote = footnote || (w->note && one->counts && !item && d.kind != GLAY_DISPLAY_CONTENTS && !glay__page_running(c, one->style) && floats_down(c, one->style));
-  if (c->paging && one->counts && !top && !w->unnoted && d.kind != GLAY_DISPLAY_CONTENTS && (footnote || glay__page_running(c, one->style))) {
+  const bool held = (w->note || w->floats) && !top && one->counts && !item && d.kind != GLAY_DISPLAY_CONTENTS && !glay__page_running(c, one->style);
+  const bool floated = held && c->paging && !w->unnoted && glay__page_floats_itself(c, one->style);
+  footnote = footnote || (held && floats_down(c, one->style));
+  if (c->paging && one->counts && !top && !w->unnoted && d.kind != GLAY_DISPLAY_CONTENTS && (footnote || floated || glay__page_running(c, one->style))) {
     GLAY_PageName in;
     memset(&in, 0, sizeof in);
     in.node = n;
     in.style = one->style;
-    in.name = footnote ? NULL : glay__page_running(c, one->style);
+    in.name = footnote || floated ? NULL : glay__page_running(c, one->style);
     in.footnote = footnote;
-    in.outer = footnote ? w->name + 1 : 0;
+    in.floated = floated;
+    in.outer = footnote || floated ? w->name + 1 : 0;
     in.place.at = glay__counters_now(c->counters) + 1;
     in.place.around = around;
     if ((r = note(c, &in, error)) != GLAY_OK) {
@@ -506,9 +510,16 @@ GLAY_Result glay__page_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, G
   /* Where "an empty inline element" would be (CSS Page Floats 3, "float anchor"): placed as a running element is. */
   one.place.at = glay__counters_now(c->counters) + 1;
   one.place.around = around;
-  r = note(c, &one, error);
+  UnseenWalk as = {0};
+  as.floats = true;
+  as.name = c->page_name_count;
+  as.depth = depth;
+  as.unnoted = c->running_node != NULL; /* (in a float or a footnote: it was noted before) */
+  if (!as.unnoted) {
+    r = note(c, &one, error);
+  }
   gmark_css_computed_free(one.style);
-  return r != GLAY_OK ? r : unseen(c, n, true, contained, NULL, around, error);
+  return r != GLAY_OK ? r : unseen(c, n, true, contained, &as, around, error);
 }
 
 GLAY_Result glay__page_pseudo_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, GLAY_Error * error) {
@@ -794,7 +805,9 @@ GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GL
   for (size_t i = 0; i < c->page_name_count && !s.oom; i++) {
     GLAY_PageName * one = &c->page_names[i];
     if (one->outer) {
-      one->place.page = c->page_names[one->outer - 1].place.page; /* its call is in that footnote, which begins there */
+      /* Its call, or its anchor, is in that footnote, which begins there, or in that page float, which is shown there. */
+      const GLAY_PageName * in = &c->page_names[one->outer - 1];
+      one->place.page = in->floated ? in->on : in->place.page;
       continue;
     }
     if (!one->footnote) {

@@ -98,8 +98,9 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
       pseudo != GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
     return glay__gen_refuse(c, n, pseudo, "a page float that is a pseudo-element", "7.Z4b", error);
   }
-  if (c->running_node && c->running_note != GLAY_NOTE_NONE && (n != c->running_node || pseudo != c->running_pseudo)) {
-    return glay__gen_refuse(c, n, pseudo, "a page float in a page float or a footnote", "7.Z4b", error);
+  /* An element in a page float or a footnote is noted with that (page_strings.c); a pseudo-element is not. */
+  if (c->running_node && c->running_note != GLAY_NOTE_NONE && pseudo != GLAY_PSEUDO_NONE && (n != c->running_node || pseudo != c->running_pseudo)) {
+    return glay__gen_refuse(c, n, pseudo, "a page float that is a pseudo-element in a page float or a footnote", "7.Z4b", error);
   }
   if (gmark_css_flow_axis(&c->icb_flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
     return glay__gen_refuse(c, n, pseudo, "a page float in a document of vertical text", "7.Z4b", error);
@@ -109,6 +110,13 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   }
   *built = true;
   return GLAY_OK;
+}
+
+bool glay__page_floats_itself(GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
+  const GLAY_Position at = glay__position(&c->props, style);
+  return at != GLAY_POSITION_ABSOLUTE && at != GLAY_POSITION_FIXED && glay__is_keyword(gmark_css_computed_root(style, c->props.float_reference), "page") &&
+         (word(v, "block-start", "top") || word(v, "block-end", "bottom") || word(v, "left", "right") || word(v, "inline-start", "inline-end"));
 }
 
 bool glay__gen_in_columns(GLAY_Context * c, GLAY_Node n) {
@@ -379,6 +387,7 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   else {
     w->top = glay_unit_add(w->top, need, w->clamped);
   }
+  c->page_names[name].on = c->paging->in->number;
   w->closed |= closes(gmark_css_computed_root(style, c->props.clear), rtl);
   *placed = true;
   return GLAY_OK;
@@ -410,6 +419,9 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
   for (size_t i = 0; i < c->page_name_count; i++) {
     if (c->page_names[i].floated && c->page_names[i].taken >= number) {
       c->page_names[i].taken = 0; /* (this page is laid out again) */
+    }
+    if (c->page_names[i].floated && c->page_names[i].on >= number) {
+      c->page_names[i].on = 0;
     }
   }
   /* What the page before left goes first. */

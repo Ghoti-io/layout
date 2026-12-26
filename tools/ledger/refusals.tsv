@@ -7,14 +7,13 @@ a column-span of some of the columns	7.M5
 a divided region that does not end where it did undivided	7.Z2b
 a footnote area of vertical text	7.Z5b
 a footnote area that is positioned, or floated to a side	7.Z5b
-a footnote in a page float	7.Z4b
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1c
 a page float in a document of vertical text	7.Z4b
-a page float in a page float or a footnote	7.Z4b
 a page float that is a pseudo-element	7.Z4b
+a page float that is a pseudo-element in a page float or a footnote	7.Z4b
 a page float that snaps	7.Z4b
 a page float with float-reference: column in columns	7.Z4b
 a page float with float-reference: region	7.Z4b

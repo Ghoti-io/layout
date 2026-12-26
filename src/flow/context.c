@@ -2284,10 +2284,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
           note = c->running_note;
         }
         else if (element && c->paging && (!c->running_node || c->running_note != GLAY_NOTE_NONE)) {
-          if (c->running_note == GLAY_NOTE_FLOAT) {
-            r = glay__gen_refuse(c, n, pseudo, "a footnote in a page float", "7.Z4b", error);
-          }
-          else if (glay__page_note_able(c, style)) {
+          if (glay__page_note_able(c, style)) {
             gmark_css_computed_free(style);
             memset(out, 0, sizeof *out);
             out->footnote = true;

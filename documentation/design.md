@@ -8625,8 +8625,11 @@ block-end" ones; the text has no syntax for the other two corners. Those of one 
 wraps around their margin boxes as around an exclusion with `wrap-flow: both` (§12, "Exclusions"), which keeps lines out and no other boxes. For the room, "page
 floats in the inline direction fill the entire block size": all of them together have the page's width, and each is no higher than what the floats at the top and
 foot leave. `clear` closes a side as it closes the top or foot. Refused: a page float
-that snaps, a page float on any other pseudo-element, in a page float or a footnote, or in vertical text, a
-footnote in a page float, and a page float whose float reference is a column (in columns) or a region.
+that snaps, a page float on any other pseudo-element, or in vertical text, and a page float whose float reference is a column (in columns) or a region.
+
+**Nesting.** An element that is a page float in another, or in a footnote, has its anchor in that one's content, so it is on the page that shows the outer one (the
+page of a footnote's call), and is taken after it as any float is. A footnote in a page float is in that page's footnote area. A page float that is a
+pseudo-element in a page float or a footnote is refused.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
 page, and up to three of the page box: its background, first of all and over the whole page and its bleed area; its borders, over the canvas,

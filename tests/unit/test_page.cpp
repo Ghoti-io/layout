@@ -3782,15 +3782,41 @@ TEST(Page, FloatsAndFootnotesShareAPage) {
   EXPECT_EQ(placed(p, all), "a 1:0,0+100x10 | f 1:60,70+40x20 | g 1:0,90+100x10");
 }
 
+// A page float in a page float is taken after it, on the page that shows it; a footnote in one is in that page's area; and a float in a footnote
+// is on the page of the footnote's call.
+TEST(Page, PageFloatsNest) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const nest = "<p id=a>X<i id=f>Y<b id=g>Z</b></i></p>";
+  for (const Case & k : std::vector<Case>{
+           {"b{float-reference:page;float:top;width:40px;height:10px;display:block}", nest, "a 1:0,30+100x10 | f 1:0,0+40x20 | g 1:0,20+40x10"},
+           {"b{float-reference:page;float:bottom;width:40px;height:10px;display:block}", nest, "a 1:0,20+100x10 | f 1:0,0+40x20 | g 1:60,90+40x10"},
+           // The one in it goes on with it, or past it.
+           {"i{float-defer:1}p+p{break-before:page}b{float-reference:page;float:bottom;height:10px;display:block}", "<p id=a>X<i id=f>Y<b id=g>Z</b></i></p><p id=c>X</p>",
+               "a 1:0,0+100x10 | c 2:0,20+100x10 | f 2:0,0+40x20 | g 2:90,90+10x10"},
+           {"i{height:90px}b{float-reference:page;float:top;height:20px;width:40px;display:block}", nest, "a 1:0,90+100x10 | f 1:0,0+40x90 | g 2:0,0+40x20"},
+           {"b{float:footnote;display:block}b::footnote-marker{content:none}", "<p id=a>X<i id=f>Y<b id=g>n</b></i></p>", "a 1:0,20+100x10 | f 1:0,0+40x20 | g 1:0,90+100x10"},
+           {"b{float:footnote;display:block}b::footnote-marker{content:none}i{height:10px}", "<p id=a>X<b>n<i id=f></i></b></p>", "a 1:0,10+100x10 | f 1:0,0+40x10"},
+       }) {
+    Page p(k.body, std::string(kFloats) + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(refusedOn(all), "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+  }
+}
+
 TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   struct Case {
     const char * sheet, * want;
   };
   for (const Case & k : std::vector<Case>{
            {"i{float:snap-block}", "a page float that snaps"},
-           {"i::after{content:'n';float-reference:page;float:top}", "a page float in a page float or a footnote"},
-           {"b{float:footnote}", "a footnote in a page float"},
-           {"b{float-reference:page;float:top}", "a page float in a page float or a footnote"},
+           {"i::after{content:'n';float-reference:page;float:top}", "a page float that is a pseudo-element in a page float or a footnote"},
            {"div{columns:2}i{float-reference:column}", "a page float with float-reference: column in columns"},
        }) {
     Page p("<div><p>X<i>m<b>n</b></i></p></div>", std::string(kFloats) + k.sheet, false, true);

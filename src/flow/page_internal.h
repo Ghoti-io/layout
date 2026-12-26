@@ -242,6 +242,7 @@ struct GLAY_PageName {
   bool footnote;
   size_t outer;                      /**< It is in the footnote that is one less than this in the list; 0: in none. */
   bool floated;                      /**< A page float: `name` is NULL, `place` its anchor's, */
+  uint32_t on;                       /**< (the page that shows it, where one does;) what is in it (`outer`) is on that page, */
   uint32_t taken;                    /**< and the page that took it, to show it or to leave it for a later one; 0: none has. */
   char * letter;                     /**< Of a floated ::first-letter, which `style` is that of: its text, owned, of `letter_length` bytes; */
   size_t letter_length;              /**< and the version of the style. */
