@@ -580,7 +580,12 @@ GLAY_Result glay__gaps_lanes(const GLAY_Allocator * a, const GLAY_GapSpan * gutt
       to->number = stacking_back ? items_in - 2 - at_gap : at_gap;
       to->among = items_in - 1;
       to->runs = rec.runs;
-      to->run_count = 1;
+      /* In a part, one that is not wholly in it (negative margins put an item at its edge) keeps its number and is not
+         drawn. */
+      to->run_count = numbering->skipped &&
+                  (glay_unit_cmp(glay_unit_sub(at, gap, &clamped), range.start) < 0 || glay_unit_cmp(at, range.end) > 0)
+          ? 0
+          : 1;
       if (t) {
         to->before = (GLAY_GapJunction){gutters[t - 1].start, along.start, t - 1, GLAY_GAP_NONE};
       }

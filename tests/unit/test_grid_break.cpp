@@ -1911,6 +1911,9 @@ std::string lane_gaps(const std::string & body) {
         for (int x = 0; x < 2; x++) {
           for (size_t k = 0; k < gaps->count[x]; k++) {
             const GLAY_Gap & gap = gaps->gaps[x][k];
+            if (!gap.run_count) {
+              continue;
+            }
             const GLAY_LogicalRect & r = gap.rect;
             out += std::to_string(i) + (x ? "r" : "c") + std::to_string(gap.number) + ":" + px(glay_unit_to_raw(r.offset.inline_offset)) + "," +
                 px(glay_unit_to_raw(r.offset.block_offset)) + "+" + px(glay_unit_to_raw(r.size.inline_size)) + "x" + px(glay_unit_to_raw(r.size.block_size)) + " ";
@@ -1947,4 +1950,10 @@ TEST(GridBreak, GapDecorationsOfABrokenGridLanesContainer) {
   EXPECT_EQ(lane_gaps(lanes(rules + "grid-template-columns:20px 20px;grid-lanes-direction:column fill-reverse;height:180px",
                 in_lane(1, 60, "a") + in_lane(2, 30, "b") + box(20, "s", M "grid-column:span 2"))),
       "1c0:20,0+10x90 1r0:0,20+20x10 1r0:30,20+20x10 ");
+  // Negative margins put the second item of the first lane at the end of the first part and, after a forced break, near the
+  // top of the next: neither gap before them is wholly in its part.
+  EXPECT_EQ(lane_gaps(lanes(rules + "grid-template-columns:20px 20px", in_lane(1, 95, "a") +
+                in_lane(1, 0, "b", "margin-top:-5px;contain:size;") + in_lane(1, 0, "c", "margin-bottom:-5px;break-before:column;contain:size;") +
+                in_lane(1, 30, "d") + in_lane(2, 20, "e"))),
+      "0c0:20,0+10x100 1c0:20,0+10x35 ");
 }
