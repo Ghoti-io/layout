@@ -1207,6 +1207,8 @@ TEST(FlexBreak, GapsKeepTheirNumbers) {
   EXPECT_EQ(gaps_of(flex(rules + "flex-direction:column", times(box(30, "", i), 5)), 0, 4), "0r0:0,30+100x10 1r2:0,30+100x10 ");
   EXPECT_EQ(gaps_of(flex(rules + "flex-direction:column-reverse", times(box(30, "", i), 5)), 0, 4), "0r3:0,30+100x10 1r1:0,30+100x10 ");
   EXPECT_EQ(gaps_of(flex(rules, "<div style='width:40px;height:150px'></div><div style='width:40px'></div>"), 1, 0), "0c0:40,0+10x100 1c0:40,0+10x50 ");
+  // The rules of a line go with an item of it that no break divides past the fragmentainer, and are not drawn again below.
+  EXPECT_EQ(gaps_of(flex(rules, box(130, "", i) + "<div style='width:40px'>" + box(70) + box(70) + "</div>"), 1, 0), "0c0:40,0+10x130 1c0:40,30+10x10 ");
 }
 
 // What no break divides reaches past the fragmentainer in one line of a column: the container's part is that long, and what follows in the

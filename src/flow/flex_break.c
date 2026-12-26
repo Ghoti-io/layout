@@ -386,7 +386,10 @@ static GLAY_Result put_row(BlockLocal * l, GLAY_Unit bottom, GLAY_Unit low, bool
     return GLAY_ERR_OOM;
   }
   b->rows = list;
-  list[b->row_count++] = (Row){b->flows[b->flow].flow, b->flows[b->flow].row, glay_unit_max_of(b->top, glay_unit_zero()), bottom, low, on, b->begun, took(b)};
+  /* Where an item that no break divides reaches past the fragmentainer, the rules between the items of its line go with it, and what of
+     the line the next fragment has, down to there, has none (web-platform-tests flex-gap-decorations-fragmentation-012). */
+  list[b->row_count++] = (Row){b->flows[b->flow].flow, b->flows[b->flow].row, glay_unit_max_of(b->top, glay_unit_zero()), bottom, low, on, b->begun, took(b),
+      b->begun ? glay_unit_min_of(b->ruled, bottom) : glay_unit_zero(), on ? glay_unit_max_of(bottom, b->flow_over) : bottom};
   return GLAY_OK;
 }
 
@@ -493,7 +496,10 @@ static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppe
     b->took = appeal < b->took ? appeal : b->took;
   }
   b->forced = b->forced || forced;
-  at.over = glay_unit_to_raw(glay_unit_max_of(glay_unit_sub(b->flow_over, b->room, &l->clamped), glay_unit_zero()));
+  {
+    const GLAY_Unit past = glay_unit_sub(glay_unit_max_of(b->flow_over, b->begun && !b->single ? b->ruled : glay_unit_zero()), b->room, &l->clamped);
+    at.over = glay_unit_to_raw(glay_unit_max_of(past, glay_unit_zero()));
+  }
   at.up = at.begun ? up : 0;
   b->later[b->later_count++] = at;
   b->end = glay_unit_max_of(b->end, b->at);
@@ -577,6 +583,7 @@ static void flow_begin(GLAY_FlexBreak * b) {
   b->resumed = at->row || at->begun || at->at;
   b->any = b->avoid = b->has_best = false;
   b->flow_over = glay_unit_zero();
+  b->ruled = at->begun ? glay_unit_from_raw(at->over, NULL) : glay_unit_zero();
   memset(&b->below, 0, sizeof b->below);
   b->aligned = !at->row && !at->begun && at->at > 0;
   if (at->begun) {
@@ -2356,7 +2363,7 @@ GLAY_Result glay__flex_break_gaps(BlockLocal * l, GLAY_Unit inline_start, GLAY_U
     if (!f->column) {
       const Row * w = &b->rows[f->wrap_reverse ? count - 1 - i : i];
       g->line = f->wrap_reverse ? f->line_count - 1 - w->row : w->row;
-      g->cross = (GLAY_GapSpan){glay_unit_add(block_start, w->top, &l->clamped), glay_unit_add(block_start, w->bottom, &l->clamped)};
+      g->cross = (GLAY_GapSpan){glay_unit_add(block_start, glay_unit_max_of(w->top, w->ruled), &l->clamped), glay_unit_add(block_start, w->reach, &l->clamped)};
       g->number = p->gaps[g->line];
       g->first = n;
       n = glay__flex_line_gaps(f, g->line, inline_start, gaps, n);

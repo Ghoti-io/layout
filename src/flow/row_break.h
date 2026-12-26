@@ -95,7 +95,7 @@ typedef struct FlowAt {
   uint32_t flow, row, begun;
   int32_t at, of;
   int32_t more; /* how much higher than in the picture the row is, for a gap before it that went */
-  int32_t over; /* how far what no break divides reaches past the fragmentainer in it */
+  int32_t over; /* how far what no break divides reaches past the fragmentainer in it, or has from an earlier one past this */
   int32_t up;   /* and how much higher the rows after this one are, for what reaches past a fragmentainer in the other lines */
 } FlowAt;
 
@@ -142,6 +142,7 @@ typedef struct Row {
   bool on;       /* it goes on, */
   bool began;    /* or began in an earlier fragment */
   GLAY_Unit more; /* what it took of a gap that went; a subgrid's row takes that only for an item of its own (Chromium) */
+  GLAY_Unit ruled, reach; /* from where to where the rules between its items run, in a flex container (glay__flex_break_gaps()) */
 } Row;
 
 /* A token that goes on in a flow parallel to the rows, or in the row the flow stopped in. */
@@ -192,6 +193,7 @@ struct GLAY_FlexBreak {
   GLAY_Unit part_end;           /* where the part of it that is here ends, if it goes on: with the fragmentainer, or its items in one with no end */
   GLAY_Unit flow_over;          /* where the last of what no break divides ends in the current flow, past the fragmentainer; 0 for nothing */
   GLAY_Unit most_over;          /* and in any flow */
+  GLAY_Unit ruled;              /* how much of the row that goes on here has had its rules drawn, by an earlier fragment */
   GLAY_Unit part_done;          /* how far what is here takes it: with that, or where something in an item that goes on overflows the fragmentainer */
   bool goes_on;
   /* What only the layouts of items knew, as of a wrapping container in one, is asked of the point after them: */

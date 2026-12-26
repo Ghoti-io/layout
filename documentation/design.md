@@ -8053,7 +8053,10 @@ that alignment leaves before the first row goes on as well.
 *What overflows in one line.* Where what no break divides reaches past the fragmentainer in one
 line of a column, the container's part is that long, and in each other line that goes on, what
 is after its divided item begins that much higher, above the fragment if need be. Both pinned
-browsers do; no text says what such overflow is to the other lines.
+browsers do; no text says what such overflow is to the other lines. In a row the rules between a
+line's items reach as far as that does, and what of the line the next fragment has, down to
+there, has none (web-platform-tests `flex-gap-decorations-fragmentation-012`, which only
+Chromium draws).
 
 *A row that breaks.* Its items go on apart from each other, each from where it lies in the row.
 One that can place nothing here begins later alone if alignment leaves space above it, and
