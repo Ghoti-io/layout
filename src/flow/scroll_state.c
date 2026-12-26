@@ -52,6 +52,7 @@ typedef struct {
   GLAY_Node node;
   GLAY_Pseudo pseudo;
   double x, y, w, h;
+  double drawn[4]; /* the same rectangle with the transforms applied that are between it and its scroll container */
   size_t scroller; /* the item of the scroll container it is scrolled by; NONE */
   uint32_t column; /* of a column, and of a ::column::scroll-marker: which */
   bool is_column;
@@ -61,6 +62,12 @@ typedef struct {
   const GLAY_Fragment * f;
   double x, y;
   size_t scroller;
+  /* What the transforms of the boxes round it, up to its scroll container, do to a point where layout put it, and the
+     perspective its parent element gives it: as anchor.c composes them. */
+  double m[16];
+  const GLAY_FragmentTransform * perspective;
+  double perspective_x, perspective_y;
+  bool moved; /* `m` or `perspective` is not the identity */
 } Step;
 
 /* A marker of a group and what it scrolls to. */
@@ -143,13 +150,61 @@ static GLAY_Pseudo marker_owner(GLAY_Pseudo p) {
       ? GLAY_PSEUDO_DETAILS_CONTENT : GLAY_PSEUDO_NONE;
 }
 
+/* The bounding rectangle of the rectangle (x, y, w, h) through `m`, flattened. */
+static void drawn_bounds(const double m[16], double x, double y, double w, double h, double out[4]) {
+  double low[2] = {0, 0}, high[2] = {0, 0};
+  for (int i = 0; i < 4; i++) {
+    const double px = x + (i & 1 ? w : 0), py = y + (i & 2 ? h : 0);
+    double q = m[3] * px + m[7] * py + m[15];
+    q = q > 1e-6 || q < -1e-6 ? q : 1e-6;
+    const double at[2] = {(m[0] * px + m[4] * py + m[12]) / q, (m[1] * px + m[5] * py + m[13]) / q};
+    for (int k = 0; k < 2; k++) {
+      low[k] = !i || at[k] < low[k] ? at[k] : low[k];
+      high[k] = !i || at[k] > high[k] ? at[k] : high[k];
+    }
+  }
+  out[0] = low[0];
+  out[1] = low[1];
+  out[2] = high[0] - low[0];
+  out[3] = high[1] - low[1];
+}
+
+/* Apply the transform of `f`, whose border box starts at (x, y), to what `s` says of the boxes round it. */
+static void transformed(Step * s, const GLAY_Fragment * f, double x, double y) {
+  const GLAY_FragmentTransform * t = glay_fragment_transform(f);
+  double next[16], placed[16];
+  if (!t) {
+    return;
+  }
+  if (s->perspective) {
+    glay__matrix_about(placed, s->perspective->m, s->perspective_x, s->perspective_y);
+    glay__matrix_multiply(next, s->m, placed);
+    memcpy(s->m, next, sizeof next);
+  }
+  glay__matrix_about(placed, t->m, x, y);
+  glay__matrix_multiply(next, s->m, placed);
+  memcpy(s->m, next, sizeof next);
+  s->moved = true;
+}
+
+static void untransformed(Step * s) {
+  memset(s->m, 0, sizeof s->m);
+  s->m[0] = s->m[5] = s->m[10] = s->m[15] = 1;
+  s->perspective = NULL;
+  s->moved = false;
+}
+
 static GLAY_Result collect(Walk * w, const GLAY_Fragment * top, GLAY_Error * error) {
   if (!ROOM(w, steps, steps_n, steps_cap)) {
     return oom(error);
   }
-  w->steps[w->steps_n++] = (Step){top, 0, 0, NONE};
+  memset(&w->steps[0], 0, sizeof w->steps[0]);
+  untransformed(&w->steps[0]);
+  w->steps[0].f = top;
+  w->steps[0].scroller = NONE;
+  w->steps_n = 1;
   while (w->steps_n) {
-    const Step s = w->steps[--w->steps_n];
+    Step s = w->steps[--w->steps_n];
     const GLAY_Box * b = glay_fragment_box(s.f);
     const GLAY_LogicalSize size = glay_fragment_size_in(s.f, glay_fragment_flow(s.f));
     const bool vertical = !glay_flow_inline_is_horizontal(glay_fragment_flow(s.f));
@@ -159,13 +214,20 @@ static GLAY_Result collect(Walk * w, const GLAY_Fragment * top, GLAY_Error * err
     const bool column = around && glay__multicol_flow(around) == b;
     const bool root = s.f == top && b && glay_box_first_child(b);
     size_t within = s.scroller;
+    transformed(&s, s.f, s.x, s.y);
+    double drawn[4] = {s.x, s.y, width, height};
+    if (s.moved) {
+      drawn_bounds(s.m, s.x, s.y, width, height, drawn);
+    }
     if (b && (column || root || !glay_box_anonymous(b))) {
       Item * it;
       if (!ROOM(w, items, n, cap)) {
         return oom(error);
       }
       it = &w->items[w->n];
-      *it = (Item){s.f, b, NULL, GLAY_PSEUDO_NONE, s.x, s.y, width, height, s.scroller, 0, column};
+      *it = (Item){s.f, b, NULL, GLAY_PSEUDO_NONE, s.x, s.y, width, height, {drawn[0], drawn[1], drawn[2], drawn[3]},
+          s.scroller, 0, column};
+      s.perspective = NULL; /* an anonymous box or a line between keeps its parent element's */
       if (root) {
         it->node = glay_box_node(glay__box_root_element(b));
       }
@@ -178,9 +240,16 @@ static GLAY_Result collect(Walk * w, const GLAY_Fragment * top, GLAY_Error * err
         it->pseudo = glay_box_pseudo(b);
       }
       if (scrolls(s.f) && !column) {
+        /* What is in it is placed in it: its own transform, and those round it, carry the scroll port along. */
         within = w->n;
+        untransformed(&s);
       }
       w->n++;
+    }
+    if (glay_fragment_perspective(s.f)) {
+      s.perspective = glay_fragment_perspective(s.f);
+      s.perspective_x = s.x;
+      s.perspective_y = s.y;
     }
     for (size_t i = glay_fragment_child_count(s.f); i-- > 0;) {
       const GLAY_Fragment * k = glay_fragment_child(s.f, i);
@@ -197,7 +266,12 @@ static GLAY_Result collect(Walk * w, const GLAY_Fragment * top, GLAY_Error * err
       if (!ROOM(w, steps, steps_n, steps_cap)) {
         return oom(error);
       }
-      w->steps[w->steps_n++] = (Step){k, s.x + glay_unit_to_px(p.x), s.y + glay_unit_to_px(p.y), within};
+      Step * to = &w->steps[w->steps_n++];
+      *to = s;
+      to->f = k;
+      to->x = s.x + glay_unit_to_px(p.x);
+      to->y = s.y + glay_unit_to_px(p.y);
+      to->scroller = within;
     }
   }
   return GLAY_OK;
@@ -630,7 +704,7 @@ static GLAY_Result active(Walk * w, const Marker * m, size_t n, size_t * out, GL
       /* The target itself, or the scroll container of this one that holds it. */
       const size_t item = chains[i].depth > level + 1 ? pool[chains[i].from + level + 1] : m[chains[i].marker].target;
       const Item * t = &w->items[item];
-      double rect[4] = {t->x, t->y, t->w, t->h};
+      double rect[4] = {t->drawn[0], t->drawn[1], t->drawn[2], t->drawn[3]};
       edges(w, t->box, w->c->props.scroll_margin, port[2], port[3], margin);
       grow(rect, margin, 1);
       cands[i] = (Candidate){item, {0, 0}, true};

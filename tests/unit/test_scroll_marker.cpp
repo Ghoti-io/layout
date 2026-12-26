@@ -600,6 +600,25 @@ GLAY_Result lay(Context & cx, const ScrolledTo * at = nullptr, GLAY_LayoutResult
   return r;
 }
 
+// The z-index of each column marker's box, in order.
+std::string column_states(GLAY_LayoutResult * r) {
+  std::string out;
+  std::vector<const GLAY_Box *> open{glay_fragment_box(glay_layout_result_fragment(r))};
+  while (!open.empty()) {
+    const GLAY_Box * b = open.back();
+    open.pop_back();
+    if (!glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_COLUMN_SCROLL_MARKER) {
+      out += z_of(static_cast<const GMARK_CSS_Computed_Style *>(glay_box_style(b)));
+    }
+    std::vector<const GLAY_Box *> kids;
+    for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k)) {
+      kids.push_back(k);
+    }
+    open.insert(open.end(), kids.rbegin(), kids.rend());
+  }
+  return out;
+}
+
 const char * const kButtonStates = "::scroll-button(*){content:'b'} ::scroll-button(*):enabled{z-index:2} ::scroll-button(*):disabled{z-index:1}";
 
 } // namespace
@@ -723,29 +742,41 @@ TEST(ScrollState, TheColumnsMarkerThatIsCurrent) {
   Context cx(p);
   ScrolledTo at;
   at.node = p.el("#s");
-  const auto states = [&](GLAY_LayoutResult * r) {
-    std::string out;
-    std::vector<const GLAY_Box *> open{glay_fragment_box(glay_layout_result_fragment(r))};
-    while (!open.empty()) {
-      const GLAY_Box * b = open.back();
-      open.pop_back();
-      if (!glay_box_anonymous(b) && glay_box_pseudo(b) == GLAY_PSEUDO_COLUMN_SCROLL_MARKER) {
-        out += z_of(static_cast<const GMARK_CSS_Computed_Style *>(glay_box_style(b)));
-      }
-      std::vector<const GLAY_Box *> kids;
-      for (const GLAY_Box * k = glay_box_first_child(b); k; k = glay_box_next_sibling(k)) {
-        kids.push_back(k);
-      }
-      open.insert(open.end(), kids.rbegin(), kids.rend());
-    }
-    return out;
-  };
   for (const auto & c : {std::pair<int, const char *>{0, "211"}, {100, "121"}, {200, "112"}, {0, "211"}}) {
     GLAY_LayoutResult * r = nullptr;
     at.inline_px = c.first;
     lay(cx, &at, &r);
     ASSERT_NE(r, nullptr);
-    EXPECT_EQ(states(r), c.second) << c.first;
+    EXPECT_EQ(column_states(r), c.second) << c.first;
     glay_layout_result_unref(r);
   }
+}
+
+namespace {
+
+// The states of the markers of four targets in a container 100px high, each 100px high but as `second` and `first`, the
+// styles of the second and the first, say; scrolled to `at`. 1 before the current marker, 2 the current, 3 after.
+std::string marked(const char * second, int at, const char * first = "") {
+  Stated host;
+  Page p("<div class=s id=s><div class=i id=a></div><div class=i id=b></div><div class=i id=c></div><div class=i id=d></div></div>",
+      std::string(".s{overflow:auto;width:100px;height:100px;scroll-marker-group:after} .i{height:100px}"
+      " .i::scroll-marker{content:'m';z-index:1} .i::scroll-marker:target-current{z-index:2} .i::scroll-marker:target-after{z-index:3}"
+      " #a{") + first + "} #b{" + second + "}", false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  ScrolledTo to;
+  to.node = p.el("#s");
+  to.block_px = at;
+  lay(cx, &to);
+  return z(p, "#a", "::scroll-marker") + z(p, "#b", "::scroll-marker") + z(p, "#c", "::scroll-marker") + z(p, "#d", "::scroll-marker");
+}
+
+} // namespace
+
+// CSSOM View determines the scroll-into-view position from the target's bounding box, which its transforms move.
+TEST(ScrollState, ATargetIsWhereItsTransformsPutIt) {
+  EXPECT_EQ(marked("", 40), "2333");
+  EXPECT_EQ(marked("transform:translateY(-60px)", 40), "1233");
+  EXPECT_EQ(marked("translate:0 -60px", 40), "1233");
+  EXPECT_EQ(marked("transform:translateY(60px)", 110), "2333");
 }
