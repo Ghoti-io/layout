@@ -885,3 +885,17 @@ TEST(ScrollState, AColumnIsAlignedAsItsPseudoElementSnaps) {
   EXPECT_EQ(got[0], "12111");
   EXPECT_EQ(got[1], "11211");
 }
+
+// A marker whose `content` only :target-current gives has no box, so it is in no group and is never the current one: so
+// Chromium has it too.
+TEST(ScrollState, ContentOfTheCurrentStateAloneMakesNoMarker) {
+  Stated host;
+  Page p("<div class=s id=s><div class=i id=a></div><div class=i id=b></div></div>",
+      ".s{overflow:auto;width:100px;height:100px;scroll-marker-group:after} .i{height:100px} #b::scroll-marker{content:'m'}"
+      " #a::scroll-marker:target-current{content:'x'}",
+      false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  lay(cx);
+  EXPECT_EQ(boxes(cx, p, {"s", "a", "b"}), "s(a b) s::group(b::marker)");
+}
