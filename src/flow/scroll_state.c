@@ -88,7 +88,8 @@ typedef struct {
   size_t steps_n, steps_cap;
   Marker * markers;
   size_t markers_n, markers_cap;
-  size_t * by_node; /* the items, by node and pseudo */
+  const struct Key * keys; /* the items that have a node, by node, column and pseudo */
+  size_t keys_n;
   GLAY_ScrollControl * out;
   size_t out_n, out_cap;
 } Walk;
@@ -277,7 +278,7 @@ static GLAY_Result collect(Walk * w, const GLAY_Fragment * top, GLAY_Error * err
   return GLAY_OK;
 }
 
-typedef struct {
+typedef struct Key {
   GLAY_Node node;
   int pseudo;
   bool column;
@@ -652,6 +653,45 @@ static bool node_before(const GLAY_StyledTree * t, GLAY_Node a, GLAY_Node b) {
   return false;
 }
 
+/* Whether item `a` is before item `b` in tree order, or is it: a column after its container and before what is in that. */
+static bool item_until(const Walk * w, size_t a, size_t b) {
+  const Item * x = &w->items[a], * y = &w->items[b];
+  if (x->node != y->node) {
+    return node_before(w->c->tree, x->node, y->node);
+  }
+  return x->is_column != y->is_column ? y->is_column : !x->is_column || x->column <= y->column;
+}
+
+/* The candidate that the current scroll target of scroll container `s` chooses: the last in tree order that is not
+   after it, or the first; NONE where `s` has no current scroll target that has a box. */
+static size_t targeted(const Walk * w, const Item * s, const Candidate * cands, size_t n) {
+  const GLAY_ViewSource * src = w->env->view;
+  const void * node = NULL;
+  int pseudo = GLAY_PSEUDO_NONE;
+  uint32_t column = 0;
+  size_t to, last = NONE, first = NONE;
+  if (!src || src->size < offsetof(GLAY_ViewSource, current_target) + sizeof src->current_target || !src->current_target ||
+      !s->node || !src->current_target(src->user, s->node, s->pseudo, &node, &pseudo, &column) || !node) {
+    return NONE;
+  }
+  to = pseudo == GLAY_PSEUDO_COLUMN
+      ? find(w->keys, w->keys_n, (GLAY_Node)node, GLAY_PSEUDO_NONE, true, column)
+      : find(w->keys, w->keys_n, (GLAY_Node)node, (GLAY_Pseudo)pseudo, false, 0);
+  if (to == NONE) {
+    return NONE;
+  }
+  for (size_t i = 0; i < n; i++) {
+    const size_t at = cands[i].item;
+    if (first == NONE || item_until(w, at, cands[first].item)) {
+      first = i;
+    }
+    if (item_until(w, at, to) && (last == NONE || item_until(w, cands[last].item, at))) {
+      last = i;
+    }
+  }
+  return last != NONE ? last : first;
+}
+
 /* The chain of scroll containers round a target, outermost first. */
 typedef struct {
   size_t marker;
@@ -757,7 +797,12 @@ static GLAY_Result active(Walk * w, const Marker * m, size_t n, size_t * out, GL
     if (r != GLAY_OK) {
       break;
     }
-    for (int axis = 0; axis < 2; axis++) {
+    /* A scroll container with a current scroll target is not judged by where it is scrolled. */
+    const size_t chosen = targeted(w, s, cands, live);
+    for (size_t i = 0; chosen != NONE && i < live; i++) {
+      cands[i].in = cands[i].item == cands[chosen].item;
+    }
+    for (int axis = 0; chosen == NONE && axis < 2; axis++) {
       const double size = glay_unit_to_px(axis ? sc->scrollport.size.inline_size : sc->scrollport.size.block_size);
       select_axis(cands, live, axis, size, glay_unit_to_px(axis ? range.inline_min : range.block_min),
           glay_unit_to_px(axis ? range.inline_max : range.block_max),
@@ -917,6 +962,7 @@ GLAY_Result glay__scroll_states(GLAY_Context * c, const GLAY_LayoutResult * res,
   w.a = c->a;
   w.env = env;
   if ((r = collect(&w, glay_layout_result_fragment(res), error)) == GLAY_OK && (r = keys(&w, &k, &nk, error)) == GLAY_OK &&
+      (w.keys = k, w.keys_n = nk, true) &&
       (r = target_groups(&w, k, nk, error)) == GLAY_OK && (r = marker_boxes(&w, k, nk, error)) == GLAY_OK &&
       (r = markers(&w, error)) == GLAY_OK && (r = buttons(&w, error)) == GLAY_OK &&
       (r = c->tree->scroll_states(c->tree->user, w.out, w.out_n, &restyled, error)) == GLAY_OK &&

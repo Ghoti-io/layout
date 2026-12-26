@@ -795,6 +795,73 @@ TEST(ScrollState, ATargetIsWhereItsTransformsPutIt) {
   EXPECT_EQ(marked("transform:translateY(60px)", 110), "2333");
 }
 
+// The scroll container's "current scroll target", which the caller sets when a marker is activated, chooses the active
+// marker whatever the scroll position: that target's, or else the last one before it in tree order.
+TEST(ScrollState, TheCurrentScrollTargetIsActive) {
+  struct Activated : ScrolledTo {
+    const void * target = nullptr;
+    static bool current(void * user, const void * container, int, const void ** target, int * pseudo, uint32_t *) {
+      const Activated * a = static_cast<Activated *>(static_cast<ScrolledTo *>(user));
+      if (container != a->node || !a->target) {
+        return false;
+      }
+      *target = a->target;
+      *pseudo = GLAY_PSEUDO_NONE;
+      return true;
+    }
+  } at;
+  at.source.current_target = &Activated::current;
+  Stated host;
+  Page p("<div class=s id=s><div class=i id=a></div><div class=i id=b></div><div id=t></div><div class=i id=c></div><div class=i id=d></div></div>"
+         "<div id=o></div>",
+      ".s{overflow:auto;width:100px;height:100px;scroll-marker-group:after} .i,#t{height:100px}"
+      " .i::scroll-marker{content:'m';z-index:1} .i::scroll-marker:target-current{z-index:2} .i::scroll-marker:target-after{z-index:3}",
+      false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  at.node = p.el("#s");
+  const auto states = [&]() {
+    lay(cx, &at);
+    return z(p, "#a", "::scroll-marker") + z(p, "#b", "::scroll-marker") + z(p, "#c", "::scroll-marker") + z(p, "#d", "::scroll-marker");
+  };
+  EXPECT_EQ(states(), "2333");
+  at.target = p.el("#c");
+  EXPECT_EQ(states(), "1123");
+  at.target = p.el("#t"); // no marker's: the one before it
+  EXPECT_EQ(states(), "1233");
+  at.target = p.el("#o"); // after them all
+  EXPECT_EQ(states(), "1112");
+  at.target = nullptr;
+  EXPECT_EQ(states(), "2333");
+}
+
+// Of columns, the current scroll target says which.
+TEST(ScrollState, TheCurrentScrollTargetMayBeAColumn) {
+  struct Activated : ScrolledTo {
+    static bool current(void * user, const void * container, int, const void ** target, int * pseudo, uint32_t * column) {
+      const Activated * a = static_cast<Activated *>(static_cast<ScrolledTo *>(user));
+      *target = container;
+      *pseudo = GLAY_PSEUDO_COLUMN;
+      *column = 1;
+      return container == a->node;
+    }
+  } at;
+  at.source.current_target = &Activated::current;
+  Stated host;
+  Page p("<div class=s id=s>a<br>a<br>b<br>b<br>c<br>c</div>",
+      "body{font:10px/10px Ahem} .s{overflow:hidden;width:100px;height:20px;columns:1;column-gap:0;column-fill:auto;"
+      "scroll-marker-group:after} .s::column::scroll-marker{content:'m';z-index:1} .s::column::scroll-marker:target-current{z-index:2}",
+      false, false, nullptr, &host.options);
+  host.page = &p;
+  Context cx(p);
+  at.node = p.el("#s");
+  GLAY_LayoutResult * r = nullptr;
+  lay(cx, &at, &r);
+  ASSERT_NE(r, nullptr);
+  EXPECT_EQ(column_states(r), "121");
+  glay_layout_result_unref(r);
+}
+
 // A column is brought into view as the `scroll-snap-align` of its `::column` has it (CSS Multi-column 2).
 TEST(ScrollState, AColumnIsAlignedAsItsPseudoElementSnaps) {
   std::string got[2];

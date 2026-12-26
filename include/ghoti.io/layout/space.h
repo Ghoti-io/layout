@@ -331,6 +331,15 @@ typedef struct GLAY_ViewSource {
       forgets the offsets of an element that stopped). NULL: false for every one. */
   bool (*anchor_scroll)(void * user, const void * element, int pseudo, const void * anchor, int anchor_pseudo,
       GLAY_Unit * x, GLAY_Unit * y);
+  /** The current scroll target of `scroll_container` (with `pseudo` as for `state`; CSS Overflow 5, "Scrolling overflow"):
+      what the last scrolling operation in it that had a target brought into view, as activating a scroll marker does. Into
+      `*target` (a ::GLAY_Node) and `*target_pseudo`: ::GLAY_PSEUDO_NONE for the element, ::GLAY_PSEUDO_DETAILS_CONTENT, or
+      ::GLAY_PSEUDO_COLUMN for column `*column`, from 0, of the multi-column container `*target`. False when there is none,
+      as after the user scrolled, or a script without a target: the active marker is then found from the scroll position.
+      The caller keeps it, since it does the scrolling; layout reads it to choose the active marker of each group that the
+      container scrolls. NULL: none for every one. */
+  bool (*current_target)(void * user, const void * scroll_container, int pseudo, const void ** target, int * target_pseudo,
+      uint32_t * column);
 } GLAY_ViewSource;
 
 /** @name Where the scrollbars go (::GLAY_Environment::scrollbar_placement)
