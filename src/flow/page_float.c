@@ -52,9 +52,21 @@ static bool at_foot(const GMARK_CSS_Value * v) {
   return word(v, "block-end", "bottom");
 }
 
-/* Whether `float-defer` counts from the last page, which is not known where it is asked. */
-static bool from_last(const GMARK_CSS_Value * v) {
-  return glay__is_keyword(v, "last") || ((v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER) && v->number < 0);
+/* The page `float-defer` of `style` puts a float off to whose anchor is on page `number`; 0: none, it is taken there. "A negative integer value" and "last"
+   count from the last page "at the time of assignment", which is taken as that of the pass before, so that the pages settle in passes: in the first
+   nothing is put off. "Zero is the same as none", and so is a page that is not there. */
+static uint32_t deferred_to(GLAY_Context * c, const GMARK_CSS_Computed_Style * style, uint32_t number) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.float_defer);
+  const bool counted = v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER;
+  double to = 0;
+  if (counted && v->number >= 1) {
+    to = number + v->number;
+  }
+  else if (glay__is_keyword(v, "last") || (counted && v->number <= -1)) {
+    c->page_total_read = true;
+    to = (double)c->page_total + (counted ? 1 + v->number : 0);
+  }
+  return to <= number ? 0 : to < (double)c->limits.max_pages ? (uint32_t)to : (uint32_t)c->limits.max_pages;
 }
 
 GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * built, GLAY_Error * error) {
@@ -74,9 +86,6 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   }
   if (!word(v, "block-start", "top") && !at_foot(v)) {
     return glay__gen_refuse(c, n, pseudo, "a page float that snaps", "7.Z4b", error);
-  }
-  if (from_last(gmark_css_computed_root(style, c->props.float_defer))) {
-    return glay__gen_refuse(c, n, pseudo, "float-defer counted from the last page", "7.Z4b", error);
   }
   *built = true;
   return GLAY_OK;
@@ -367,11 +376,10 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
       if (next == c->page_name_count) {
         break;
       }
-      const GMARK_CSS_Value * defer = gmark_css_computed_root(c->page_names[next].style, c->props.float_defer);
-      if ((defer->kind == GMARK_CSS_VAL_INTEGER || defer->kind == GMARK_CSS_VAL_NUMBER) && defer->number >= 1) {
-        const double to = number + defer->number;
+      const uint32_t to = deferred_to(c, c->page_names[next].style, number);
+      if (to) {
         c->page_names[next].taken = number;
-        r = leave(&w, next, to < (double)c->limits.max_pages ? (uint32_t)to : (uint32_t)c->limits.max_pages, true);
+        r = leave(&w, next, to, true);
       }
       else {
         r = take(&w, next, false, &placed);

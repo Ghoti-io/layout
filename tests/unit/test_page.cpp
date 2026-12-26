@@ -3474,6 +3474,10 @@ TEST(Page, FloatsAtTheTopAndFootOfAPage) {
            {"i{float-defer:1}p+p{break-before:page}", "<p id=a>X<i id=f></i></p><p id=b>X</p><p id=c>X</p>", "a 1:0,0+100x10 | b 2:0,20+100x10 | c 3:0,0+100x10 | f 2:0,0+40x20"},
            {"i{float-defer:2}p+p{break-before:page}", "<p id=a>X<i id=f></i></p><p id=b>X</p><p id=c>X</p>", "a 1:0,0+100x10 | b 2:0,0+100x10 | c 3:0,20+100x10 | f 3:0,0+40x20"},
            {"i{float-defer:5}", one, "a 1:0,20+100x10 | b 1:0,30+100x10 | f 1:0,0+40x20"},
+           // From the last page, which the pass before counted: "-1 is the last", -2 the one before it.
+           {"i{float-defer:last}p+p{break-before:page}", "<p id=a>X<i id=f></i></p><p id=b>X</p><p id=c>X</p>", "a 1:0,0+100x10 | b 2:0,0+100x10 | c 3:0,20+100x10 | f 3:0,0+40x20"},
+           {"i{float-defer:-2}p+p{break-before:page}", "<p id=a>X<i id=f></i></p><p id=b>X</p><p id=c>X</p>", "a 1:0,0+100x10 | b 2:0,20+100x10 | c 3:0,0+100x10 | f 2:0,0+40x20"},
+           {"i{float-defer:-5}p+p{break-before:page}", "<p id=a>X<i id=f></i></p><p id=b>X</p>", "a 1:0,20+100x10 | b 2:0,0+100x10 | f 1:0,0+40x20"},
            // The width of an automatic one is that of what is in it, as a float's is.
            {"i{width:auto;float:bottom}", "<p id=a>X<i id=f>XX XXX</i></p>", "a 1:0,0+100x10 | f 1:40,80+60x20"},
            // With no page for its reference it floats by its line, and "block-start behaves like inline-start".
@@ -3506,8 +3510,6 @@ TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   for (const Case & k : std::vector<Case>{
            {"i{float:left}", "a page float at an inline side"},
            {"i{float:snap-block}", "a page float that snaps"},
-           {"i{float-defer:last}", "float-defer counted from the last page"},
-           {"i{float-defer:-1}", "float-defer counted from the last page"},
            {"i{float-reference:inline}p::before{content:'';float-reference:page;float:top}", "a page float that is a pseudo-element"},
            {"i::after{content:'n';float-reference:page;float:top}", "a page float that is a pseudo-element"},
            {"b{float:footnote}", "a footnote in a page float"},

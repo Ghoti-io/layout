@@ -8602,11 +8602,12 @@ end. It takes its whole height and its `float-offset` from the page area, at the
 
 The floats of a page are taken one at a time, in document order, what the page before left first: the page is laid out, the first one with its anchor on it gets room,
 and the page is laid out again. One that has room stays, though that sends its anchor to the next page. One with no room beside what the page has goes to the next page,
-and a smaller one after it may not have to; `clear` closes the page to later ones of a direction; `float-defer` leaves one so many pages on, or to the last there is. A float
+and a smaller one after it may not have to; `clear` closes the page to later ones of a direction; `float-defer` leaves one so many pages on, or to the last there is.
+From the last page, it counts the pages of the pass before, so that such pages settle in passes. A float
 as high as the page or higher has a page without any of the document, and is not divided.
 
 The floats of one direction are one under the other in document order. Content does not go beside a float at the top or foot, however narrow it is. Refused: a page float
-at an inline side or one that snaps, `float-defer` counted from the last page, a page float on a pseudo-element, in a page float or a footnote, or in vertical text, a
+at an inline side or one that snaps, a page float on a pseudo-element, in a page float or a footnote, or in vertical text, a
 footnote in a page float, and a page float whose float reference is a column (in columns) or a region.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that

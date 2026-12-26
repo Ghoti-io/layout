@@ -51,7 +51,6 @@ display: grid-lanes (baseline alignment in a subgrid along column lanes)	7.L3
 display: grid-lanes (an item in several lanes of a broken container)	7.L6
 display: grid-lanes (gap decorations of a broken container)	7.L6
 display: run-in at the top of a named flow	7.Z2b
-float-defer counted from the last page	7.Z4b
 float: footnote in a document of vertical text, or with float-reference: column	7.Z5b
 flow-from on a fieldset	7.Z2b
 flow-from on a pseudo-element	7.Z2b
