@@ -310,7 +310,9 @@ static bool take_child(void * user, GLAY_Box * b) {
       c->tree->kind(c->tree->user, n) != GLAY_NODE_ELEMENT || c->tree->parent(c->tree->user, n) != k->parent ||
       glay__gen_map_get(&c->map, n) != b || glay__gen_seen_get(k->dirty, n) || glay__inline_part_flags(&c->inl, b) ||
       glay__box_top(b) || glay__box_split_in(b) || glay__box_legend(b) || glay__box_math(b) ||
-      (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER) || (style && glay__gen_group_wanted(c, style))) {
+      (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER) || (style && glay__gen_group_wanted(c, style)) ||
+      /* (Whether a run-in runs in is what follows it, which the walk asks as it meets the element.) */
+      (style && glay__gen_display_has(gmark_css_computed_root(style, c->props.display), "run-in"))) {
     return false;
   }
   GLAY_Box ** grown = (GLAY_Box **)room(c->a, c->aside, c->aside_count, &c->aside_cap, sizeof *c->aside);

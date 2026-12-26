@@ -890,6 +890,17 @@ TEST(Edits, ALetterInAListItemGeneratesTheItemAlone) {
   }
 }
 
+// A run-in that no block followed is inline, and runs into one put after it.
+TEST(Edits, AKeptRunInRunsIntoABlockPutAfterIt) {
+  Page p("<div id=p><span class=ri>X</span>X</div>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  Node * d = p.el("#p");
+  ASSERT_EQ(gmark_tree_remove(gmark_tree_node_last_child(d)), GMARK_TREE_OK);
+  insert(d, element(p, "div", "bl h"));
+  ASSERT_TRUE(equals_scratch(p, *inc, {d, GLAY_CHANGE_CHILDREN}));
+}
+
 // Ten thousand edits hold no more memory than ten: the boxes' places, the map's entries and the inline paragraphs of what
 // went are used again.
 TEST(Edits, ManyEditsHoldNoMore) {
