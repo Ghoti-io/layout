@@ -89,11 +89,21 @@ typedef struct GLAY_PageRecord {
   size_t floats_left_count;
 } GLAY_PageRecord;
 
+/** A `width`, `min-width` or `max-width` of a footnote area that is as wide as its content: what it is, and the length there is of it. */
+typedef struct GLAY_NotesSize {
+  GLAY_SizeValueKind kind; /**< GLAY_SV_AUTO too where nothing is given; */
+  GLAY_Unit length;        /**< of GLAY_SV_LENGTH and GLAY_SV_FIT_CONTENT_FN. */
+} GLAY_NotesSize;
+
 /** The sizes of a footnote area: its content box's width, and what its margins, borders and padding take of the height; and its `height`, `min-height` and `max-height`. */
 typedef struct GLAY_NotesArea {
   GLAY_Unit width, outside;
   GLAY_Unit height, least, most;
   bool given, has_most;
+  bool content_wide;           /**< One of its widths is of its content: `width` is then found from what is in it (page_notes.c), */
+  GLAY_Unit available;         /**< within this, */
+  GLAY_NotesSize across[3];    /**< and `width`, `min-width` and `max-width` (with `content_wide`). */
+  bool top;                    /**< It is at the top of the page area. */
 } GLAY_NotesArea;
 
 /** How far a page's contents go past its area along the pages (page_reach.c). */
@@ -107,6 +117,9 @@ typedef struct GLAY_PageMargins {
   GLAY_LayoutResult ** noted;    /**< What is in the footnote area, and how far down in its content box. */
   GLAY_Unit * noted_at;
   size_t noted_count;
+  GLAY_Unit notes_width;         /**< The box's width, where that is of its content; */
+  GLAY_Unit notes_above;         /**< what the area takes of the top of the page area, 0 where it is at the foot; */
+  bool notes_content_wide, notes_at_top;
   GLAY_Unit notes_height;        /**< That box's height. */
   GLAY_Unit notes_top;           /**< Where the area's margin box begins, from the top of the page area (glay__page_notes_place()). */
   struct GLAY_FloatLaid * floats; /**< The page floats of the page, as laid out; */

@@ -591,7 +591,7 @@ not the step. A bare `7` in the rules is refused by the generator:
 | 7.R1 | `continue: discard` |
 | 7.Z1, 7.Z2 | overflow fragments and `::nth-fragment()`; regions |
 | 7.Z3, 7.Z4, 7.Z5 | `wrap-flow` and `wrap-through`; page floats; footnotes |
-| 7.Z5b | footnotes at the foot of a column, or in vertical text; a footnote area elsewhere than at the foot of the page |
+| 7.Z5b | footnotes at the foot of a column, or in vertical text; a footnote area of vertical text, positioned or at a side |
 | 7.Z6, 7.Z7, 7.Z8 | `block-step-*` and `line-height-step`; line grids; `shape-inside` and `border-boundary` |
 | 7.PT1 to 7.PT4 | layout-paint's part: floats; tables; fragments; pages |
 | 7.F8, 7.T9, 7.B8, 7.M5 | the conformance suites' failures, each fixed or ruled on |
@@ -8591,7 +8591,8 @@ The `footnote` counter is made on the root element and incremented by each footn
 sets it has the first footnote called on it, or on a later page, begin from there. Which page that is on is known after the last page, so the numbers settle as cross-references do.
 `footnote-display: compact` puts footnotes on one line where two neighbors of inline content alone fit on it together.
 
-A page with footnotes is always laid out again. An area that is itself floated or positioned elsewhere, or of vertical text, footnotes in a document of vertical text, and
+A page with footnotes is always laid out again. An area whose `float` is `top` or `block-start` is at the top of the page area, and the document is under it, with the same room. An area whose `width`, `min-width` or
+`max-width` is `min-content`, `max-content` or `fit-content` is as wide as that says of the footnotes in it, placed by its margins. An area that is positioned or floated to a side, or of vertical text, footnotes in a document of vertical text, and
 footnotes at the foot of a column are refused.
 
 **Page floats** (`page_float.c`; CSS Page Floats 3). No browser has them. Where the float reference of a box is a line, as it is by default, and wherever there is

@@ -2739,6 +2739,36 @@ TEST(Page, FootnotesAreAtTheFootOfThePageOfTheirCalls) {
   }
 }
 
+// The area at the other edge of the page (`float: top`), and as wide as what is in it, which its margins place.
+TEST(Page, FootnoteAreaMayBeAtTheTopAndAsWideAsItsNotes) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const one = "<p id=a>X<i id=f>n</i></p>";
+  const char * const two = "<p id=a>X<i id=f>n</i></p><p id=b>X<i id=g>oo oo</i></p>";
+  for (const Case & k : std::vector<Case>{
+           {"@page{@footnote{float:top}}", one, "a 1:0,10+100x10 | f 1:0,0+100x10"},
+           {"@page{@footnote{float:block-start;margin-bottom:5px}}", one, "a 1:0,15+100x10 | f 1:0,0+100x10"},
+           {"@page{margin:10px;@footnote{float:top;margin-top:3px}}", one, "a 1:10,23+80x10 | f 1:10,13+80x10"},
+           {"@page{@footnote{width:max-content}}", one, "a 1:0,0+100x10 | f 1:0,90+40x10"},
+           {"@page{@footnote{width:max-content;margin-left:auto;margin-right:auto}}", one, "a 1:0,0+100x10 | f 1:30,90+40x10"},
+           {"@page{@footnote{width:fit-content;margin-left:auto}}", two, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:20,80+80x10 | g 1:20,90+80x10"},
+           {"@page{@footnote{width:min-content}}", two, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:0,50+20x20 | g 1:0,70+20x30"},
+           {"@page{@footnote{width:max-content;max-width:30px}}", one, "a 1:0,0+100x10 | f 1:0,80+30x20"},
+           {"@page{@footnote{max-width:max-content;min-width:60px}}", one, "a 1:0,0+100x10 | f 1:0,90+60x10"},
+           // With a float at the top of the page too: the area is at its edge, and the float under it.
+           {"@page{@footnote{float:top}}b{float:top;float-reference:page;display:block}", "<b>f</b><p id=a>X<i id=f>n</i></p>", "a 1:0,20+100x10 | f 1:0,0+100x10"},
+       }) {
+    Page p(k.body, std::string(kNotes) + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet;
+  }
+}
+
 // "footnote-display": one under the other, one after the other, or so where two have room on a line.
 TEST(Page, FootnotesMayShareALine) {
   struct Case {
@@ -3010,8 +3040,7 @@ TEST(Page, FootnotesOfManyLines) {
 }
 
 TEST(Page, FootnotesThatAreRefused) {
-  for (const char * sheet : {"html{writing-mode:vertical-rl}", "i{float-reference:column}", "@page{@footnote{float:top}}", "@page{@footnote{position:absolute}}", "@page{@footnote{writing-mode:vertical-rl}}",
-           "@page{@footnote{width:min-content}}"}) {
+  for (const char * sheet : {"html{writing-mode:vertical-rl}", "i{float-reference:column}", "@page{@footnote{float:left}}", "@page{@footnote{position:absolute}}", "@page{@footnote{writing-mode:vertical-rl}}"}) {
     Page p("<p>X<i>a</i></p>", std::string(kNotes) + sheet, false, true);
     Context cx(p);
     Printed all = print(cx.c);

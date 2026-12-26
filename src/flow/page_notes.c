@@ -285,8 +285,8 @@ static GLAY_Result group_boxes(Notes * w, const size_t * names, const GLAY_Runni
   return GLAY_OK;
 }
 
-/* The max-content size of `box`, a block, between the outsides of its margins. */
-static GLAY_Result widest(Notes * w, const GLAY_Box * box, double * out) {
+/* The max-content size of `box`, a block, between the outsides of its margins; and with `least` its min-content size. */
+static GLAY_Result widest(Notes * w, const GLAY_Box * box, double * out, double * least) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(box);
   GLAY_ConstraintSpace space;
   GLAY_MeasureResult * m = NULL;
@@ -297,11 +297,14 @@ static GLAY_Result widest(Notes * w, const GLAY_Box * box, double * out) {
   space.flow = gmark_css_computed_flow(style);
   space.environment = w->env;
   space.percent_inline.kind = GLAY_SIZE_DEFINITE;
-  space.percent_inline.value = w->room.width;
+  space.percent_inline.value = w->room.available;
   if ((glay_box_anonymous(box) ||
-          (r = glay__read_margins(&w->c->props, style, &space.flow, w->room.width, &side[0], &side[1], &side[2], &side[3], w->clamped, w->error)) == GLAY_OK) &&
+          (r = glay__read_margins(&w->c->props, style, &space.flow, w->room.available, &side[0], &side[1], &side[2], &side[3], w->clamped, w->error)) == GLAY_OK) &&
       (r = glay_measure(box, &space, &w->c->limits, w->c->a, &m, w->error)) == GLAY_OK) {
     *out = glay_unit_to_px(glay_measure_result_max_content(m)) + glay_unit_to_px(side[0].value) + glay_unit_to_px(side[1].value);
+    if (least) {
+      *least = glay_unit_to_px(glay_measure_result_min_content(m)) + glay_unit_to_px(side[0].value) + glay_unit_to_px(side[1].value);
+    }
   }
   glay_measure_result_unref(m);
   return r;
@@ -323,7 +326,7 @@ static GLAY_Result compact(Notes * w, const size_t * names, GLAY_RunningIn * lis
   for (size_t i = 0; r == GLAY_OK && i < count; i++) {
     const GLAY_Box * box = g->tops[i];
     double now = -1;
-    if (box && (list[i].note == GLAY_NOTE_INLINE || (may[i] && glay__inline_owner(&c->inl, box))) && (r = widest(w, box, &now)) != GLAY_OK) {
+    if (box && (list[i].note == GLAY_NOTE_INLINE || (may[i] && glay__inline_owner(&c->inl, box))) && (r = widest(w, box, &now, NULL)) != GLAY_OK) {
       break;
     }
     if (now >= 0 && before >= 0 && space < 0) {
@@ -332,12 +335,12 @@ static GLAY_Result compact(Notes * w, const size_t * names, GLAY_RunningIn * lis
       GLAY_NoteGroup * pair = NULL;
       double both = 0;
       if ((r = group_boxes(w, &names[i - 1], two, 2, &pair)) == GLAY_OK) {
-        r = widest(w, glay_box_tree_root(pair->tree), &both);
+        r = widest(w, glay_box_tree_root(pair->tree), &both, NULL);
       }
       group_unref(c, pair);
       space = both > now + before ? both - now - before : 0;
     }
-    if (r == GLAY_OK && now >= 0 && before >= 0 && before + space + now <= glay_unit_to_px(w->room.width)) {
+    if (r == GLAY_OK && now >= 0 && before >= 0 && before + space + now <= glay_unit_to_px(w->room.available)) {
       list[i].note = list[i - 1].note = GLAY_NOTE_INLINE;
     }
     before = now;
@@ -398,12 +401,14 @@ static GLAY_Result area_make(Notes * w) {
   }
   flow = gmark_css_computed_flow(style);
   floats = gmark_css_computed_root(style, c->inl.p.float_);
-  /* (`float: bottom` is what the text's own example says of it, and where it is.) */
+  /* (`float: bottom` is what the text's own example says of it, and where it is without one; `top` is the other edge of the page area.) */
   if (gmark_css_flow_axis(&flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
     r = glay__gen_refuse(c, root, GLAY_PSEUDO_PAGE_FOOTNOTES, "a footnote area of vertical text", "7.Z5b", w->error);
   }
-  else if ((!glay__is_keyword(floats, "none") && !glay__is_keyword(floats, "bottom")) || glay__position(&c->props, style) != GLAY_POSITION_STATIC) {
-    r = glay__gen_refuse(c, root, GLAY_PSEUDO_PAGE_FOOTNOTES, "a footnote area that is floated or positioned elsewhere", "7.Z5b", w->error);
+  else if ((!glay__is_keyword(floats, "none") && !glay__is_keyword(floats, "bottom") && !glay__is_keyword(floats, "block-end") && !glay__is_keyword(floats, "top") &&
+               !glay__is_keyword(floats, "block-start")) ||
+           glay__position(&c->props, style) != GLAY_POSITION_STATIC) {
+    r = glay__gen_refuse(c, root, GLAY_PSEUDO_PAGE_FOOTNOTES, "a footnote area that is positioned, or floated to a side", "7.Z5b", w->error);
   }
   if (r != GLAY_OK || (r = glay_box_tree_create(c->a, &c->limits, &w->margins->now.notes, w->error)) != GLAY_OK) {
     gmark_css_computed_free(style);
@@ -514,10 +519,46 @@ static double content_end(const GLAY_Fragment * f, double y) {
   return end;
 }
 
+/* "a block-level box in the page area": the width of an area whose `width`, `min-width` or `max-width` is of its content, with the first `count` of
+   `parts` in it (CSS Sizing 3: `fit-content` is the max-content size, no more than the room there is and no less than the min-content size). */
+static GLAY_Result width_for(Notes * w, const Part * parts, size_t count) {
+  double most = 0, least = 0;
+  GLAY_Unit of[3], width;
+  for (size_t i = 0; i < count; i++) {
+    double a = 0, b = 0;
+    const GLAY_Result r = widest(w, glay_box_tree_root(parts[i].group->tree), &a, &b);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    most = gmath_fmax(most, a);
+    least = gmath_fmax(least, b);
+  }
+  for (int i = 0; i < 3; i++) {
+    const GLAY_NotesSize * s = &w->room.across[i];
+    double v = s->kind == GLAY_SV_MIN_CONTENT ? least : most;
+    if (s->kind == GLAY_SV_FIT_CONTENT || s->kind == GLAY_SV_FIT_CONTENT_FN) {
+      v = gmath_fmin(most, gmath_fmax(least, glay_unit_to_px(s->kind == GLAY_SV_FIT_CONTENT ? w->room.available : s->length)));
+    }
+    of[i] = s->length;
+    if (s->kind != GLAY_SV_LENGTH && glay__size_is_intrinsic(s->kind)) {
+      (void)glay_unit_from_px(v, &of[i], w->clamped);
+    }
+  }
+  width = w->room.across[0].kind == GLAY_SV_AUTO ? w->room.available : of[0];
+  if (w->room.across[2].kind != GLAY_SV_AUTO && w->room.across[2].kind != GLAY_SV_NONE) {
+    width = glay_unit_min_of(width, of[2]);
+  }
+  if (w->room.across[1].kind != GLAY_SV_AUTO) {
+    width = glay_unit_max_of(width, of[1]);
+  }
+  w->room.width = width;
+  return GLAY_OK;
+}
+
 /* Lay what the page before left, and `group` (NULL: nothing), out in the area where the area has `outer` of the page's height, which it may have all of (`lifted`): "The
    'max-height' property on the footnote area limits the size of this area, unless the page contains only footnotes". There something is always taken, and else
    what has no room for its first line waits. */
-static GLAY_Result fill(Notes * w, GLAY_NoteGroup * group, GLAY_Unit outer, bool lifted, Filled * out) {
+static GLAY_Result fill_parts(Notes * w, GLAY_NoteGroup * group, size_t wide, GLAY_Unit outer, bool lifted, Filled * out) {
   const GLAY_Unit zero = glay_unit_zero(), least = glay__least_progress(w->env);
   GLAY_Unit room = glay_unit_sub(outer, w->room.outside, w->clamped);
   GLAY_Result r = GLAY_OK;
@@ -537,6 +578,9 @@ static GLAY_Result fill(Notes * w, GLAY_NoteGroup * group, GLAY_Unit outer, bool
     out->parts[i].group = i < w->left_count ? w->left[i].group : group;
     out->parts[i].from = i < w->left_count ? w->left[i].from : NULL;
     out->count++;
+  }
+  if (w->room.content_wide) {
+    r = width_for(w, out->parts, wide < out->count ? wide : out->count);
   }
   for (size_t i = 0; r == GLAY_OK && i < out->count && out->whole; i++) {
     Part * p = &out->parts[i];
@@ -586,6 +630,26 @@ static GLAY_Result fill(Notes * w, GLAY_NoteGroup * group, GLAY_Unit outer, bool
     filled_free(w, out);
   }
   return r;
+}
+
+/* fill_parts(), the width being of what is in the area: of fewer parts than there are where the last of them wait for a later page. */
+static GLAY_Result fill(Notes * w, GLAY_NoteGroup * group, GLAY_Unit outer, bool lifted, Filled * out) {
+  size_t wide = SIZE_MAX;
+  for (;;) {
+    size_t laid = 0;
+    const GLAY_Result r = fill_parts(w, group, wide, outer, lifted, out);
+    if (r != GLAY_OK || !w->room.content_wide) {
+      return r;
+    }
+    for (size_t i = 0; i < out->count; i++) {
+      laid += out->parts[i].laid != NULL;
+    }
+    if (!laid || laid >= (wide < out->count ? wide : out->count)) {
+      return r;
+    }
+    wide = laid;
+    filled_free(w, out);
+  }
 }
 
 /* ---- where the calls are ---- */
@@ -1024,6 +1088,10 @@ GLAY_Result glay__page_notes_settle(GLAY_Context * c, const GLAY_Environment * e
       goto done;
     }
     margins->notes_height = f.used;
+    margins->notes_width = w.room.width;
+    margins->notes_content_wide = w.room.content_wide;
+    margins->notes_at_top = w.room.top;
+    margins->notes_above = w.room.top && f.count && glay_unit_cmp(f.outer, glay_unit_zero()) > 0 ? f.outer : glay_unit_zero();
     for (size_t i = 0; r == GLAY_OK && i < f.count; i++) {
       Part * p = &f.parts[i];
       const GLAY_BreakToken * token = p->laid ? glay_fragment_break_token(glay_layout_result_fragment(p->laid)) : p->from;

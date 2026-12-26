@@ -451,7 +451,7 @@ GLAY_Result glay__page_floats_place(GLAY_PageMargins * margins, const GLAY_Logic
   for (size_t i = 0; r == GLAY_OK && i < margins->float_count; i++) {
     const GLAY_FloatLaid * f = &margins->floats[i];
     GLAY_LogicalOffset at = area->offset;
-    at.block_offset = glay_unit_add(at.block_offset, f->foot ? glay_unit_add(foot, f->at, clamped) : f->at, clamped);
+    at.block_offset = glay_unit_add(at.block_offset, f->foot ? glay_unit_add(foot, f->at, clamped) : glay_unit_add(margins->notes_above, f->at, clamped), clamped);
     r = glay_fragment_builder_add_child(page, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(f->laid)), at, error);
   }
   return r;

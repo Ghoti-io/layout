@@ -738,8 +738,8 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   if ((r = glay_fragment_builder_create(c->a, box, &kFlow, &b, error)) == GLAY_OK && (r = glay_fragment_builder_set_size(b, all.size, error)) == GLAY_OK &&
       (r = glay_fragment_builder_set_overflow(b, all, error)) == GLAY_OK && res) {
     GLAY_Fragment * on = (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(res));
-    GLAY_LogicalOffset below = area; /* (under the floats at the top) */
-    below.block_offset = glay_unit_add(below.block_offset, margins.floats_top, &clamped);
+    GLAY_LogicalOffset below = area; /* (under the footnote area and the floats at the top) */
+    below.block_offset = glay_unit_add(below.block_offset, glay_unit_add(margins.notes_above, margins.floats_top, &clamped), &clamped);
     p->next = p->context.blank ? NULL : glay_break_token_ref((GLAY_BreakToken *)glay__mutable(glay_fragment_break_token(on)));
     r = glay_fragment_builder_add_child(b, on, below, error);
   }
