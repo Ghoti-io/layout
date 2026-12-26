@@ -111,9 +111,10 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
       pseudo != GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
     return glay__gen_refuse(c, n, pseudo, "a page float that is a pseudo-element", "7.Z4b", error);
   }
-  /* An element in a page float or a footnote is noted with that (page_strings.c); a pseudo-element is not. */
-  if (c->running_node && c->running_note != GLAY_NOTE_NONE && pseudo != GLAY_PSEUDO_NONE && (n != c->running_node || pseudo != c->running_pseudo)) {
-    return glay__gen_refuse(c, n, pseudo, "a page float that is a pseudo-element in a page float or a footnote", "7.Z4b", error);
+  /* An element, a ::before or an ::after in a page float or a footnote is noted with that (page_strings.c); a ::first-letter is not. */
+  if (c->running_node && c->running_note != GLAY_NOTE_NONE && pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER &&
+      (n != c->running_node || pseudo != c->running_pseudo)) {
+    return glay__gen_refuse(c, n, pseudo, "a page float that is a ::first-letter in a page float or a footnote", "7.Z4b", error);
   }
   if (!word(v, "block-start", "top") && !word(v, "block-end", "bottom") && !word(v, "left", "right") && !word(v, "inline-start", "inline-end")) {
     return glay__gen_refuse(c, n, pseudo, "a page float that snaps", "7.Z4b", error);

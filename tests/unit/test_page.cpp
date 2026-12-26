@@ -3797,6 +3797,11 @@ TEST(Page, PageFloatsNest) {
                "a 1:0,0+100x10 | c 2:0,20+100x10 | f 2:0,0+40x20 | g 2:90,90+10x10"},
            {"i{height:90px}b{float-reference:page;float:top;height:20px;width:40px;display:block}", nest, "a 1:0,90+100x10 | f 1:0,0+40x90 | g 2:0,0+40x20"},
            {"b{float:footnote;display:block}b::footnote-marker{content:none}", "<p id=a>X<i id=f>Y<b id=g>n</b></i></p>", "a 1:0,20+100x10 | f 1:0,0+40x20 | g 1:0,90+100x10"},
+           // A ::before or an ::after in one, or in a footnote, is taken as an element there is.
+           {"#f::after{content:'n';float-reference:page;float:top;width:40px;height:10px}b{display:none}", nest, "a 1:0,30+100x10 | f 1:0,0+40x20"},
+           // (It takes its 65px at the foot: there is no room for a second paragraph beside it.)
+           {"b{display:block}b::before{content:'n';float-reference:page;float:bottom;width:40px;height:65px}", "<p id=a>X<i id=f>Y<b id=g>Z</b></i></p><p id=c>X</p>",
+               "a 1:0,20+100x10 | c 2:0,0+100x10 | f 1:0,0+40x20 | g 1:0,10+40x10"},
            {"b{float:footnote;display:block}b::footnote-marker{content:none}i{height:10px}", "<p id=a>X<b>n<i id=f></i></b></p>", "a 1:0,10+100x10 | f 1:0,0+40x10"},
        }) {
     Page p(k.body, std::string(kFloats) + k.sheet, false, true);
@@ -3843,7 +3848,7 @@ TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   };
   for (const Case & k : std::vector<Case>{
            {"i{float:snap-block}", "a page float that snaps"},
-           {"i::after{content:'n';float-reference:page;float:top}", "a page float that is a pseudo-element in a page float or a footnote"},
+           {"i b::first-letter{float-reference:page;float:top}b{display:block}", "a page float that is a ::first-letter in a page float or a footnote"},
            {"div{columns:2}i{float-reference:column}", "a page float with float-reference: column in columns"},
        }) {
     Page p("<div><p>X<i>m<b>n</b></i></p></div>", std::string(kFloats) + k.sheet, false, true);

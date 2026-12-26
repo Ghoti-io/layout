@@ -8635,8 +8635,8 @@ inline ones its top and foot, and `top`, `bottom`, `left` and `right` whichever 
 floats at the sides. Footnotes in vertical text are still refused.
 
 **Nesting.** An element that is a page float in another, or in a footnote, has its anchor in that one's content, so it is on the page that shows the outer one (the
-page of a footnote's call), and is taken after it as any float is. A footnote in a page float is in that page's footnote area. A page float that is a
-pseudo-element in a page float or a footnote is refused.
+page of a footnote's call), and is taken after it as any float is. So is a `::before` or an `::after` of an element in one. A footnote in a page float is in that
+page's footnote area. A `::first-letter` page float in a page float or a footnote is refused: the letter is found only when the outer box is made.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
 page, and up to three of the page box: its background, first of all and over the whole page and its bleed area; its borders, over the canvas,

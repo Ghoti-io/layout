@@ -12,9 +12,9 @@ a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1c
 a page float that is a pseudo-element	7.Z4b
-a page float that is a pseudo-element in a page float or a footnote	7.Z4b
 a page float that snaps	7.Z4b
 a page float with float-reference: column in columns	7.Z4b
+a page float that is a ::first-letter in a page float or a footnote	7.Z4b
 a page float with float-reference: region	7.Z4b
 a position option of a fragment box that its contents inherit from	7.Z1c
 a positioned box in a table row that breaks	7.B4e
