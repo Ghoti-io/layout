@@ -181,6 +181,18 @@ static GLAY_Result made_of(GLAY_Context * c, GLAY_Node n, const GLAY_Box * box, 
       made, error);
 }
 
+/* Whether `box`, a list item's, has no marker box but an outside one, which stays as it is while its content is made
+   again: an inside one is in the inline content, in an anonymous box of it where there are blocks too. */
+static bool marker_stays(const GLAY_Context * c, const GLAY_Box * box) {
+  for (const GLAY_Box * b = box; b; b = glay__gen_next_in(b, box)) {
+    if (b != box && glay_box_node(b) == glay_box_node(box) && glay__pseudo_marker(glay_box_pseudo(b)) &&
+        (glay_box_parent(b) != box || glay_box_mode(b) != &c->marker_mode)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /* The box of element `n` where its content can be generated again alone: a block container in flow or out of it whose
    children are a block container's, with nothing above it that its content reads. NULL in `*box` where not. */
 static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLAY_Error * error) {
@@ -210,7 +222,7 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
     return r;
   }
   if (made.makes_box && made.mode == glay_box_mode(b) && !made.columns && !made.flex && made.part == glay__box_table(b)->part && !made.math && !made.math_table &&
-      !made.math_cell && !made.replaced && !made.fieldset && !made.legend && !made.top && !made.list_item &&
+      !made.math_cell && !made.replaced && !made.fieldset && !made.legend && !made.top && (!made.list_item || marker_stays(c, b)) &&
       !made.skips && !made.style_contain && made.html.align_descendants == GLAY_HTML_ALIGN_NONE && !made.html.applicable_align && !(glay__gen_scrolls_here(c, n, made.style) && glay__gen_group_wanted(c, made.style))) {
     *box = b;
   }
@@ -322,6 +334,15 @@ static void keep_children(Keeping * k, GLAY_Box * box) {
   }
 }
 
+static bool take_marker(void * user, GLAY_Box * b) {
+  GLAY_Box ** marker = (GLAY_Box **)user;
+  if (*marker || !glay__pseudo_marker(glay_box_pseudo(b))) {
+    return false;
+  }
+  *marker = b;
+  return true;
+}
+
 /* The nodes an edit was reported in or on, with all above them. */
 static bool dirty_nodes(GLAY_Context * c, Seen * dirty) {
   for (size_t i = 0; i < c->edited_count + c->restyled_were; i++) {
@@ -384,8 +405,16 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping boxes", NULL);
     }
     const bool apart = glay__box_apart(box), quiet = glay__box_quiet(box);
+    /* A list item's marker is what it was: the content does nothing to the counters it was made from. */
+    GLAY_Box * marker = NULL;
+    if (made.list_item) {
+      glay__box_detach_children(box, take_marker, &marker);
+    }
     drop_content(c, box);
     glay__box_set_mode(box, made.mode);
+    if (marker) {
+      glay__box_attach(box, marker);
+    }
     /* The content is walked with counters of its own: the record of the whole generation stays as it is. */
     GLAY_Counters * const record = c->counters;
     uint64_t was = 0, now = 0;
@@ -395,6 +424,7 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
       gmark_css_computed_free(made.style);
       return r;
     }
+    made.list_item = false; /* (its counter and its marker are not made a second time) */
     c->counters = c->list_counters;
     glay__counters_reset(c->counters, c->tree, &c->langs);
     if (!apart) {

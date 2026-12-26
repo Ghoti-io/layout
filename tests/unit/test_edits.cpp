@@ -856,6 +856,40 @@ TEST(Edits, FloatsPositionedAndInlineBoxesAreKept) {
   }
 }
 
+// A letter in a list item generates that item alone: its marker stays, and the items beside it. One whose marker is in its
+// text, or whose content reads its number, goes further up.
+TEST(Edits, ALetterInAListItemGeneratesTheItemAlone) {
+  uint64_t boxes[2];
+  for (int size = 0; size < 2; size++) {
+    std::string body = "<ol>";
+    for (int i = 0; i < (size ? 40 : 4); i++) {
+      body += i == 2 ? "<li id=q>X</li>" : "<li>X</li>";
+    }
+    Page p(body + "</ol>", kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+    Node * first = gmark_tree_node_first_child(p.el("#q"));
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    ASSERT_EQ(gmark_tree_node_set_data(first, "XX", 2), GMARK_TREE_OK);
+    ASSERT_TRUE(equals_scratch(p, *inc, {first, GLAY_CHANGE_TEXT}));
+    const GLAY_ContextStats is = glay_context_stats(inc->c);
+    EXPECT_EQ(is.box_builds, was.box_builds);
+    EXPECT_EQ(is.list_builds, was.list_builds + 1);
+    boxes[size] = is.boxes - was.boxes;
+  }
+  EXPECT_EQ(boxes[0], boxes[1]);
+  const char * const climbs[] = {"<ol><li id=q class=is>X</li><li>X</li></ol>", "<ol><li id=q><span class=ci></span><span class=cn>X</span></li></ol>",
+      "<ol><li id=q><div>X</div>X</li></ol>"};
+  for (const char * body : climbs) {
+    Page p(body, kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+    Node * q = p.el("#q");
+    insert(q, text_node(p, "XXX"));
+    ASSERT_TRUE(equals_scratch(p, *inc, {q, GLAY_CHANGE_CHILDREN})) << body;
+  }
+}
+
 // Ten thousand edits hold no more memory than ten: the boxes' places, the map's entries and the inline paragraphs of what
 // went are used again.
 TEST(Edits, ManyEditsHoldNoMore) {

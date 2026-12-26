@@ -4000,9 +4000,17 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
     return GLAY_OK;
   }
   /* The default summary's and the ::details-content's ::marker are pseudo-elements of their own (glay__gen_pseudo_of()). */
-  if (f->list_item && glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER) != GLAY_PSEUDO_NONE &&
-      (r = glay__gen_marker(c, count - 1, NULL, glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER), f->style, error)) != GLAY_OK) {
-    return r;
+  if (f->list_item && glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER) != GLAY_PSEUDO_NONE) {
+    GLAY_CounterStand before, after;
+    glay__counters_stand(c->counters, &before);
+    if ((r = glay__gen_marker(c, count - 1, NULL, glay__gen_pseudo_of(f->pseudo, GLAY_PSEUDO_MARKER), f->style, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__counters_stand(c->counters, &after);
+    if (after.quotes == before.quotes) {
+      /* The marker reads its number, and is no part of the content, which is what frame_alone() asks of. */
+      c->frames[count - 1].inside.touches += after.touches - before.touches;
+    }
   }
   f = &c->frames[count - 1];
   if (c->runin_count && f->node == c->runin_target && f->pseudo == c->runin_target_pseudo && f->kind == FRAME_BLOCK &&

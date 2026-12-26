@@ -6082,7 +6082,9 @@ it does not where it touches none, or where no counter was in scope as it began
 and it has no quotes, so that all it reads and changes is made in it. The box
 walked from is the nearest of which that holds, both before and after; its
 content is counted with counters of its own, and the record of the whole walk
-stays.
+stays. A list item with an outside marker may be walked from: its marker box
+stays as it is, being made from counters its content does nothing to, and what
+the marker reads is not counted as the content's.
 
 All boxes are made, as without the promise, where the document holds anything
 else that reaches from one element's content to another's: a layout in pages, a
