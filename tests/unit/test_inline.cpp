@@ -1893,6 +1893,16 @@ TEST(Inline, AnInlineBoxWithNoContentStaysBeforeAWrap) {
   }
 }
 
+// A box that begins with a space that collapses into one before it begins before the break that space allows (CSS Text 4,
+// 4.3.1: it "retains its soft wrap opportunity"; Firefox does, Chromium begins it on the next line).
+TEST(Inline, ABoxThatBeginsWithACollapsedSpaceBeginsBeforeTheBreak) {
+  Page p("<div>XX <span id=s> Y</span>YY</div>", std::string(kBase) + "div{width:60px}");
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#s")), R(0, 0, 40, 40));
+}
+
 // A box holding only white space that collapses away is as one with no content: it stays with the text before a wrap,
 // after "XX" at 40px with its own edges (both pinned browsers), where the space it held counted as its text before.
 TEST(Inline, AnInlineBoxOfCollapsedWhiteSpaceStaysBeforeAWrap) {
@@ -1905,7 +1915,6 @@ TEST(Inline, AnInlineBoxOfCollapsedWhiteSpaceStaysBeforeAWrap) {
       {"<div>XX <span id=s class=e> <i></i> </span>YYY</div>", "", 40, 0, 8},
       {"<div>XX <span id=s> </span>YYY</div>", "div::first-line{color:red}", 40, 0, 0},
       {"<div>XX<br><span id=s> </span>YYY</div>", "", 0, 20, 0},
-      {"<div>XX <span id=s> Y</span>YY</div>", "", 0, 20, 20},
   };
   for (const Case & k : cases) {
     Page p(k.body, std::string(kBase) + "div{width:60px} .e{border-left:3px solid;border-right:5px solid}" + k.sheet);
