@@ -72,10 +72,10 @@ static uint32_t deferred_to(GLAY_Context * c, const GMARK_CSS_Computed_Style * s
 GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * built, GLAY_Error * error) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
   *built = false;
-  if (pseudo != GLAY_PSEUDO_NONE) {
+  if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER) {
     return glay__gen_refuse(c, n, pseudo, "a page float that is a pseudo-element", "7.Z4b", error);
   }
-  if (c->running_node && c->running_note != GLAY_NOTE_NONE && n != c->running_node) {
+  if (c->running_node && c->running_note != GLAY_NOTE_NONE && (n != c->running_node || pseudo != c->running_pseudo)) {
     return glay__gen_refuse(c, n, pseudo, "a page float in a page float or a footnote", "7.Z4b", error);
   }
   if (gmark_css_flow_axis(&c->icb_flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
@@ -190,7 +190,7 @@ static GLAY_Result float_boxes(Floats * w, size_t name, GLAY_BoxTree ** out) {
   const uint32_t number = c->paging->in->number;
   const size_t refused = c->refusal_count;
   GMARK_CSS_Computed_Style * style = (GMARK_CSS_Computed_Style *)glay__mutable(w->page);
-  const GLAY_RunningIn one = {c->page_names[name].node, GLAY_NOTE_FLOAT, GLAY_PSEUDO_NONE};
+  const GLAY_RunningIn one = {c->page_names[name].node, GLAY_NOTE_FLOAT, c->page_names[name].pseudo};
   GLAY_PageCounters after = {0};
   Making m = {w, name, {0}, {0}};
   GLAY_BoxTree * tree = NULL;

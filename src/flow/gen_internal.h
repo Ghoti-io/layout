@@ -1062,6 +1062,8 @@ GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t dep
 void glay__page_names_free(GLAY_Context * c);
 /** Page float `n` is met as glay__page_names_meet() has it: it is noted, and what it does to the counters is done. */
 GLAY_Result glay__page_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error);
+/** As that, of a ::before or an ::after, whose element is `n` and whose element's style is `of`. */
+GLAY_Result glay__page_pseudo_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, GLAY_Error * error);
 /** Whether a page float of the style `style`, on element `n` or its pseudo-element, is built (`*built`); what is not is refused by name (page_float.c). */
 GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * built, GLAY_Error * error);
 /** Whether `n` is in a multi-column container (page_float.c); a style that cannot be had is none. */

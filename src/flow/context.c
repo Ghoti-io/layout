@@ -2298,7 +2298,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
           }
         }
       }
-      else if (on_page && !(n == c->running_node && pseudo == GLAY_PSEUDO_NONE && c->running_note == GLAY_NOTE_FLOAT)) {
+      else if (on_page && !(n == c->running_node && pseudo == c->running_pseudo && c->running_note == GLAY_NOTE_FLOAT)) {
         bool built = false;
         r = glay__page_float_check(c, n, pseudo, style, &built, error);
         if (built) {
@@ -3623,6 +3623,9 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   }
   if (made.running) {
     return c->running_node ? GLAY_OK : glay__page_pseudo_meet(c, count, origin, pseudo, origin_style, error);
+  }
+  if (made.floated) {
+    return c->running_node ? GLAY_OK : glay__page_pseudo_float_meet(c, count, origin, pseudo, origin_style, error);
   }
   /* Its text is kept where glay__page_text() would not find it in the box of its element. */
   say = (c->paging || c->ref_count) && !c->running_node && (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER) &&

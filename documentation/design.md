@@ -8607,7 +8607,7 @@ higher. `max-height` of the area holds but for the footnotes of a column's first
 
 **Page floats** (`page_float.c`; CSS Page Floats 3). No browser has them. Where the float reference of a box is a line, as it is by default, and wherever there is
 no page, `block-start` and `top` float it as `inline-start` does, `block-end` and `bottom` as `inline-end`, and the snap values do nothing. With `float-reference: page`
-in a layout in pages, an element of `float: block-start`, `block-end`, `top` or `bottom` makes no box where it is. Its anchor is placed as a running element is, and its box
+in a layout in pages, an element, or a `::before` or `::after`, of `float: block-start`, `block-end`, `top` or `bottom` makes no box where it is. Its anchor is placed as a running element is, and its box
 floats in a block container of its own as wide as the page area, so that an automatic width shrinks to fit and `block-start` is at the line's start and `block-end` at its
 end. It takes its whole height and its `float-offset` from the page area, at the top or above the footnote area, and the document is laid out in what is between.
 
@@ -8618,7 +8618,7 @@ From the last page, it counts the pages of the pass before, so that such pages s
 as high as the page or higher has a page without any of the document, and is not divided.
 
 The floats of one direction are one under the other in document order. Content does not go beside a float at the top or foot, however narrow it is. Refused: a page float
-at an inline side or one that snaps, a page float on a pseudo-element, in a page float or a footnote, or in vertical text, a
+at an inline side or one that snaps, a page float on a pseudo-element other than `::before` and `::after`, in a page float or a footnote, or in vertical text, a
 footnote in a page float, and a page float whose float reference is a column (in columns) or a region.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that

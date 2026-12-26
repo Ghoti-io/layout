@@ -510,6 +510,25 @@ GLAY_Result glay__page_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, G
   return r != GLAY_OK ? r : unseen(c, n, true, contained, NULL, around, error);
 }
 
+GLAY_Result glay__page_pseudo_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * of, GLAY_Error * error) {
+  const GLAY_Box * around = c->frames[c->frames[depth - 1].block].box;
+  GLAY_PageName one;
+  uint64_t version;
+  GLAY_Result r;
+  memset(&one, 0, sizeof one);
+  if ((r = glay__gen_style(c, n, pseudo, &one.style, &version, error)) != GLAY_OK) {
+    return r;
+  }
+  one.node = n;
+  one.pseudo = pseudo;
+  one.floated = true;
+  one.place.at = glay__counters_now(c->counters) + 1;
+  one.place.around = around;
+  r = note(c, &one, error);
+  gmark_css_computed_free(one.style);
+  return r != GLAY_OK ? r : pseudo_counts(c, n, pseudo, of, true, around, error);
+}
+
 GLAY_Result glay__page_note_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error) {
   const Frame * in = c->frames;
   const GLAY_Box * around = in[in[depth - 1].block].box;
