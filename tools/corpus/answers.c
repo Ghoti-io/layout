@@ -1175,6 +1175,10 @@ static bool within(const GMARK_Tree_Node * n, const GMARK_Tree_Node * e) {
    getBoundingClientRect() unions only the element's own boxes there, and an inline-block taller than the inline box's
    content area sticks out of it. */
 static bool counts_toward(const Placements * placed, const Placed * p, const GMARK_Tree_Node * e) {
+  /* An empty box above where an element begins, for a positioned box that goes back past it, is no fragment of the element's. */
+  if (glay_fragment_part(p->f) == GLAY_FRAGMENT_AHEAD) {
+    return false;
+  }
   bool split = false;
   if (p->node == (const void *)e && !p->pseudo) {
     return true;

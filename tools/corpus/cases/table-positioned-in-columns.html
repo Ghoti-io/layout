@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>table-positioned-in-columns</title>
+<meta name="spec" content="css-break-3 #box-splitting">
+<meta name="assert" content="A positioned box goes back to the column before from an aligned cell, and a percentage child taller than its cell overflows the cell where it breaks.">
+<meta name="fragments" content="d p c a">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 10px/10px Ahem; }
+.v { columns: 2; column-gap: 0; column-fill: auto; width: 100px; height: 100px; margin-bottom: 10px; }
+table { border-spacing: 0; width: 100%; }
+td { padding: 0; }
+</style>
+<div class=v><table><tr><td style="height:150px"></td></tr><tr><td style="vertical-align:bottom"><div id="d" style="position:relative;height:10px"><div id="p" style="position:absolute;bottom:0;width:5px;height:200px"></div></div></td><td><div style="height:50px"></div></td></tr></table></div>
+<div class=v><div id="c" style="display:table-cell;height:200px"><div id="a" style="width:50px;height:200%"></div></div></div>
