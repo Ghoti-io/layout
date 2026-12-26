@@ -255,7 +255,13 @@ typedef struct GLAY_FloatLaid {
   GLAY_LayoutResult * laid;
   GLAY_Unit at, extent; /**< Its offset in its band, and what of the page area it takes. */
   bool foot;
+  /* One at a side of the page (inline-start, inline-end): `at` is from that side, to its margin box, of the width `wide`. */
+  bool side, right;
+  GLAY_Unit wide;
 } GLAY_FloatLaid;
+/** What the document wraps around on the page: the floats at its sides (GLAY_Context::side_floats), in an area `height` high for it. A reference in
+    `*out`, NULL for none. */
+GLAY_Result glay__page_sides_wrap(GLAY_Context * c, GLAY_Unit width, GLAY_Unit height, struct GLAY_WrapContext ** out, GLAY_Error * error);
 /** As glay__page_notes_settle(), with the page's floats taken first: `*room` is what is left for the document between them. */
 GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * env, const GMARK_CSS_Computed_Style * style, GLAY_Unit width, GLAY_Unit height,
     bool spread, bool document, GLAY_PageMargins * margins, GLAY_LayoutResult ** out, GLAY_Unit * room, bool * clamped, GLAY_Error * error);

@@ -259,7 +259,10 @@ static GLAY_Result viewport_exclude(const GLAY_ViewportData * vd, GLAY_ModeStep 
   l->set = l->found;
   memset(&l->found, 0, sizeof l->found);
   l->frame = glay__context_frame(&l->flow, origin, l->icb.inline_size);
-  return glay__wrap_set_context(&l->set, &l->frame, NULL, &l->wrap, error);
+  /* (What is wrapped around from outside: the page floats at a page's sides.) */
+  glay__wrap_unref(l->wrap);
+  l->wrap = NULL;
+  return glay__wrap_set_context(&l->set, &l->frame, glay_step_space(step)->wrap, &l->wrap, error);
 }
 
 void glay__viewport_release(const GLAY_Mode * mode, void * local) {
@@ -724,6 +727,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     l->allocator = a;
     l->props = props;
     *local = l;
+    l->wrap = glay__wrap_ref(space->wrap);
     l->flow = space->flow;
     if ((r = glay_fragment_builder_create(a, box, &l->flow, &l->builder, error)) != GLAY_OK) {
       return r;
@@ -983,7 +987,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       glay__wrap_set_free(&l->found);
       glay__wrap_set_free(&l->set);
       glay__wrap_unref(l->wrap);
-      l->wrap = NULL;
+      l->wrap = glay__wrap_ref(glay_step_space(step)->wrap);
     }
     else if (l->found.count) {
       if ((r = viewport_exclude(vd, step, l, error)) != GLAY_OK) {

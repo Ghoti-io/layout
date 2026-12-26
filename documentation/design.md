@@ -8617,8 +8617,15 @@ and a smaller one after it may not have to; `clear` closes the page to later one
 From the last page, it counts the pages of the pass before, so that such pages settle in passes. A float
 as high as the page or higher has a page without any of the document, and is not divided.
 
-The floats of one direction are one under the other in document order. Content does not go beside a float at the top or foot, however narrow it is. Refused: a page float
-at an inline side or one that snaps, a page float on a pseudo-element other than `::before` and `::after`, in a page float or a footnote, or in vertical text, a
+The floats of one direction are one under the other in document order. Content does not go beside a float at the top or foot, however narrow it is.
+
+At an inline side (`inline-start`, `inline-end`, and `left` and `right`, which are one of them by the root's direction) a float is in a corner: `inline-start` at
+the line's start under the floats at the top, `inline-end` at its end over those at the foot, as "the line-start and block-start outer edges" and "the line-end and
+block-end" ones; the text has no syntax for the other two corners. Those of one corner are side by side, and `float-offset` moves along the line alone. The document
+wraps around their margin boxes as around an exclusion with `wrap-flow: both` (§12, "Exclusions"), which keeps lines out and no other boxes. For the room, "page
+floats in the inline direction fill the entire block size": all of them together have the page's width, and each is no higher than what the floats at the top and
+foot leave. `clear` closes a side as it closes the top or foot. Refused: a page float
+that snaps, a page float on a pseudo-element other than `::before` and `::after`, in a page float or a footnote, or in vertical text, a
 footnote in a page float, and a page float whose float reference is a column (in columns) or a region.
 
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that

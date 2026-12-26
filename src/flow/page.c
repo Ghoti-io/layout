@@ -38,6 +38,7 @@
 #include "break_internal.h"
 #include "gen_internal.h"
 #include "page_internal.h"
+#include "wrap.h"
 #include "placed.h"
 
 #include <string.h>
@@ -500,8 +501,15 @@ GLAY_Result glay__page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY
   space.fragmentainer.followed = followed;
   space.fragmentainer.blank = c->paging->context.blank;
   space.placed = c->page_told;
+  /* (Floats at a side are refused in vertical text, so `width` is the line's.) */
+  GLAY_WrapContext * sides = NULL;
+  if ((r = glay__page_sides_wrap(c, width, height, &sides, error)) != GLAY_OK) {
+    return r;
+  }
+  space.wrap = sides;
   if ((r = from ? glay_resume(icb, &space, from, &c->limits, c->a, &res, error)
                 : glay_layout(icb, &space, &c->limits, c->a, &res, error)) != GLAY_OK) {
+    glay__wrap_unref(sides);
     return r;
   }
   if ((better = glay__fragmentainer_better(res)) != NULL) {
@@ -511,6 +519,7 @@ GLAY_Result glay__page_area(GLAY_Context * c, const GLAY_Environment * env, GLAY
     r = from ? glay_resume(icb, &space, from, &c->limits, c->a, &res, error) : glay_layout(icb, &space, &c->limits, c->a, &res, error);
     glay_layout_result_unref(first);
   }
+  glay__wrap_unref(sides);
   *out = res;
   return r;
 }
@@ -729,7 +738,11 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     margins.now.ended = true;
     glay_layout_result_unref(res);
     res = NULL;
-    if ((r = glay__page_area(c, env, x.content, room, p->context.side == recto, true, p->in->after, &res, error)) != GLAY_OK || (r = pages_find(c, res, error)) != GLAY_OK) {
+    c->side_floats = margins.floats;
+    c->side_float_count = margins.float_count;
+    r = glay__page_area(c, env, x.content, room, p->context.side == recto, true, p->in->after, &res, error);
+    c->side_float_count = 0;
+    if (r != GLAY_OK || (r = pages_find(c, res, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       glay__page_margins_free(c, &margins);
       c->column_notes.env = NULL;

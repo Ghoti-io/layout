@@ -23,8 +23,8 @@
  *
  * Page floats whose float reference is the page (CSS Page Floats 3; design.md section 18). The walk of the document notes each one where its
  * anchor is (page_strings.c). Here the floats of a page are taken one at a time, in document order: the page is laid out, the first one with its
- * anchor on it that none has taken is built in a tree of its own and laid out, and it is given room at the top or the foot of the page or left
- * to the next one, after which the page is laid out again. A float once given room stays, wherever its anchor then goes, so this ends.
+ * anchor on it that none has taken is built in a tree of its own and laid out, and it is given room at the top, the foot or a side of the page or
+ * left to the next one, after which the page is laid out again. Those at a side the document wraps around (glay__page_sides_wrap()). A float once given room stays, wherever its anchor then goes, so this ends.
  */
 
 #include "../core/box_internal.h"
@@ -39,6 +39,7 @@
 #include "gen_internal.h"
 #include "inline_internal.h"
 #include "page_internal.h"
+#include "wrap.h"
 
 #include "../style/length_internal.h"
 
@@ -48,8 +49,29 @@ static bool word(const GMARK_CSS_Value * v, const char * a, const char * b) {
   return glay__is_keyword(v, a) || glay__is_keyword(v, b);
 }
 
-static bool at_foot(const GMARK_CSS_Value * v) {
-  return word(v, "block-end", "bottom");
+/* The way a float goes, which `clear` closes: where the float reference "is not a line box", inline-start is "the line-start and block-start outer
+   edges" and inline-end "the line-end and block-end" ones, and `left` and `right` are whichever of them the direction makes of it. */
+typedef enum Way { WAY_TOP, WAY_FOOT, WAY_START, WAY_END } Way;
+
+static Way way_of(const GMARK_CSS_Value * v, bool rtl) {
+  return word(v, "block-start", "top") ? WAY_TOP
+      : word(v, "block-end", "bottom") ? WAY_FOOT
+      : glay__is_keyword(v, "inline-start") ? WAY_START
+      : glay__is_keyword(v, "inline-end") ? WAY_END
+      : glay__is_keyword(v, "left") != rtl ? WAY_START
+                                            : WAY_END;
+}
+
+/* The ways `clear` closes, a bit for each. */
+static unsigned closes(const GMARK_CSS_Value * v, bool rtl) {
+  if (word(v, "block-start", "top") || word(v, "block-end", "bottom") || word(v, "inline-start", "inline-end") || word(v, "left", "right")) {
+    return 1u << way_of(v, rtl);
+  }
+  /* ("both: Behave like both-inline.") */
+  return word(v, "both", "both-inline") ? 1u << WAY_START | 1u << WAY_END
+      : glay__is_keyword(v, "both-block") ? 1u << WAY_TOP | 1u << WAY_FOOT
+      : glay__is_keyword(v, "all") ? 15u
+                                   : 0;
 }
 
 /* The page `float-defer` of `style` puts a float off to whose anchor is on page `number`; 0: none, it is taken there. "A negative integer value" and "last"
@@ -81,10 +103,7 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   if (gmark_css_flow_axis(&c->icb_flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
     return glay__gen_refuse(c, n, pseudo, "a page float in a document of vertical text", "7.Z4b", error);
   }
-  if (word(v, "left", "right") || word(v, "inline-start", "inline-end")) {
-    return glay__gen_refuse(c, n, pseudo, "a page float at an inline side", "7.Z4b", error);
-  }
-  if (!word(v, "block-start", "top") && !at_foot(v)) {
+  if (!word(v, "block-start", "top") && !word(v, "block-end", "bottom") && !word(v, "left", "right") && !word(v, "inline-start", "inline-end")) {
     return glay__gen_refuse(c, n, pseudo, "a page float that snaps", "7.Z4b", error);
   }
   *built = true;
@@ -142,7 +161,10 @@ typedef struct Floats {
   GLAY_LayoutRefusal * refusals;
   size_t refusal_count, refusal_cap;
   GLAY_Unit top, foot;
-  bool closed[2]; /* by `clear`: no more at the top, at the foot */
+  GLAY_Unit across;    /* what those at the sides take of the width, together: they "fill the entire block size" for it */
+  GLAY_Unit beside[2]; /* and of it those at the left and at the right */
+  GLAY_Unit tallest;   /* and the block size of the highest of them */
+  unsigned closed;     /* by `clear`: the ways no more may go */
   uint64_t at;    /* the point of the page, for the counters of its context */
   bool * clamped;
   GLAY_Error * error;
@@ -232,9 +254,9 @@ static GLAY_Result float_boxes(Floats * w, size_t name, GLAY_BoxTree ** out) {
 
 /* "float-offset": the distance "between the page float's margin edge and the padding edge of the float reference" and from the one placed before it; of a
    percentage, of what the reference has that the float does not. */
-static GLAY_Result offset_of(Floats * w, const GMARK_CSS_Computed_Style * style, GLAY_Unit extent, GLAY_Unit * out) {
+static GLAY_Result offset_of(Floats * w, const GMARK_CSS_Computed_Style * style, GLAY_Unit of, GLAY_Unit extent, GLAY_Unit * out) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, w->c->props.float_offset);
-  const GLAY_Unit rest = glay_unit_max_of(glay_unit_sub(w->height, extent, w->clamped), glay_unit_zero());
+  const GLAY_Unit rest = glay_unit_max_of(glay_unit_sub(of, extent, w->clamped), glay_unit_zero());
   GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
   double px = 0;
   GLAY_Result r = glay__length_px(v, &rest, glay__used_zoom(style), &px, &kind, w->error);
@@ -245,20 +267,41 @@ static GLAY_Result offset_of(Floats * w, const GMARK_CSS_Computed_Style * style,
   return r;
 }
 
+/* The width of the margin box of the float laid out in `laid`, the one box of its container. */
+static GLAY_Result margin_width(Floats * w, const GLAY_LayoutResult * laid, GLAY_Unit * out) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(laid);
+  const GMARK_CSS_Flow flow = gmark_css_computed_flow(w->page);
+  GLAY_Margin side[4];
+  GLAY_Result r = GLAY_OK;
+  *out = glay_unit_zero();
+  if (!glay_fragment_child_count(f)) {
+    return GLAY_OK;
+  }
+  f = glay_fragment_child(f, 0);
+  memset(side, 0, sizeof side);
+  r = glay__read_margins(&w->c->props, (const GMARK_CSS_Computed_Style *)glay_box_style(glay_fragment_box(f)), &flow, w->width, &side[0], &side[1], &side[2],
+      &side[3], w->clamped, w->error);
+  *out = glay_unit_max_of(glay_unit_add(glay_fragment_size(f).inline_size, glay_unit_add(side[0].value, side[1].value, w->clamped), w->clamped), glay_unit_zero());
+  return r;
+}
+
 /* Lay the float `name` out and give it room on this page, or leave it to the next. */
 static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   GLAY_Context * c = w->c;
   const GMARK_CSS_Computed_Style * style = c->page_names[name].style;
-  const bool foot = at_foot(gmark_css_computed_root(style, c->inl.p.float_));
-  const GMARK_CSS_Value * clear = gmark_css_computed_root(style, c->props.clear);
+  const bool rtl = gmark_css_computed_flow(w->page).direction == GMARK_CSS_DIRECTION_RTL;
+  const Way way = way_of(gmark_css_computed_root(style, c->inl.p.float_), rtl);
+  const bool side = way == WAY_START || way == WAY_END, foot = way == WAY_FOOT || way == WAY_END;
+  const bool right = side && (way == WAY_END) != rtl;
   GLAY_BoxTree * tree = NULL;
   GLAY_LayoutResult * laid = NULL;
   GLAY_ConstraintSpace space;
-  GLAY_Unit extent, offset, need, both;
+  GLAY_Unit extent, wide = glay_unit_zero(), offset, need, both;
+  bool fits, fills;
   GLAY_Result r;
   *placed = false;
   c->page_names[name].taken = c->paging->in->number;
-  if (w->closed[foot]) {
+  if (w->closed & 1u << way) {
     return leave(w, name, c->paging->in->number + 1, false);
   }
   if ((r = float_boxes(w, name, &tree)) != GLAY_OK) {
@@ -272,15 +315,26 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   space.percent_block.value = w->height;
   space.fixed_inline = space.available_inline;
   if ((r = glay_layout(glay_box_tree_root(tree), &space, &c->limits, c->a, &laid, w->error)) != GLAY_OK ||
-      (r = offset_of(w, style, extent = glay_fragment_size(glay_layout_result_fragment(laid)).block_size, &offset)) != GLAY_OK) {
+      (side && (r = margin_width(w, laid, &wide)) != GLAY_OK)) {
+    goto done;
+  }
+  extent = glay_fragment_size(glay_layout_result_fragment(laid)).block_size;
+  if ((r = offset_of(w, style, side ? w->width : w->height, side ? wide : extent, &offset)) != GLAY_OK) {
     goto done;
   }
   /* "Float references can grow up to the their max-height": a float that no page holds is given one of its own. */
-  need = glay_unit_max_of(glay_unit_add(offset, extent, w->clamped), glay_unit_zero());
+  need = glay_unit_max_of(glay_unit_add(offset, side ? wide : extent, w->clamped), glay_unit_zero());
   both = glay_unit_add(w->top, w->foot, w->clamped);
+  if (side) {
+    fits = glay_unit_cmp(glay_unit_add(w->across, need, w->clamped), w->width) <= 0 && glay_unit_cmp(glay_unit_add(both, extent, w->clamped), w->height) <= 0;
+    fills = glay_unit_cmp(need, w->width) >= 0 && glay_unit_cmp(extent, w->height) >= 0;
+  }
+  else {
+    fits = glay_unit_cmp(glay_unit_add(glay_unit_add(both, need, w->clamped), w->tallest, w->clamped), w->height) <= 0;
+    fills = glay_unit_cmp(need, w->height) >= 0;
+  }
   /* One that fills the page leaves no room for what its anchor is in: it has the next page, with nothing of the document. */
-  if ((glay_unit_cmp(both, glay_unit_zero()) > 0 && glay_unit_cmp(glay_unit_add(both, need, w->clamped), w->height) > 0) ||
-      (!waited && glay_unit_cmp(need, w->height) >= 0)) {
+  if ((w->count && !fits) || (!waited && fills)) {
     r = leave(w, name, c->paging->in->number + 1, false);
     goto done;
   }
@@ -299,18 +353,25 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   /* The distance is from what was placed before: below the floats at the top, and above those that follow it at the foot. */
   w->items[w->count].name = name;
   w->items[w->count].foot = foot;
-  w->items[w->count].at = foot ? w->foot : glay_unit_add(w->top, offset, w->clamped);
-  w->items[w->count].extent = need;
+  w->items[w->count].side = side;
+  w->items[w->count].right = right;
+  w->items[w->count].wide = wide;
+  w->items[w->count].at = side ? glay_unit_add(w->beside[right], offset, w->clamped) : foot ? w->foot : glay_unit_add(w->top, offset, w->clamped);
+  w->items[w->count].extent = side ? extent : need;
   w->items[w->count].laid = laid;
   w->trees[w->count++] = tree;
-  if (foot) {
+  if (side) {
+    w->across = glay_unit_add(w->across, need, w->clamped);
+    w->beside[right] = glay_unit_add(w->beside[right], need, w->clamped);
+    w->tallest = glay_unit_max_of(w->tallest, extent);
+  }
+  else if (foot) {
     w->foot = glay_unit_add(w->foot, need, w->clamped);
   }
   else {
     w->top = glay_unit_add(w->top, need, w->clamped);
   }
-  w->closed[0] = w->closed[0] || word(clear, "block-start", "top") || word(clear, "both-block", "all");
-  w->closed[1] = w->closed[1] || at_foot(clear) || word(clear, "both-block", "all");
+  w->closed |= closes(gmark_css_computed_root(style, c->props.clear), rtl);
   *placed = true;
   return GLAY_OK;
 done:
@@ -360,6 +421,8 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
     glay__page_margins_free(c, margins);
     memset(margins, 0, sizeof *margins);
     margins->now.ended = false;
+    c->side_floats = w.items;
+    c->side_float_count = w.count;
     if ((r = glay__page_notes_settle(c, env, style, width, between, spread, document && (ended || glay_unit_cmp(both, glay_unit_zero()) == 0 || glay_unit_cmp(both, height) < 0),
              margins, &res, room, clamped, error)) != GLAY_OK) {
       break;
@@ -439,6 +502,7 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
     glay_layout_result_unref(res);
     res = NULL;
   }
+  c->side_float_count = 0;
   c->a->free_fn(c->a->ctx, w.refusals);
   *out = res;
   return r;
@@ -451,8 +515,52 @@ GLAY_Result glay__page_floats_place(GLAY_PageMargins * margins, const GLAY_Logic
   for (size_t i = 0; r == GLAY_OK && i < margins->float_count; i++) {
     const GLAY_FloatLaid * f = &margins->floats[i];
     GLAY_LogicalOffset at = area->offset;
-    at.block_offset = glay_unit_add(at.block_offset, f->foot ? glay_unit_add(foot, f->at, clamped) : glay_unit_add(margins->notes_above, f->at, clamped), clamped);
+    GLAY_Unit down;
+    if (f->side) {
+      /* At the line's start under the floats at the top, and at its end over those at the foot. */
+      down = f->foot ? glay_unit_sub(foot, f->extent, clamped) : glay_unit_add(margins->notes_above, margins->floats_top, clamped);
+      at.inline_offset = f->right ? glay_unit_sub(at.inline_offset, f->at, clamped) : glay_unit_add(at.inline_offset, f->at, clamped);
+    }
+    else {
+      down = glay_unit_add(f->foot ? foot : margins->notes_above, f->at, clamped);
+    }
+    at.block_offset = glay_unit_add(at.block_offset, down, clamped);
     r = glay_fragment_builder_add_child(page, (GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(f->laid)), at, error);
+  }
+  return r;
+}
+
+GLAY_Result glay__page_sides_wrap(GLAY_Context * c, GLAY_Unit width, GLAY_Unit height, GLAY_WrapContext ** out, GLAY_Error * error) {
+  GLAY_WrapWork work = {0, c->limits.max_shape_steps};
+  GLAY_Result r = GLAY_OK;
+  *out = NULL;
+  for (size_t i = 0; r == GLAY_OK && i < c->side_float_count; i++) {
+    const GLAY_FloatLaid * f = &c->side_floats[i];
+    GLAY_ShapeEdge edge[4];
+    GLAY_ShapeEdges edges;
+    GLAY_WrapShape * shape = NULL;
+    GLAY_WrapContext * next = NULL;
+    GLAY_LogicalOffset at;
+    bool clamped = false;
+    const double x = glay_unit_to_px(f->wide), y = glay_unit_to_px(f->extent);
+    if (!f->side || !(x > 0) || !(y > 0)) {
+      continue;
+    }
+    edge[0] = (GLAY_ShapeEdge){0, 0, x, 0, false};
+    edge[1] = (GLAY_ShapeEdge){x, 0, x, y, false};
+    edge[2] = (GLAY_ShapeEdge){0, y, x, y, true};
+    edge[3] = (GLAY_ShapeEdge){0, 0, 0, y, true};
+    memset(&edges, 0, sizeof edges);
+    edges.edge = edge;
+    edges.count = 4;
+    at.inline_offset = f->right ? glay_unit_sub(glay_unit_sub(width, f->at, &clamped), f->wide, &clamped) : f->at;
+    at.block_offset = f->foot ? glay_unit_max_of(glay_unit_sub(height, f->extent, &clamped), glay_unit_zero()) : glay_unit_zero();
+    if ((r = glay__wrap_shape_create(c->a, &edges, 0, 0, &work, &shape, error)) == GLAY_OK) {
+      r = glay__wrap_exclude(c->a, *out, shape, at, GLAY_EXCLUSION_BOTH, &next, error);
+    }
+    glay__wrap_shape_unref(shape);
+    glay__wrap_unref(*out);
+    *out = next;
   }
   return r;
 }

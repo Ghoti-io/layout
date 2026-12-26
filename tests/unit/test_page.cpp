@@ -3729,6 +3729,46 @@ TEST(Page, FloatsAtTheTopAndFootOfAPage) {
   }
 }
 
+// At an inline side, "floated to the line-start and block-start outer edges", or to the line-end and block-end ones; the content wraps around
+// them. No browser has it: worked by hand.
+TEST(Page, FloatsAtTheSidesOfAPage) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const three = "<p id=a>XXXX XXXX</p><p id=b>XXXX<i id=f></i></p><p id=c>X</p>";
+  const char * const two = "<p id=a>X<i id=f></i>X<i id=g></i></p>";
+  for (const Case & k : std::vector<Case>{
+           // The lines beside it are shorter: "XXXX XXXX" is nine letters and the room is six.
+           {"i{float:inline-start}", three, "a 1:0,0+100x20 | b 1:0,20+100x10 | c 1:0,30+100x10 | f 1:0,0+40x20"},
+           {"i{float:left}", three, "a 1:0,0+100x20 | b 1:0,20+100x10 | c 1:0,30+100x10 | f 1:0,0+40x20"},
+           {"i{float:inline-end}", three, "a 1:0,0+100x10 | b 1:0,10+100x10 | c 1:0,20+100x10 | f 1:60,80+40x20"},
+           {"i{float:right;margin:2px 3px 4px 5px}", three, "a 1:0,0+100x10 | b 1:0,10+100x10 | c 1:0,20+100x10 | f 1:57,76+40x20"},
+           {"html{direction:rtl}i{float:left}", two, "a 1:0,0+100x10 | f 1:0,80+40x20 | g 1:40,80+40x20"},
+           // Side by side, in document order, and "float-offset" along the line alone.
+           {"i{height:10px;float:left}", two, "a 1:0,0+100x10 | f 1:0,0+40x10 | g 1:40,0+40x10"},
+           {"i{height:10px;float:left;float-offset:5px}", "<p id=a>X<i id=f></i></p>", "a 1:0,0+100x10 | f 1:5,0+40x10"},
+           {"i{height:10px;float:right;float-offset:50%}", "<p id=a>X<i id=f></i></p>", "a 1:0,0+100x10 | f 1:30,90+40x10"},
+           // Under the floats at the top, over those at the foot.
+           {"i{height:10px}#g{float:left}", two, "a 1:0,10+100x10 | f 1:0,0+40x10 | g 1:0,10+40x10"},
+           {"i{height:10px;float:bottom}#g{float:right}", two, "a 1:0,0+100x10 | f 1:60,90+40x10 | g 1:60,80+40x10"},
+           // What has no room across goes to the next page, and `clear` closes a side.
+           {"i{height:10px;width:60px;float:left}", two, "a 1:0,0+100x10 | f 1:0,0+60x10 | g 2:0,0+60x10"},
+           {"i{height:10px;float:left}#f{clear:left}", two, "a 1:0,0+100x10 | f 1:0,0+40x10 | g 2:0,0+40x10"},
+           {"i{height:10px;float:left}#f{clear:both}", two, "a 1:0,0+100x10 | f 1:0,0+40x10 | g 2:0,0+40x10"},
+           // An automatic width is that of what is in it.
+           {"i{width:auto;float:right}", "<p id=a>X<i id=f>XX XXX</i></p>", "a 1:0,0+100x10 | f 1:40,80+60x20"},
+       }) {
+    Page p(k.body, std::string(kFloats) + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(refusedOn(all), "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+  }
+}
+
 // Footnotes are at the foot, under the floats there.
 TEST(Page, FloatsAndFootnotesShareAPage) {
   Page p("<p id=a>X<i id=f></i><b id=g>n</b></p>", std::string(kFloats) + "i{float:bottom}b{float:footnote;display:block}b::footnote-marker{content:none}", false, true);
@@ -3743,7 +3783,6 @@ TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
     const char * sheet, * want;
   };
   for (const Case & k : std::vector<Case>{
-           {"i{float:left}", "a page float at an inline side"},
            {"i{float:snap-block}", "a page float that snaps"},
            {"i{float-reference:inline}p::first-letter{float-reference:page;float:top}", "a page float that is a pseudo-element"},
            {"i::after{content:'n';float-reference:page;float:top}", "a page float in a page float or a footnote"},

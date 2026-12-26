@@ -168,6 +168,9 @@ struct GLAY_Context {
   GLAY_FramesetModes frameset;
   GLAY_PageModes page;
   GLAY_ColumnNoteHook column_notes;
+  /* The page floats of the page being laid out (page_float.c), while its document is: those at a side are wrapped around. */
+  const struct GLAY_FloatLaid * side_floats;
+  size_t side_float_count;
   GLAY_ViewportData viewport_data; /* the viewport mode's: whose overflow it takes (CSS Overflow 3, 3.3) */
   /* A list item's outside ::marker box (CSS Lists 3, 3.5): a block container its list item lays out and places beside
      itself; an inside one is an inline box. */
