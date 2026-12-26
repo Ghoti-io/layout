@@ -22,6 +22,8 @@
 
 #include "fragments.h"
 
+#include <ghoti.io/layout/fragment_index.h>
+
 #include <cstdlib>
 #include <map>
 #include <sstream>
@@ -1014,6 +1016,26 @@ TEST(TableBreak, APercentageTallerThanItsCellOverflowsTheBrokenCell) {
   const Broken b = lay(f, high_of(10000 * 64));
   ASSERT_EQ(b.result, GLAY_OK) << b.field;
   EXPECT_EQ(places_of(f, b, "c | a"), "c 0:0+0 0:0+0 0:0+100 0:0+100 | a 0:0+100 0:0+100 0:0+100 0:0+100");
+  // Both of the cell's fragments that have a height are of the box itself, so that a painter shows it in both.
+  GLAY_FragmentIndex * x = nullptr;
+  ASSERT_EQ(glay_fragment_index_create(nullptr, b.pieces[0], &x, nullptr), GLAY_OK);
+  std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(b.pieces[0])};
+  int shown = 0;
+  while (!todo.empty()) {
+    const GLAY_Fragment * g = todo.back();
+    todo.pop_back();
+    GLAY_FragmentIndexEntry at{};
+    if (glay_fragment_box(g) && glay_box_node(glay_fragment_box(g)) == f.p.el("#c") && glay_unit_to_raw(glay_fragment_size(g).block_size) > 0) {
+      EXPECT_TRUE(glay_fragment_index_find(x, g, &at));
+      EXPECT_FALSE(at.past);
+      shown++;
+    }
+    for (size_t i = 0; i < glay_fragment_child_count(g); i++) {
+      todo.push_back(glay_fragment_child(g, i));
+    }
+  }
+  EXPECT_EQ(shown, 2);
+  glay_fragment_index_destroy(x);
 }
 
 } // namespace

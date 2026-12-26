@@ -2833,7 +2833,8 @@ static void ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
   sp->character_axis = glay__table_character_axis(&l->columns, cell);
   sp->line_grid = glay__line_grid_at(&l->lines.grid, top);
   if (resolves(l, cell) && taller_child(l, l->record->whole.held[cell])) {
-    sp->flex_block = GLAY_FLEX_BLOCK_REST; /* it makes the cell no taller where it breaks either: the cell ends, and the rest overflows it */
+    /* It makes the cell no taller where it breaks either: each fragment of the cell is what its row has there. */
+    sp->flex_block = GLAY_FLEX_BLOCK_EXACT;
   }
   *glay_step_state(step) = CELL_BROKEN;
   if (whole) {
