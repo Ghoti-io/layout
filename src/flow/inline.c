@@ -4197,6 +4197,12 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
      spaces the author preserves stay, as in both pinned browsers (the corpus's math-token-white-space). */
   const bool no_wrap = glay__math_text_owner(box);
   p->ws.no_wrap = p->ws.no_wrap || no_wrap;
+  /* A textarea's value keeps its white space whatever `white-space-collapse` says, as in both pinned browsers: only
+     `break-spaces` has its own effect. The computed value stays the author's. It holds text alone, so no span has a
+     value of its own. */
+  if (glay__box_textarea(box) && p->ws.collapse != GLAYINLINE_WHITE_SPACE_COLLAPSE_BREAK_SPACES) {
+    p->ws.collapse = GLAYINLINE_WHITE_SPACE_COLLAPSE_PRESERVE;
+  }
   {
     /* Each inline box has its own white-space-collapse and text-wrap-mode, and the root inline box the block
        container's (CSS Text 3, 4.1.1 and 5.1). A span's characters are its innermost inline box's, or the innermost

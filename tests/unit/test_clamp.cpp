@@ -857,6 +857,30 @@ TEST(Clamp, ATextareaIsNoLineClampContainer) {
   EXPECT_DOUBLE_EQ(H(t), 30);
 }
 
+// A `textarea` keeps its white space under every `white-space-collapse`, as in both pinned browsers; `break-spaces` keeps
+// its own effect, which is that a space at a line's end takes room and wraps.
+TEST(Clamp, ATextareaKeepsItsWhiteSpaceUnderAnyCollapse) {
+  const std::string area = "#t{display:block;width:60px;margin:0;padding:0;border:0;font:10px/10px Ahem;white-space-collapse:";
+  for (const char * value : {"collapse", "preserve-breaks", "preserve-spaces", "discard", "preserve", "break-spaces"}) {
+    Page p("<textarea id=t>aa  bb\ncc</textarea>", kBase + area + value + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    const GLAY_Fragment * t = l.find(p.el("#t"));
+    ASSERT_NE(t, nullptr);
+    EXPECT_DOUBLE_EQ(H(t), 20) << value; /* "aa  bb" is 60px, and the line feed starts "cc" */
+  }
+  for (const char * value : {"collapse", "break-spaces"}) {
+    Page p("<textarea id=t>aaaa    </textarea>", kBase + area + value + "}");
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+    const GLAY_Fragment * t = l.find(p.el("#t"));
+    ASSERT_NE(t, nullptr);
+    EXPECT_DOUBLE_EQ(H(t), std::string(value) == "break-spaces" ? 20 : 10) << value;
+  }
+}
+
 // "Text alignment and justification occurs after placement, and measures the inserted block overflow ellipsis together
 // with the rest of the line's content": "a bb" and the ellipsis are 50px, centered in 100px from 25px. Neither pinned
 // browser does this (both align the line without the ellipsis), so this test is the check.
