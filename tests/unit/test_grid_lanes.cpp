@@ -360,6 +360,22 @@ TEST(GridLanes, BaselinesOfAFragment) {
   }
 }
 
+// A break that is avoided before an item goes back into an item before it that is in several lanes, where that has a point of its
+// own: `b` breaks between its two children and both lanes go on, so `c` begins under what is left of it (web-platform-tests
+// column-early-breaks-008).
+TEST(GridLanes, AnAvoidedBreakGoesBackIntoAnItemOfSeveralLanes) {
+  LanesPage f("<div style='columns:2;column-gap:0;column-fill:auto;width:80px;height:100px'>"
+      "<div style='display:grid-lanes;grid-template-columns:20px 20px;width:40px'>"
+      "<div style='grid-column:span 2;height:20px;break-inside:avoid'></div>"
+      "<div id=b style='grid-column:span 2'><div style='height:20px'></div><div id=d style='height:20px'></div></div>"
+      "<div id=c style='grid-column:2;height:60px;break-before:avoid;break-inside:avoid'></div></div></div>");
+  ASSERT_EQ(f.status, GLAY_OK) << f.field;
+  EXPECT_EQ(f.pieces[f.p.el("#b")], 2);
+  EXPECT_EQ(f.at("#b"), (Rect{px(0), px(20), px(40), px(80)}));
+  EXPECT_EQ(f.at("#d"), (Rect{px(40), px(0), px(40), px(20)}));
+  EXPECT_EQ(f.at("#c"), (Rect{px(60), px(20), px(20), px(60)}));
+}
+
 // A row of lanes pushed whole to the next column grows there and not in the column before, where an item over both rows
 // stays as long as it was.
 TEST(GridLanes, ARowPushedOnDoesNotStretchWhatEndsBeforeIt) {

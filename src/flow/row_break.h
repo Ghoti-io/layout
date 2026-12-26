@@ -172,8 +172,10 @@ typedef struct LaneState {
   bool has_best;
   uint32_t best_row;
   GLAY_BreakAppeal best;
+  GLAY_BreakPoint * best_in; /* that point is inside the item of `best_row`, not before it */
   uint32_t limit;          /* stop before this row, going back to it; UINT32_MAX: none */
   GLAY_BreakAppeal limit_appeal;
+  GLAY_BreakPoint * limit_in; /* or in it, at this point of its item */
 } LaneState;
 
 typedef enum Stage { NEXT_FLOW, SPANS_ON, NEXT_ROW, ASK, STRETCH, OVERFLOWING, SYNC, DONE, SPANS_END } Stage;

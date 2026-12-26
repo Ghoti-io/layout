@@ -7115,8 +7115,9 @@ every one of them. An item whose box a negative margin lifts into the fragment s
 placed past the end. In a later part every lane goes on at the top, however low in the whole `fill-reverse` began
 it. A break before it that is avoided goes back to the best point passed in any of its lanes, and
 the lanes are walked again to stop there. The items are taken in the order of their places in the whole, each
-once, so the lanes are walked together. A break is not looked for inside an earlier item where one before this
-item is avoided.
+once, so the lanes are walked together. Where a break before an item is avoided, the points inside the item before it
+in one of its lanes are wanted too, so that item is laid out in the fragment although it has room; the lanes then go
+back to the point in it, and every lane it is in goes on from there (web-platform-tests column-early-breaks-008).
 
 *Gap decorations of a broken one* are of what of its items is in the fragment: between the columns over all of the
 part, between the items of a lane where both are here, before the first item of a lane here where what it follows
