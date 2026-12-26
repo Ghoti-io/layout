@@ -1781,6 +1781,16 @@ TEST(Refusals, EmphasisSideInVerticalTextIsRightOrLeft) {
   }
 }
 
+// `word-break: keep-hangul` (css-text-4 6.1) keeps a line from ending between Hangul syllables, and only there.
+TEST(WordBreak, KeepHangulKeepsAHangulWordWhole) {
+  const std::string body = "<div id=a>\xed\x85\x8c\xec\x8a\xa4\xed\x8a\xb8</div>";
+  const std::string sheet = std::string(kAhem) + "div{width:5px;line-height:20px}";
+  const Rect broken = Measured(body, sheet).at("#a");
+  const Rect kept = Measured(body, sheet + "div{word-break:keep-hangul}").at("#a");
+  EXPECT_EQ(broken.h, px(60));
+  EXPECT_EQ(kept.h, px(20));
+}
+
 // The values layout builds are not refused, and a value an inline box shares with its container is not either.
 TEST(Refusals, BuiltValuesAreNotRefused) {
   const char * styles[] = {

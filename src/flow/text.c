@@ -1365,6 +1365,7 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
   v = root(s, t->word_break);
   out->word_break = is(v, "break-all")     ? GLAYINLINE_WORD_BREAK_BREAK_ALL
                    : is(v, "keep-all")    ? GLAYINLINE_WORD_BREAK_KEEP_ALL
+                   : is(v, "keep-hangul") ? GLAYINLINE_WORD_BREAK_KEEP_HANGUL
                    : is(v, "break-word")  ? GLAYINLINE_WORD_BREAK_BREAK_WORD
                    : is(v, "auto-phrase") ? GLAYINLINE_WORD_BREAK_AUTO_PHRASE
                    : is(v, "manual")      ? GLAYINLINE_WORD_BREAK_MANUAL

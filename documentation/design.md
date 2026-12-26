@@ -2503,7 +2503,7 @@ registry lacks reads as its initial value:
   ::first-letter or a block overflow ellipsis sets apart.
 - Per inline box, and for the paragraph from the style of its root inline box
   (the block container's, or its `::first-line`'s on the first line):
-  `line-break`, `word-break` (with `auto-phrase`, and `manual`, under which no
+  `line-break`, `word-break` (with `keep-hangul`, `auto-phrase`, and `manual`, under which no
   word-list segmenter is made), `overflow-wrap`, `hyphens` and
   `hyphenate-limit-chars`, `text-justify` (`ruby`; `no-compress`, which asks
   nothing of layout-inline, whose justification never reduces spacing, is the
