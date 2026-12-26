@@ -294,6 +294,7 @@ timeline-scope	not-a-length	not-a-length
 view-timeline-axis	not-a-length	not-a-length
 view-timeline-name	not-a-length	not-a-length
 view-timeline-inset	saturate	zero
+scroll-snap-align	not-a-length	not-a-length
 scroll-margin-bottom	saturate	zero
 scroll-margin-left	saturate	zero
 scroll-margin-right	saturate	zero

@@ -6,12 +6,12 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | | Properties |
 | --- | --- |
 | In the pin | 826 |
-| layout | 292 |
+| layout | 293 |
 | inline (layout-inline's) | 72 |
 | paint (layout-paint's) | 155 |
-| none | 129 |
+| none | 128 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 334 |
+| implemented | 335 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -697,7 +697,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `scroll-padding-left` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the active scroll marker (design.md §12) and the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
 | `scroll-padding-right` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the active scroll marker (design.md §12) and the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
 | `scroll-padding-top` | css-scroll-snap | layout | 4 | - | implemented (saturate, zero) | yes | the active scroll marker (design.md §12) and the `auto` insets of a view progress timeline (cssom.h); snapping itself is the caller's scrolling |
-| `scroll-snap-align` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
+| `scroll-snap-align` | css-scroll-snap | layout | 4 | - | implemented (not-a-length, not-a-length) |  | how a target is brought into view for the active scroll marker (design.md §12); snapping itself is the caller's scrolling |
 | `scroll-snap-stop` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-snap-type` | css-scroll-snap | none | - | - |  |  | snapping is the caller's scrolling, from fragment geometry |
 | `scroll-target-group` | css-overflow-5 | layout | 4 | - | implemented (not-a-length, not-a-length) |  | scroll markers generate boxes (::scroll-marker-group); Chromium 156 lays them out and Firefox 158 does not (WPT, probed 2026-12-05), so Chromium is the one oracle (Corey, 2026-12-05) |

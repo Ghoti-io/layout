@@ -102,6 +102,7 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"max-height", &p->max_height},
       {"scroll-marker-group", &p->scroll_marker_group},
       {"scroll-target-group", &p->scroll_target_group},
+      {"scroll-snap-align", &p->scroll_snap_align},
       {"scroll-padding-top", &p->scroll_padding[GMARK_CSS_SIDE_TOP]},
       {"scroll-padding-right", &p->scroll_padding[GMARK_CSS_SIDE_RIGHT]},
       {"scroll-padding-bottom", &p->scroll_padding[GMARK_CSS_SIDE_BOTTOM]},

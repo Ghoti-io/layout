@@ -491,9 +491,8 @@ static void along(const GMARK_CSS_Flow * flow, bool block, const double port[4],
 
 /* The `scroll-padding` or `scroll-margin` of a box on each physical side, in device px; `auto` is 0, and a percentage is
    of the port's size on that axis. */
-static void edges(const Walk * w, const GLAY_Box * box, const GMARK_CSS_Property_Id ids[4], double width, double height,
-    double out[4]) {
-  const GMARK_CSS_Computed_Style * style = box ? (const GMARK_CSS_Computed_Style *)glay_box_style(box) : NULL;
+static void edges(const Walk * w, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Property_Id ids[4], double width,
+    double height, double out[4]) {
   for (int side = 0; side < 4; side++) {
     const GMARK_CSS_Value * v = style ? glay__value_single(gmark_css_computed_root(style, ids[side])) : NULL;
     const bool x = side == GMARK_CSS_SIDE_LEFT || side == GMARK_CSS_SIDE_RIGHT;
@@ -511,6 +510,35 @@ static void grow(double rect[4], const double by[4], double sign) {
   rect[1] -= sign * by[GMARK_CSS_SIDE_TOP];
   rect[2] += sign * (by[GMARK_CSS_SIDE_LEFT] + by[GMARK_CSS_SIDE_RIGHT]);
   rect[3] += sign * (by[GMARK_CSS_SIDE_TOP] + by[GMARK_CSS_SIDE_BOTTOM]);
+}
+
+/* The `scroll-snap-align` of `style` in the block and inline axes of the scroll container: 0 `start` or `none`, 1
+   `center`, 2 `end`. The value is the block axis's keyword then the inline's, one keyword for both (CSS Scroll Snap 2,
+   "scroll-snap-align"). */
+static void snap_align(const Walk * w, const GMARK_CSS_Computed_Style * style, int out[2]) {
+  const GMARK_CSS_Value * v = style ? gmark_css_computed_root(style, w->c->props.scroll_snap_align) : NULL;
+  const bool list = v && v->kind == GMARK_CSS_VAL_LIST && v->child_count == 2;
+  for (int axis = 0; axis < 2; axis++) {
+    const GMARK_CSS_Value * one = list ? &v->children[axis] : v;
+    out[axis] = !one ? 0 : glay__is_keyword(one, "center") ? 1 : glay__is_keyword(one, "end") ? 2 : 0;
+  }
+}
+
+/* The style a target is aligned by and whose `scroll-margin` it has: its box's, and for a column its `::column`'s
+   (CSS Multi-column 2, "The ::column pseudo-element"), which `*held` keeps for the caller to free. */
+static GLAY_Result target_style(Walk * w, const Item * t, const GMARK_CSS_Computed_Style ** out,
+    GMARK_CSS_Computed_Style ** held, GLAY_Error * error) {
+  uint64_t version = 0;
+  GLAY_Result r = GLAY_OK;
+  *held = NULL;
+  if (!t->is_column) {
+    *out = t->box ? (const GMARK_CSS_Computed_Style *)glay_box_style(t->box) : NULL;
+  }
+  else {
+    r = glay__gen_style(w->c, t->node, glay__gen_pseudo_of(t->pseudo, GLAY_PSEUDO_COLUMN), held, &version, error);
+    *out = *held;
+  }
+  return r;
 }
 
 /* Where scroll container `s` is scrolled and how far it can be: device px in its flow. */
@@ -698,22 +726,36 @@ static GLAY_Result active(Walk * w, const Marker * m, size_t n, size_t * out, GL
     port[2] = glay_unit_to_px(p.width);
     port[3] = glay_unit_to_px(p.height);
     memcpy(snapped, port, sizeof port);
-    edges(w, s->box, w->c->props.scroll_padding, port[2], port[3], padding);
+    edges(w, s->box ? (const GMARK_CSS_Computed_Style *)glay_box_style(s->box) : NULL, w->c->props.scroll_padding, port[2], port[3], padding);
     grow(snapped, padding, -1);
     for (size_t i = 0; i < live; i++) {
       /* The target itself, or the scroll container of this one that holds it. */
       const size_t item = chains[i].depth > level + 1 ? pool[chains[i].from + level + 1] : m[chains[i].marker].target;
       const Item * t = &w->items[item];
       double rect[4] = {t->drawn[0], t->drawn[1], t->drawn[2], t->drawn[3]};
-      edges(w, t->box, w->c->props.scroll_margin, port[2], port[3], margin);
+      const GMARK_CSS_Computed_Style * style = NULL;
+      GMARK_CSS_Computed_Style * held = NULL;
+      int align[2];
+      if ((r = target_style(w, t, &style, &held, error)) != GLAY_OK) {
+        break;
+      }
+      edges(w, style, w->c->props.scroll_margin, port[2], port[3], margin);
       grow(rect, margin, 1);
+      snap_align(w, style, align);
+      gmark_css_computed_free(held);
       cands[i] = (Candidate){item, {0, 0}, true};
       for (int axis = 0; axis < 2; axis++) {
         double start, end, pstart, pend;
         along(flow, !axis, port, rect, &start, &end);
         along(flow, !axis, port, snapped, &pstart, &pend);
-        cands[i].pos[axis] = start - pstart;
+        /* (`align` is the block axis first, as `axis` is.) */
+        cands[i].pos[axis] = align[axis] == 1 ? (start + end) / 2 - (pstart + pend) / 2
+            : align[axis] == 2                ? end - pend
+                                              : start - pstart;
       }
+    }
+    if (r != GLAY_OK) {
+      break;
     }
     for (int axis = 0; axis < 2; axis++) {
       const double size = glay_unit_to_px(axis ? sc->scrollport.size.inline_size : sc->scrollport.size.block_size);

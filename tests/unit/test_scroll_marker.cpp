@@ -773,10 +773,48 @@ std::string marked(const char * second, int at, const char * first = "") {
 
 } // namespace
 
+// A target is brought into view as its `scroll-snap-align` has it, snap container or not (Chromium): after a first of
+// 200px, the second, 50px high in a port of 100px, is at 200px for `start`, 175 for `center` and 150 for `end`, and is
+// current from 50px before that.
+TEST(ScrollState, ATargetIsAlignedAsItSnaps) {
+  const char * const first = "height:200px";
+  EXPECT_EQ(marked("height:50px", 140, first), "2333");
+  EXPECT_EQ(marked("height:50px;scroll-snap-align:start", 140, first), "2333");
+  EXPECT_EQ(marked("height:50px;scroll-snap-align:center", 140, first), "1233");
+  EXPECT_EQ(marked("height:50px;scroll-snap-align:center", 110, first), "2333");
+  EXPECT_EQ(marked("height:50px;scroll-snap-align:end", 110, first), "1233");
+  EXPECT_EQ(marked("height:50px;scroll-snap-align:center end", 140, first), "1233") << "the block axis's keyword is first";
+  EXPECT_EQ(marked("height:50px;scroll-snap-align:start center", 140, first), "2333");
+}
+
 // CSSOM View determines the scroll-into-view position from the target's bounding box, which its transforms move.
 TEST(ScrollState, ATargetIsWhereItsTransformsPutIt) {
   EXPECT_EQ(marked("", 40), "2333");
   EXPECT_EQ(marked("transform:translateY(-60px)", 40), "1233");
   EXPECT_EQ(marked("translate:0 -60px", 40), "1233");
   EXPECT_EQ(marked("transform:translateY(60px)", 110), "2333");
+}
+
+// A column is brought into view as the `scroll-snap-align` of its `::column` has it (CSS Multi-column 2).
+TEST(ScrollState, AColumnIsAlignedAsItsPseudoElementSnaps) {
+  std::string got[2];
+  for (int end = 0; end < 2; end++) {
+    Stated host;
+    Page p("<div class=s id=s>a<br>a<br>b<br>b<br>c<br>c<br>d<br>d<br>e<br>e</div>",
+        std::string("body{font:10px/10px Ahem} .s{overflow:hidden;width:100px;height:20px;columns:2;column-gap:0;column-fill:auto;"
+        "scroll-marker-group:after} .s::column::scroll-marker{content:'m';z-index:1} .s::column::scroll-marker:target-current{z-index:2}") +
+        (end ? " .s::column{scroll-snap-align:none end}" : ""), false, false, nullptr, &host.options);
+    host.page = &p;
+    Context cx(p);
+    ScrolledTo at;
+    at.node = p.el("#s");
+    at.inline_px = 60;
+    GLAY_LayoutResult * r = nullptr;
+    lay(cx, &at, &r);
+    ASSERT_NE(r, nullptr);
+    got[end] = column_states(r);
+    glay_layout_result_unref(r);
+  }
+  EXPECT_EQ(got[0], "12111");
+  EXPECT_EQ(got[1], "11211");
 }
