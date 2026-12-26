@@ -2806,6 +2806,8 @@ TEST(Page, FootnotesAtTheFootOfAColumn) {
            // Nor has the fifth, with a footnote of two lines; the area's border takes room too.
            {"", "<section>1<br>2<br>3<br>4<br>X<i id=f>aaaa</i><b id=a></b></section>", "a 1:68.20312,0+5x5 | f 1:50,40+50x20"},
            {"@page{@footnote{border-top:2px solid}}", "<section>1<br>2<br>3<br>4<br>5<b id=a></b>X<i id=f>n</i></section>", "a 1:60,0+5x5 | f 1:50,50+50x10"},
+           // One that takes no height needs no room under a full column.
+           {"i::footnote-marker{content:none}", "<section>1<br>2<br>3<br>4<br>5<br>X<i id=f></i></section>", "f 1:0,60+50x0"},
            // Balanced columns are as high as the text and the footnotes need.
            {"section{column-fill:balance;height:auto}", "<section>X<i id=f>n</i><br>2<br>3<br><b id=a></b></section><p><b id=c></b></p>", "a 1:50,10+5x5 | c 1:0,30+5x5 | f 1:0,20+50x10"},
            // The area at the top of the column, and the text under it.
@@ -2912,6 +2914,10 @@ TEST(Page, FootnotesAndTheTextShareThePage) {
            {"i{height:20px;footnote-policy:line}", two, "a 1:0,70+100x19.98438 2:0,0+100x10 | f 2:0,80+100x20"},
            {"i{height:20px;footnote-policy:block}", two, "a 2:0,0+100x20 | f 2:0,80+100x20"},
            {"p{orphans:2}i{height:20px;footnote-policy:line}", two, "a 2:0,0+100x20 | f 2:0,80+100x20"},
+           // One that takes no height needs no room: it is on the page of its call, at the foot, or under the area's border.
+           {"", "<div style='height:80px'></div><p>XXXXXXXXXX <i id=f></i></p>", "f 1:0,100+100x0"},
+           {"", "<p><i id=f></i></p>", "f 1:0,100+100x0"},
+           {"@page{@footnote{border-top:2px solid}}", "<div style='height:80px'></div><p>X<i id=f></i></p>", "f 1:0,100+100x0"},
            // What cannot be divided goes with its line.
            {"i{height:20px;break-inside:avoid}", last, "a 2:0,0+100x10 | f 2:0,80+100x20"},
            // (But on the first line of a page it is the footnote that goes, to be divided where there is no other way.)

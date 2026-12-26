@@ -627,8 +627,8 @@ static GLAY_Result fill_parts(Notes * w, GLAY_NoteGroup * group, size_t wide, GL
     const GLAY_LayoutOutputs * o;
     const GLAY_Fragment * f;
     GLAY_Unit height;
-    if (glay_unit_cmp(glay_unit_sub(room, out->used, w->clamped), least) < 0) {
-      out->whole = false;
+    if (glay_unit_cmp(room, out->used) < 0) {
+      out->whole = false; /* (where nothing is left, one that takes no height still has room) */
       break;
     }
     if ((r = part_lay(w, p, out->used, room)) != GLAY_OK) {
@@ -1515,7 +1515,7 @@ GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, c
   }
   out->extent = f.outer;
   out->top = w.room.top;
-  if (glay_unit_cmp(f.outer, glay_unit_zero()) > 0 && f.count && f.parts[0].laid) {
+  if (f.count && f.parts[0].laid) { /* (an area that takes no height is there too, as a page's is) */
     GLAY_LayoutResult * noted = f.parts[0].laid;
     GLAY_Unit noted_at = f.parts[0].at, used[4];
     GLAY_LogicalRect area;
