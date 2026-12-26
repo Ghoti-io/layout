@@ -911,6 +911,10 @@ GLAY_Result glay__grid_lanes_finish(GLAY_Grid * g, const GLAY_Allocator * a, con
   return GLAY_OK;
 }
 
+GLAY_Unit glay__grid_lanes_gap(const GLAY_Grid * g) {
+  return glay_unit_from_raw(g->lane_gap, NULL);
+}
+
 /* ---- gaps (CSS Gap Decorations 1) ---- */
 
 GLAY_Result glay__grid_lanes_gaps_record(const GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_Unit origin[2],

@@ -73,6 +73,13 @@ typedef struct GLAY_RowKind {
   /* How far a row's two edges are from the lines it shares with a parent's rows, and whether it shares any (grid.h); NULL: none. */
   void (*lines)(const void * picture, size_t row, int64_t * above, int64_t * below);
   bool (*shared)(const void * picture);
+  /* Columns of grid lanes where an item is in several flows; NULL: no item of this kind is. Such flows are walked together: the
+     items in the order of their places in the picture, each after what is before it in every flow it is in. */
+  bool (*across)(const void * picture);
+  void (*crosses)(const void * picture, size_t item, size_t * from, size_t * count); /* the flows it is in */
+  size_t (*row_in)(const void * picture, size_t item, size_t flow);                  /* which row of one it is */
+  size_t (*swept)(const void * picture, size_t index);                               /* the `index`th item in that order */
+  GLAY_Unit (*between)(const void * picture);                                       /* the gap between items of a flow */
 } GLAY_RowKind;
 
 /* The picture of a container, for the width it was made in: immutable but for the count. */
@@ -152,6 +159,23 @@ typedef struct Open {
   bool past; /* its rows are over: what is left of it overflows them */
 } Open;
 
+/* What the walk of flows that items cross keeps of each (GLAY_RowKind::across()). */
+typedef struct LaneState {
+  size_t at;               /* its place in GLAY_FlexBreak::flows; SIZE_MAX: it is over */
+  FlowAt from;             /* what the token says of it */
+  uint32_t row;            /* the next row of it */
+  bool stopped, any, resumed;
+  GLAY_Unit end;           /* where the last item placed here ends, or where the flow goes on */
+  GLAY_Unit pictured;      /* and where that item ends in the picture */
+  GLAY_Unit flow_over;
+  GLAY_BreakWish below;
+  bool has_best;
+  uint32_t best_row;
+  GLAY_BreakAppeal best;
+  uint32_t limit;          /* stop before this row, going back to it; UINT32_MAX: none */
+  GLAY_BreakAppeal limit_appeal;
+} LaneState;
+
 typedef enum Stage { NEXT_FLOW, SPANS_ON, NEXT_ROW, ASK, STRETCH, OVERFLOWING, SYNC, DONE, SPANS_END } Stage;
 
 struct GLAY_FlexBreak {
@@ -169,6 +193,12 @@ struct GLAY_FlexBreak {
   FlowAt * later;               /* those that go on in the next fragment */
   size_t later_count;
   size_t child;                 /* the token's next child */
+  /* Flows that items cross, walked together: */
+  bool across;
+  LaneState * lanes;            /* by flow; NULL until the walk begins */
+  size_t swept;                 /* the next item in the order */
+  size_t base_placed, base_open, base_rows, base_child; /* what was there before them */
+  GLAY_Unit base_end, base_over;
   /* The flow that is being walked: */
   GLAY_Unit at;                 /* where its next row begins */
   bool begun;                   /* that has begun in an earlier fragment */

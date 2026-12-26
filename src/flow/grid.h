@@ -363,8 +363,8 @@ size_t glay__grid_lanes_baseline_item(const GLAY_Grid * g, bool last, size_t n, 
 /** Which of the container's axes reversed grid lanes fill from their end: there its scroll origin is at the end. */
 void glay__grid_reversed(const GLAY_Grid * state, bool * inline_axis, bool * block_axis);
 
-/** Whether the grid lanes are filled from the end of the stacking axis (`fill-reverse`). */
-bool glay__grid_lanes_filled_back(const GLAY_Grid * state);
+/** The gap between items of a lane. */
+GLAY_Unit glay__grid_lanes_gap(const GLAY_Grid * state);
 /** What glay__grid_lanes_axis() will say of the box's container. */
 int glay__grid_lanes_box(const GLAY_Box * box, const GLAY_FlowProps * props);
 /** 0: not grid lanes; 1: its lanes are columns, which each break by themselves (CSS Grid 3, #stacking-axis-pagination); 2: rows. */

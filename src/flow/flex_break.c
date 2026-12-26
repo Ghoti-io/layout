@@ -90,6 +90,7 @@ void glay__flex_break_free(const GLAY_Allocator * a, GLAY_FlexBreak * b) {
   a->free_fn(a->ctx, b->open);
   a->free_fn(a->ctx, b->rows);
   a->free_fn(a->ctx, b->flows);
+  a->free_fn(a->ctx, b->lanes);
   a->free_fn(a->ctx, b->later);
   a->free_fn(a->ctx, b->data);
   a->free_fn(a->ctx, b->keeps);
@@ -477,6 +478,89 @@ static int32_t gap_left(const BlockLocal * l) {
   return 0;
 }
 
+/* ---- flows that items cross ---- */
+
+/* The flows of the item that is the row `row` of flow `flow`. */
+static void crossed(const GLAY_FlexBreak * b, size_t flow, size_t row, size_t * item, size_t * from, size_t * count) {
+  *item = row_item(b, flow, row, false, 0);
+  b->record->kind->crosses(b->record->picture, *item, from, count);
+}
+
+static size_t row_in(const GLAY_FlexBreak * b, size_t item, size_t flow) {
+  return b->record->kind->row_in(b->record->picture, item, flow);
+}
+
+/* The flows as the fragment begins them, and nothing of them placed. */
+static void lanes_begin(GLAY_FlexBreak * b) {
+  for (size_t i = 0; i < flows_of(b); i++) {
+    LaneState * n = &b->lanes[i];
+    const uint32_t limit = n->limit;
+    const GLAY_BreakAppeal appeal = n->limit_appeal;
+    memset(n, 0, sizeof *n);
+    n->at = SIZE_MAX;
+    n->row = (uint32_t)rows_of(b, i);
+    n->limit = limit;
+    n->limit_appeal = appeal;
+  }
+  for (size_t i = 0; i < b->flow_count; i++) {
+    const FlowAt * at = &b->flows[i];
+    LaneState * n = &b->lanes[at->flow];
+    n->at = i;
+    n->from = *at;
+    n->row = at->row;
+    n->resumed = at->row || at->begun || at->at;
+    n->end = glay_unit_from_raw(at->begun ? 0 : at->at, NULL);
+  }
+  b->swept = 0;
+}
+
+/* The flows of the current row stop before it, or in it, as `at` says of the current one. */
+static void lanes_stop(GLAY_FlexBreak * b, FlowAt at) {
+  size_t item, from, count;
+  crossed(b, at.flow, at.row, &item, &from, &count);
+  for (size_t i = from; i < from + count; i++) {
+    LaneState * n = &b->lanes[i];
+    if (n->at != SIZE_MAX && !n->stopped) {
+      FlowAt * to = &b->flows[n->at];
+      *to = at;
+      to->flow = (uint32_t)i;
+      to->row = (uint32_t)row_in(b, item, i);
+      n->stopped = true;
+    }
+  }
+}
+
+/* Whether a flow of the current row passed a better point than a break of `appeal` here: then the walk begins again, to stop there. */
+static bool lanes_back(GLAY_FlexBreak * b, size_t flow, size_t row, GLAY_BreakAppeal appeal) {
+  size_t item, from, count;
+  bool back = false;
+  crossed(b, flow, row, &item, &from, &count);
+  for (size_t i = from; i < from + count; i++) {
+    LaneState * n = &b->lanes[i];
+    if (!n->stopped && n->has_best && glay__break_better(n->best, appeal) && n->best_row < n->limit) {
+      n->limit = n->best_row;
+      n->limit_appeal = n->best;
+      back = true;
+    }
+  }
+  if (back) {
+    take_back(b, b->base_placed, b->base_open, b->base_rows);
+    b->child = b->base_child;
+    b->end = b->base_end;
+    b->most_over = b->base_over;
+    b->took = GLAY_BREAK_APPEAL_PERFECT;
+    b->forced = b->leads = b->blocked = b->first_blocked = b->bare = false;
+    memset(&b->wish, 0, sizeof b->wish);
+    memset(&b->last, 0, sizeof b->last);
+    for (size_t i = 0; i < b->flow_count; i++) {
+      /* (the token's records, which lanes_stop() wrote over) */
+      b->flows[i] = b->lanes[b->flows[i].flow].from;
+    }
+    lanes_begin(b);
+  }
+  return back;
+}
+
 /* The flow stops: at its row `row`, which goes on as `at` says. */
 static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppeal appeal, bool forced, GLAY_BreakPoint * inner) {
   GLAY_FlexBreak * b = l->flex_break;
@@ -484,6 +568,13 @@ static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppe
   if (!several(b)) {
     appeal = forced ? appeal : appeal_over(b, at.row, appeal);
     glay__block_break_took(glay_step_space(step), l, appeal, forced, inner);
+  }
+  else if (b->across) {
+    if (!forced && lanes_back(b, at.flow, at.row, appeal)) {
+      b->stage = NEXT_FLOW;
+      return;
+    }
+    b->took = appeal < b->took ? appeal : b->took;
   }
   else {
     if (!forced && b->has_best && glay__break_better(b->best, appeal)) {
@@ -501,9 +592,14 @@ static void stop(GLAY_ModeStep * step, BlockLocal * l, FlowAt at, GLAY_BreakAppe
     at.over = glay_unit_to_raw(glay_unit_max_of(past, glay_unit_zero()));
   }
   at.up = at.begun ? up : 0;
-  b->later[b->later_count++] = at;
   b->end = glay_unit_max_of(b->end, b->at);
-  b->flow++;
+  if (b->across) {
+    lanes_stop(b, at);
+  }
+  else {
+    b->later[b->later_count++] = at;
+    b->flow++;
+  }
   b->stage = NEXT_FLOW;
 }
 
@@ -536,6 +632,18 @@ static void passed(BlockLocal * l, uint32_t row) {
   if (!several(b)) {
     glay__block_break_passed(l, row, appeal, NULL);
   }
+  else if (b->across) {
+    size_t item, from, count;
+    crossed(b, b->flows[b->flow].flow, row, &item, &from, &count);
+    for (size_t i = from; i < from + count; i++) {
+      LaneState * n = &b->lanes[i];
+      if (n->any && (!n->has_best || appeal >= n->best)) {
+        n->has_best = true;
+        n->best = appeal;
+        n->best_row = (uint32_t)row_in(b, item, i);
+      }
+    }
+  }
   else if (!b->has_best || appeal >= b->best) {
     b->has_best = true;
     b->best = appeal;
@@ -554,7 +662,7 @@ static void wish_add(GLAY_BreakWish * all, const GLAY_BreakWish * w) {
 }
 
 /* What the break values that meet above row `row` ask for: by where the items lie, also in a reversed container (both pinned browsers). */
-static GLAY_BreakWish wish_above(BlockLocal * l, size_t flow, size_t row, bool upper, bool lower) {
+static GLAY_BreakWish wish_in(BlockLocal * l, size_t flow, size_t row, bool upper, bool lower) {
   const GLAY_FlexBreak * b = l->flex_break;
   GLAY_BreakWish all = {0, 0, 0};
   for (int side = 0; side < 2; side++) {
@@ -571,6 +679,23 @@ static GLAY_BreakWish wish_above(BlockLocal * l, size_t flow, size_t row, bool u
       w = glay__break_wish_at(l->data->props, &l->flow, l->brk.pages, is.box, side == 0);
       wish_add(&all, &w);
     }
+  }
+  return all;
+}
+
+/* The same of an item in several flows: of what meets above it in each. */
+static GLAY_BreakWish wish_above(BlockLocal * l, size_t flow, size_t row, bool upper, bool lower) {
+  const GLAY_FlexBreak * b = l->flex_break;
+  GLAY_BreakWish all = {0, 0, 0};
+  size_t item, from, count;
+  if (!b->across || !lower || row >= rows_of(b, flow)) {
+    return wish_in(l, flow, row, upper, lower);
+  }
+  crossed(b, flow, row, &item, &from, &count);
+  for (size_t i = from; i < from + count; i++) {
+    const size_t at = row_in(b, item, i);
+    const GLAY_BreakWish w = wish_in(l, i, at, upper && at, true);
+    wish_add(&all, &w);
   }
   return all;
 }
@@ -597,6 +722,140 @@ static void flow_begin(GLAY_FlexBreak * b) {
   else {
     b->at = glay_unit_from_raw(at->at, NULL);
   }
+}
+
+/* Begin the next item that is to be placed, or note that the flows are walked. */
+static void lanes_next(GLAY_FlexBreak * b) {
+  const size_t all = b->record->kind->count(b->record->picture);
+  const GLAY_Unit gap = b->record->kind->between(b->record->picture);
+  b->stage = NEXT_FLOW;
+  while (b->swept < all) {
+    const size_t item = b->record->kind->swept(b->record->picture, b->swept++);
+    size_t from, count, lead = SIZE_MAX;
+    bool open = false, stopped = false, limited = false;
+    b->record->kind->crosses(b->record->picture, item, &from, &count);
+    for (size_t i = from; i < from + count; i++) {
+      LaneState * n = &b->lanes[i];
+      const size_t row = row_in(b, item, i);
+      if (n->at == SIZE_MAX || n->row > row) {
+        continue;
+      }
+      open = true;
+      stopped = stopped || n->stopped;
+      limited = limited || row >= n->limit;
+      if (lead == SIZE_MAX || row > row_in(b, item, lead)) {
+        lead = i;
+      }
+    }
+    if (!open) {
+      continue;
+    }
+    if (limited || stopped) {
+      for (size_t i = from; i < from + count; i++) {
+        LaneState * n = &b->lanes[i];
+        if (n->at == SIZE_MAX || n->stopped) {
+          continue;
+        }
+        const size_t row = row_in(b, item, i);
+        if (row >= n->limit) {
+          b->took = n->limit_appeal < b->took ? n->limit_appeal : b->took;
+          b->end = glay_unit_max_of(b->end, b->room);
+        }
+        b->flows[n->at] = (FlowAt){(uint32_t)i, (uint32_t)row, 0, 0, 0, 0, 0, 0};
+        n->stopped = true;
+      }
+      continue;
+    }
+    b->flow = b->lanes[lead].at;
+    b->flows[b->flow] = b->lanes[lead].from;
+    b->flows[b->flow].row = (uint32_t)row_in(b, item, lead);
+    if (b->flows[b->flow].row != b->lanes[lead].from.row) {
+      b->flows[b->flow].begun = 0; /* (the token's record is of its first row here) */
+      b->flows[b->flow].at = b->flows[b->flow].of = b->flows[b->flow].over = b->flows[b->flow].more = 0;
+      b->flows[b->flow].up = b->lanes[lead].from.up;
+    }
+    flow_begin(b);
+    if (!b->begun) {
+      /* It is after what is before it in each of its flows, as they are here, and as far past that as in the picture. */
+      GLAY_Unit start, end, most = glay_unit_zero(), pictured = glay_unit_zero(), alone = glay_unit_zero();
+      bool any = false, first = true, resumed = false;
+      row_at(b, lead, b->flows[b->flow].row, &start, &end);
+      for (size_t i = from; i < from + count; i++) {
+        const LaneState * n = &b->lanes[i];
+        if (n->at == SIZE_MAX) {
+          continue;
+        }
+        resumed = resumed || n->resumed;
+        if (n->any) {
+          const GLAY_Unit here = glay_unit_sub(glay_unit_add(n->end, gap, NULL), glay_unit_from_raw(n->from.up, NULL), NULL);
+          const GLAY_Unit there = glay_unit_add(n->pictured, gap, NULL);
+          most = any ? glay_unit_max_of(most, here) : here;
+          pictured = any ? glay_unit_max_of(pictured, there) : there;
+          any = true;
+        }
+        else if (n->resumed) {
+          alone = first ? n->end : glay_unit_max_of(alone, n->end);
+          first = false;
+        }
+      }
+      if (any) {
+        b->at = glay_unit_add(most, glay_unit_sub(start, pictured, NULL), NULL);
+        b->at = first ? b->at : glay_unit_max_of(b->at, alone);
+      }
+      else {
+        b->at = resumed ? alone : start;
+      }
+      b->any = any;
+      b->resumed = b->resumed || resumed;
+    }
+    for (size_t i = from; i < from + count; i++) {
+      const LaneState * n = &b->lanes[i];
+      if (n->at != SIZE_MAX) {
+        b->any = b->any || n->any;
+        b->flow_over = glay_unit_max_of(b->flow_over, n->flow_over);
+        wish_add(&b->below, &n->below);
+      }
+    }
+    b->stage = NEXT_ROW;
+    return;
+  }
+  b->later_count = 0;
+  for (size_t i = 0; i < flows_of(b); i++) {
+    const LaneState * n = &b->lanes[i];
+    if (n->at != SIZE_MAX && n->stopped) {
+      b->later[b->later_count++] = b->flows[n->at];
+    }
+  }
+  b->flow = b->flow_count;
+  b->stage = SPANS_END;
+}
+
+/* The current row is placed: its flows go on from it. */
+static void lanes_past(GLAY_FlexBreak * b) {
+  size_t item, from, count;
+  GLAY_Unit start, end;
+  const size_t flow = b->flows[b->flow].flow, at_row = b->flows[b->flow].row;
+  crossed(b, flow, at_row, &item, &from, &count);
+  row_at(b, flow, at_row, &start, &end);
+  for (size_t i = from; i < from + count; i++) {
+    LaneState * n = &b->lanes[i];
+    if (n->at == SIZE_MAX) {
+      continue;
+    }
+    n->row = (uint32_t)row_in(b, item, i) + 1;
+    n->any = true;
+    n->end = b->at;
+    n->pictured = end;
+    n->flow_over = b->flow_over;
+    n->below = b->below;
+    n->from.begun = 0;
+    n->from.up = 0;
+    if (n->row >= rows_of(b, i)) {
+      wish_add(&b->last, &b->below);
+    }
+  }
+  b->end = glay_unit_max_of(b->end, b->at);
+  b->stage = NEXT_FLOW;
 }
 
 /* "discard: Margins adjoining a fragmentation break are always truncated" (CSS Fragmentation 4, 5.2). `auto`, which cuts a block's,
@@ -1239,6 +1498,13 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * 
     }
     from = k.is.start;
     if (b->begun) {
+      for (size_t c = b->base_child; b->across && c < children; c++) {
+        /* (Flows walked together take up their items in another order than the token has them in.) */
+        t = glay_break_token_child(l->brk.from, c);
+        if (glay_break_token_box(t) == k.is.box) {
+          break;
+        }
+      }
       if (t && glay_break_token_box(t) == k.is.box) {
         b->child++;
         k.from = glay_break_token_before(t) ? NULL : t;
@@ -1851,6 +2117,15 @@ static GLAY_Result overflowing(GLAY_ModeStep * step, BlockLocal * l, const void 
     }
   }
   b->stage = NEXT_FLOW;
+  if (b->across) {
+    b->base_placed = b->placed_count;
+    b->base_open = b->open_count;
+    b->base_rows = b->row_count;
+    b->base_child = b->child;
+    b->base_end = b->end;
+    b->base_over = b->most_over;
+    lanes_begin(b);
+  }
   return GLAY_OK;
 }
 
@@ -1901,6 +2176,13 @@ static GLAY_Result begin(GLAY_ModeStep * step, BlockLocal * l, const void * in, 
     b->flows[i].flow = (uint32_t)i;
     row_at(b, i, 0, &start, &end);
     b->flows[i].at = glay_unit_to_raw(start);
+  }
+  b->across = n && b->record->kind->across && b->record->kind->across(b->record->picture);
+  if (b->across && !(b->lanes = (LaneState *)a->calloc_fn(a->ctx, flows_of(b), sizeof *b->lanes))) {
+    return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a grid lanes container", NULL);
+  }
+  for (size_t i = 0; b->across && i < flows_of(b); i++) {
+    b->lanes[i].limit = UINT32_MAX;
   }
   b->stage = OVERFLOWING;
   return GLAY_OK;
@@ -2064,6 +2346,10 @@ GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Ro
       r = overflowing(step, l, in, asked, error);
       break;
     case NEXT_FLOW:
+      if (b->across && b->flow != b->flow_count) {
+        lanes_next(b);
+        break;
+      }
       if (b->flow == b->flow_count) {
         b->stage = SPANS_END;
         break;
@@ -2101,6 +2387,10 @@ GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Ro
       }
       break;
     case DONE:
+      if (b->across) {
+        lanes_past(b);
+        break;
+      }
       row_next(l);
       break;
     }
@@ -2299,7 +2589,7 @@ static GLAY_Result flex_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
 }
 
 static const GLAY_RowKind kFlexRows = {false, flex_run, flex_free, flex_single, flex_fixed, flex_count, flex_flows, flex_rows, flex_items, flex_item, flex_row, flex_facts,
-    flex_space, NULL, NULL};
+    flex_space, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 
 GLAY_Result glay__flex_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error) {
   return glay__rows_break(step, l, &kFlexRows, in, asked, error);

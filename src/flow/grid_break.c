@@ -30,6 +30,7 @@
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include <ghoti.io/cutil/atomic.h>
+#include <stdlib.h>
 #include <ghoti.io/layout/macros.h>
 
 #include "block_internal.h"
@@ -42,8 +43,13 @@ typedef struct GridPicture {
   size_t * by[2];  /* the items by the row they begin in, and by the one they end in; in item order in each */
   size_t * at[2];  /* where those of each row are in that */
   bool * apart;    /* the subgrids that a break is forced in: each breaks by itself, as both pinned browsers have it; NULL: none */
-  size_t lanes;    /* of columns of grid lanes, how many hold an item: by[0] and at[0] are then by lane */
+  size_t lanes;    /* of columns of grid lanes, how many hold an item: by[0] and at[0] are then by lane, */
   bool spanner;    /* and one of their items is in several of them */
+  size_t * order;  /* the items by where they are in the picture, */
+  size_t * first;  /* each item's lanes, */
+  size_t * wide;
+  size_t * where;  /* and, from row_at[item] on, its place in each */
+  size_t * row_at;
 } GridPicture;
 
 static const GLAY_Grid * grid_of(const void * picture) {
@@ -54,6 +60,11 @@ static void grid_free(const GLAY_Allocator * a, void * picture) {
   GridPicture * p = (GridPicture *)picture;
   glay__grid_free(a, p->grid);
   a->free_fn(a->ctx, p->apart);
+  a->free_fn(a->ctx, p->order);
+  a->free_fn(a->ctx, p->first);
+  a->free_fn(a->ctx, p->wide);
+  a->free_fn(a->ctx, p->where);
+  a->free_fn(a->ctx, p->row_at);
   for (int i = 0; i < 2; i++) {
     a->free_fn(a->ctx, p->by[i]);
     a->free_fn(a->ctx, p->at[i]);
@@ -189,40 +200,123 @@ static void lane_row(const void * picture, size_t flow, size_t row, GLAY_Unit * 
   *end = glay_unit_add(is.end, is.below, NULL);
 }
 
-/* The items by their lane, in the order they were placed, which in lanes filled from their end is up the page: there, the last
-   first. One in several lanes is in the first of them here: where something breaks,
-   what it holds back in the others is not built (glay__grid_break_refused()). */
-static bool by_lane(const GLAY_Allocator * a, GridPicture * p) {
-  const size_t count = glay__grid_count(p->grid);
-  size_t top = 0, span;
-  bool grows;
+static bool lane_across(const void * picture) {
+  return ((const GridPicture *)picture)->spanner;
+}
+
+static void lane_crosses(const void * picture, size_t item, size_t * from, size_t * count) {
+  const GridPicture * p = (const GridPicture *)picture;
+  *from = p->first[item];
+  *count = p->wide[item];
+}
+
+static size_t lane_row_in(const void * picture, size_t item, size_t flow) {
+  const GridPicture * p = (const GridPicture *)picture;
+  return p->where[p->row_at[item] + flow - p->first[item]];
+}
+
+static size_t lane_swept(const void * picture, size_t index) {
+  return ((const GridPicture *)picture)->order[index];
+}
+
+static GLAY_Unit lane_between(const void * picture) {
+  return glay__grid_lanes_gap(((const GridPicture *)picture)->grid);
+}
+
+/* Where an item's margin box begins in the picture. */
+typedef struct LanePlace {
+  GLAY_Unit start;
+  size_t item;
+} LanePlace;
+
+static int place_cmp(const void * a, const void * b) {
+  const LanePlace * x = (const LanePlace *)a, * y = (const LanePlace *)b;
+  const int c = glay_unit_cmp(x->start, y->start);
+  return c ? c : x->item < y->item ? -1 : x->item > y->item;
+}
+
+/* The items by their lane, from the top of each down, which is not the order they were placed in where lanes are filled from their
+   end or densely. One in several lanes is in each of them. A lane with nothing in it is no flow. */
+static bool by_lane(const GLAY_Allocator * a, GridPicture * p, uint64_t limit, bool * over) {
+  const size_t count = glay__grid_count(p->grid), n = count ? count : 1;
+  LanePlace * places;
+  size_t top = 0, total = 0, span;
+  size_t * map = NULL;
+  bool grows, done = false;
+  *over = false;
   for (size_t i = 0; i < count; i++) {
     const size_t lane = glay__grid_lanes_lane(p->grid, i, &span, &grows);
-    top = lane >= top ? lane + 1 : top;
+    top = lane + span > top ? lane + span : top;
+    total += span;
     p->spanner = p->spanner || span > 1;
-  }
-  if (!(p->at[0] = (size_t *)a->calloc_fn(a->ctx, top + 1, sizeof *p->at[0])) || (count && !(p->by[0] = (size_t *)a->calloc_fn(a->ctx, count, sizeof *p->by[0])))) {
-    return false;
-  }
-  for (size_t i = 0; i < count; i++) {
-    p->at[0][glay__grid_lanes_lane(p->grid, i, &span, &grows)]++;
-  }
-  for (size_t t = 1; t <= top; t++) {
-    p->at[0][t] += p->at[0][t - 1];
-  }
-  const bool back = glay__grid_lanes_filled_back(p->grid);
-  for (size_t n = count; n > 0; n--) {
-    const size_t i = back ? count - n : n - 1;
-    p->by[0][--p->at[0][glay__grid_lanes_lane(p->grid, i, &span, &grows)]] = i;
-  }
-  /* (A lane with nothing in it is no flow.) */
-  for (size_t t = 1; t <= top; t++) {
-    const size_t end = t < top ? p->at[0][t] : count;
-    if (end > p->at[0][p->lanes]) {
-      p->at[0][++p->lanes] = end;
+    if (total > limit) {
+      *over = true;
+      return false;
     }
   }
-  return true;
+  places = (LanePlace *)a->calloc_fn(a->ctx, n, sizeof *places);
+  map = (size_t *)a->calloc_fn(a->ctx, top + 1, sizeof *map);
+  if (!places || !map || !(p->order = (size_t *)a->calloc_fn(a->ctx, n, sizeof *p->order)) ||
+      !(p->first = (size_t *)a->calloc_fn(a->ctx, n, sizeof *p->first)) || !(p->wide = (size_t *)a->calloc_fn(a->ctx, n, sizeof *p->wide)) ||
+      !(p->row_at = (size_t *)a->calloc_fn(a->ctx, n, sizeof *p->row_at)) ||
+      !(p->where = (size_t *)a->calloc_fn(a->ctx, total + 1, sizeof *p->where)) ||
+      !(p->by[0] = (size_t *)a->calloc_fn(a->ctx, total + 1, sizeof *p->by[0])) ||
+      !(p->at[0] = (size_t *)a->calloc_fn(a->ctx, top + 1, sizeof *p->at[0]))) {
+    goto out;
+  }
+  for (size_t i = 0; i < count; i++) {
+    GLAY_FlexPlaced is;
+    glay__grid_item(p->grid, i, &is);
+    places[i] = (LanePlace){glay_unit_sub(is.block_offset, is.margin[2], NULL), i};
+    const size_t lane = glay__grid_lanes_lane(p->grid, i, &span, &grows);
+    for (size_t t = lane; t < lane + span; t++) {
+      map[t]++;
+    }
+  }
+  if (count > 1) {
+    qsort(places, count, sizeof *places, place_cmp);
+  }
+  /* Which flow each lane that holds an item is. */
+  for (size_t t = 0; t < top; t++) {
+    const size_t held = map[t];
+    map[t] = p->lanes;
+    p->lanes += held != 0;
+  }
+  {
+    size_t * filled = (size_t *)a->calloc_fn(a->ctx, p->lanes + 1, sizeof *filled);
+    size_t used = 0;
+    if (!filled) {
+      goto out;
+    }
+    for (size_t k = 0; k < count; k++) {
+      const size_t i = places[k].item, lane = glay__grid_lanes_lane(p->grid, i, &span, &grows);
+      p->order[k] = i;
+      p->first[i] = map[lane];
+      p->wide[i] = span;
+      p->row_at[i] = used;
+      for (size_t t = map[lane]; t < map[lane] + span; t++) {
+        p->where[used++] = filled[t]++;
+      }
+    }
+    for (size_t t = 0, at = 0; t < p->lanes; t++) {
+      p->at[0][t] = at;
+      at += filled[t];
+      filled[t] = 0;
+    }
+    p->at[0][p->lanes] = used;
+    for (size_t k = 0; k < count; k++) {
+      const size_t i = p->order[k];
+      for (size_t t = p->first[i]; t < p->first[i] + p->wide[i]; t++) {
+        p->by[0][p->at[0][t] + filled[t]++] = i;
+      }
+    }
+    a->free_fn(a->ctx, filled);
+  }
+  done = true;
+out:
+  a->free_fn(a->ctx, places);
+  a->free_fn(a->ctx, map);
+  return done;
 }
 
 static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * input, const void * was, void ** picture, bool * asked, GLAY_Error * error) {
@@ -243,9 +337,12 @@ static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
   p->definite = in.content_block->kind == GLAY_SIZE_DEFINITE;
   l->grid = NULL;
   if (glay__grid_lanes_axis(p->grid) == 1) {
-    if (!by_lane(a, p)) {
+    bool over;
+    if (!by_lane(a, p, glay_step_limits(step)->max_grid_cells, &over)) {
       grid_free(a, p);
-      return glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a grid container", NULL);
+      return over ? glay__block_fail(error, GLAY_ERR_LIMIT, "A grid lanes container's items take more lanes than the limit on grid cells",
+                        "max_grid_cells")
+                  : glay__block_fail(error, GLAY_ERR_OOM, "Out of memory breaking a grid container", NULL);
     }
     *picture = p;
     return GLAY_OK;
@@ -295,10 +392,10 @@ static bool grid_shared(const void * picture) {
 }
 
 static const GLAY_RowKind kGridRows = {true, grid_run, grid_free, grid_single, grid_fixed, grid_count, grid_flows, grid_rows, grid_items, grid_item, grid_row,
-    grid_facts, grid_space, grid_lines, grid_shared};
+    grid_facts, grid_space, grid_lines, grid_shared, NULL, NULL, NULL, NULL, NULL};
 
 static const GLAY_RowKind kLaneColumns = {false, grid_run, grid_free, lane_single, grid_fixed, grid_count, lane_flows, lane_rows, lane_items, lane_item,
-    lane_row, lane_facts, grid_space, NULL, NULL};
+    lane_row, lane_facts, grid_space, NULL, NULL, lane_across, lane_crosses, lane_row_in, lane_swept, lane_between};
 
 /* Which of the two a container is is known from its picture, which is made before the walk. A token's record says it again. */
 static const GLAY_RowKind * grid_kind(const GLAY_Box * box, const GLAY_FlowProps * props) {
@@ -315,16 +412,13 @@ static bool in_parts(const BlockLocal * l) {
 }
 
 const char * glay__grid_break_refused(const BlockLocal * l, bool gaps_wanted, const char ** step) {
-  static const char * const kRefused[2][2] = {
-      {"display: grid-lanes (an item in several lanes of a broken container)", "7.L6"},
-      {"display: grid-lanes (gap decorations of a broken container)", "7.L6"},
-  };
+  static const char * const kRefused[2] = {"display: grid-lanes (gap decorations of a broken container)", "7.L6"};
   const GridPicture * p = l->flex_break && l->flex_break->record ? (const GridPicture *)l->flex_break->record->picture : NULL;
-  if (!p || !glay__grid_lanes_axis(p->grid) || !in_parts(l) || !(p->spanner || gaps_wanted)) {
+  if (!p || !glay__grid_lanes_axis(p->grid) || !in_parts(l) || !gaps_wanted) {
     return NULL;
   }
-  *step = kRefused[!p->spanner][1];
-  return kRefused[!p->spanner][0];
+  *step = kRefused[1];
+  return kRefused[0];
 }
 
 const GLAY_Grid * glay__block_grid(const BlockLocal * l) {

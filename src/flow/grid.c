@@ -4315,10 +4315,6 @@ void glay__grid_reversed(const GLAY_Grid * g, bool * inline_axis, bool * block_a
   *block_axis = lanes && (g->stack == 1 ? g->fill_reverse : g->track_reverse);
 }
 
-bool glay__grid_lanes_filled_back(const GLAY_Grid * g) {
-  return !g->refused && g->lanes && g->fill_reverse;
-}
-
 int glay__grid_lanes_axis(const GLAY_Grid * g) {
   return g->lanes && !g->refused ? (g->stack == 1 ? 1 : 2) : 0;
 }

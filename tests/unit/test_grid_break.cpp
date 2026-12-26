@@ -1860,15 +1860,36 @@ TEST(GridBreak, LanesThatAreRowsBreakAsAGrid) {
       "f 0:0+100 1:0+20 | a 0:0+60 | b 0:60+40 1:0+20 | c 0:0+60"});
 }
 
-TEST(GridBreak, LanesAnItemInSeveralLanesIsRefusedOnlyWhenBroken) {
-  const std::string items = box(20, "a", "grid-column:span 2") + box(20, "b");
-  compare({"all of it has room", lanes("grid-template-columns:30px 30px", items), "f 0:0+40 | a 0:0+20 | b 0:20+20"});
-  Flow f(lanes("grid-template-columns:30px 30px", items + box(90, "c")), kGrid, "width:100px");
+// An item in several lanes is after what is before it in each of them, as they are in that fragment, and what is after it in any of
+// them is after it (web-platform-tests css-break/grid/grid-lanes; no engine keeps what alignment or a shorter lane left free).
+TEST(GridBreak, AnItemInSeveralLanesOfABrokenContainerFollowsEachOfThem) {
+  const std::string two = "grid-template-columns:20px 20px";
+  const Case cases[] = {
+      {"with room, and then broken", lanes(two, box(20, "a", "grid-column:span 2") + box(100, "b")),
+          "f 0:0+100 1:0+20 | a 0:0+20 | b 0:20+80 1:0+20"},
+      {"it goes to the next column for one lane, and the other lane's item follows it there",
+          lanes("grid-template-columns:20px 20px 20px;row-gap:10px", in_lane(1, 90, "a") + box(20, "s", M "grid-column:span 3") + in_lane(3, 20, "c")),
+          "f 0:0+100 1:0+50 | a 0:0+90 | s 1:0+20 | c 1:30+20"},
+      {"a break before it that is avoided goes back in the lane that has a better point, and the others wait",
+          lanes(two, in_lane(1, 60, "a", M "break-after:avoid") + in_lane(2, 20, "d", M) + in_lane(2, 40, "b", M) +
+                  box(60, "e", M "grid-column:span 2;break-before:avoid")),
+          "f 0:0+100 1:0+100 | a 0:0+60 | d 0:0+20 | b 1:0+40 | e 1:40+60"},
+      {"a lane with nothing before it gives way as one of the others does",
+          lanes(two, box(20, "a", M "grid-column:span 2") + box(40, "b", M "grid-column:span 2") + in_lane(2, 60, "c", M "break-before:avoid")),
+          "f 0:0+100 1:0+100 | a 0:0+20 | b 1:0+40 | c 1:40+60"},
+  };
+  for (const auto & k : cases) {
+    compare(k);
+  }
+}
+
+TEST(GridBreak, GapDecorationsOfBrokenColumnLanesAreRefused) {
+  Flow f(lanes("grid-template-columns:30px 30px;column-rule:2px solid", box(150, "c")), kGrid, "width:100px");
   Rooms in = high_of(100 * 64);
   in.wide = 100 * 64;
   in.kind = GLAY_FRAGMENTATION_COLUMN;
   const Broken b = lay(f, in);
   ASSERT_EQ(b.result, GLAY_OK);
   ASSERT_FALSE(b.refused.empty());
-  EXPECT_NE(b.refused[0].find("an item in several lanes of a broken container"), std::string::npos) << b.refused[0];
+  EXPECT_NE(b.refused[0].find("gap decorations of a broken container"), std::string::npos) << b.refused[0];
 }

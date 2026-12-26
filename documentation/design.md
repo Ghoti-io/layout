@@ -7096,9 +7096,16 @@ where the text has it placed again by the next fragment (`grid_break.c`). With
 `fill-reverse` the items of a column are taken as they lie down the page, the last
 placed first.
 
-**Refused by name:** of a container that is broken, an item in several column lanes and any gap
-decorations (7.L6); along column lanes, baseline alignment of the items of a
-subgrid (7.L3).
+*An item in several column lanes* begins after what is before it in each of its lanes, as that is in the fragment,
+the gap and its margin after the furthest of them; what a shorter lane or alignment left free before it is not
+kept (web-platform-tests). What is after it in any of its lanes is after it: where it is pushed or broken, so is
+every one of them. A break before it that is avoided goes back to the best point passed in any of its lanes, and
+the lanes are walked again to stop there. The items are taken in the order of their places in the whole, each
+once, so the lanes are walked together. A break is not looked for inside an earlier item where one before this
+item is avoided.
+
+**Refused by name:** of a container that is broken, any gap decorations (7.L6); along column lanes, baseline
+alignment of the items of a subgrid (7.L3).
 
 ## 15. Tables
 
