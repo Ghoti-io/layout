@@ -1056,7 +1056,8 @@ TEST(MarkupTree, RefusalWalkStaysUnderTheRoot) {
   GLAY_MarkupTree * sub = nullptr;
   ASSERT_EQ(glay_markup_tree_create(&o, &sub, nullptr), GLAY_OK);
   GLAY_RefusalCheck * check = nullptr;
-  ASSERT_EQ(glay_refusal_check_create(registry(), nullptr, &check, nullptr), GLAY_OK);
+  const std::vector<GLAY_PropertyEntry> table = own_table();
+  ASSERT_EQ(glay__refusal_check_create(table.data(), table.size(), registry(), nullptr, &check, nullptr), GLAY_OK);
   Walk w;
   ASSERT_EQ(glay_refusal_check_tree(check, glay_markup_tree_interface(sub), on_refusal, &w, nullptr, nullptr), GLAY_OK);
   std::vector<std::string> got;

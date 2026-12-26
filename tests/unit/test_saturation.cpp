@@ -46,6 +46,7 @@ enum Shows {
   CLIPPED,  // the rectangles the paint list clips by follow the value, and no fragment does
   NOTHING,  // no geometry of this case follows the value at either end (an upper bound that does not bind, a corner's
             // radius, a point of a transform that is the identity): only that it is laid out, the same past the end
+  PAGED,    // as GEOMETRY, of the first page of paged media
 };
 
 struct Case {
@@ -64,6 +65,8 @@ const char * const kView = "<div id=s><div id=t></div><div id=f></div></div>";
 const char * const kMarked = "<div id=s><div id=far></div><div id=u></div><div id=t></div></div>";
 
 const Case kCases[] = {
+    {"float-offset", "<div id=a></div><div id=c></div>",
+        "#a{float-reference:page;float:top;width:10px;height:10px;float-offset:@}#c{height:10px}", PAGED},
     {"width", kBox, "#a{width:@;height:10px}", GEOMETRY},
     {"inline-size", kBox, "#a{inline-size:@;height:10px}", GEOMETRY},
     {"flex-basis", kFlex, "#f{display:flex}#a{flex-basis:@;flex-shrink:0;height:10px}", GEOMETRY},
@@ -368,9 +371,20 @@ Outcome lay(const Case & k, const char * value) {
   Context cx(p, false);
   GLAY_Environment env = viewport();
   GLAY_LayoutResult * res = nullptr;
+  GLAY_Page page{};
   GLAY_Error e{};
   Outcome o;
-  o.result = glay_context_layout(cx.c, &env, &res, &e);
+  if (k.shows == PAGED) {
+    GLAY_PageInput in{};
+    in.size = sizeof in;
+    page.size = sizeof page;
+    in.number = 1;
+    in.width = U(1000);
+    in.height = U(5000);
+    o.result = glay_context_layout_page(cx.c, &in, &env, &page, &e);
+  } else {
+    o.result = glay_context_layout(cx.c, &env, &res, &e);
+  }
   if (o.result != GLAY_OK) {
     o.error = std::string(e.message) + " (" + (e.field ? e.field : "") + ")";
     return o;
@@ -378,7 +392,7 @@ Outcome lay(const Case & k, const char * value) {
   for (const std::string & f : cx.refused.features) {
     ADD_FAILURE() << k.property << ": " << f << " is refused, so the case does not reach the property";
   }
-  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(res));
+  std::vector<const GLAY_Fragment *> todo(1, glay_layout_result_fragment(k.shows == PAGED ? page.result : res));
   while (!todo.empty()) {
     const GLAY_Fragment * f = todo.back();
     todo.pop_back();
@@ -400,7 +414,7 @@ Outcome lay(const Case & k, const char * value) {
       todo.push_back(glay_fragment_child(f, i));
     }
   }
-  EXPECT_EQ(glay_layout_result_clamped(res), o.clamped) << "the result's flag is not the fragments'";
+  EXPECT_EQ(glay_layout_result_clamped(k.shows == PAGED ? page.result : res), o.clamped) << "the result's flag is not the fragments'";
   if (k.shows == CLIPPED) {
     GLAY_PaintList * list = nullptr;
     o.result = glay_context_paint_list(cx.c, res, &list, &e);
@@ -418,6 +432,9 @@ Outcome lay(const Case & k, const char * value) {
     glay_paint_list_destroy(list);
   }
   glay_layout_result_unref(res);
+  if (k.shows == PAGED) {
+    glay_page_release(&page);
+  }
   return o;
 }
 
@@ -455,7 +472,7 @@ TEST(Saturation, EachSideOfEachPropertysRange) {
       Outcome o = lay(k, past);
       ASSERT_EQ(o.result, GLAY_OK) << o.error;
       EXPECT_EQ(o.boxes, end.boxes) << "not the layout of the range's end";
-      if (k.shows == GEOMETRY) {
+      if (k.shows == GEOMETRY || k.shows == PAGED) {
         EXPECT_TRUE(o.clamped) << "nothing says the value was clamped";
       }
     }
