@@ -7185,6 +7185,10 @@ GLAY_Result glay__context_page(GLAY_Context * c, GLAY_Paging * paging, const GLA
   return r;
 }
 
+void glay__context_forget_measures(GLAY_Context * c) {
+  glay__box_tree_drop_measures(c->boxes);
+}
+
 GLAY_Result glay_context_layout_embedded(GLAY_Context * context, const GLAY_ContainingBlock * block,
     const GLAY_Environment * environment, GLAY_LayoutResult ** out, GLAY_Error * error) {
   if (!block) {

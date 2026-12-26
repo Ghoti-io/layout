@@ -266,6 +266,32 @@ std::string block(const char * id, const std::string & style = "", const std::st
 
 } // namespace
 
+// The measure results are let go when the last page is laid out: laid again, the pages measure again, and are the same.
+TEST(Page, TheLastPageLetsGoOfMeasureResults) {
+  std::string body;
+  for (int i = 0; i < 12; i++) {
+    body += "<div class=w><div class=m>XX XXX</div></div>";
+  }
+  Page p(body, "body{margin:0;font:10px/10px Ahem}.w{width:max-content;break-inside:avoid;height:60px}.m{width:min-content}@page{size:200px 200px;margin:0}");
+  Context cx(p);
+  const Printed first = print(cx.c);
+  ASSERT_EQ(first.error, "");
+  ASSERT_GT(first.pages.size(), 1u);
+  const uint64_t measures = glay_context_stats(cx.c).measures;
+  ASSERT_GT(measures, 0u);
+  const Printed again = print(cx.c);
+  ASSERT_EQ(again.error, "");
+  ASSERT_EQ(again.pages.size(), first.pages.size());
+  EXPECT_GT(glay_context_stats(cx.c).measures, measures);
+  EXPECT_EQ(sizes(again), sizes(first));
+  EXPECT_EQ(words(again), words(first));
+  for (size_t i = 0; i < first.pages.size(); i++) {
+    const GLAY_Fragment * a = glay_layout_result_fragment(first.pages[i].result);
+    const GLAY_Fragment * b = glay_layout_result_fragment(again.pages[i].result);
+    EXPECT_EQ(glay_fragment_child_count(a), glay_fragment_child_count(b)) << i;
+  }
+}
+
 // Its size, margins, padding and border, and what is over-constrained (CSS Paged Media 3, 7.1).
 TEST(Page, ItsBoxIsSizedByItsRules) {
   struct Case {

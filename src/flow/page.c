@@ -851,6 +851,9 @@ GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInpu
     glay_break_token_unref(paging.next);
     return r;
   }
+  if (!paging.next) {
+    glay__context_forget_measures(context);
+  }
   out->result = result;
   out->next = paging.next;
   out->width = paging.width;

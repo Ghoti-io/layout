@@ -261,6 +261,10 @@ void glay__page_record_free(GLAY_Context * c, GLAY_PageRecord * record);
 void glay__page_boxes_free(GLAY_Context * c);
 
 /** glay_context_layout() of one page (context.c). */
+/** Once a document's last page is laid out: let go of the measure results its boxes keep. The pages are done with them, and
+    laying them out again measures again. */
+void glay__context_forget_measures(GLAY_Context * c);
+
 GLAY_Result glay__context_page(GLAY_Context * c, GLAY_Paging * paging, const GLAY_Environment * env, GLAY_LayoutResult ** out,
     GLAY_Error * error);
 

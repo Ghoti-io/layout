@@ -154,6 +154,9 @@ bool glay__box_outdated(const GLAY_Box * box);
 bool glay__box_alone(const GLAY_Box * box);
 /* Drop the cached layout and measure results of `box` and of every ancestor. */
 void glay__box_cache_drop_up(GLAY_Box * box);
+
+/** Let go of the measure results kept on the boxes of `tree`; one asked for again is computed again. */
+void glay__box_tree_drop_measures(GLAY_BoxTree * tree);
 /* Replace a box's style in place (a style change that generates the same boxes). */
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version);
 
