@@ -563,6 +563,20 @@ TEST(GridLanes, SubgridOfAGrid) {
       open + "<div style='width:40px;height:10px;grid-column:2'></div></div>", {{"g", 0, 0, 40, 10}});
 }
 
+// The width of row lanes counts what an orthogonal subgrid of them makes of its rows: placed in the second row, the box with a
+// ratio is as wide as that row is high (200px, after 40px of the first item).
+TEST(GridLanes, AnOrthogonalSubgridOfRowsIsMeasuredInThem) {
+  check("grid-template-columns:none;grid-template-rows:100px 200px 300px;width:max-content;fit-tolerance:0",
+      "<div style='grid-row:1;width:40px;height:8px'></div>"
+      "<div style='display:grid-lanes;fit-tolerance:0;grid-row:1/-1;grid-template-rows:subgrid'>"
+      "<div style='grid-row:1;width:20px;height:8px'></div>"
+      "<div style='display:grid-lanes;fit-tolerance:0;writing-mode:vertical-lr;grid-template-rows:subgrid;grid-template-columns:subgrid'>"
+      "<div style='display:grid;writing-mode:horizontal-tb;grid-column:1/-1;grid-template-columns:auto 10px;grid-template-rows:subgrid'>"
+      "<div style='aspect-ratio:1;min-width:0;min-height:0;grid-column:1;grid-row:1'></div>"
+      "<div style='grid-column:2;grid-row:1'></div></div></div></div>",
+      {{"g", 0, 0, 250, 600}});
+}
+
 // The items of a grid that subgrids a grid lanes container's columns size them, in every place an automatically placed
 // subgrid could take.
 TEST(GridLanes, SubgridInGridLanes) {

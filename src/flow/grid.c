@@ -3410,10 +3410,10 @@ static bool collects(const GLAY_Grid * g, int x) {
 }
 
 /* Whether an item of row lanes is as wide as the rows it is in make it: a subgrid of them or a box with a ratio, in rows
-   that have their sizes before any item is placed. */
+   that have their sizes before any item is placed. An orthogonal box is one as a subgrid of them alone. */
 static bool follows_rows(const GLAY_Grid * g, size_t i) {
   const GridItem * it = &g->items[i];
-  if (!it->fit || it->ortho || it->replaced || (!it->sub[1] && !it->has_ratio)) {
+  if (!it->fit || it->replaced || (!it->sub[1] && (it->ortho || !it->has_ratio))) {
     return false;
   }
   if (given(g, 1)) {
@@ -3440,14 +3440,24 @@ static GLAY_Result lanes_widths(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_
   }
   if (g->asked) {
     GridItem * it = &g->items[g->next];
-    const GLAY_MeasureResult * res = glay_step_child_measure(step);
+    GLAY_Intrinsic sizes;
     g->asked = false;
-    if (!res) {
-      return grid_fail(error, GLAY_ERR_INTERNAL, "A grid item answered a measure with no sizes", NULL);
+    if (it->ortho && !it->replaced) {
+      /* (an orthogonal item's columns are answered by a layout: ask_turned_column()) */
+      if ((r = turned_sizes(step, in, &sizes, error)) != GLAY_OK) {
+        return r;
+      }
     }
-    in->absorb(in->user, glay_measure_result_deps(res));
-    *in->clamped = *in->clamped || glay_measure_result_clamped(res);
-    const GLAY_Intrinsic sizes = {glay_measure_result_min_content(res), glay_measure_result_max_content(res)};
+    else {
+      const GLAY_MeasureResult * res = glay_step_child_measure(step);
+      if (!res) {
+        return grid_fail(error, GLAY_ERR_INTERNAL, "A grid item answered a measure with no sizes", NULL);
+      }
+      in->absorb(in->user, glay_measure_result_deps(res));
+      *in->clamped = *in->clamped || glay_measure_result_clamped(res);
+      sizes.min_content = glay_measure_result_min_content(res);
+      sizes.max_content = glay_measure_result_max_content(res);
+    }
     it->min_content = sizes.min_content;
     it->max_content = sizes.max_content;
     if ((r = column_contribution(g, in, &sizes, false, error)) != GLAY_OK) {
