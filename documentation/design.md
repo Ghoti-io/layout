@@ -8784,7 +8784,13 @@ background covers it. Neither pinned browser has the two descriptors.
 **Not built yet.**
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
 repeat none until the slice ends.
-
+What overflows a line below a page's end, past every line and box, is on no page:
+an inline-level box of a fixed height whose baseline is not its last one (an
+`inline-table`, an `inline-flex`, a table made `inline-block`) makes a low line
+that its content runs far below, and both pinned browsers begin more pages for
+it. A flex or grid container beside a float that goes on to a page without the
+float lays its items again in the full width there; both pinned browsers keep
+the items' widths.
 References to later pages need
 pages that are not laid out yet, as `counter(pages)` does. How often to lay a document out again is
 the caller's choice, because one can be written that never settles.
