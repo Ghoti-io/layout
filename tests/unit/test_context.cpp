@@ -885,6 +885,11 @@ TEST(Counters, OneElementsProperties) {
       {"#a{counter-reset:c -2147483640;counter-increment:c -10}", "-2147483640"},
       {"#a{counter-reset:c 5;counter-increment:c 2147483647 c -9}", "-4"},
       {"#a{counter-reset:c -2147483648;counter-increment:c -1}", "-2147483648"},
+      // A reset or set past the range is clamped to it (CSS Lists 3, "implementation-specific limits"; both pinned
+      // browsers stop at 32 bits, so web-platform-tests' counter-*-extended pages draw 2147483647 from 10^12 on).
+      {"#a{counter-reset:c 1000000000000}", "2147483647"},
+      {"#a{counter-reset:c -1000000000000}", "-2147483648"},
+      {"#a{counter-set:c 10000000000000000}", "2147483647"},
       {"#a{counter-reset:list-item 4}", "4"},      // not a list item: no implicit increment
       {"#a{counter-reset:C 4}", "0"},              // names are case-sensitive
   };
