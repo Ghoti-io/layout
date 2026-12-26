@@ -386,10 +386,25 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
     f->top = top;
   }
   if (!f) {
-    if ((lr = glay__inline_lay_boxes(&o->b, o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
-      return flow_failed(room, lr, &ie, error);
+    /* Lines that only the width and the direction decide are shared between paragraphs alike (inline_share.c). They are laid
+       from the top: only floats and an initial letter begin them lower. */
+    const bool plain = !room->floats && !room->stop && !room->end_count && !room->letter && !room->shift_count && !room->from &&
+        !room->lines_before && !room->hyphens_before && fo.top == 0;
+    GLAY_InlineEnv * env = o->b.env;
+    if (plain && glay__inline_lines_take(env, o->h, room->width, room->rtl)) {
+      if (o->h->layout.clamped) {
+        *o->b.clamped = true;
+      }
     }
-    o->h->laid_out = true;
+    else {
+      if ((lr = glay__inline_lay_boxes(&o->b, o->h->paragraph, &fo, &o->h->layout, &ie)) != GLAYINLINE_OK) {
+        return flow_failed(room, lr, &ie, error);
+      }
+      o->h->laid_out = true;
+      if (plain) {
+        glay__inline_lines_offer(env, o->h, room->width, room->rtl);
+      }
+    }
     out->rest = o;
   }
   else {
@@ -576,8 +591,7 @@ static GLAY_Result lay_first(Para * o, Para * f, Room * room, double top, Laid *
   for (int i = 0; i < 2; i++) {
     Para * p = i ? out->rest : out->first;
     if (p) {
-      glayinline_layout_free(&p->h->layout);
-      p->h->laid_out = false;
+      glay__inline_lines_drop(p->h);
     }
   }
   return lay_once(o, NULL, room, top, out, error);
@@ -602,8 +616,7 @@ static GLAY_Result lay_paragraphs(Para * o, Para * f, Room * room, double top, L
   for (int i = 0; i < 2; i++) {
     Para * p = i ? out->rest : out->first;
     if (p) {
-      glayinline_layout_free(&p->h->layout);
-      p->h->laid_out = false;
+      glay__inline_lines_drop(p->h);
     }
   }
   return lay_first(o, f, room, top, out, error);

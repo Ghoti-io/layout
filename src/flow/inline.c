@@ -1513,8 +1513,18 @@ void glay__inline_holder_release(void * p) {
   if (!h || gcu_atomic_size_fetch_sub(&h->refs, 1) != 1) {
     return;
   }
-  if (h->laid_out) {
+  if (h->lines_of) {
+    glay__inline_holder_release(h->lines_of);
+  }
+  else if (h->laid_out) {
     glayinline_layout_free(&h->layout);
+  }
+  h->a->free_fn(h->a->ctx, h->lent);
+  while (h->old_lines) {
+    OldLines * old = h->old_lines;
+    h->old_lines = old->next;
+    glayinline_layout_free(&old->layout);
+    h->a->free_fn(h->a->ctx, old);
   }
   if (h->again) {
     glay__inline_holder_release(h->base);
@@ -4702,8 +4712,7 @@ void glay__inline_unlay(const Laid * laid) {
   for (int i = 0; i < 2; i++) {
     if (ps[i]) {
       glay__inline_unfit(ps[i]->h->a, ps[i]);
-      glayinline_layout_free(&ps[i]->h->layout);
-      ps[i]->h->laid_out = false;
+      glay__inline_lines_drop(ps[i]->h);
     }
   }
 }
@@ -5484,12 +5493,10 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
         px[k] = after > px[k] ? after : px[k];
       }
       if (laid.first) {
-        glayinline_layout_free(&laid.first->h->layout);
-        laid.first->h->laid_out = false;
+        glay__inline_lines_drop(laid.first->h);
       }
       if (laid.rest) {
-        glayinline_layout_free(&laid.rest->h->layout);
-        laid.rest->h->laid_out = false;
+        glay__inline_lines_drop(laid.rest->h);
       }
     }
     if (k == 0 && L->on && L->bottom - L->top > 0) {

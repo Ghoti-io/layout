@@ -28,6 +28,11 @@
  * of its own. What is shared is not changed afterwards. Nothing is shared that could differ without the comparison seeing
  * it: inline objects, annotations and a paragraph measured in another's units are left alone, and a pointer that is not
  * followed must be the same pointer. They are all let go when the layout ends, so nothing outlives what it borrows.
+ *
+ * The lines of a paragraph laid from the top for a width and a direction alone, with nothing to ask on the way (no floats, no
+ * fragmentainer's end, no initial letter), are shared the same way: a holder that would lay them again copies the other's
+ * layout and holds that holder. A layout once taken is never freed or written over before its holder is: the holder that
+ * gives it up to lay again keeps it.
  */
 
 #include <string.h>
@@ -49,6 +54,7 @@ typedef struct GLAY_Shaped {
     GLAYINLINE_ParagraphOptions po;
     size_t spans;
     uint64_t hash;
+    Holder * lines; /* held; the holder whose lines the next of this paragraph may take, NULL: none */
     uint16_t next; /* the next of its chain, its index + 1; 0: none */
   } * at;
   size_t count, cap;
@@ -157,6 +163,7 @@ bool glay__inline_shaped_take(GLAY_InlineEnv * env, Holder * h, size_t spans, co
       gcu_atomic_size_fetch_add(&o->refs, 1);
       h->lender = o;
       h->paragraph = o->paragraph;
+      h->shaped_at = i;
       return true;
     }
   }
@@ -200,10 +207,13 @@ bool glay__inline_shaped_keep(GLAY_InlineEnv * env, Holder * h, size_t spans, co
     s->oldest = (i + 1) % SHAPED;
     unchain(s, i);
     glay__inline_holder_release(s->at[i].h);
+    glay__inline_holder_release(s->at[i].lines);
   }
   struct Shape * at = &s->at[i];
   gcu_atomic_size_fetch_add(&h->refs, 1);
   at->h = h;
+  at->lines = NULL;
+  h->shaped_at = i + 1;
   at->spans = spans;
   at->hash = shape_hash(h, spans);
   memcpy(&at->po, po, sizeof at->po);
@@ -217,6 +227,63 @@ bool glay__inline_shaped_keep(GLAY_InlineEnv * env, Holder * h, size_t spans, co
   return true;
 }
 
+/* The entry of `h`'s paragraph, NULL where it has none or its place has been taken. */
+static struct Shape * entry_of(const GLAY_InlineEnv * env, const Holder * h) {
+  Shaped * s = env->shaped;
+  if (!s || !h->shaped_at || h->shaped_at > s->count || s->at[h->shaped_at - 1].h != (h->lender ? h->lender : h)) {
+    return NULL;
+  }
+  return &s->at[h->shaped_at - 1];
+}
+
+void glay__inline_lines_drop(Holder * h) {
+  if (h->lines_of) {
+    glay__inline_holder_release(h->lines_of);
+    h->lines_of = NULL;
+  }
+  else if (h->lent) {
+    h->lent->layout = h->layout;
+    h->lent->next = h->old_lines;
+    h->old_lines = h->lent;
+    h->lent = NULL;
+  }
+  else if (h->laid_out) {
+    glayinline_layout_free(&h->layout);
+  }
+  memset(&h->layout, 0, sizeof h->layout);
+  memset(&h->laid_for, 0, sizeof h->laid_for);
+  h->laid_out = false;
+}
+
+bool glay__inline_lines_take(GLAY_InlineEnv * env, Holder * h, double width, bool rtl) {
+  const struct Shape * at = entry_of(env, h);
+  Holder * o = at ? at->lines : NULL;
+  if (!o || o == h || h->laid_out || !o->laid_out || !o->laid_for.known || o->laid_for.width != width || o->laid_for.rtl != rtl ||
+      o->paragraph != h->paragraph) {
+    return false;
+  }
+  if (!o->lent && !(o->lent = (OldLines *)o->a->calloc_fn(o->a->ctx, 1, sizeof *o->lent))) {
+    return false; /* (with no memory to keep it by, it is laid again instead) */
+  }
+  gcu_atomic_size_fetch_add(&o->refs, 1);
+  h->lines_of = o;
+  h->layout = o->layout;
+  h->laid_out = true;
+  return true;
+}
+
+void glay__inline_lines_offer(GLAY_InlineEnv * env, Holder * h, double width, bool rtl) {
+  h->laid_for.known = !h->layout.stopped_by_budget;
+  h->laid_for.width = width;
+  h->laid_for.rtl = rtl;
+  struct Shape * at = entry_of(env, h);
+  if (at && at->lines != h) {
+    gcu_atomic_size_fetch_add(&h->refs, 1);
+    glay__inline_holder_release(at->lines);
+    at->lines = h;
+  }
+}
+
 void glay__inline_shaped_clear(GLAY_InlineEnv * env) {
   Shaped * s = env->shaped;
   if (!s) {
@@ -224,6 +291,7 @@ void glay__inline_shaped_clear(GLAY_InlineEnv * env) {
   }
   for (size_t i = 0; i < s->count; i++) {
     glay__inline_holder_release(s->at[i].h);
+    glay__inline_holder_release(s->at[i].lines);
   }
   env->a->free_fn(env->a->ctx, s->at);
   env->a->free_fn(env->a->ctx, s);

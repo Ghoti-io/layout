@@ -833,8 +833,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   }
   /* Its last line, alone and from the left of its own layout, in a line box that holds it on one line. */
   s = w->h->layout.lines[n - 1].start;
-  glayinline_layout_free(&h->layout);
-  h->laid_out = false;
+  glay__inline_lines_drop(h);
   memset(&fo, 0, sizeof fo);
   lr_room.left = 0;
   lr_room.width = 2 * (widest > 1 ? widest : 1) + 64;
@@ -852,8 +851,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
        Multi-line Initial Letters), the letter's box there being its edges. layout-inline lays nothing out from the
        paragraph's end, so the last line is the one its content laid out with no limit ends with, which is that empty
        line (it comes after a forced break, so no wrapping changes it). */
-    glayinline_layout_free(&h->layout);
-    h->laid_out = false;
+    glay__inline_lines_drop(h);
     if ((lr = glay__inline_lay(b, h->paragraph, GLAYINLINE_UNBOUNDED, &h->layout, &ie)) != GLAYINLINE_OK) {
       r = glay__inline_to_glay(lr, &ie, error);
       goto failed;

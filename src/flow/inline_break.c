@@ -713,6 +713,9 @@ static bool hold_again(const GLAY_Allocator * a, Para * p) {
   gcu_atomic_size_init(&h->refs, 1);
   memset(&h->layout, 0, sizeof h->layout);
   h->laid_out = false;
+  memset(&h->laid_for, 0, sizeof h->laid_for);
+  h->lines_of = NULL;
+  h->lent = h->old_lines = NULL;
   h->base = base;
   h->again = true;
   gcu_atomic_size_fetch_add(&base->refs, 1);

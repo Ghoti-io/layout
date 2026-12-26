@@ -204,6 +204,61 @@ TEST(Memory, MoreParagraphsThanAreKept) {
   }
 }
 
+// Paragraphs alike share their laid lines only where the width is the same and nothing else is asked: at another width,
+// beside a float and after either, each is as tall as alone, and the result outlives the context.
+TEST(Memory, LinesAreSharedOnlyWhereTheyAreTheSame) {
+  const std::string text = "aa bb cc dd ee ff";
+  const char * kinds[] = {"", "", "width:200px", "", "width:40px", "", "padding-left:24px", ""};
+  auto para = [&](const char * style) { return std::string("<div><p style='") + style + "'>" + text + "</p></div>"; };
+  std::vector<double> alone;
+  std::string body = "<main>";
+  for (const char * k : kinds) {
+    Held held;
+    alone.push_back(heights("<main>" + para(k) + "<p></p></main>", 2, false, held)[0]);
+    body += para(k);
+  }
+  body += "<div style='display:flow-root'><div style='float:left;width:24px;height:25px'></div><p>" + text + "</p></div>";
+  body += para("") + "</main>";
+  EXPECT_NE(alone[0], alone[2]);
+  EXPECT_NE(alone[0], alone[4]);
+  for (bool late : {false, true}) {
+    Held held;
+    const std::vector<double> all = heights(body, alone.size() + 2, late, held);
+    ASSERT_EQ(all.size(), alone.size() + 2);
+    for (size_t i = 0; i < alone.size(); i++) {
+      EXPECT_EQ(all[i], alone[i]) << i << " " << kinds[i];
+    }
+    EXPECT_GT(all[alone.size()], 25.0) << "beside a float: the lines are narrowed, and pass its foot";
+    EXPECT_EQ(all[alone.size() + 1], alone[0]) << "after the float";
+  }
+}
+
+// Forty paragraphs of one text hold far less than forty of other texts of the same length.
+TEST(Memory, ParagraphsAlikeShareTheirLines) {
+  auto held = [](bool alike) {
+    std::string body = "<main>";
+    for (int i = 0; i < 40; i++) {
+      body += "<p>" + std::to_string(alike ? 100 : 100 + i) + " aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt</p>";
+    }
+    const Page p(body + "</main>", "body{font:8px/10px Ahem}p{margin:0;width:64px}");
+    Held h;
+    size_t bytes = 0;
+    {
+      const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &h.a);
+      GLAY_LayoutResult * res = nullptr;
+      const GLAY_Environment env = viewport(800, 600);
+      EXPECT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+      bytes = h.bytes;
+      glay_layout_result_unref(res);
+    }
+    EXPECT_EQ(h.bytes, 0u);
+    return bytes;
+  };
+  const size_t alike = held(true), others = held(false);
+  printf("held by 40 alike: %zu, by 40 others: %zu\n", alike, others);
+  EXPECT_LT(alike * 2, others);
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

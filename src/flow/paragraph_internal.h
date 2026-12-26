@@ -129,6 +129,16 @@ typedef struct Holder {
   GLAYINLINE_Paragraph * paragraph;
   GLAYINLINE_Layout layout;
   bool laid_out;
+  /* Lines shared (inline_share.c). `laid_for`: what `layout` was laid for, where that was nothing but a width and a
+     direction, from the top. `lines_of` not NULL: `layout` is a copy of that holder's, which is held and alone frees it. `lent`: not NULL
+     once another holder has taken `layout`, which is then kept, on `old_lines`, as long as this holder is. */
+  struct {
+    bool known, rtl;
+    double width;
+  } laid_for;
+  struct Holder * lines_of;
+  struct OldLines * lent, * old_lines;
+  size_t shaped_at; /* the entry of the paragraphs kept that is its paragraph's, its index + 1; 0: none */
   char * text;
   size_t text_length;
   GLAYINLINE_TextSpan * spans;
@@ -1081,6 +1091,19 @@ GLAYINLINE_UnicodeBidi glay__inline_ruby_bidi(const GLAY_InlineEnv * env, const 
 GLAYINLINE_SpanDirection glay__inline_span_direction(const GMARK_CSS_Computed_Style * s);
 
 void glay__inline_holder_release(void * p);
+/** A layout another holder took, kept when the holder that laid it gives it up. */
+typedef struct OldLines {
+  GLAYINLINE_Layout layout;
+  struct OldLines * next;
+} OldLines;
+
+/** Give up `h`'s lines, to be laid again or not at all. */
+void glay__inline_lines_drop(Holder * h);
+/** Give `h` the lines another holder of its paragraph laid from the top for this width and direction; false: there are none. */
+bool glay__inline_lines_take(GLAY_InlineEnv * env, Holder * h, double width, bool rtl);
+/** `h` has just laid its lines from the top for this width and direction: the next of its paragraph may take them. */
+void glay__inline_lines_offer(GLAY_InlineEnv * env, Holder * h, double width, bool rtl);
+
 /* inline_share.c: give `h`, whose text and `spans` spans are made and whose paragraph is not, the paragraph of a kept
    holder that was made from input alike; false when there is none. */
 bool glay__inline_shaped_take(GLAY_InlineEnv * env, Holder * h, size_t spans, const GLAYINLINE_ParagraphOptions * po);
