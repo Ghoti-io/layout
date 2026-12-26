@@ -1006,6 +1006,16 @@ TEST(TableBreak, APositionedBoxGoesBackFromAnAlignedCellWhoseRowEnds) {
   EXPECT_EQ(places_of(f, b, "d | p"), "d 0:90+10 0:0+0 | p 0:0+100 0:0+100");
 }
 
+// A cell whose child is a percentage of its height, and taller than it, ends at its own height where it breaks; the child goes on past it
+// (css-break/table/table-cell-expansion-002).
+TEST(TableBreak, APercentageTallerThanItsCellOverflowsTheBrokenCell) {
+  Flow f("<div style='columns:2;column-gap:0;column-fill:auto;width:100px;height:100px'>"
+         "<div id=c style='display:table-cell;height:200px;padding:0'><div id=a style='width:50px;height:200%'></div></div></div>", kTables);
+  const Broken b = lay(f, high_of(10000 * 64));
+  ASSERT_EQ(b.result, GLAY_OK) << b.field;
+  EXPECT_EQ(places_of(f, b, "c | a"), "c 0:0+0 0:0+0 0:0+100 0:0+100 | a 0:0+100 0:0+100 0:0+100 0:0+100");
+}
+
 } // namespace
 
 int main(int argc, char ** argv) {

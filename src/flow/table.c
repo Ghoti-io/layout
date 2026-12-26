@@ -2796,6 +2796,22 @@ static bool cell_fits(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLo
 static bool before_here(GLAY_ModeStep * step, GridLocal * l, GLAY_Unit y);
 static GLAY_Unit rise_of(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, const GLAY_LayoutResult * res, size_t cell, GLAY_Unit start);
 
+/* Whether a child in the flow of the cell of `res`, laid out unbroken, ends past the cell: it is sized from the cell's height, or the
+   cell would be taller. */
+static bool taller_child(GridLocal * l, const GLAY_LayoutResult * res) {
+  const GLAY_Fragment * f = glay_layout_result_fragment(res);
+  const GLAY_Unit tall = glay_fragment_size_in(f, &l->columns.flow).block_size;
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Box * box = glay_fragment_box(glay_fragment_child(f, i));
+    const GLAY_Unit low = glay_unit_add(glay_fragment_child_offset(f, i).block_offset,
+        glay_fragment_size_in(glay_fragment_child(f, i), &l->columns.flow).block_size, &l->clamped);
+    if (box && !glay__box_abspos(box) && glay_unit_cmp(low, tall) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* Ask `cell` for what of it is here. */
 static void ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell, bool whole) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
@@ -2816,6 +2832,9 @@ static void ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
   sp->cell_borders = glay__table_cell_borders(&l->columns, cell);
   sp->character_axis = glay__table_character_axis(&l->columns, cell);
   sp->line_grid = glay__line_grid_at(&l->lines.grid, top);
+  if (resolves(l, cell) && taller_child(l, l->record->whole.held[cell])) {
+    sp->flex_block = GLAY_FLEX_BLOCK_REST; /* it makes the cell no taller where it breaks either: the cell ends, and the rest overflows it */
+  }
   *glay_step_state(step) = CELL_BROKEN;
   if (whole) {
     glay_step_layout(step, box, sp);
