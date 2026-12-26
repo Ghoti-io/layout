@@ -1917,6 +1917,21 @@ TEST(Inline, AnInlineBoxOfCollapsedWhiteSpaceStaysBeforeAWrap) {
   }
 }
 
+// The shift of a `::first-line` moves what is on the line in the root inline box, as that of a span round it does (CSS
+// Pseudo 4, 3.2; CSS2/selectors/first-line-pseudo-013 and -016).
+TEST(Inline, AFirstLineHasTheShiftOfItsStyle) {
+  for (const char * shift : {"vertical-align:top", "vertical-align:bottom", "vertical-align:10px"}) {
+    Page p("<div id=a>X<span id=s class=big>X</span>X</div><div id=c><span class=fl>X<span id=t class=big>X</span>X</span></div>",
+        std::string(kBase) + "#a::first-line{" + shift + "} .fl{" + shift + "} .big{font-size:2em;vertical-align:text-bottom}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_TRUE(cx.refused.features.empty()) << shift << ": " << cx.refused.features[0];
+    EXPECT_EQ(l.at(p.el("#a")).h, l.at(p.el("#c")).h) << shift;
+    EXPECT_EQ(l.at(p.el("#s")).y - l.at(p.el("#a")).y, l.at(p.el("#t")).y - l.at(p.el("#c")).y) << shift;
+  }
+}
+
 TEST(Br, AStartEdgeAtAForcedBreakIsOnTheBreaksLine) {
   Page p("<div id=b>Y<span id=s2 style='padding-left:6px;border-left:2px solid'><br>Z</span></div>"
          "<div id=c style='white-space:pre'>Y<span id=s3 style='margin-left:6px;padding-left:4px'>\nZ</span></div>"

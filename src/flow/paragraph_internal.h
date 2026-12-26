@@ -650,6 +650,7 @@ typedef struct AnonBox {
      are found without a look at every one. */
   size_t furthest, least;
   unsigned trim;      /* not a ruby box but one round an atomic inline with `white-space-trim` (atom_wrap()): its bits */
+  bool first_line;    /* not a ruby box but the `::first-line` round all of a first line, for its shift (collect()) */
 } AnonBox;
 
 /** Where the runs of a line are, by span: what the edges at a run's two ends are made of. */

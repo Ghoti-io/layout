@@ -3451,6 +3451,22 @@ static GLAY_Result anon_emit(Para * p, size_t k, int pass, size_t m, size_t mbe,
   x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
   x->style.baseline_shift_value = 0;
   x->no_strut = true;
+  if (a->first_line) {
+    /* A box like any other: it has a strut, is aligned in the root inline box, and isolates nothing. */
+    Elem e;
+    memset(&e, 0, sizeof e);
+    e.style = a->style;
+    if ((r = glay__inline_fonts_in(b, a->style, &e.font, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__inline_read_size(b->env, a->style, &e.size, clamped);
+    e.line_height = e.font ? glay__inline_used_line_height(b->env, a->style, e.font, e.size, clamped) : 0;
+    glay__inline_read_shift(b->env, a->style, &e.shift);
+    glay__inline_shift_to(&e, b->root_size, &x->style.alignment, &x->style.baseline_shift, &x->style.baseline_shift_value, clamped);
+    x->style.unicode_bidi = GLAYINLINE_UNICODE_BIDI_NORMAL;
+    x->style.direction = GLAYINLINE_SPAN_DIRECTION_PARAGRAPH;
+    x->no_strut = false;
+  }
   if (pass > 0 && m != SIZE_MAX) {
     x->start = x->start > mbe ? x->start : mbe;
     x->end = x->end > mbe ? x->end : mbe;
@@ -3953,7 +3969,18 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
     }
   }
   else {
-    r = collect(&p->b, box, error);
+    /* CSS Pseudo 4, 3.2: the inline layout properties apply to `::first-line`, which is an inline box round what is on the
+       line (the fictional tag sequence). Only its shift needs the box: the rest of its style is the root inline box's.
+       Firefox shifts the line, Chromium does not. */
+    size_t wrap = SIZE_MAX;
+    r = first && glay__inline_shifted(env, ls) ? glay__inline_anon_put(&p->b, SIZE_MAX, SIZE_MAX, ls, &wrap, error) : GLAY_OK;
+    if (r == GLAY_OK) {
+      r = collect(&p->b, box, error);
+    }
+    if (r == GLAY_OK && wrap != SIZE_MAX) {
+      p->b.anon[wrap].se = p->b.count;
+      p->b.anon[wrap].first_line = true;
+    }
   }
   if (r == GLAY_OK) {
     r = mark_finish(&p->b, error);
