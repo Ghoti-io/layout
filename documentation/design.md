@@ -7947,9 +7947,9 @@ group that contains a box (`glay__table_part_contains()`) leaves it, in a fragme
 which takes the part's pieces end to end as it takes those of an inline box, and so divides the box and places one that begins before the row
 does (Chromium; Firefox does not divide such a table). What is done to the part, a transform
 among it, is done to the box, from the part's fragment beside it. So do the rows and groups of
-a header or a footer that nothing keeps from breaking inside, which is never repeated. One with
-`break-inside: avoid` may be, and keeps what it contains, so that each copy has it; a box of
-such a part that a break divides is *refused by name*.
+a header or a footer, but for those that are repeated (`break-inside: avoid`, and at most a
+quarter of the fragmentainer): a repeated one keeps what it contains, and each copy has all of
+it, however far that reaches, which no break divides (Chromium).
 
 **Tables** (`table.c`). A table is first laid out as if nothing broke it. That gives its
 columns, how tall its rows are and where its baselines are, and decides no break. If the

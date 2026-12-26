@@ -974,10 +974,22 @@ TEST(TableBreak, APositionedBoxInARowThatBreaksIsNotRefused) {
   }
 }
 
-// A header that may be repeated keeps what it contains, for each copy to have it, and no break of such a box is built.
-TEST(TableBreak, APositionedBoxOfAHeaderThatMayBeRepeatedIsRefusedWhereDivided) {
-  Flow f(table("<thead style='break-inside:avoid;position:relative'><tr><td><div style='position:absolute;top:0;width:5px;height:150px'></div>X</td></tr></thead>" + row(2, 60)), kTables);
-  EXPECT_EQ(lay(f).refused, std::vector<std::string>{"a positioned box in a table row that breaks 7.B4e"});
+// A header that is repeated keeps what it contains, and each copy has all of it, however far that reaches past the fragmentainer
+// (Chromium). One that is too tall to be repeated is not repeated, and its box is divided as any row's is.
+TEST(TableBreak, APositionedBoxOfARepeatedHeaderIsInEachCopyWhole) {
+  const auto head = [](int high) {
+    return table("<thead id=h style='break-inside:avoid;position:relative'><tr><td style='padding:0;vertical-align:top'><div id=p style='position:absolute;top:0;width:5px;height:150px'></div>" +
+        mono(high) + "</td></tr></thead>" + row(2, 40) + row(3, 40) + row(4, 40) + row(5, 40) + row(6, 40));
+  };
+  const auto where = [](const std::string & body) {
+    Flow f(body, kTables);
+    const Broken b = lay(f);
+    EXPECT_EQ(b.result, GLAY_OK) << b.field;
+    EXPECT_EQ(b.refused, std::vector<std::string>{});
+    return shown(f, b, "p 0:0+0");
+  };
+  EXPECT_EQ(where(head(20)), "p 0:0+150 1:0+150 2:0+150");
+  EXPECT_EQ(where(head(60)), "p 0:0+100 1:0+50");
 }
 
 } // namespace

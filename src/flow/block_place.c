@@ -1126,11 +1126,8 @@ bool glay__table_part_contains(const GLAY_FlowProps * props, const GLAY_Box * bo
   if (!absolute) {
     return false; /* (what contains fixed boxes contains absolute ones) */
   }
-  /* A header or a footer that may be repeated keeps what it contains: each copy has it. */
-  const GLAY_Box * head = part == GLAY_TABLE_BOX_ROW ? glay_box_parent(box) : box;
-  const GLAY_TableBoxPart kind = head ? glay__box_table(head)->part : GLAY_TABLE_BOX_NONE;
-  return (kind != GLAY_TABLE_BOX_HEADER_GROUP && kind != GLAY_TABLE_BOX_FOOTER_GROUP) ||
-      !glay__break_inside(props, glay__block_style_of(head));
+  /* (Of a header or a footer that is repeated, the grid keeps them: nothing of them reaches the wrapper.) */
+  return true;
 }
 
 /* Whether `box`, in the table wrapper of `data`, is a part of the grid that the parts above are looked for in. */

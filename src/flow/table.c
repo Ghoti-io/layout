@@ -69,7 +69,6 @@ typedef struct Part {
   GLAY_OofList oof;
   GLAY_LogicalRect at;
   GLAY_InsetBasis basis; /* of the offsets of what is in it: its width, and its `height` where that is a length (both browsers) */
-  bool divided;          /* there is more of it in another fragment of the table */
 } Part;
 
 /* What a table's break token holds of its own (compared by its bytes): the row it goes on with, and of that row's height, in raw
@@ -271,6 +270,9 @@ struct GridKept {
   const GLAY_Allocator * allocator;
   GridRecord * records[2]; /* the one found last first; the second may be NULL */
 };
+
+/* Whether row or row group `box` is of a header or footer that is repeated, at which each copy has what it contains. */
+static bool repeated_part(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, const GLAY_Box * box);
 
 /* Whether row `y` is one of the header or footer that is repeated here. */
 static bool is_again(const GridLocal * l, uint32_t y) {
@@ -1510,7 +1512,6 @@ static void row_extent(GridLocal * l, GLAY_Unit * from, GLAY_Unit * width) {
 static GLAY_Result part_begin(GridLocal * l, const GLAY_Box * box, GLAY_LogicalRect at, Part * p, GLAY_Error * error) {
   const GLAY_Result r = glay_fragment_builder_create(l->allocator, box, &l->columns.flow, &p->builder, error);
   p->at = at;
-  p->divided = false;
   return r != GLAY_OK ? r : glay_fragment_builder_set_size(p->builder, at.size, error);
 }
 
@@ -1569,21 +1570,18 @@ static GLAY_Result take_result(GridLocal * l, const GLAY_LayoutResult * res, GLA
   return r == GLAY_OK ? glay__placed_join(l->allocator, &l->placed_boxes, o->placed, NULL, error) : r;
 }
 
-/* Refuse positioned box `box`, the last child of the part that contains it, where a break divides it or that part. */
-static GLAY_Result break_refuse(GridLocal * l, const GLAY_Box * box, const GLAY_LayoutResult * res, GLAY_Error * error) {
+/* How far down positioned box `res`, the last child of the part that contains it, reaches. Where a break divides the table it is
+   of a repeated header or footer, each copy of which has all of it (Chromium): no break divides it. */
+static void oof_reach(GridLocal * l, const GLAY_LayoutResult * res) {
   const Part * p = l->solving_part;
-  const bool pages = l->solving_kind == GLAY_FRAGMENTATION_PAGE;
   GLAY_LogicalOffset from;
   if (l->solving_kind == GLAY_FRAGMENTATION_NONE) {
-    return GLAY_OK;
+    return;
   }
   (void)glay__fragment_builder_child(p->builder, glay__fragment_builder_child_count(p->builder) - 1, &from);
   const GLAY_Unit top = glay_unit_add(p->at.offset.block_offset, from.block_offset, &l->clamped);
   const GLAY_Unit low = glay_unit_add(top, glay_fragment_size_in(glay_layout_result_fragment(res), &l->columns.flow).block_size, &l->clamped);
   l->brk.reach = glay_unit_max_of(l->brk.reach, glay_unit_max_of(top, low));
-  return p->divided || glay_unit_cmp(top, l->brk.left) >= 0 ||
-          (glay_unit_cmp(low, l->brk.left) > 0 && (pages || !glay__break_never(l->solve.props, &l->columns.flow, pages, box)))
-      ? refuse(l, box, "a positioned box in a table row that breaks", "7.B4e", error) : GLAY_OK;
 }
 
 static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutResult * res, GLAY_Error * error) {
@@ -1593,7 +1591,7 @@ static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutRe
   GLAY_ExclusionSide side;
   GLAY_Result r = take_result(l, res, error);
   if (r == GLAY_OK) {
-    r = break_refuse(l, e->box, res, error);
+    oof_reach(l, res);
   }
   if (r != GLAY_OK || g->parts || !glay__wrap_flow(l->solve.props, e->box, &side)) {
     return r;
@@ -1756,7 +1754,8 @@ static GLAY_Result contain(const GLAY_BlockModeData * data, GLAY_ModeStep * step
   }
   /* Where a break may divide the table, what a row or a row group contains by its position waits for all of its pieces: the wrapper has them. */
   if (!p->oof.count || glay_box_anonymous(box) ||
-      (glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_NONE && glay__table_part_contains(data->props, box))) {
+      (glay_step_space(step)->fragmentainer.kind != GLAY_FRAGMENTATION_NONE && glay__table_part_contains(data->props, box) &&
+          !repeated_part(data->props, step, l, box))) {
     l->lines.settled = false;
     return GLAY_OK;
   }
@@ -2029,7 +2028,6 @@ static GLAY_Result part_mark(GridLocal * l, Part * p, const GLAY_Box * box, GLAY
   GLAY_BreakToken * t = NULL;
   GLAY_BreakTokenInit init;
   GLAY_Result r = GLAY_OK;
-  p->divided = begun || goes_on;
   if (begun && (r = glay_fragment_builder_set_part(p->builder, GLAY_FRAGMENT_CONTINUED, before, error)) != GLAY_OK) {
     return r;
   }
@@ -3288,6 +3286,16 @@ static bool may_repeat(const GLAY_FlowProps * props, GLAY_ModeStep * step, const
   const size_t g = head ? 0 : b->group_count - 1;
   return b->groups[g] && l->groups[g].rows && avoids(props, step, b->groups[g]) &&
       glay__box_table(b->groups[g])->part == (head ? GLAY_TABLE_BOX_HEADER_GROUP : GLAY_TABLE_BOX_FOOTER_GROUP);
+}
+
+static bool repeated_part(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, const GLAY_Box * box) {
+  const GLAY_Box * group = glay__box_table(box)->part == GLAY_TABLE_BOX_ROW ? glay_box_parent(box) : box;
+  const GLAY_TableBoxes * b = &l->columns.boxes;
+  if (!l->brk.on || !b->group_count) {
+    return false;
+  }
+  return (group == b->groups[0] && (l->brk.small & 1) && may_repeat(props, step, l, true)) ||
+      (group == b->groups[b->group_count - 1] && (l->brk.small & 2) && may_repeat(props, step, l, false));
 }
 
 /* Whether a caption is above the grid `box`: the table's fragment then holds something before the rows, and both pinned browsers
