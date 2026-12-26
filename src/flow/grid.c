@@ -992,7 +992,7 @@ static GLAY_Result tell(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInpu
       continue;
     }
     GLAY_SubgridAxis * axis = &s->axis[it->ortho ? 1 - x : x];
-    const bool sized = x ? g->phase == GRID_RECHECK || g->phase == GRID_LAYOUT : g->phase != GRID_COLUMNS;
+    const bool sized = x ? g->phase == GRID_RECHECK || g->phase == GRID_LAYOUT || g->rows_first : g->phase != GRID_COLUMNS;
     const bool flip = it->self_flipped[x];
     const uint32_t start = (uint32_t)g->areas[i].start[x], end = (uint32_t)g->areas[i].end[x];
     axis->subgridded = true;
@@ -3416,7 +3416,7 @@ static bool follows_rows(const GLAY_Grid * g, size_t i) {
   if (!it->fit || it->replaced || (!it->sub[1] && (it->ortho || !it->has_ratio))) {
     return false;
   }
-  if (given(g, 1)) {
+  if (given(g, 1) || g->rows_first) {
     return true; /* (a subgrid of rows has them from its parent) */
   }
   for (int32_t t = g->areas[i].start[1]; t < g->areas[i].end[1]; t++) {
@@ -3425,6 +3425,19 @@ static bool follows_rows(const GLAY_Grid * g, size_t i) {
     }
   }
   return true;
+}
+
+/* Whether the width of row lanes, measured, wants the rows sized and placed first: an item's width follows its rows
+   (follows_rows()). Rows of a fixed size want it too, since a subgrid is told where its rows are, and its edges come out
+   of the ones it is in. */
+static bool rows_wanted(const GLAY_Grid * g) {
+  for (size_t i = 0; i < g->count; i++) {
+    const GridItem * it = &g->items[i];
+    if (it->fit && !it->replaced && (it->sub[1] || (!it->ortho && it->has_ratio))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* The min-content and max-content widths of row lanes: the stacking range with every item at that size. One whose width
@@ -3498,6 +3511,17 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
     if (g->phase == GRID_LANES_WIDTH) {
       if ((r = lanes_widths(g, step, in, error)) != GLAY_OK || g->asked) {
         return r;
+      }
+      if (!g->rows_first && !g->sub[0] && !g->sub[1] && rows_wanted(g)) {
+        /* The rows are sized against the width just found, and the width is found again in them. */
+        if ((r = resolve_tracks(g, in, 0, &g->content[1], error)) != GLAY_OK ||
+            (r = rows_begin(g, step, in, error)) != GLAY_OK) {
+          return r;
+        }
+        g->rows_first = true;
+        g->start[0][0] = glay_unit_zero();
+        g->phase = GRID_ROWS;
+        continue;
       }
       g->phase = GRID_LAYOUT;
       if (collects(g, 0)) { /* (a subgrid's columns: what its items ask of them) */
@@ -3772,6 +3796,11 @@ static GLAY_Result size_grid(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gri
         columns = columns || g->items[i].want[0] || refits(&g->items[i]);
       }
       /* (given rows were known when the columns were sized) */
+      if (g->rows_first) {
+        g->phase = GRID_LANES_WIDTH;
+        g->lane_which = 0;
+        continue;
+      }
       g->phase = (!g->lanes && columns && !given(g, 1)) || in->inline_indefinite ? GRID_RECHECK : GRID_LAYOUT;
     }
   }

@@ -577,6 +577,28 @@ TEST(GridLanes, AnOrthogonalSubgridOfRowsIsMeasuredInThem) {
       {{"g", 0, 0, 250, 600}});
 }
 
+// The rows of row lanes are sized and placed before the width is taken again, so that a box with a ratio nested in
+// subgrids of them is as wide as its row is high less their edges, whether the rows follow their items or have fixed sizes
+// (css-grid/grid-lanes .../row-auto-placed-subgrid-standalone-columns-005).
+TEST(GridLanes, TheWidthOfRowLanesIsFoundAgainInRowsThatFollowTheirItems) {
+  const std::string open = "<div id=g style='display:grid-lanes;fit-tolerance:0;width:max-content;border:2px solid;grid-template-rows:";
+  const auto body = [](const char * inner, const char * middle) {
+    const std::string sub = std::string("<div style='") + inner + "grid-template-rows:subgrid;";
+    return "<div style='grid-row:1;width:40px;height:8px'></div>" + sub + "border:2px solid;grid-row:1/-1'>"
+        "<div style='grid-row:1;width:20px;height:8px'></div>" + sub + "border:2px solid;" + middle + "'>" +
+        sub + "display:grid;border:2px solid;grid-row:1/-1;grid-template-columns:auto 10px'>"
+        "<div style='aspect-ratio:1;min-height:60px;min-width:0;grid-column:1;grid-row:1'></div>"
+        "<div style='grid-column:2;grid-row:1'></div></div></div></div></div>";
+  };
+  LanesPage test(open + "min-content minmax(100px,max-content) 150px'>" + body("display:grid-lanes;fit-tolerance:0;", ""));
+  LanesPage ref(open + "72px 100px 150px'>" + body("display:grid;", "grid-row:2"));
+  ASSERT_EQ(test.status, GLAY_OK);
+  ASSERT_EQ(ref.status, GLAY_OK);
+  /* (40px of the first item, and 92 of the nested box, 10 of the marker and three borders: as Chromium has it) */
+  EXPECT_EQ(test.at("#g"), (Rect{px(0), px(0), px(158), px(326)}));
+  EXPECT_EQ(ref.at("#g"), (Rect{px(0), px(0), px(158), px(326)}));
+}
+
 // The items of a grid that subgrids a grid lanes container's columns size them, in every place an automatically placed
 // subgrid could take.
 TEST(GridLanes, SubgridInGridLanes) {

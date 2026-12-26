@@ -174,6 +174,7 @@ struct GLAY_Grid {
   int64_t lane_extent;   /* the stacking range */
   GLAY_Unit lane_from, lane_to; /* what the gaps of the grid axis cover in the stacking axis, in the content box */
   bool refilling;        /* the items stretched over the gap after them are being laid out again */
+  bool rows_first;       /* a measure of row lanes: the rows are sized, so that the width can be found in them */
   /* An automatic repetition of tracks with no definite size (#intrinsic-auto-repeat) is counted in two more runs: the grid
      axis is sized with the list repeated `probe_repeats` times and every item `auto`, and then again with what that gave. */
   uint32_t probe_repeats, probe_entries, restart_repeats;
