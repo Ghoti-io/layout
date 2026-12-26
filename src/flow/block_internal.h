@@ -251,6 +251,7 @@ typedef struct BlockBreakData {
   uint32_t fragments;  /* how many there are so far */
   uint32_t inline_oofs; /* glay__inline_boxes_contain(), which the first of them finds for all */
   uint32_t run;        /* BlockBreak::run */
+  uint32_t through;    /* content that no break divides is sliced through the fragmentainer's end, where no cloned edge is repeated */
 } BlockBreakData;
 
 /** What a multi-column container's holds more where its flow goes on, whose token is its first child if it has `begun`. */

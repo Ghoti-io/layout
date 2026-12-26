@@ -629,6 +629,7 @@ struct GLAY_Fragment {
   bool clamped;
   GLAY_FragmentPart part;
   GLAY_Unit consumed; /* the block size of the box before it */
+  uint8_t unrepeated; /* glay_fragment_builder_set_unrepeated_edges(): 1 for the block-start edge, 2 for the block-end one */
   GLAY_BreakToken * break_token;
   void * attachment;               /* internal data a mode keeps reachable from the fragment (fragment_internal.h) */
   void (*release)(void * attachment);
@@ -694,6 +695,7 @@ struct GLAY_FragmentBuilder {
   bool clamped;
   GLAY_FragmentPart part;
   GLAY_Unit consumed;
+  uint8_t unrepeated;
   GLAY_BreakToken * break_token;
   void * attachment;
   void (*release)(void * attachment);
@@ -1929,6 +1931,7 @@ GLAY_Result glay_fragment_builder_finish(GLAY_FragmentBuilder * builder, GLAY_Fr
   }
   f->part = builder->part;
   f->consumed = builder->consumed;
+  f->unrepeated = builder->unrepeated;
   f->break_token = builder->break_token; /* the builder's reference moves */
   f->attachment = builder->attachment;   /* and so does its attachment */
   f->release = builder->release;
@@ -2580,6 +2583,14 @@ bool glay_fragment_scroll_position(const GLAY_Fragment * fragment, const GLAY_Sc
 
 const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment) {
   return fragment->break_token;
+}
+
+void glay_fragment_builder_set_unrepeated_edges(GLAY_FragmentBuilder * builder, bool start, bool end) {
+  builder->unrepeated = (uint8_t)((start ? 1u : 0u) | (end ? 2u : 0u));
+}
+
+bool glay_fragment_edge_unrepeated(const GLAY_Fragment * fragment, bool end) {
+  return (fragment->unrepeated >> (end ? 1 : 0)) & 1u;
 }
 
 GLAY_FragmentPart glay_fragment_part(const GLAY_Fragment * fragment) {

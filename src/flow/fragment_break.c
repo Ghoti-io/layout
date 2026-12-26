@@ -694,6 +694,13 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
     return glay__block_fail(error, GLAY_ERR_INTERNAL, "A block box was resumed from another mode's break token", NULL);
   }
   memcpy(&b->was, data, sizeof b->was);
+  if (b->on && b->was.through) {
+    /* The break was through a slice: the edge that would be repeated here is not (both pinned browsers). */
+    if (glay_unit_cmp(b->cloned.start, glay_unit_zero()) > 0) {
+      l->border.block_start = l->padding.block_start = glay_unit_zero();
+      b->cloned.start = glay_unit_zero();
+    }
+  }
   if (!l->data->flex && !l->data->math && !l->column_flow && size == sizeof(LinesBreakData)) {
     b->lines_were = ((const LinesBreakData *)data)->lines;
   }
@@ -1747,6 +1754,12 @@ static GLAY_Unit reach_of(BlockLocal * l, Kind kind, const GLAY_Fragment * f, GL
              : end;
 }
 
+/* Whether the box has `box-decoration-break: clone`. */
+static bool clones(const BlockLocal * l) {
+  return !glay_box_anonymous(l->box) &&
+         glay__is_keyword(gmark_css_computed_root(glay__block_style_of(l->box), l->data->props->box_decoration_break), "clone");
+}
+
 static GLAY_Result slice(BlockLocal * l, Kind kind, GLAY_Unit top, GLAY_Unit end, GLAY_Error * error) {
   BlockBreak * b = &l->brk;
   GLAY_BreakTokenInit init;
@@ -2311,6 +2324,12 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
   if (own && b->from && glay_unit_cmp(laid, zero) <= 0 && !past_all(space, l)) {
     laid = glay__least_progress(space->environment); /* its repeated edges leave no room: it goes on by the least a fragmentainer is high */
   }
+  /* Cloned edges are not repeated beside a break that a slice goes through, where the box goes on past it: the room of
+     the block-end one is the content's. */
+  const bool through = b->sliced && !edges && clones(l);
+  if (through) {
+    laid = glay_unit_add(laid, b->cloned.end, &l->clamped);
+  }
   memset(&data, 0, sizeof data);
   for (int i = 0; i < 3; i++) {
     const GLAY_Unit now[3] = {l->content_block.value, *least_of(l), l->max_block};
@@ -2322,6 +2341,7 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
   }
   data.past_first = l->past_first;
   data.run = b->run;
+  data.through = through;
   /* Its outside marker is beside its first line, which is still to come. */
   b->owes_marker = l->marker_res && !l->baselines.has_first && (b->next || b->lines.broke);
   data.marker = b->owes_marker;
@@ -2331,7 +2351,8 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
   }
   data.laid = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.laid, NULL), glay_unit_max_of(laid, zero), &l->clamped));
   data.flow = glay_unit_to_raw(glay__block_break_flow(l, b->content));
-  data.repeated = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.repeated, NULL), glay_unit_add(b->cloned.start, b->cloned.end, &l->clamped), &l->clamped));
+  data.repeated = glay_unit_to_raw(glay_unit_add(glay_unit_from_raw(b->was.repeated, NULL),
+      glay_unit_add(b->cloned.start, through ? zero : b->cloned.end, &l->clamped), &l->clamped));
   data.bars = l->ov.scroll ? (uint32_t)(GLAY_BREAK_BARS | (l->inline_bar ? GLAY_BREAK_BAR_INLINE : 0) | (l->block_bar ? GLAY_BREAK_BAR_BLOCK : 0)) : 0;
   data.hold = l->wrap.held ? glay_unit_to_raw(l->wrap.hold) : 0;
   if (l->clamp_root) {
@@ -2385,6 +2406,7 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
     /* (Both browsers keep them beside a piece of an empty box, which may be as short as a pixel.) */
     *block_size = init.ended || (own && least) || glay_unit_cmp(with, most) <= 0 ? with : glay_unit_max_of(*block_size, most);
   }
+  glay_fragment_builder_set_unrepeated_edges(l->builder, b->from && b->was.through && clones(l), through);
   glay__positioned_reach(l, *block_size, ended, &above, &passed, &tall);
   ((BlockBreakData *)glay__mutable(init.data))->above = glay_unit_to_raw(above);
   ((BlockBreakData *)glay__mutable(init.data))->passed = glay_unit_to_raw(passed);

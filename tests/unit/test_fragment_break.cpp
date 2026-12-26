@@ -745,6 +745,15 @@ TEST(FragmentBreak, WhatIsTallerThanItsPageIsSliced) {
       R"(<div id=a style="height:100px"></div><div id=p style="border:20px solid"><div id=b
       style="contain:size;height:1500px"></div></div><div id=e style="height:50px"></div>)",
           "a 0:0+100 | p 1:0+600 2:0+600 3:0+600 4:0+320 | b 2:0+1500 3:-600+1500 4:-1200+1500 | e 4:320+50"},
+      // Cloned edges are not repeated at a break that the slice goes through: css-page/monolithic-overflow-031.
+      {"in a box with cloned borders",
+      R"(<div id=a style="height:100px"></div><div id=p style="border:20px solid;box-decoration-break:clone"><div id=b
+      style="contain:size;height:1500px"></div></div><div id=e style="height:50px"></div>)",
+          "a 0:0+100 | p 1:0+600 2:0+600 3:0+340 | b 1:20+1500 2:-580+1500 3:-1180+1500 | e 3:340+50"},
+      {"past a box with cloned borders, which ends beside it",
+      R"(<div id=p style="border:20px solid;box-decoration-break:clone;height:1350px"><div id=b
+      style="contain:size;height:2900px"></div></div>)",
+          "p 0:0+600 1:0+600 2:0+190 3:0+0 4:0+0 | b 0:20+2900 1:-580+2900 2:-1180+2900 3:-1780+2900 4:-2380+2900"},
       {"past the box around it, which goes on",
       R"(<div id=p style="height:1000px"><div id=b style="contain:size;height:1500px"></div></div><div id=e style="height:50px"></div>)",
           "p 0:0+600 1:0+400 2:0+0 | b 0:0+1500 1:-600+1500 2:-1200+1500 | e 1:400+50"},

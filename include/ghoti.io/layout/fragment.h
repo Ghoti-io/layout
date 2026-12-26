@@ -303,6 +303,13 @@ GLAY_API GLAY_Result glay_fragment_builder_set_part(GLAY_FragmentBuilder * build
     GLAY_Error * error);
 
 /**
+ * @brief Say which block-side edges of a box with `box-decoration-break: clone` this fragment does not repeat; unset,
+ * none. That is at a break that content which no break divides is sliced through: the box's edges are not there, on
+ * either side of the break, as in both pinned browsers.
+ */
+GLAY_API void glay_fragment_builder_set_unrepeated_edges(GLAY_FragmentBuilder * builder, bool start, bool end);
+
+/**
  * @brief Seal the fragment: `*out` receives it with one reference, and the builder is freed whatever happens.
  *
  * When no overflow was set it is the scrollable overflow rectangle of CSS Overflow 3, 2.2 for a box that does not clip:
@@ -429,6 +436,9 @@ GLAY_API GLAY_Result glay_fragment_sticky_shifts(const GLAY_Fragment * fragment,
 GLAY_API const GLAY_BreakToken * glay_fragment_break_token(const GLAY_Fragment * fragment);
 /** @brief Which of its box's fragments it is. The box has another one after it when it has a break token. */
 GLAY_API GLAY_FragmentPart glay_fragment_part(const GLAY_Fragment * fragment);
+/** @brief Whether the block-start edge, or the block-end one, is one that is not repeated here
+    (glay_fragment_builder_set_unrepeated_edges()). */
+GLAY_API bool glay_fragment_edge_unrepeated(const GLAY_Fragment * fragment, bool end);
 /** @brief The block size of the box in the fragments before this one (zero for a first or repeated one). */
 GLAY_API GLAY_Unit glay_fragment_consumed_block_size(const GLAY_Fragment * fragment);
 
