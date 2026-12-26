@@ -153,7 +153,11 @@ bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, 
     return true; /* (a rendered legend is in its fieldset's border; a frameset is monolithic, as in Chromium) */
   }
   if (style) {
-    GMARK_CSS_Flow flow = gmark_css_computed_flow(style);
+    /* The root element's box, the child of the box round its fragment boxes, has the principal writing mode, which may be its body's
+       (CSS Writing Modes 4, 8): it is of no other flow than the one around it. */
+    const GLAY_Box * around = glay_box_parent(box);
+    const bool root = around && glay_box_anonymous(around) && !glay_box_parent(around);
+    const GMARK_CSS_Flow flow = root ? *in : gmark_css_computed_flow(style);
     glay__containment_read(props, style, &contain);
     /* (Size containment "has no effect" on an internal table box: CSS Containment 2, 3.1.) */
     return (contain.size && glay__box_table(box)->part != GLAY_TABLE_BOX_CELL) || glay__box_skip(box)->skipping ||

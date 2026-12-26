@@ -390,6 +390,10 @@ TEST(Page, WhatGoesOnTakesTheSizeOfEachPage) {
            {"@page{max-height:100px}", block("i", "", "250px"), "3 of 400x100", "i 1:0,0+400x100 2:0,0+400x100 3:0,0+400x50"},
            {"html{writing-mode:vertical-rl}", "<div id=i style='width:500px'></div>", "2 of 400x400", "i 1:0,0+400x400 2:300,0+100x400"},
            {"body{font:20px/1 Ahem}", "<div id=i style='width:100px;orphans:1;widows:1'>" + std::string(60, 'X') + "</div>", "1 of 400x400", "i 1:0,0+100x20"},
+           // The principal writing mode is the body's (CSS Writing Modes 4, 8), and the root element is divided with it.
+           {"body{writing-mode:vertical-rl;margin:0}", "<div id=i style='width:500px'></div>", "2 of 400x400", "i 1:0,0+400x400 2:300,0+100x400"},
+           {"body{writing-mode:vertical-rl;margin:0}", "<div id=i style='width:50px'></div><div id=j style='width:50px;break-before:page'></div>",
+               "2 of 400x400", "i 1:350,0+50x400 | j 2:350,0+50x400"},
        }) {
     Page p(k.body, k.sheet);
     Context cx(p);
