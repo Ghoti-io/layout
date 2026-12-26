@@ -163,6 +163,47 @@ TEST(Memory, ParagraphsAlikeShareAndOthersDoNot) {
   }
 }
 
+// A paragraph is found again however many others were made since it: a second run of 40 paragraphs adds far less than one of
+// 40 others does.
+TEST(Memory, ParagraphsAlikeFarApartShare) {
+  auto held = [](int second) {
+    std::string body = "<main>";
+    for (int i = 0; i < 80; i++) {
+      body += "<p>" + std::to_string(i < 40 ? i + 100 : i + second) + " aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt</p>";
+    }
+    const Page p(body + "</main>", "body{font:8px/10px Ahem}p{margin:0;width:640px}");
+    Held h;
+    size_t bytes = 0;
+    {
+      const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &h.a);
+      GLAY_LayoutResult * res = nullptr;
+      const GLAY_Environment env = viewport(800, 600);
+      EXPECT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+      bytes = h.bytes;
+      glay_layout_result_unref(res);
+    }
+    EXPECT_EQ(h.bytes, 0u);
+    return bytes;
+  };
+  const size_t alike = held(60), others = held(200);
+  printf("held with a run repeated: %zu, not repeated: %zu\n", alike, others);
+  EXPECT_LT(alike + 40 * 4000, others);
+}
+
+// More paragraphs than are kept: the oldest is let go, and each is still as it would be alone.
+TEST(Memory, MoreParagraphsThanAreKept) {
+  std::string body = "<main>";
+  for (int i = 0; i < 2600; i++) {
+    const int n = i % 1300;
+    body += std::string(n % 3 ? "<p>" : "<p class=size>") + std::to_string(n) + "</p>";
+  }
+  Held h;
+  const std::vector<double> all = heights(body + "</main>", 2600, false, h);
+  for (size_t i = 0; i < all.size(); i++) {
+    ASSERT_EQ(all[i], (i % 1300) % 3 ? 10.0 : 10.0) << i;
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

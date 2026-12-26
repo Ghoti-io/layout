@@ -22,7 +22,8 @@
  * @file
  *
  * Paragraphs that are alike are shaped once. A long document has the same paragraph many times (a row of dots, a label), and
- * each shaping of it is the same glyphs. While a layout runs, the holders last made are kept; one asked for with the same
+ * each shaping of it is the same glyphs. While a layout runs, the holders made are kept, found again by a hash of their text
+ * and spans, up to a bound past which the oldest is let go; one asked for with the same
  * text, spans, inline boxes and options takes the paragraph of one of them, holds its holder, and keeps everything else
  * of its own. What is shared is not changed afterwards. Nothing is shared that could differ without the comparison seeing
  * it: inline objects, annotations and a paragraph measured in another's units are left alone, and a pointer that is not
@@ -36,17 +37,43 @@
 #include "inline_internal.h"
 #include "paragraph_internal.h"
 
-/* The holders kept, the latest over the oldest: a repeated paragraph repeats within a few of its neighbors. */
-#define SHAPED 16
+/* The most holders kept, the latest over the oldest, and the chains they are found by. */
+#define SHAPED 1024
+/* The longest a chain grows: paragraphs of one text that differ in what the hash leaves out all fall on one, and each is
+   compared with all of it. Its oldest leave the chain, though they are still kept, and are not found again. */
+#define CHAIN 16
 
 typedef struct GLAY_Shaped {
   struct Shape {
-    Holder * h; /* held; NULL: none */
+    Holder * h; /* held */
     GLAYINLINE_ParagraphOptions po;
     size_t spans;
-  } at[SHAPED];
-  size_t next;
+    uint64_t hash;
+    uint16_t next; /* the next of its chain, its index + 1; 0: none */
+  } * at;
+  size_t count, cap;
+  size_t oldest;          /* the one the next takes the place of, once there are SHAPED */
+  uint16_t first[SHAPED]; /* each chain's first, its index + 1; 0: none */
 } Shaped;
+
+static uint64_t mix(uint64_t x, const void * bytes, size_t length) {
+  const unsigned char * b = (const unsigned char *)bytes;
+  for (size_t i = 0; i < length; i++) {
+    x = (x ^ b[i]) * UINT64_C(0x100000001b3); /* FNV-1a */
+  }
+  return x;
+}
+
+/* What a paragraph is looked for by: its text, its spans' lengths and sizes. Paragraphs that differ in anything else are in
+   one chain, and are told apart by the comparison. */
+static uint64_t shape_hash(const Holder * h, size_t spans) {
+  uint64_t x = mix(UINT64_C(0xcbf29ce484222325), h->text, h->text_length);
+  for (size_t i = 0; i < spans; i++) {
+    x = mix(x, &h->spans[i].length, sizeof h->spans[i].length);
+    x = mix(x, &h->spans[i].style.size, sizeof h->spans[i].style.size);
+  }
+  return x;
+}
 
 static bool same_list(const void * a, const void * b, size_t count, size_t each) {
   return a == b || (a && b && (!count || memcmp(a, b, count * each) == 0));
@@ -111,10 +138,14 @@ static bool same_options(const GLAYINLINE_ParagraphOptions * a, const GLAYINLINE
 
 bool glay__inline_shaped_take(GLAY_InlineEnv * env, Holder * h, size_t spans, const GLAYINLINE_ParagraphOptions * po) {
   Shaped * s = env->shaped;
-  for (size_t i = 0; s && i < SHAPED; i++) {
-    struct Shape * at = &s->at[i];
+  if (!s) {
+    return false;
+  }
+  const uint64_t hash = shape_hash(h, spans);
+  for (uint16_t i = s->first[hash % SHAPED]; i; i = s->at[i - 1].next) {
+    struct Shape * at = &s->at[i - 1];
     Holder * o = at->h;
-    if (!o || at->spans != spans || o->text_length != h->text_length || memcmp(o->text, h->text, h->text_length) != 0 ||
+    if (at->hash != hash || at->spans != spans || o->text_length != h->text_length || memcmp(o->text, h->text, h->text_length) != 0 ||
         !same_options(&at->po, po)) {
       continue;
     }
@@ -132,6 +163,17 @@ bool glay__inline_shaped_take(GLAY_InlineEnv * env, Holder * h, size_t spans, co
   return false;
 }
 
+/* Take the entry at `i` out of its chain. */
+static void unchain(Shaped * s, size_t i) {
+  uint16_t * link = &s->first[s->at[i].hash % SHAPED];
+  while (*link && *link != i + 1) {
+    link = &s->at[*link - 1].next;
+  }
+  if (*link) {
+    *link = s->at[i].next;
+  }
+}
+
 bool glay__inline_shaped_keep(GLAY_InlineEnv * env, Holder * h, size_t spans, const GLAYINLINE_ParagraphOptions * po) {
   Shaped * s = env->shaped;
   if (!s) {
@@ -140,13 +182,38 @@ bool glay__inline_shaped_keep(GLAY_InlineEnv * env, Holder * h, size_t spans, co
       return false;
     }
   }
-  struct Shape * at = &s->at[s->next];
-  s->next = (s->next + 1) % SHAPED;
-  glay__inline_holder_release(at->h);
+  size_t i = s->count;
+  if (i < SHAPED) {
+    if (i == s->cap) {
+      const size_t cap = s->cap ? s->cap * 2 : 16;
+      struct Shape * at = (struct Shape *)env->a->realloc_fn(env->a->ctx, s->at, cap * sizeof *at);
+      if (!at) {
+        return false;
+      }
+      s->at = at;
+      s->cap = cap;
+    }
+    s->count++;
+  }
+  else {
+    i = s->oldest;
+    s->oldest = (i + 1) % SHAPED;
+    unchain(s, i);
+    glay__inline_holder_release(s->at[i].h);
+  }
+  struct Shape * at = &s->at[i];
   gcu_atomic_size_fetch_add(&h->refs, 1);
   at->h = h;
   at->spans = spans;
+  at->hash = shape_hash(h, spans);
   memcpy(&at->po, po, sizeof at->po);
+  at->next = s->first[at->hash % SHAPED];
+  s->first[at->hash % SHAPED] = (uint16_t)(i + 1);
+  struct Shape * last = at;
+  for (int k = 1; k < CHAIN && last->next; k++) {
+    last = &s->at[last->next - 1];
+  }
+  last->next = 0;
   return true;
 }
 
@@ -155,9 +222,10 @@ void glay__inline_shaped_clear(GLAY_InlineEnv * env) {
   if (!s) {
     return;
   }
-  for (size_t i = 0; i < SHAPED; i++) {
+  for (size_t i = 0; i < s->count; i++) {
     glay__inline_holder_release(s->at[i].h);
   }
+  env->a->free_fn(env->a->ctx, s->at);
   env->a->free_fn(env->a->ctx, s);
   env->shaped = NULL;
 }
