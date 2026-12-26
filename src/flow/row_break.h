@@ -95,6 +95,8 @@ typedef struct FlowAt {
   uint32_t flow, row, begun;
   int32_t at, of;
   int32_t more; /* how much higher than in the picture the row is, for a gap before it that went */
+  int32_t over; /* how far what no break divides reaches past the fragmentainer in it */
+  int32_t up;   /* and how much higher the rows after this one are, for what reaches past a fragmentainer in the other lines */
 } FlowAt;
 
 /* The token's data, after a BlockBreakData: `flows` FlowAt, then for each child of the token the number of its item. */
@@ -188,6 +190,8 @@ struct GLAY_FlexBreak {
   GLAY_BreakPoint * back;       /* where the item that is asked is to end, a reference; NULL: where it does */
   GLAY_Unit bottom;             /* what a stretched item in it is to reach */
   GLAY_Unit part_end;           /* where the part of it that is here ends, if it goes on: with the fragmentainer, or its items in one with no end */
+  GLAY_Unit flow_over;          /* where the last of what no break divides ends in the current flow, past the fragmentainer; 0 for nothing */
+  GLAY_Unit most_over;          /* and in any flow */
   GLAY_Unit part_done;          /* how far what is here takes it: with that, or where something in an item that goes on overflows the fragmentainer */
   bool goes_on;
   /* What only the layouts of items knew, as of a wrapping container in one, is asked of the point after them: */

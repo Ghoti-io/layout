@@ -1209,6 +1209,23 @@ TEST(FlexBreak, GapsKeepTheirNumbers) {
   EXPECT_EQ(gaps_of(flex(rules, "<div style='width:40px;height:150px'></div><div style='width:40px'></div>"), 1, 0), "0c0:40,0+10x100 1c0:40,0+10x50 ");
 }
 
+// What no break divides reaches past the fragmentainer in one line of a column: the container's part is that long, and what follows in the
+// other lines begins that much higher than the same place in the flow would have it (both pinned browsers, FOLLOWS-BROWSERS.md).
+TEST(FlexBreak, AColumnLineGoesOnFromWhatAnotherOverflows) {
+  const std::string col = "flex-direction:column;flex-wrap:wrap;gap:10px;align-content:start;", w = "width:40px;";
+  const auto lines = [&](int high, int mono, int c) {
+    return flex(col + "height:" + std::to_string(high) + "px", box(mono, "a", w + "contain:size") + box(105, "b", w) + box(c, "c", w) + box(105, "d", w));
+  };
+  const Laid rows[] = {
+      {"past by 5", lines(220, 105, 105), "f 0:0+105 1:0+100 2:0+15 | a 0:0+105 | b 1:0+100 2:0+5 | c 0:0+100 1:0+5 | d 1:10+90 2:0+15"},
+      {"past by 100, above the fragmentainer", lines(320, 200, 105), "f 0:0+200 1:0+100 2:0+20 | a 0:0+200 | b 1:0+100 2:0+5 | c 0:0+100 1:0+5 | d 1:-85+105"},
+      {"past by 5, an item over three", lines(365, 105, 250), "f 0:0+105 1:0+100 2:0+100 3:0+60 | a 0:0+105 | c 0:0+100 1:0+100 2:0+50 | d 2:55+45 3:0+60"},
+  };
+  for (const Laid & k : rows) {
+    check(k);
+  }
+}
+
 // A container goes back to a better break before a line or in the one item of a row, once a fragmentainer.
 TEST(FlexBreak, GoesBackToABetterBreak) {
   const std::string col = "flex-direction:column", av = "break-before:avoid;contain:size;", m = "contain:size;";

@@ -8050,6 +8050,11 @@ that `space-between` and its like add to it (CSS Gap Decorations 1). Margins are
 go on over the break, automatic ones too, and only `margin-break: discard` cuts them. The space
 that alignment leaves before the first row goes on as well.
 
+*What overflows in one line.* Where what no break divides reaches past the fragmentainer in one
+line of a column, the container's part is that long, and in each other line that goes on, what
+is after its divided item begins that much higher, above the fragment if need be. Both pinned
+browsers do; no text says what such overflow is to the other lines.
+
 *A row that breaks.* Its items go on apart from each other, each from where it lies in the row.
 One that can place nothing here begins later alone if alignment leaves space above it, and
 otherwise its row goes, if anything precedes it. The row is as long as the longest of its items,

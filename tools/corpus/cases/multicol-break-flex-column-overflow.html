@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>multicol-break-flex-column-overflow</title>
+<meta name="spec" content="css-flexbox-1 #pagination">
+<meta name="spec" content="css-break-3 #monolithic">
+<meta name="assert" content="What no break divides reaches past a column in one line of a column flex container: the container is that long there, and what follows in another line goes on from there.">
+<meta name="fragments" content="f1 a1 c1 e1 f2 a2 c2 e2">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.m { columns: 3; column-fill: auto; column-gap: 0; width: 330px; height: 47px; margin-bottom: 100px; }
+</style>
+<div class="m"><div id=f1 style="display:flex;flex-direction:column;flex-wrap:wrap;gap:10px;width:110px;height:110px"><div id=a1 style="contain:size;width:50px;height:60px"></div><div id=c1 style="width:50px;height:50px"></div><div id=e1 style="width:50px;height:50px"></div></div></div>
+<div class="m"><div id=f2 style="display:flex;flex-direction:column;flex-wrap:wrap;gap:10px;width:110px;height:110px"><div id=a2 style="contain:size;width:50px;height:100px"></div><div id=c2 style="width:50px;height:50px"></div><div id=e2 style="width:50px;height:50px"></div></div></div>
