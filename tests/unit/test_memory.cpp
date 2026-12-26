@@ -102,7 +102,7 @@ TEST(Memory, AnEntryOfALongDocumentHoldsABoundedNumberOfBytes) {
   ASSERT_GT(large, small);
   const size_t each = (large - small) / 100;
   printf("held an entry: %zu bytes\n", each);
-  EXPECT_LT(each, 60000u);
+  EXPECT_LT(each, 26000u);
 }
 
 namespace {
