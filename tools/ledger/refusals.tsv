@@ -18,7 +18,6 @@ float-defer past the columns of a page	7.Z4b
 a page float with float-reference: region	7.Z4b
 a position option of a fragment box that its contents inherit from	7.Z1c
 a positioned box that goes on in a fragment box whose contents have other styles	7.Z1c
-a positioned box that is aligned in a flex or grid container that breaks	7.B4n
 a positioned box that starts in a region before its containing block	7.Z2b
 a positioned child of a grid container whose fragment boxes contain it	7.Z1c
 a region break beside an initial letter that is several lines high	7.Z9

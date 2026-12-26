@@ -1441,7 +1441,8 @@ static GLAY_Result aligned_elsewhere(GLAY_OofSolve * s, GLAY_ModeStep * step, co
       return r;
     }
     if (!known) {
-      return s->refuse(s->user, e->box, "a positioned box that is aligned in a flex or grid container that breaks", "7.B4n", error);
+      /* The box was noted by a fragment of its container, and what it hangs from is around all of them: that one is among them. */
+      return internal(error, "No fragment of a positioned box's flex or grid container is the one the box was found in");
     }
     for (int k = 0; k < 2; k++) {
       at[k] = glay_unit_add(at[k], glay_unit_sub(start[1][k], start[0][k], s->clamped), s->clamped);
