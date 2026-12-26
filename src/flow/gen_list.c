@@ -35,6 +35,7 @@
 #include "gen_internal.h"
 #include "inline_internal.h"
 #include "frameset_internal.h"
+#include "region.h"
 #include "../core/box_math.h"
 
 #include <string.h>
@@ -83,7 +84,11 @@ GLAY_Result glay__gen_restyles_check(GLAY_Context * c, GLAY_Error * error) {
     if (excused(c, &reported, root, n)) {
       continue;
     }
-    if ((r = glay__gen_style(c, n, pseudo, &style, &version, error)) != GLAY_OK) {
+    /* A fragment box's style is the one the element has in a box of its number. */
+    const uint64_t number = pseudo == GLAY_PSEUDO_NONE ? glay__region_number(b) : 0;
+    bool inside = false;
+    if ((r = number ? glay__gen_fragment_style(c, n, number, &style, &version, &inside, error)
+                    : glay__gen_style(c, n, pseudo, &style, &version, error)) != GLAY_OK) {
       break;
     }
     gmark_css_computed_free(style);

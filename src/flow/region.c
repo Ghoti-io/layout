@@ -713,6 +713,11 @@ bool glay__region_later(const GLAY_Box * box) {
   return k && k->number && k->prev && k->prev->number && k->prev->node == k->node;
 }
 
+uint64_t glay__region_number(const GLAY_Box * box) {
+  const GLAY_RegionRecord * k = glay__box_region(box) ? record_of(box) : NULL;
+  return k ? k->number : 0;
+}
+
 const GLAY_Box * glay__region_shown(const GLAY_Box * box) {
   const GLAY_RegionRecord * k = glay__box_region(box) ? record_of(box) : NULL;
   return k && k->number ? root_of(k) : NULL;

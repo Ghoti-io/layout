@@ -121,6 +121,9 @@ const GLAY_Box * glay__region_flex(const GLAY_Box * box);
 bool glay__region_clamped(const GLAY_Box * box);
 /** Whether `box` is a fragment box after the first there is of its element: what is known by element is of that one. */
 bool glay__region_later(const GLAY_Box * box);
+
+/** Which fragment box of its element `box` is, from 1; 0 where it is none. */
+uint64_t glay__region_number(const GLAY_Box * box);
 /** The root of the flow that fragment box `box` shows a part of; NULL: it is no fragment box. */
 const GLAY_Box * glay__region_shown(const GLAY_Box * box);
 /** Whether `child` is a child of the grid container that `box` is a fragment box of. */

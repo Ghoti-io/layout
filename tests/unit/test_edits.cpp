@@ -1147,6 +1147,16 @@ TEST(Edits, ARestyleOfACounterReachesLaterText) {
   }
 }
 
+// A fragment box's style is the one its element has in a box of its number, and the check of the promise compares that one.
+TEST(Edits, AFragmentBoxIsNoUnreportedRestyle) {
+  Page p("<div id=p>X</div><div>X</div>", "html{font:10px/10px Ahem;continue:fragments;height:15px}");
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  Node * text = gmark_tree_node_first_child(p.el("#p"));
+  ASSERT_EQ(gmark_tree_node_set_data(text, "XX", 2), GMARK_TREE_OK);
+  EXPECT_TRUE(equals_scratch(p, *inc, {text, GLAY_CHANGE_TEXT}));
+}
+
 // A paragraph of no height beside a float keeps beside it: a change of the float's size moves what is in the paragraph, which is
 // elsewhere in the tree from all that changed.
 TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
