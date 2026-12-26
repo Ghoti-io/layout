@@ -488,6 +488,36 @@ TEST(GridLanes, RowLanesSelfAlignment) {
   check(lanes + "justify-items:stretch", body, {{"a", 0, 0, 80, 50}, {"b", 0, 50, 80, 50}});
 }
 
+// The items of a subgrid share the baselines of the columns with the container's own, as in a grid with a row for each of
+// the two (web-platform-tests column-grid-lanes-item-baseline-subgrid-001 and -002), the columns sized for what they add.
+TEST(GridLanes, BaselinesOfASubgridAlongColumnLanes) {
+  const char * const cases[] = {"baseline", "last baseline"};
+  for (const char * align : cases) {
+    for (const char * columns : {"auto", "auto auto"}) {
+      std::map<std::string, Rect> want;
+      for (const char * display : {"grid", "grid-lanes"}) {
+        const std::string v = "writing-mode:vertical-rl;text-decoration:underline;";
+        LanesPage f("<div id=g style='display:" + std::string(display) + ";grid-template-columns:" + columns +
+            ";font:16px/1 Ahem;width:max-content;justify-content:start;align-content:start;justify-items:" + align + "'>"
+            "<div id=a style='grid-column:1;font-size:40px;" + v + "'>X</div>"
+            "<div id=s style='grid-column:1;display:grid;grid-template-rows:none;grid-template-columns:subgrid;margin-left:10px;"
+            "border-left:4px solid;padding-left:6px;justify-items:" + align + "'>"
+            "<div id=b style='font-size:20px;" + v + "'>X</div><div id=c style='font-size:28px;" + v + "'>X</div></div></div>");
+        ASSERT_EQ(f.status, GLAY_OK) << f.field;
+        EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+        for (const char * id : {"#a", "#s", "#b", "#c", "#g"}) {
+          if (std::string(display) == "grid") {
+            want[id] = f.at(id);
+          }
+          else {
+            EXPECT_EQ(f.at(id), want[id]) << id << " " << align << " " << columns;
+          }
+        }
+      }
+    }
+  }
+}
+
 TEST(GridLanes, GridAxisBaselines) {
   check("grid-template-columns:none;grid-template-rows:50px 50px",
       "<div id=a style='grid-row:1;align-self:baseline;font-size:40px'>a</div><div id=b style='grid-row:1;align-self:baseline'>b</div>",
@@ -640,20 +670,6 @@ TEST(GridLanes, ColumnBaselinesOfOrthogonalItems) {
       "<div id=b style='writing-mode:vertical-lr;justify-self:baseline;grid-column:1;padding-left:30px'>b</div>"
       "<div id=c style='grid-column:2;width:10px;height:10px'></div>",
       {{"c", 110, 0, 10, 10}});
-}
-
-TEST(GridLanes, WhatIsNotBuiltIsRefused) {
-  const struct {
-    const char * body, * feature;
-  } cases[] = {
-      {"<div class=g><div style='display:grid;grid-template-columns:subgrid'><div style='justify-self:baseline'></div></div></div>",
-          "display: grid-lanes (baseline alignment in a subgrid along column lanes)"},
-  };
-  for (const auto & c : cases) {
-    LanesPage f(c.body);
-    ASSERT_FALSE(f.cx.refused.features.empty()) << c.body;
-    EXPECT_NE(f.cx.refused.features[0].find(c.feature), std::string::npos) << f.cx.refused.features[0];
-  }
 }
 
 int main(int argc, char ** argv) {

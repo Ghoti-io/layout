@@ -94,6 +94,7 @@ typedef struct GridItem {
   int64_t lane_shim[4];        /* what baseline alignment along column lanes adds to the four sizes it asks of them */
   uint8_t lane_measure;        /* in row lanes, measured again for its rows: 1 asked, 2 answered */
   bool lane_fill;              /* and whether it is stretched over that */
+  bool lane_again;             /* a subgrid to be laid out again, its tracks' baselines being known now */
   GLAY_Unit lane_box[2];       /* its border box's inline and block sizes, in the container's flow */
   GLAY_Unit lane_synth;        /* the baseline its border box gives where it has none, from its block start */
   bool capped;                 /* it has a `max-height` */
@@ -180,6 +181,7 @@ struct GLAY_Grid {
   uint32_t probe_repeats, probe_entries, restart_repeats;
   GLAY_Unit * hypothetical;
   uint64_t lane_work;    /* what dense packing has done */
+  int64_t * lane_most;   /* in column lanes with subgrids: by column, how far its baseline groups are from its two edges */
 };
 
 /** As grid.c's own: a length-percentage of the container against `basis`, `*resolved` false where it needs one and there
@@ -215,6 +217,12 @@ GLAY_Result glay__grid_lanes_begin(GLAY_Grid * g, GLAY_ModeStep * step, const GL
 void glay__grid_lanes_choose(GLAY_Grid * g, size_t i);
 /** Item `i`, of the outer size `outer` in the stacking axis: its place there, the running positions moved on. */
 GLAY_Result glay__grid_lanes_put(GLAY_Grid * g, size_t i, int64_t outer, GLAY_Error * error);
+/** The baseline distances that the items of the grid's subgrids set for the groups of axis `x`'s tracks (grid.c). */
+void glay__grid_seed_groups(const GLAY_Grid * g, int x, bool placed, int64_t * most);
+/** Every item placed: in column lanes, where the baseline groups of the columns are, for the subgrids in them; `*again` is
+    set where one was laid out not knowing that, and is marked to be laid out once more. */
+GLAY_Result glay__grid_lanes_baselines(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in, bool * again,
+    GLAY_Error * error);
 /** Every item placed: the gap after each, and whether there is one to lay out again, stretched over it. */
 bool glay__grid_lanes_gaps(GLAY_Grid * g);
 /** The record of its gaps (gaps.h), in the border box its content box starts at `origin` of: `live[t]` says how many

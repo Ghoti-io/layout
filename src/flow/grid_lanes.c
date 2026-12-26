@@ -276,17 +276,35 @@ static bool column_at_end(const GridItem * it) {
   return (it->self[0].kind == GLAY_AK_LAST_BASELINE) != (it->ortho && it->self_flipped[0]);
 }
 
+/* Whether an item is a subgrid whose items share a baseline along the columns. */
+static bool sub_shares(const GLAY_Grid * g, size_t i) {
+  for (size_t k = 0; g->items[i].sub[0] && k < glay__grid_sub_asks(g, i, 0); k++) {
+    if (glay__grid_sub_ask(g, i, 0, k).group) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* The group that what a subgrid's item asks is of, as column_sizing_shims() numbers them. */
+static size_t sub_key(const GLAY_Grid * g, const GridItem * it, const GLAY_SubgridAsk * e) {
+  const size_t tracks = g->extent.tracks[0];
+  return it->lane_auto ? tracks + (e->span <= tracks ? e->span : tracks) : (size_t)(e->group == 2 ? e->start + e->span - 1 : e->start);
+}
+
 /* What sharing a baseline adds to what each item asks of the columns. The items of one lane and one edge share; those with
    no definite place share among those of their span, as if in one track (#track-sizing-performance). */
-static GLAY_Result column_sizing_shims(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, GLAY_Error * error) {
+static GLAY_Result column_sizing_shims(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, int64_t ** groups,
+    GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
   const size_t tracks = g->extent.tracks[0];
   int64_t * most = NULL;
+  *groups = NULL;
   for (size_t i = 0; i < g->count; i++) {
     memset(g->items[i].lane_shim, 0, sizeof g->items[i].lane_shim);
   }
   for (size_t i = 0; i < g->count && !most; i++) {
-    if (column_shares(&g->items[i]) &&
+    if ((column_shares(&g->items[i]) || sub_shares(g, i)) &&
         !(most = (int64_t *)a->calloc_fn(a->ctx, (2 * tracks + 1) * 8, sizeof *most))) {
       return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
     }
@@ -297,6 +315,17 @@ static GLAY_Result column_sizing_shims(GLAY_Grid * g, GLAY_ModeStep * step, cons
   for (int pass = 0; pass < 2; pass++) {
     for (size_t i = 0; i < g->count; i++) {
       GridItem * it = &g->items[i];
+      /* What the items of a subgrid ask share with the container's own, wherever the subgrid is (#track-sizing-subgrid). */
+      for (size_t n = 0; !pass && it->sub[0] && n < glay__grid_sub_asks(g, i, 0); n++) {
+        const GLAY_SubgridAsk e = glay__grid_sub_ask(g, i, 0, n);
+        if (!e.group) {
+          continue;
+        }
+        int64_t * slot = &most[8 * sub_key(g, it, &e) + 4 * (size_t)(e.group == 2)];
+        for (int k = 0; k < 4; k++) {
+          slot[k] = e.base[k] > slot[k] ? e.base[k] : slot[k];
+        }
+      }
       if (!column_shares(it)) {
         continue;
       }
@@ -329,7 +358,7 @@ static GLAY_Result column_sizing_shims(GLAY_Grid * g, GLAY_ModeStep * step, cons
       }
     }
   }
-  a->free_fn(a->ctx, most);
+  *groups = most;
   return GLAY_OK;
 }
 
@@ -345,6 +374,9 @@ static GLAY_Result column_baselines(GLAY_Grid * g, const GLAY_Allocator * a, con
   }
   if (!most) {
     return GLAY_OK;
+  }
+  if (g->lane_most) {
+    memcpy(most, g->lane_most, tracks * 2 * sizeof *most);
   }
   for (int pass = 0; pass < 2; pass++) {
     for (size_t i = 0; i < g->count; i++) {
@@ -375,6 +407,56 @@ static GLAY_Result column_baselines(GLAY_Grid * g, const GLAY_Allocator * a, con
   return GLAY_OK;
 }
 
+GLAY_Result glay__grid_lanes_baselines(GLAY_Grid * g, const GLAY_Allocator * a, const GLAY_GridInput * in, bool * again,
+    GLAY_Error * error) {
+  const size_t tracks = g->extent.tracks[0];
+  bool shares = false;
+  for (size_t i = 0; g->stack == 1 && i < g->count && !shares; i++) {
+    shares = sub_shares(g, i);
+  }
+  if (!shares) {
+    return GLAY_OK;
+  }
+  int64_t * seeds = (int64_t *)a->calloc_fn(a->ctx, tracks, 8 * sizeof *seeds);
+  if (!seeds || (!g->lane_most && !(g->lane_most = (int64_t *)a->calloc_fn(a->ctx, tracks, 2 * sizeof *g->lane_most)))) {
+    a->free_fn(a->ctx, seeds);
+    return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
+  }
+  glay__grid_seed_groups(g, 0, true, seeds);
+  for (size_t t = 0; t < tracks; t++) {
+    g->lane_most[2 * t] = seeds[8 * t];
+    g->lane_most[2 * t + 1] = seeds[8 * t + 4];
+  }
+  a->free_fn(a->ctx, seeds);
+  for (size_t i = 0; i < g->count; i++) {
+    GridItem * it = &g->items[i];
+    if (!column_shares(it) || !it->result) {
+      continue;
+    }
+    const bool end = column_at_end(it);
+    const int64_t size = glay_unit_to_raw(glay_fragment_size_in(glay_layout_result_fragment(it->result), &in->flow).inline_size);
+    const int64_t from_start =
+        glay_unit_to_raw(it->margin[0]) + glay__grid_column_distance(in, it, glay_layout_result_fragment(it->result), size);
+    const int64_t distance = end ? size + glay_unit_to_raw(it->margin[0]) + glay_unit_to_raw(it->margin[1]) - from_start : from_start;
+    int64_t * slot = &g->lane_most[2 * (size_t)(end ? g->areas[i].end[0] - 1 : g->areas[i].start[0]) + end];
+    *slot = distance > *slot ? distance : *slot;
+  }
+  /* A subgrid that was told other distances than these is told again. */
+  bool other = false;
+  for (size_t t = 0; g->made[0][1] && t < tracks; t++) {
+    other = other || g->made[0][1]->track[t].most[0] != g->lane_most[2 * t] || g->made[0][1]->track[t].most[1] != g->lane_most[2 * t + 1];
+  }
+  if (other) {
+    glay__subgrid_tracks_unref(g->made[0][1]);
+    g->made[0][1] = NULL;
+    for (size_t i = 0; i < g->count; i++) {
+      g->items[i].lane_again = sub_shares(g, i);
+    }
+    *again = true;
+  }
+  return GLAY_OK;
+}
+
 GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridInput * in, int x,
     const GLAY_GridSpace * space, GLAY_Error * error) {
   const GLAY_Allocator * a = glay_step_allocator(step);
@@ -385,21 +467,9 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
   size_t autos = 0, kinds = 0, n = 0;
   uint64_t total = 0;
   GLAY_Result r = GLAY_OK;
-  if (x == 0 && g->stack == 1 && (r = column_sizing_shims(g, step, in, error)) != GLAY_OK) {
+  int64_t * shared = NULL;
+  if (x == 0 && g->stack == 1 && (r = column_sizing_shims(g, step, in, &shared, error)) != GLAY_OK) {
     return r;
-  }
-  /* The baseline groups that the items of a subgrid make with each other and with the container's are not built. */
-  for (size_t i = 0; x == 0 && g->stack == 1 && i < g->count; i++) {
-    for (size_t k = 0; g->items[i].sub[0] && k < glay__grid_sub_asks(g, i, 0); k++) {
-      if (glay__grid_sub_ask(g, i, 0, k).group) {
-        static const struct {
-          const char * feature, * step;
-        } at = {"display: grid-lanes (baseline alignment in a subgrid along column lanes)", "7.L3"};
-        g->refused = at.feature;
-        g->step = at.step;
-        return GLAY_OK;
-      }
-    }
   }
   /* A subgrid's items count as the container's own (CSS Grid 2, #subgrid-item-contribution). Those of one with no definite
      place are all asked for in every track it could take them to (CSS Grid 3, #track-sizing-subgrid). */
@@ -419,9 +489,11 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
     }
   }
   if (total > limits->max_grid_cells) {
+    a->free_fn(a->ctx, shared);
     return lanes_fail(error, GLAY_ERR_LIMIT, "A grid lanes container's items have more places than the limit on grid cells");
   }
   if (autos && !(groups = (LaneGroup *)a->calloc_fn(a->ctx, autos, sizeof *groups))) {
+    a->free_fn(a->ctx, shared);
     return lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
   }
   for (size_t i = 0; i < g->count; i++) {
@@ -461,7 +533,13 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
       }
       if (it->sub[x]) {
         for (size_t k = 0; k < glay__grid_sub_asks(g, i, x); k++) {
-          const GLAY_SubgridAsk e = glay__grid_sub_ask(g, i, x, k);
+          GLAY_SubgridAsk e = glay__grid_sub_ask(g, i, x, k);
+          for (int j = 0; shared && e.group && j < 4; j++) {
+            e.ask[j] += shared[8 * sub_key(g, it, &e) + 4 * (size_t)(e.group == 2) + (size_t)j];
+          }
+          if (shared && e.group) {
+            memset(e.base, 0, sizeof e.base); /* (it is in the group's now) */
+          }
           /* With no definite place, what a subgrid asks is asked in every track it could take it to, wherever it lies in the
              subgrid, and so is what its own edges take: a track gets "the largest margin/border/padding contribution of each
              edge" (#track-sizing-subgrid), also a track that an edge cannot reach, as Chromium and web-platform-tests have
@@ -494,6 +572,7 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
   }
   a->free_fn(a->ctx, all);
   a->free_fn(a->ctx, groups);
+  a->free_fn(a->ctx, shared);
   return r;
 }
 

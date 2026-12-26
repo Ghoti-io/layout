@@ -74,6 +74,7 @@ void glay__grid_free(const GLAY_Allocator * a, GLAY_Grid * g) {
   glay__subgrid_unref(g->parent);
   a->free_fn(a->ctx, g->contributions);
   a->free_fn(a->ctx, g->running);
+  a->free_fn(a->ctx, g->lane_most);
   a->free_fn(a->ctx, g->hypothetical);
   a->free_fn(a->ctx, g->reach);
   a->free_fn(a->ctx, g);
@@ -729,7 +730,7 @@ GLAY_SubgridAsk glay__grid_sub_ask(const GLAY_Grid * g, size_t i, int x, size_t 
 /* The baseline distances that other grids' items set for the groups of axis `x`'s tracks: `most[8 * track + 4 * end + k]`
    for the sizes of GLAY_SubgridAsk::ask. In a subgrid whose tracks are given the root grid has found them; otherwise they
    are those of the items of this grid's own subgrids, once the tracks are sized (`placed`) at their used sizes. */
-static void seed_groups(const GLAY_Grid * g, int x, bool placed, int64_t * most) {
+void glay__grid_seed_groups(const GLAY_Grid * g, int x, bool placed, int64_t * most) {
   if (given(g, x)) {
     const GLAY_SubgridAxis * axis = &g->parent->axis[x];
     for (uint32_t t = 0; t < axis->span; t++) {
@@ -936,7 +937,7 @@ static GLAY_Result tell_tracks(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_G
     t->track[i].end = glay_unit_to_raw(g->edge[x][2 * i + 1]);
   }
   if (most) {
-    seed_groups(g, x, true, most);
+    glay__grid_seed_groups(g, x, true, most);
     for (uint32_t i = 0; i < n; i++) {
       t->track[i].most[0] = most[8 * (size_t)i];
       t->track[i].most[1] = most[8 * (size_t)i + 4];
@@ -958,6 +959,11 @@ static GLAY_Result tell_tracks(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_G
       int64_t * slot = &t->track[e.group == 2 ? e.start + e.span - 1 : e.start].most[e.group == 2];
       *slot = distance > *slot ? distance : *slot;
     }
+  }
+  /* Column lanes: what the items of each column set, once they are placed (glay__grid_lanes_baselines()). */
+  for (uint32_t i = 0; sized && !x && g->lane_most && i < n; i++) {
+    t->track[i].most[0] = g->lane_most[2 * (size_t)i];
+    t->track[i].most[1] = g->lane_most[2 * (size_t)i + 1];
   }
   g->made[x][sized] = t;
   return GLAY_OK;
@@ -1074,7 +1080,7 @@ static GLAY_Result size_mixed(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_Gr
     r = grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
   }
   if (r == GLAY_OK && most) {
-    seed_groups(g, x, false, most);
+    glay__grid_seed_groups(g, x, false, most);
   }
   for (int pass = 0; pass < 2 && r == GLAY_OK; pass++) {
     for (size_t i = 0; r == GLAY_OK && i < g->count; i++) {
@@ -1457,7 +1463,7 @@ static GLAY_Result baseline_shims(GLAY_Grid * g, GLAY_ModeStep * step, GLAY_Erro
       a->free_fn(a->ctx, most);
       return grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
     }
-    seed_groups(g, 1, g->phase == GRID_LAYOUT, seeds);
+    glay__grid_seed_groups(g, 1, g->phase == GRID_LAYOUT, seeds);
     for (size_t t = 0; t + 1 < lines; t++) {
       for (size_t c = 0; c < 2; c++) {
         most[4 * t + c] = seeds[8 * t + 1 + c];
@@ -3872,7 +3878,7 @@ static GLAY_Result place_shared_columns(GLAY_Grid * g, GLAY_ModeStep * step, con
       a->free_fn(a->ctx, most);
       return grid_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid container out", NULL);
     }
-    seed_groups(g, 0, true, seeds);
+    glay__grid_seed_groups(g, 0, true, seeds);
     for (size_t t = 0; t < g->extent.tracks[0]; t++) {
       most[2 * t] = seeds[8 * t];
       most[2 * t + 1] = seeds[8 * t + 4];
@@ -4031,11 +4037,17 @@ GLAY_Result glay__grid_run(GLAY_Grid ** state, GLAY_ModeStep * step, const GLAY_
   while (g->columns_shared && !g->refilling && g->next < g->count && glay_unit_to_raw(g->items[g->next].column_shim) == 0) {
     g->next++;
   }
-  if (g->lanes && !g->refused && !g->refilling && g->next == g->count && !g->asked && glay__grid_lanes_gaps(g)) {
-    g->refilling = true;
-    g->next = 0;
+  if (g->lanes && !g->refused && !g->refilling && g->next == g->count && !g->asked) {
+    bool again = glay__grid_lanes_gaps(g);
+    if ((r = glay__grid_lanes_baselines(g, glay_step_allocator(step), in, &again, error)) != GLAY_OK) {
+      return r;
+    }
+    if (again) {
+      g->refilling = true;
+      g->next = 0;
+    }
   }
-  while (g->refilling && g->next < g->count && !g->items[g->next].lane_fill) {
+  while (g->refilling && g->next < g->count && !g->items[g->next].lane_fill && !g->items[g->next].lane_again) {
     g->next++;
   }
   if (g->lanes && !g->next && !g->refused && (r = glay__grid_lanes_begin(g, step, in, error)) != GLAY_OK) {
