@@ -391,6 +391,14 @@ TEST(Frameset, WhatIsRefused) {
   EXPECT_EQ(refusals("<body>X<span id=i>X</span></body>", "#i{position:sticky;top:0}", "#i"), Names{"a frameset in a sticky inline box (7.T9)"});
 }
 
+// No fragmentainer divides a frameset: it goes whole to the next column (Chromium).
+TEST(Frameset, IsMonolithicInColumns) {
+  Framed f(document("<frameset id=s><frame></frameset>", "html{columns:3;column-gap:0;width:600px;height:100px;column-fill:auto}"));
+  ASSERT_EQ(f.lay(), GLAY_OK) << f.e.message;
+  EXPECT_TRUE(f.cx.refused.features.empty()) << f.cx.refused.features[0];
+  EXPECT_EQ(f.at("#s").h, px(600));
+}
+
 // CSS Ruby 1, 2.2 inlinifies what a ruby box holds, so a frameset in one, which only the DOM can put there, is on the line:
 // as large as the viewport, its bottom margin edge on the baseline (it has none of its own), and its frames laid out in it.
 // The annotation's text is not its base's: one that is would be hidden, and its base text that wraps after the frameset.

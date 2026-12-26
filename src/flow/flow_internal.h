@@ -1026,6 +1026,9 @@ GLAY_Box * glay__multicol_around(GLAY_Box * box);
 /** Whether a mode lays out a `frameset` or a `frame` in one (frameset.c), to which `position` and most properties do not apply. */
 bool glay__frameset_mode(const GLAY_Mode * mode);
 
+/** Whether `mode` is that of a frameset, a frame or the box round a frameset: what no fragmentainer divides. */
+bool glay__frameset_whole(const GLAY_Mode * mode);
+
 /** The initial containing block's mode: its `ctx` is the ::GLAY_FlowProps. */
 GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GLAY_Error * error);
 void glay__viewport_release(const GLAY_Mode * mode, void * local);

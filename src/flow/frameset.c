@@ -610,6 +610,10 @@ void glay__frameset_modes_init(GLAY_FramesetModes * modes, const GLAY_BlockModeD
   modes->frame = (GLAY_Mode){.name = "frame", .step = frame_step, .ctx = &modes->data};
 }
 
+bool glay__frameset_whole(const GLAY_Mode * mode) {
+  return mode && (mode->step == holder_step || glay__frameset_mode(mode));
+}
+
 bool glay__frameset_mode(const GLAY_Mode * mode) {
   return mode && (mode->step == frameset_step || mode->step == frame_step);
 }
