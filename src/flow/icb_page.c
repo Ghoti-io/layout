@@ -46,6 +46,9 @@ typedef struct IcbBoxes {
   GLAY_BlockModeData data;
   GLAY_OofPartFn part;    /* what breaks a box that is absolute */
   GLAY_LogicalRect whole; /* the initial containing block, in this page's area */
+  const GLAY_WrapSet * set; /* its exclusions, where they are known; */
+  void * holder;            /* and what answers what a box of it wraps around */
+  GLAY_Result (*wrap)(void * holder, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error);
 } IcbBoxes;
 
 static GLAY_Result icb_refuse(void * user, const GLAY_Box * box, const char * feature, const char * step, GLAY_Error * error) {
@@ -66,7 +69,32 @@ static GLAY_Result icb_took(void * user, const GLAY_Oof * e, const GLAY_LayoutRe
   if (r != GLAY_OK || !glay__wrap_flow(l->data->props, e->box, &side)) {
     return r;
   }
-  return glay__block_refusal_add(l->allocator, l, e->box, "an exclusion in a fragmentainer", "7.B4", error);
+  const void * whole = l; /* (it is first of one) */
+  const IcbBoxes * all = (const IcbBoxes *)whole;
+  GLAY_LogicalOffset at;
+  if (!all->set || !all->set->count) {
+    l->excl.again = true; /* the page is laid out again, round it */
+    return GLAY_OK;
+  }
+  (void)glay__fragment_builder_child(l->builder, glay__fragment_builder_child_count(l->builder) - 1, &at);
+  return glay__wrap_set_moved(l->data->props, all->set, e->box, glay_layout_result_fragment(res), at)
+      ? glay__block_refusal_add(l->allocator, l, e->box, "an exclusion that the size of a broken containing block moves", "7.Z9", error)
+      : GLAY_OK;
+}
+
+static GLAY_Result icb_wrap(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error) {
+  const IcbBoxes * all = (const IcbBoxes *)user;
+  return all->wrap(all->holder, box, rect, out, error);
+}
+
+void glay__icb_boxes_wrap(BlockLocal * l, const GLAY_WrapSet * set, void * holder,
+    GLAY_Result (*wrap)(void * holder, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error)) {
+  void * whole = l;
+  IcbBoxes * all = (IcbBoxes *)whole;
+  all->set = set;
+  all->holder = holder;
+  all->wrap = wrap;
+  l->solve.wrap = set->count ? icb_wrap : NULL;
 }
 
 static GLAY_Result icb_escaped(void * user, GLAY_Error * error) {

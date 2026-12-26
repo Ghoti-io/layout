@@ -899,7 +899,7 @@ static GLAY_Result part_wrap(GridLocal * l, size_t part, bool placed, GLAY_WrapC
       at.offset.block_offset = chain[i] >= rows && !l->groups[chain[i] - rows].rows ? l->group.at.offset.block_offset
           : placed ? l->tracks[first].start : g->rows[first].at;
       const GLAY_ContextFrame own = glay__context_frame(&l->columns.flow, glay__context_from_box(&frame, at, &l->clamped).offset, at.size.inline_size);
-      const GLAY_Result r = glay__wrap_set_context(&g->parts[chain[i]].set, &own, made, &next, error);
+      const GLAY_Result r = glay__wrap_set_context(g->props, &g->parts[chain[i]].set, &own, made, &next, error);
       glay__wrap_unref(made);
       if (r != GLAY_OK) {
         return r;
@@ -1596,8 +1596,9 @@ static GLAY_Result oof_took(void * user, const GLAY_Oof * e, const GLAY_LayoutRe
   if (r != GLAY_OK || g->parts || !glay__wrap_flow(l->solve.props, e->box, &side)) {
     return r;
   }
-  if (g->fragments) {
-    return oof_refuse(user, e->box, "an exclusion in a fragmentainer", "7.B4", error);
+  /* A header or a footer that is repeated: a later piece of the table is laid out from what was recorded, which has none of this. */
+  if (g->fragments || !g->part_count) {
+    return oof_refuse(user, e->box, "an exclusion of a table row where a break may divide it", "7.Z9", error);
   }
   if (!g->found && !(g->found = (GridExclusions *)take(l->allocator, g->part_count, sizeof *g->found))) {
     return fail(error, GLAY_ERR_OOM, "Out of memory for the exclusions in a table");
@@ -2813,7 +2814,7 @@ static bool taller_child(GridLocal * l, const GLAY_LayoutResult * res) {
 }
 
 /* Ask `cell` for what of it is here. */
-static void ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell, bool whole) {
+static GLAY_Result ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, size_t cell, bool whole, GLAY_Error * error) {
   const GLAY_ConstraintSpace * space = glay_step_space(step);
   const GLAY_Size indefinite = {GLAY_SIZE_INDEFINITE, glay_unit_zero()};
   const GLAY_TableArea * at = &l->columns.grid.areas[cell];
@@ -2836,10 +2837,23 @@ static void ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
     /* It makes the cell no taller where it breaks either: each fragment of the cell is what its row has there. */
     sp->flex_block = GLAY_FLEX_BLOCK_EXACT;
   }
+  if (l->lines.wrap) {
+    /* What is round the table in this fragment, from the cell's place in it. */
+    GLAY_LogicalRect rect = cell_rect(l, cell);
+    rect.offset.block_offset = top;
+    rect.size.block_size = sp->fixed_block.value;
+    glay__wrap_unref(l->lines.told);
+    l->lines.told = NULL;
+    const GLAY_Result r = box_wrap(l, box, at->row, true, &rect, &l->lines.told, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+    sp->wrap = l->lines.told;
+  }
   *glay_step_state(step) = CELL_BROKEN;
   if (whole) {
     glay_step_layout(step, box, sp);
-    return;
+    return GLAY_OK;
   }
   sp->fragmentainer = space->fragmentainer;
   sp->placed = space->placed;
@@ -2867,9 +2881,10 @@ static void ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
   sp->stop_at = b->back;
   if (t) {
     glay_step_resume(step, box, sp, t);
-    return;
+    return GLAY_OK;
   }
   glay_step_layout(step, box, sp);
+  return GLAY_OK;
 }
 
 static GLAY_Unit tall_of(GridLocal * l, size_t cell) {
@@ -2910,10 +2925,10 @@ static GLAY_Result take_broken(GLAY_ModeStep * step, GridLocal * l, GLAY_Error *
 }
 
 /* Ask the next of the listed cells that has to be; false: all of them are here. */
-static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l) {
+static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLocal * l, GLAY_Result * r, GLAY_Error * error) {
   GridBreak * b = &l->brk;
   if (b->back) {
-    ask_broken(props, step, l, b->list[l->cell], false);
+    *r = ask_broken(props, step, l, b->list[l->cell], false, error);
     return true;
   }
   for (; l->cell < b->list_count; l->cell++) {
@@ -2922,7 +2937,7 @@ static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
         glay_unit_cmp(tall_of(l, cell), glay_unit_sub(bottom_of(l), cell_top(l, cell), &l->clamped)) < 0);
     if (!cell_whole(props, step, l, cell)) {
       if (lower) {
-        ask_broken(props, step, l, cell, false);
+        *r = ask_broken(props, step, l, cell, false, error);
         return true;
       }
       continue;
@@ -2931,14 +2946,14 @@ static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
        placed again for what was not seen of it. */
     if (b->stage != STAGE_STRETCH && (!cell_from(l, cell) || (slices(step) && glay_unit_cmp(cell_sliced(l, cell), whole_tall(l, cell)) < 0))) {
       if (!cell_from(l, cell) && off_grid(l, cell, l->record->whole.held[cell])) {
-        ask_broken(props, step, l, cell, true);
+        *r = ask_broken(props, step, l, cell, true, error);
         return true;
       }
       hold(l, cell, l->record->whole.held[cell]);
       b->tallest = glay_unit_max_of(b->tallest, tall_of(l, cell));
     }
     else if (b->stage == STAGE_STRETCH && lower && !b->goes_on && !cell_from(l, cell)) {
-      ask_broken(props, step, l, cell, true);
+      *r = ask_broken(props, step, l, cell, true, error);
       return true;
     }
   }
@@ -3455,9 +3470,10 @@ static GLAY_Result break_rows(const GLAY_FlowProps * props, GLAY_ModeStep * step
   }
   for (;;) {
     if (b->stage != STAGE_ROWS) {
-      if (ask_listed(props, step, l)) {
+      GLAY_Result r = GLAY_OK;
+      if (ask_listed(props, step, l, &r, error)) {
         *asked = true;
-        return GLAY_OK;
+        return r;
       }
       if (b->stage == STAGE_OVER) {
         b->stage = STAGE_ROWS;
@@ -3583,6 +3599,11 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
   b->step_more = glay_unit_sub(space->table_step.block_end, l->step_end, &l->clamped);
   l->step_end = space->table_step.block_end;
   l->lines.grid = space->line_grid; /* (of this fragment, which the grid "is restarted" in) */
+  if (!l->lines.props) { /* (a later piece, from what was recorded) */
+    l->lines.props = props;
+    l->lines.wrap = space->wrap;
+    l->lines.part_count = l->columns.boxes.row_count + l->columns.boxes.group_count;
+  }
   if ((r = open_take(l, error)) != GLAY_OK) {
     return r;
   }

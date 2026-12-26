@@ -29,6 +29,7 @@
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
 #include "block_internal.h"
+#include "break_internal.h"
 #include "flow_internal.h"
 #include "wrap_flow.h"
 
@@ -49,7 +50,70 @@ bool glay__block_wraps(const BlockLocal * l) {
 
 GLAY_Result glay__block_wrap_into(BlockLocal * l, const GLAY_Box * box, GLAY_WrapContext * wrap, const GLAY_LogicalRect * rect,
     GLAY_WrapContext ** out, GLAY_Error * error) {
-  return glay__wrap_into(l->allocator, l->data->props, &l->floats.frame, &l->flow, box, wrap, rect, out, &l->clamped, error);
+  /* In a fragment a positioned exclusion is laid out as any positioned box is, and so asks here for what is round it. */
+  const GLAY_WrapItem * own = l->excl.set.fragmented && glay__box_out_of_flow(box) != GLAY_IN_FLOW ? glay__wrap_set_find(&l->excl.set, box) : NULL;
+  GLAY_WrapContext * held = NULL;
+  GLAY_Result r;
+  if (own) {
+    wrap = glay__wrap_set_over(&l->excl.set, wrap, (size_t)(own - l->excl.set.item));
+  }
+  r = glay__wrap_into(l->allocator, l->data->props, &l->floats.frame, &l->flow, box, wrap, rect, out, &l->clamped, error);
+  if (r == GLAY_OK && own && *out) {
+    r = glay__wrap_hold(l->allocator, *out, glay__wrap_block_size(&l->flow, box, own->rect.size), &held, error);
+    glay__wrap_unref(*out);
+    *out = held;
+  }
+  return r;
+}
+
+/* ---- in fragmentainers ---- */
+
+bool glay__block_excl_unbroken(GLAY_ModeStep * step, BlockLocal * l) {
+  BlockExclusions * e = &l->excl;
+  if (glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_NONE) {
+    return false;
+  }
+  /* The places of exclusions are found "without a wrapping context", and as positioned boxes are placed, "as if the flow were
+     continuous" (CSS Positioned Layout 3): the box whole, broken nowhere. */
+  e->bare = e->bare || (!e->looked && !e->set.count && glay__box_excludes(l->box));
+  e->set.fragmented = e->set.count > 0;
+  e->set.passed = glay_unit_zero();
+  return e->bare;
+}
+
+void glay__block_excl_passed(BlockLocal * l) {
+  if (l->excl.set.fragmented && l->brk.from) {
+    /* What is before this fragment: of the padding box, and the border above that, less the one this fragment repeats. */
+    l->excl.set.passed = glay_unit_sub(glay_unit_add(glay_unit_from_raw(l->brk.was.passed, NULL), l->brk.starts[0], &l->clamped),
+        l->border.block_start, &l->clamped);
+  }
+}
+
+/* Those in the flow that start in this fragment, each whole: a positioned one is divided as positioned boxes are. */
+static GLAY_Result parts_place(BlockLocal * l, GLAY_Error * error) {
+  BlockExclusions * e = &l->excl;
+  const bool goes_on = glay__block_break_goes_on(l);
+  const GLAY_Unit room = goes_on ? l->size.block_size
+                                 : glay_unit_add(glay__block_break_left(l), glay__block_content_block_start(l), &l->clamped);
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0; r == GLAY_OK && i < e->set.count; i++) {
+    const GLAY_WrapItem * it = &e->set.item[i];
+    GLAY_Unit top, end;
+    if (glay__box_out_of_flow(it->box) != GLAY_IN_FLOW) {
+      continue;
+    }
+    top = glay_unit_sub(it->rect.offset.block_offset, e->set.passed, &l->clamped);
+    end = glay_unit_add(top, it->rect.size.block_size, &l->clamped);
+    if ((glay_unit_cmp(top, glay_unit_zero()) < 0 && l->brk.from) || (goes_on && glay_unit_cmp(top, l->size.block_size) >= 0)) {
+      continue;
+    }
+    if (!l->brk.within.endless && glay_unit_cmp(end, room) > 0 && !glay__break_never(l->data->props, &l->flow, l->brk.pages, it->box) &&
+        (r = glay__block_refusal_add(l->allocator, l, it->box, "an in-flow exclusion that a break divides", "7.Z9", error)) != GLAY_OK) {
+      break;
+    }
+    r = glay__wrap_set_copy(l->data->props, &e->set, i, l->builder, error);
+  }
+  return r;
 }
 
 /* ---- a block-level child ---- */
@@ -197,7 +261,7 @@ GLAY_Result glay__block_item_at(BlockLocal * l, const GLAY_Box * box, const GLAY
     /* A rendered legend that is an exclusion is laid out here again, with its height, for the border is where it is. */
     const GLAY_WrapItem * own = glay__wrap_set_find(&e->set, box);
     GLAY_WrapContext * wrap = glay__block_wrap_context(l);
-    if ((r = glay__block_wrap_into(l, box, own ? glay__wrap_outer(wrap, (size_t)(own - e->set.item) + 1) : wrap, rect, &told, error)) != GLAY_OK) {
+    if ((r = glay__block_wrap_into(l, box, own ? glay__wrap_set_over(&e->set, wrap, (size_t)(own - e->set.item)) : wrap, rect, &told, error)) != GLAY_OK) {
       return r;
     }
     if (own && told) {
@@ -332,11 +396,26 @@ GLAY_Result glay__block_items_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
 
 GLAY_Result glay__block_excl_note(BlockLocal * l, const GLAY_Box * box, const GLAY_Box * within, const GLAY_LayoutResult * res, GLAY_Error * error) {
   GLAY_ExclusionSide side;
-  if (l->data->wrapper || l->excl.set.count || !glay__wrap_flow(l->data->props, box, &side)) {
+  if (!glay__wrap_flow(l->data->props, box, &side)) {
     return GLAY_OK;
   }
-  if (l->brk.on) {
-    return glay__block_refusal_add(l->allocator, l, box, "an exclusion in a fragmentainer", "7.B4", error);
+  if (l->data->wrapper) {
+    /* What a row or a row group contains by its position is the wrapper's where a break may divide the table: it is not held there, and the
+       part's content does not go round it. */
+    for (const GLAY_Box * a = glay_box_parent(box); a && a != l->box; a = glay_box_parent(a)) {
+      if (glay__table_part_contains(l->data->props, a)) {
+        return glay__block_refusal_add(l->allocator, l, box, "an exclusion of a table row where a break may divide it", "7.Z9", error);
+      }
+    }
+    return GLAY_OK;
+  }
+  if (l->excl.set.count) {
+    GLAY_LogicalOffset at;
+    const size_t last = glay__fragment_builder_child_count(l->builder) - 1;
+    (void)glay__fragment_builder_child(l->builder, last, &at);
+    return glay__wrap_set_moved(l->data->props, &l->excl.set, box, glay_layout_result_fragment(res), at)
+        ? glay__block_refusal_add(l->allocator, l, box, "an exclusion that the size of a broken containing block moves", "7.Z9", error)
+        : GLAY_OK;
   }
   return glay__wrap_set_note(l->allocator, l->data->props, &l->excl.found, box, within, res, glay__fragment_builder_child_count(l->builder) - 1, error);
 }
@@ -377,6 +456,9 @@ GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool *
   }
   else {
     glay__wrap_set_have(&e->set, &l->oof, 0);
+    if (e->set.fragmented && (r = parts_place(l, error)) != GLAY_OK) {
+      return r;
+    }
     for (size_t i = 0; i < e->set.count; i++) {
       if (e->set.item[i].placed == SIZE_MAX && (r = glay__wrap_set_place(&e->set, i, l->builder, error)) != GLAY_OK) {
         return r;
@@ -386,14 +468,16 @@ GLAY_Result glay__block_excl_settle(GLAY_ModeStep * step, BlockLocal * l, bool *
   wrap = glay__block_wrap_context(l);
   for (; e->next < e->set.count; e->next++) {
     const GLAY_WrapItem * it = &e->set.item[e->next];
-    if (it->box == l->legend) {
-      continue; /* (it is) */
+    GLAY_LogicalRect rect = it->rect;
+    if (it->box == l->legend || it->placed == SIZE_MAX) {
+      continue; /* (it is, or none of it is in this fragment) */
     }
+    rect.offset.block_offset = glay_unit_sub(rect.offset.block_offset, glay__wrap_set_passed(l->data->props, &e->set, it->box), &l->clamped);
     GLAY_WrapContext * over = NULL;
     GLAY_WrapContext * held = NULL;
     GLAY_WrapContext * open = NULL;
-    if ((r = glay__wrap_open(l->allocator, glay__wrap_outer(wrap, e->next + 1), it->within, &open, error)) == GLAY_OK) {
-      r = glay__block_wrap_into(l, it->box, open, &it->rect, &over, error);
+    if ((r = glay__wrap_open(l->allocator, glay__wrap_set_over(&e->set, wrap, e->next), it->within, &open, error)) == GLAY_OK) {
+      r = glay__block_wrap_into(l, it->box, open, &rect, &over, error);
     }
     glay__wrap_unref(open);
     if (r != GLAY_OK) {
@@ -438,7 +522,7 @@ GLAY_Result glay__block_excl_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Erro
     return GLAY_OK;
   }
   e->again = true;
-  if (!e->bare && (glay__block_wraps(l) || l->wrap.held)) {
+  if (!e->bare && (glay__block_wraps(l) || l->wrap.held || l->brk.on)) {
     e->bare = true; /* what it is without the rest comes first */
     glay__wrap_set_free(&e->found);
     return GLAY_OK;

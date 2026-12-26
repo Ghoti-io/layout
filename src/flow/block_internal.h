@@ -636,6 +636,7 @@ typedef struct BlockLocal {
   bool step_across;
   BlockWrap wrap;
   BlockExclusions excl;
+  GLAY_WrapContext * oof_told; /* what a positioned box laid out in this fragment was told to go round (positioned_break.c) */
   BlockLineGrid lines;
   ClampSearch search;       /* a line-clamp container's search for its automatic clamp point, kept from pass to pass */
   bool clamp_again;         /* the search lays the box out again */
@@ -1128,6 +1129,11 @@ GLAY_Result glay__block_excl_slot(BlockLocal * l, bool items, GLAY_Error * error
 /** Whether child `child` of the fragment is an exclusion that is kept where it was. */
 bool glay__block_excl_held(const BlockLocal * l, size_t child);
 
+/** Called as the box's fragment begins: whether this laying is of the box unbroken, to find where its exclusions are. */
+bool glay__block_excl_unbroken(GLAY_ModeStep * step, BlockLocal * l);
+/** And, in a fragment that goes on, how much of the box is before it. */
+void glay__block_excl_passed(BlockLocal * l);
+
 /** The box is laid out: `l->excl.again` where it has exclusions it did not know of. */
 GLAY_Result glay__block_excl_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);
 
@@ -1415,6 +1421,9 @@ GLAY_Result glay__block_break_hold(GLAY_ModeStep * step, BlockLocal * l, void * 
 
 /* ---- positioned boxes in a fragmentainer (positioned_break.c) ---- */
 
+/** What a positioned box of the box `user` (a BlockLocal) wraps around at `rect`, a reference (GLAY_OofSolve::wrap; block_place.c). */
+GLAY_Result glay__block_oof_wrap(void * user, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error);
+
 /** How much of the padding box is in the fragments up to this one, which is `high`; how much of their fragmentainers that is, and all that is
     left of this one, `full` high, where the box has `ended`; and how high it is in all, if it has. */
 void glay__positioned_reach(BlockLocal * l, GLAY_Unit high, bool ended, GLAY_Unit * above, GLAY_Unit * passed, GLAY_Unit * tall);
@@ -1451,6 +1460,9 @@ void glay__positioned_free(const GLAY_Allocator * a, BlockLocal * l);
     top layer have for it, which it takes over; `solve`: filled but for whose it is. */
 GLAY_Result glay__icb_boxes(const GLAY_ViewportData * vd, GLAY_ModeStep * step, GLAY_FragmentBuilder * builder, GLAY_LogicalSize size,
     const GLAY_BreakToken * from, const GLAY_BreakToken * root, GLAY_OofList * oof, const GLAY_OofSolve * solve, BlockLocal ** out, GLAY_Error * error);
+/** The exclusions of the initial containing block that the page wraps around (`set`, borrowed), and what says what a box of it does. */
+void glay__icb_boxes_wrap(BlockLocal * l, const struct GLAY_WrapSet * set, void * holder,
+    GLAY_Result (*wrap)(void * holder, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_WrapContext ** out, GLAY_Error * error));
 GLAY_Result glay__icb_boxes_run(GLAY_ModeStep * step, BlockLocal * l, bool * waiting, GLAY_Error * error);
 /** They are laid out: `l->brk.token` is the page's token, NULL after the last. */
 GLAY_Result glay__icb_boxes_end(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * error);

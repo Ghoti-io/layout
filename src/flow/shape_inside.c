@@ -337,7 +337,7 @@ GLAY_WrapContext * glay__block_wrap_at(BlockLocal * l, const GLAY_LogicalRect * 
   }
   if (r == GLAY_OK && l->excl.set.count) {
     GLAY_WrapContext * outer = made;
-    r = glay__wrap_set_context(&l->excl.set, &l->floats.frame, outer ? outer : w->now, &made, NULL);
+    r = glay__wrap_set_context(l->data->props, &l->excl.set, &l->floats.frame, outer ? outer : w->now, &made, NULL);
     glay__wrap_unref(outer);
   }
   if (r != GLAY_OK) {

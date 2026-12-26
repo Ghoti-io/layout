@@ -5066,7 +5066,26 @@ its own lays its part out itself wherever it is asked with something else round 
 
 *Refused by name.* For 7.Z9: a box or a region that takes more rounds than the bound; a region with a height of
 its own that a fragmentainer may divide, or that is not the last of its chain there, as where it ends was
-found with nothing round it. For 7.B4: an exclusion in a fragmentainer.
+found with nothing round it. And in a broken containing block, an in-flow
+exclusion that a break divides, a positioned one that the size of that box,
+once text goes round it, puts elsewhere, a column spanner in that box, and an
+exclusion that a table row or row group contains where a break may divide the
+table.
+
+*In columns and pages.* css-exclusions-1 says nothing of fragmentation, and no
+browser has the property. Read here: the places of exclusions are those of the
+containing block laid out unbroken, its fragments put end to end, which is where
+CSS Positioned Layout puts positioned boxes and where an exclusion, out of the
+flow, stands. So a containing block in a fragmentainer is laid first in none, for
+the places and areas; and each fragment's content wraps around the areas moved up
+by what of the box is before it. A positioned exclusion is laid out in the
+fragments as any positioned box, and divided as they are. One in the flow is
+placed whole in the fragment in which it starts. The initial containing block
+does the same: in pages the document is laid out once without pages for the
+places, and a fixed exclusion is on every page. A page that finds an exclusion it
+did not know of is laid out again from there. A positioned box, and a cell of a
+table that breaks, is told what is round it in the fragment it is laid out in. That is a laying of the whole box
+for each of its fragments, whose children come from the cache.
 
 **Vertical rhythm** (`rhythm.c`; CSS Rhythmic Sizing 1). No browser has any of
 it, so the text alone decides, and `test_rhythm.cpp` holds values worked by

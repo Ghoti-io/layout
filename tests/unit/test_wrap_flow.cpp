@@ -83,26 +83,13 @@ struct Kept {
   }
 };
 
-// Lay a page out; the lines are those of the `<i>`s in the element with id `in` ("": all).
-Laid Lay(Kept & kept, const std::string & in, uint64_t version) {
-  Laid out;
-  GLAY_Context * c = kept.c;
-  kept.refused = {};
-  GLAY_LayoutResult * res = nullptr;
-  GLAY_Error e{};
-  GLAY_Environment env = viewport(300, 600);
-  env.version = version;
-  out.result = glay_context_layout(c, &env, &res, &e);
-  if (!kept.limits.max_shape_steps) {
-    EXPECT_EQ(out.result, GLAY_OK) << (e.message ? e.message : "");
-  }
-  out.layouts = glay_context_stats(c).layouts;
+// The `<i>`s of the fragments under `top`, and every element with an id, `down` px further down than they are. `in` as in Lay().
+void Collect(const GLAY_Fragment * top, const std::string & in, double down, Laid & out, std::vector<std::pair<double, double>> & found) {
   const auto attribute = [](const GMARK_Tree_Node * n) {
     GMARK_Tree_Attribute at;
     return n && gmark_tree_element_get_attribute(n, nullptr, "id", &at) ? std::string(at.value) : std::string();
   };
   const GMARK_CSS_Flow across{}; // horizontal, left to right
-  std::vector<std::pair<double, double>> found;
   std::function<void(const GLAY_Fragment *, double, double)> walk = [&](const GLAY_Fragment * f, double x, double y) {
     const GLAY_Box * b = glay_fragment_box(f);
     const auto * n = b && !glay_box_anonymous(b) ? static_cast<const GMARK_Tree_Node *>(glay_box_node(b)) : nullptr;
@@ -127,15 +114,37 @@ Laid Lay(Kept & kept, const std::string & in, uint64_t version) {
       walk(glay_fragment_child(f, i), x + glay_unit_to_px(at.x), y + glay_unit_to_px(at.y));
     }
   };
-  if (res) {
-    walk(glay_layout_result_fragment(res), 0, 0);
-  }
-  glay_layout_result_unref(res);
+  walk(top, 0, down);
+}
+
+void Lines(std::vector<std::pair<double, double>> & found, Laid & out) {
   std::sort(found.begin(), found.end());
   for (auto [y, x] : found) {
     if (out.at.empty() || out.at.back().first != y) out.at.push_back({y, {}});
     out.at.back().second.push_back(x);
   }
+}
+
+// Lay a page out; the lines are those of the `<i>`s in the element with id `in` ("": all).
+Laid Lay(Kept & kept, const std::string & in, uint64_t version) {
+  Laid out;
+  GLAY_Context * c = kept.c;
+  kept.refused = {};
+  GLAY_LayoutResult * res = nullptr;
+  GLAY_Error e{};
+  GLAY_Environment env = viewport(300, 600);
+  env.version = version;
+  out.result = glay_context_layout(c, &env, &res, &e);
+  if (!kept.limits.max_shape_steps) {
+    EXPECT_EQ(out.result, GLAY_OK) << (e.message ? e.message : "");
+  }
+  out.layouts = glay_context_stats(c).layouts;
+  std::vector<std::pair<double, double>> found;
+  if (res) {
+    Collect(glay_layout_result_fragment(res), in, 0, out, found);
+  }
+  glay_layout_result_unref(res);
+  Lines(found, out);
   out.refused = kept.refused.features;
   return out;
 }
@@ -162,6 +171,39 @@ P Join(P a, const P & b) {
 }
 
 const P kFull = Row(0, 10);
+
+// The document in pages 200px wide and `height` high; the `<i>`s of page `n` (from 0) are n * 1000 down.
+Laid Print(const std::string & body, int height = 40, const std::string & more = "") {
+  Kept kept(body, "body{margin:0;width:100px}@page{size:200px " + std::to_string(height) + "px;margin:0}" + more);
+  Laid out;
+  std::vector<std::pair<double, double>> found;
+  GLAY_Environment env = viewport(200, height);
+  GLAY_Page page{};
+  const GLAY_BreakToken * after = nullptr;
+  std::vector<GLAY_Page> pages;
+  for (int n = 0; n < 40; n++) {
+    GLAY_PageInput input{};
+    GLAY_Error e{};
+    input.size = sizeof input;
+    input.number = static_cast<uint32_t>(n + 1);
+    input.width = glay_unit_from_px_int(200, nullptr);
+    input.height = glay_unit_from_px_int(height, nullptr);
+    input.after = after;
+    page = GLAY_Page{};
+    page.size = sizeof page;
+    out.result = glay_context_layout_page(kept.c, &input, &env, &page, &e);
+    EXPECT_EQ(out.result, GLAY_OK) << (e.message ? e.message : "") << " " << body;
+    if (out.result != GLAY_OK) break;
+    pages.push_back(page);
+    Collect(glay_layout_result_fragment(page.result), "", 1000 * n, out, found);
+    after = page.next;
+    if (!after) break;
+  }
+  for (GLAY_Page & p : pages) glay_page_release(&p);
+  Lines(found, out);
+  out.refused = kept.refused.features;
+  return out;
+}
 
 } // namespace
 
@@ -1226,4 +1268,117 @@ TEST(WrapFlow, NothingStandsOnWhatItWrapsAround) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+// In columns and pages the places of exclusions are those of their containing block laid out unbroken, its fragments put end to end, and
+// what is in each fragment goes round the part that is there.
+namespace {
+const std::string kColumns = "columns:2;column-gap:0;column-fill:auto;width:200px;height:40px;orphans:1;widows:1";
+std::string InColumns(const std::string & inner) {
+  return "<div style='" + kColumns + "'>" + inner + "</div>";
+}
+// Lines of two columns of 100px: those of the first and, beside them, those of the second.
+P Both(const P & first, P second) {
+  for (double & x : second) x += 100;
+  return Join(first, second);
+}
+const P kRound = Join(Row(0, 2), Row(60, 4)); // beside an area from 20px to 60px
+} // namespace
+
+TEST(WrapFlow, ColumnsBreakWhatHasExclusions) {
+  // 30px down and 20px high: the fourth line of the first column and the first of the second.
+  const std::string x = "<b class=x style='left:20px;top:30px;width:40px;height:20px'></b>";
+  Laid l = Lay(InColumns("<div class=s>" + x + Boxes(48) + "</div>"));
+  EXPECT_EQ(l.at, (L{{0, Both(kFull, kRound)}, {10, Both(kFull, Row(0, 6))}, {20, kFull}, {30, kRound}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // One that is all in the second column.
+  l = Lay(InColumns("<div class=s><b class=x style='left:20px;top:50px;width:40px;height:10px'></b>" + Boxes(56) + "</div>"));
+  EXPECT_EQ(l.at, (L{{0, Both(kFull, kFull)}, {10, Both(kFull, kRound)}, {20, kFull}, {30, kFull}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // And in a box that breaks nowhere.
+  l = Lay(InColumns("<div class=s><b class=x style='left:20px;top:10px;width:40px;height:10px'></b>" + Boxes(16) + "</div>"));
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, kRound}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, AnExclusionInTheFlowIsInTheColumnItStartsIn) {
+  const std::string b = "<b id=b style='display:block;wrap-flow:both;width:40px;height:10px;margin-left:20px'></b>";
+  Laid l = Lay(InColumns("<div class=s>" + b + Boxes(40) + "</div>"));
+  EXPECT_EQ(l.at, (L{{0, Both(kRound, Row(0, 4))}, {10, kFull}, {20, kFull}, {30, kFull}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // 50px down: the second line of the second column.
+  l = Lay(InColumns("<div class=s><div style='height:50px'></div>" + b + Boxes(20) + "</div>"));
+  EXPECT_EQ(l.at, (L{{10, P{100, 110, 160, 170, 180, 190}}, {20, Row(100, 10)}, {30, Row(100, 4)}}));
+  EXPECT_EQ(l.id["b"], (Place{120, 10, 40, 10, l.id["b"].parent}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // One that a break would divide is not built.
+  l = Lay(InColumns("<div class=s><div style='height:30px'></div><b style='display:block;wrap-flow:both;width:40px;height:20px'></b>" + Boxes(4) + "</div>"));
+  EXPECT_EQ(l.refused, std::vector<std::string>{"an in-flow exclusion that a break divides (7.Z9)"});
+}
+
+TEST(WrapFlow, AnExclusionThatItsBrokenContainingBlockMovesIsRefused) {
+  // Its bottom is that of a box which the text, going round it, makes higher than it was without it.
+  const Laid l = Lay(InColumns("<div class=s><b class=x style='left:0;bottom:0;width:40px;height:10px'></b>" + Boxes(50) + "</div>"));
+  EXPECT_EQ(l.refused, std::vector<std::string>{"an exclusion that the size of a broken containing block moves (7.Z9)"});
+}
+
+TEST(WrapFlow, ATableInColumnsGoesRoundExclusions) {
+  const std::string more = "table{border-spacing:0;width:100px}td{padding:0;vertical-align:top}.r{position:relative}";
+  const std::string x = "<b class=x style='left:0;top:0;width:30px;height:10px'></b>";
+  // One round the table, by its place in the unbroken containing block.
+  Laid l = Lay(InColumns("<div class=s><b class=x style='left:0;top:50px;width:30px;height:10px'></b><table><tr><td>" + Boxes(70) + "</table></div>"), "", more);
+  EXPECT_EQ(l.at, (L{{0, Both(kFull, kFull)}, {10, Both(kFull, Row(30, 7))}, {20, Both(kFull, kFull)}, {30, Both(kFull, Row(0, 3))}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // One in a cell's box.
+  l = Lay(InColumns("<table><tr><td>" + Boxes(40) + "<tr><td><div class=s>" + x + Boxes(12) + "</div></table>"), "", more);
+  EXPECT_EQ(l.at, (L{{0, Both(kFull, Row(30, 7))}, {10, Both(kFull, Row(0, 5))}, {20, kFull}, {30, kFull}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, AnExclusionOfATableRowInColumnsIsRefused) {
+  const std::string more = "table{border-spacing:0;width:100px}td{padding:0;vertical-align:top}.r{position:relative}thead{break-inside:avoid}";
+  const std::string row = "<tr class=r><td><b class=x style='left:0;top:0;width:30px;height:10px'></b>" + Boxes(12);
+  const std::vector<std::string> refused{"an exclusion of a table row where a break may divide it (7.Z9)"};
+  EXPECT_EQ(Lay(InColumns("<table><tr><td>" + Boxes(40) + row + "</table>"), "", more).refused, refused);
+  // A header that each piece of the table repeats.
+  EXPECT_EQ(Lay(InColumns("<table><thead>" + row + "<tbody><tr><td>" + Boxes(30) + "<tr><td>" + Boxes(30) + "</table>"), "", more).refused, refused);
+}
+
+TEST(WrapFlow, APositionedBoxInColumnsGoesRoundThem) {
+  const std::string x = "<div class=s><b class=x style='left:0;top:50px;width:30px;height:10px'></b>";
+  const L want{{0, Both(kFull, kFull)}, {10, Both(kFull, Row(30, 7))}, {20, Both(kFull, kFull)}, {30, Both(kFull, Row(0, 3))}};
+  Laid l = Lay(InColumns(x + "<div style='position:absolute;left:0;top:0;width:100px'>" + Boxes(70) + "</div></div>"));
+  EXPECT_EQ(l.at, want);
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // One that begins after what is in the flow, and one that is only moved by its position.
+  l = Lay(InColumns(x + "<div style='height:70px'></div><div style='position:absolute;left:0;top:0;width:100px'>" + Boxes(70) + "</div></div>"));
+  EXPECT_EQ(l.at, want);
+  l = Lay(InColumns(x + "<div style='position:relative;left:0'>" + Boxes(70) + "</div></div>"));
+  EXPECT_EQ(l.at, want);
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, ASpannerBesideExclusionsInColumnsIsRefused) {
+  const Laid l = Lay(InColumns("<div class=s><b class=x style='left:0;top:50px;width:30px;height:10px'></b><div style='column-span:all'>" + Boxes(20) + "</div></div>"));
+  EXPECT_EQ(l.refused, std::vector<std::string>{"a column spanner in a containing block that has exclusions (7.Z9)"});
+}
+
+TEST(WrapFlow, PagesGoRoundTheExclusionsOfTheInitialContainingBlock) {
+  const std::string x = "<b class=x style='left:20px;top:30px;width:40px;height:20px'></b>";
+  Laid l = Print(x + Boxes(48));
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, kFull}, {20, kFull}, {30, kRound}, {1000, kRound}, {1010, Row(0, 6)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+  // One that the first page knows nothing of.
+  l = Print("<b class=x style='left:20px;top:50px;width:40px;height:10px'></b>" + Boxes(56));
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, kFull}, {20, kFull}, {30, kFull}, {1000, kFull}, {1010, kRound}}));
+  // A fixed one is on every page.
+  l = Print("<b style='position:fixed;wrap-flow:both;left:20px;top:10px;width:40px;height:10px'></b>" + Boxes(68));
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, kRound}, {20, kFull}, {30, kFull}, {1000, kFull}, {1010, kRound}, {1020, kFull}, {1030, Row(0, 6)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
+}
+
+TEST(WrapFlow, PagesBreakAContainingBlockWithExclusions) {
+  const Laid l = Print("<div class=s><b class=x style='left:20px;top:30px;width:40px;height:20px'></b>" + Boxes(48) + "</div>");
+  EXPECT_EQ(l.at, (L{{0, kFull}, {10, kFull}, {20, kFull}, {30, kRound}, {1000, kRound}, {1010, Row(0, 6)}}));
+  EXPECT_EQ(l.refused, std::vector<std::string>{});
 }

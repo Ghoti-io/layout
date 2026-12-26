@@ -790,6 +790,8 @@ GLAY_Result glay__positioned_take(GLAY_ModeStep * step, BlockLocal * l, GLAY_Err
 }
 
 void glay__positioned_free(const GLAY_Allocator * a, BlockLocal * l) {
+  glay__wrap_unref(l->oof_told);
+  l->oof_told = NULL;
   BlockBreak * b = &l->brk;
   for (size_t i = 0; i < b->later_count; i++) {
     glay_break_token_unref(((Later *)b->later)[i].token);
@@ -948,6 +950,20 @@ static bool names_go_back(const BlockLocal * l) {
   return any;
 }
 
+/* What `box`, at `inline_offset` and `top` of this fragment, is to go round, told to `space`: it is laid out again in each fragment it is in,
+   where the places of exclusions are this fragment's (design.md, section 12, "Exclusions"). */
+static GLAY_Result tell_fragment(BlockLocal * l, const GLAY_Box * box, const GLAY_LogicalRect * rect, GLAY_Unit top, GLAY_ConstraintSpace * space,
+    GLAY_Error * error) {
+  GLAY_LogicalRect at = *rect;
+  GLAY_Result r;
+  at.offset.block_offset = top;
+  glay__wrap_unref(l->oof_told);
+  l->oof_told = NULL;
+  r = glay__block_oof_wrap(l, box, &at, &l->oof_told, error);
+  space->wrap = l->oof_told;
+  return r;
+}
+
 GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_Oof * e, const GLAY_LogicalRect * position, const GLAY_LayoutResult * res,
     bool parted, bool reads, GLAY_ConstraintSpace * space, GLAY_LogicalRect * rect, GLAY_OofFate * fate, GLAY_Error * error) {
   BlockLocal * l = (BlockLocal *)user;
@@ -990,6 +1006,9 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     else if (!b->within.discards && glay__block_break_divides(l, e->box, &feature, &at_step)) {
       *fate = GLAY_OOF_ASKED; /* nor is it than what is in the box and no break divides, which only a layout that may break says */
       in_fragmentainer(step, l, space, top);
+      if ((r = tell_fragment(l, e->box, rect, top, space, error)) != GLAY_OK) {
+        return r;
+      }
       glay_step_layout(step, e->box, space);
       return GLAY_OK;
     }
@@ -1098,6 +1117,9 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     }
   }
   if (*fate == GLAY_OOF_ASKED) {
+    if ((r = tell_fragment(l, e->box, rect, e->from ? zero : top, space, error)) != GLAY_OK) {
+      return r;
+    }
     if (e->from) {
       glay_step_resume(step, e->box, space, e->from);
     }

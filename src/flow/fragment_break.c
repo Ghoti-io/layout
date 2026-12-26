@@ -649,6 +649,10 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
     b->on = false;
     b->scouts = true;
   }
+  if (glay__block_excl_unbroken(step, l)) {
+    b->on = false;
+    return GLAY_OK;
+  }
   b->start = b->on ? glay_step_space(step)->fragmentainer_start : GLAY_FRAGMENTAINER_NOT_START;
   b->pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
   b->region = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_REGION;
@@ -699,6 +703,7 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
     b->lines_were = ((const LinesBreakData *)data)->lines;
   }
   b->from = t;
+  glay__block_excl_passed(l);
   b->run = b->was.run;
   b->trims = glay_break_token_cause(t) == GLAY_BREAK_CAUSE_ROOM;
   for (int i = 0; i < 3; i++) {
@@ -1678,6 +1683,10 @@ GLAY_Result glay__block_break_forced(GLAY_ModeStep * step, BlockLocal * l, GLAY_
   const bool spans = glay__multicol_spans(l->data->props, l->child) || glay__multicol_spans_region(l->data->props, l->child);
   b->exact = b->exact || spans; /* whether `column-span` has effect here decides */
   if (spans && f->spanners) {
+    /* The multi-column container lays it out, which is told nothing of what this box goes round. */
+    if (l->excl.set.count && (r = glay__block_refusal_add(l->allocator, l, l->child, "a column spanner in a containing block that has exclusions", "7.Z9", error)) != GLAY_OK) {
+      return r;
+    }
     if (f->spanned && spanner_at(l)) {
       b->at++;
       b->before = l->child;

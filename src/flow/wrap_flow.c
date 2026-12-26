@@ -487,21 +487,50 @@ GLAY_WrapItem * glay__wrap_set_find(const GLAY_WrapSet * set, const GLAY_Box * b
   return i == SIZE_MAX ? NULL : &set->item[i];
 }
 
+static bool positioned(const GLAY_Box * box) {
+  const GLAY_OutOfFlowBox kind = glay__box_out_of_flow(box);
+  return kind != GLAY_IN_FLOW && kind != GLAY_OOF_FLOAT;
+}
+
 void glay__wrap_set_have(const GLAY_WrapSet * set, GLAY_OofList * list, size_t from) {
   for (size_t i = from; i < list->count; i++) {
-    list->items[i].done = list->items[i].done || glay__wrap_set_find(set, list->items[i].box);
+    const GLAY_Box * box = list->items[i].box;
+    list->items[i].done = list->items[i].done || (glay__wrap_set_find(set, box) && !(set->fragmented && positioned(box)));
   }
 }
 
-GLAY_Result glay__wrap_set_context(const GLAY_WrapSet * set, const GLAY_ContextFrame * frame, GLAY_WrapContext * outer, GLAY_WrapContext ** out,
-    GLAY_Error * error) {
+GLAY_Unit glay__wrap_set_passed(const GLAY_FlowProps * props, const GLAY_WrapSet * set, const GLAY_Box * box) {
+  return !set->fragmented || (set->pages && glay__box_position(props, box) == GLAY_POSITION_FIXED) ? glay_unit_zero() : set->passed;
+}
+
+bool glay__wrap_set_moved(const GLAY_FlowProps * props, const GLAY_WrapSet * set, const GLAY_Box * box, const GLAY_Fragment * f,
+    GLAY_LogicalOffset at) {
+  const GLAY_WrapItem * it = set->fragmented && positioned(box) ? glay__wrap_set_find(set, box) : NULL;
+  return it && glay_fragment_part(f) == GLAY_FRAGMENT_FIRST &&
+      (glay_unit_cmp(at.inline_offset, it->rect.offset.inline_offset) != 0 ||
+          glay_unit_cmp(at.block_offset, glay_unit_sub(it->rect.offset.block_offset, glay__wrap_set_passed(props, set, box), NULL)) != 0);
+}
+
+GLAY_WrapContext * glay__wrap_set_over(const GLAY_WrapSet * set, GLAY_WrapContext * wrap, size_t i) {
+  size_t links = 0;
+  for (size_t k = 0; k <= i && k < set->count; k++) {
+    links += set->item[k].area != NULL; /* (one with no area has no link) */
+  }
+  return glay__wrap_outer(wrap, links);
+}
+
+GLAY_Result glay__wrap_set_context(const GLAY_FlowProps * props, const GLAY_WrapSet * set, const GLAY_ContextFrame * frame, GLAY_WrapContext * outer,
+    GLAY_WrapContext ** out, GLAY_Error * error) {
   GLAY_WrapContext * made = glay__wrap_ref(outer);
   *out = NULL;
   for (size_t i = set->count; i-- > 0;) {
     const GLAY_WrapItem * it = &set->item[i];
     GLAY_WrapContext * next = NULL;
-    GLAY_LogicalOffset at = glay__context_from_box(frame, it->rect, NULL).offset;
+    GLAY_LogicalRect rect = it->rect;
+    GLAY_LogicalOffset at;
     GLAY_Result r;
+    rect.offset.block_offset = glay_unit_sub(rect.offset.block_offset, glay__wrap_set_passed(props, set, it->box), NULL);
+    at = glay__context_from_box(frame, rect, NULL).offset;
     if (!it->area) {
       continue; /* (of no width or height, it keeps nothing out) */
     }
@@ -519,13 +548,21 @@ GLAY_Result glay__wrap_set_context(const GLAY_WrapSet * set, const GLAY_ContextF
   return GLAY_OK;
 }
 
-GLAY_Result glay__wrap_set_place(GLAY_WrapSet * set, size_t i, GLAY_FragmentBuilder * builder, GLAY_Error * error) {
+GLAY_Result glay__wrap_set_copy(const GLAY_FlowProps * props, GLAY_WrapSet * set, size_t i, GLAY_FragmentBuilder * builder, GLAY_Error * error) {
   GLAY_WrapItem * it = &set->item[i];
   GLAY_Result r = glay__fragment_builder_copy_child(builder, set->from, it->child, error);
   if (r == GLAY_OK) {
     it->placed = glay__fragment_builder_child_count(builder) - 1;
+    if (set->fragmented) {
+      glay__fragment_builder_set_child_block_offset(builder, it->placed,
+          glay_unit_sub(it->rect.offset.block_offset, glay__wrap_set_passed(props, set, it->box), NULL));
+    }
   }
   return r;
+}
+
+GLAY_Result glay__wrap_set_place(GLAY_WrapSet * set, size_t i, GLAY_FragmentBuilder * builder, GLAY_Error * error) {
+  return set->fragmented ? GLAY_OK : glay__wrap_set_copy(NULL, set, i, builder, error);
 }
 
 /* ---- what the others were told ---- */

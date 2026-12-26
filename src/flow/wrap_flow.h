@@ -71,6 +71,10 @@ typedef struct GLAY_WrapSet {
   GLAY_WrapItem * item;
   size_t count, cap;
   struct GLAY_WrapKey * by_box; ///< The items in the order of their boxes' addresses.
+  /* In fragmentainers the places are those of the containing block laid out unbroken, its fragments put end to end. */
+  bool fragmented;    ///< The boxes are in a fragment of it: what is positioned is laid out there as any such box,
+  bool pages;         ///< and it is the initial containing block, in pages, where what is fixed is on every page;
+  GLAY_Unit passed;   ///< so much of it is before this fragment.
 } GLAY_WrapSet;
 
 /** `box`, laid out with the answer `res` and now child `child` of its containing block's fragment, is kept where it is an exclusion. `within` is the inline box
@@ -99,15 +103,29 @@ GLAY_Result glay__wrap_set_ready(GLAY_WrapSet * set, const GLAY_WrapHolder * hol
 /** The item that is `box`; NULL where none is, or for a NULL set. */
 GLAY_WrapItem * glay__wrap_set_find(const GLAY_WrapSet * set, const GLAY_Box * box);
 
-/** The boxes of `list` from `from` on that are items: laid out, not to be again. */
+/** The boxes of `list` from `from` on that are items: laid out, not to be again. In a fragment, but for positioned ones. */
 void glay__wrap_set_have(const GLAY_WrapSet * set, GLAY_OofList * list, size_t from);
 
 /** `outer` (NULL: nothing) and besides the exclusions, for a containing block whose place in the context `frame` says. The content of
     item `i` wraps around glay__wrap_outer(`*out`, i + 1): the exclusions painted over it. */
-GLAY_Result glay__wrap_set_context(const GLAY_WrapSet * set, const GLAY_ContextFrame * frame, GLAY_WrapContext * outer, GLAY_WrapContext ** out,
-    GLAY_Error * error);
+GLAY_Result glay__wrap_set_context(const GLAY_FlowProps * props, const GLAY_WrapSet * set, const GLAY_ContextFrame * frame, GLAY_WrapContext * outer,
+    GLAY_WrapContext ** out, GLAY_Error * error);
 
-/** Item `i` where it was, as the next child of `builder`. */
+/** What of `wrap`, made by glay__wrap_set_context() of `set`, item `i` wraps around: what is painted over it. */
+GLAY_WrapContext * glay__wrap_set_over(const GLAY_WrapSet * set, GLAY_WrapContext * wrap, size_t i);
+
+/** How much is before this fragment of what `box`, an item, is placed in. */
+GLAY_Unit glay__wrap_set_passed(const GLAY_FlowProps * props, const GLAY_WrapSet * set, const GLAY_Box * box);
+
+/** Whether `box`, an item whose first or only fragment `f` is at `at` in this fragment, is elsewhere than it was found to be. */
+bool glay__wrap_set_moved(const GLAY_FlowProps * props, const GLAY_WrapSet * set, const GLAY_Box * box, const GLAY_Fragment * f,
+    GLAY_LogicalOffset at);
+
+/** glay__wrap_set_place(), also in a fragment: the whole box, where it starts in this one. */
+GLAY_Result glay__wrap_set_copy(const GLAY_FlowProps * props, GLAY_WrapSet * set, size_t i, GLAY_FragmentBuilder * builder, GLAY_Error * error);
+
+/** Item `i` where it was, as the next child of `builder`. In a fragment this does nothing: glay__wrap_set_copy() places those that are
+    in the flow, and positioned ones are laid out there as any positioned box. */
 GLAY_Result glay__wrap_set_place(GLAY_WrapSet * set, size_t i, GLAY_FragmentBuilder * builder, GLAY_Error * error);
 
 void glay__wrap_set_free(GLAY_WrapSet * set);

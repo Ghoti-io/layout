@@ -1692,7 +1692,8 @@ static void shift_content(BlockLocal * l, GLAY_Unit shift) {
   for (size_t i = 0; i < l->excl.set.count; i++) {
     const GLAY_WrapItem * it = &l->excl.set.item[i];
     if (it->placed != SIZE_MAX) {
-      glay__fragment_builder_set_child_block_offset(l->builder, it->placed, it->rect.offset.block_offset);
+      glay__fragment_builder_set_child_block_offset(l->builder, it->placed,
+          glay_unit_sub(it->rect.offset.block_offset, glay__wrap_set_passed(l->data->props, &l->excl.set, it->box), &l->clamped));
     }
   }
   if (l->baselines.has_first) {
