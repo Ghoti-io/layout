@@ -118,7 +118,7 @@ GLAY_Result glay_break_token_create(const GLAY_Allocator * allocator, const GLAY
     fail(error, GLAY_ERR_INVALID, "A box that broke before it started has not ended", "ended");
     return GLAY_ERR_INVALID;
   }
-  if ((int)init->cause < (int)GLAY_BREAK_CAUSE_ROOM || (int)init->cause > (int)GLAY_BREAK_CAUSE_SPANNER) {
+  if ((int)init->cause < (int)GLAY_BREAK_CAUSE_ROOM || (int)init->cause > (int)GLAY_BREAK_CAUSE_SLICE_END) {
     fail(error, GLAY_ERR_INVALID, "A break token's cause is outside the enumeration", "cause");
     return GLAY_ERR_INVALID;
   }

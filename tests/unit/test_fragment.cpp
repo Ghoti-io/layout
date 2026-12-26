@@ -205,7 +205,7 @@ TEST(BreakToken, SaysHowItsBoxBroke) {
   ASSERT_EQ(glay_break_token_create(nullptr, &init, &t, nullptr), GLAY_OK);
   EXPECT_TRUE(glay_break_token_ended(t));
   glay_break_token_unref(t);
-  init.cause = (GLAY_BreakCause)3;
+  init.cause = (GLAY_BreakCause)(GLAY_BREAK_CAUSE_SLICE_END + 1);
   EXPECT_EQ(glay_break_token_create(nullptr, &init, &t, &e), GLAY_ERR_INVALID);
   EXPECT_STREQ(e.field, "cause");
   init.cause = GLAY_BREAK_CAUSE_SPANNER;

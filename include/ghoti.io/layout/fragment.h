@@ -70,7 +70,10 @@ typedef enum GLAY_BreakCause {
   GLAY_BREAK_CAUSE_FORCED,   ///< A forced break: ::GLAY_BreakTokenInit::wish says of what.
   /** A box that spans the columns (`column-span`) comes next, which ends the row of columns: the token's last descendant
       is that box's, with ::GLAY_BreakTokenInit::before set. */
-  GLAY_BREAK_CAUSE_SPANNER
+  GLAY_BREAK_CAUSE_SPANNER,
+  /** Content that no break divides, sliced through the earlier fragmentainers, ends in this one inside a box whose
+      edges are cloned: the box ends after it and goes on below, so that it has two fragments in one fragmentainer. */
+  GLAY_BREAK_CAUSE_SLICE_END
 } GLAY_BreakCause;
 
 /** @brief What a break token holds. Start from a zeroed one; only `box` has to be set. */

@@ -750,6 +750,16 @@ TEST(FragmentBreak, WhatIsTallerThanItsPageIsSliced) {
       R"(<div id=a style="height:100px"></div><div id=p style="border:20px solid;box-decoration-break:clone"><div id=b
       style="contain:size;height:1500px"></div></div><div id=e style="height:50px"></div>)",
           "a 0:0+100 | p 1:0+600 2:0+600 3:0+340 | b 1:20+1500 2:-580+1500 3:-1180+1500 | e 3:340+50"},
+      // Where the slice ends in a box whose edges are cloned, the box ends and begins again below it, in two fragments on one
+      // page: css-page/monolithic-overflow-032.
+      {"and what follows it in a box with cloned borders",
+      R"(<div id=p style="border:solid;border-width:20px 0;box-decoration-break:clone"><div id=b
+      style="contain:size;height:1500px"></div><div id=c style="height:400px"></div></div>)",
+          "p 0:0+600 1:0+600 2:340+260 2:0+340 3:0+220 | b 0:20+1500 1:-580+1500 2:-1180+1500 | c 2:360+220 3:20+180"},
+      {"and what is left of its height",
+      R"(<div id=p style="border:solid;border-width:20px 0;box-decoration-break:clone;height:1700px"><div id=b
+      style="contain:size;height:1500px"></div></div><div id=e style="height:50px"></div>)",
+          "p 0:0+600 1:0+600 2:340+240 2:0+340 | b 0:20+1500 1:-580+1500 2:-1180+1500 | e 2:580+20 3:0+30"},
       {"past a box with cloned borders, which ends beside it",
       R"(<div id=p style="border:20px solid;box-decoration-break:clone;height:1350px"><div id=b
       style="contain:size;height:2900px"></div></div>)",

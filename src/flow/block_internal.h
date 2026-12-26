@@ -312,6 +312,9 @@ typedef struct BlockBreak {
   bool paged;                   /* it is a page, or lies in one: there a box that cuts its content off breaks, in columns too */
   bool sliced;                  /* a monolithic child ends in a later page than this one */
   bool slice_last;              /* nothing is placed after the last slice */
+  bool partable;                /* the parent lays it out again where it stops with GLAY_BREAK_CAUSE_SLICE_END */
+  bool parting;                 /* it does: a slice ended here, and it goes on below, in a fragment of its own */
+  GLAY_BreakToken * parted_from; /* the token the child in hand is laid out again from, in this fragmentainer */
   GLAY_Unit after;              /* where the slices that began in earlier pages end: the box's own flow goes on under them */
   GLAY_Unit part_high;          /* How high the padding box of this part is, where `solve.cb` is the whole. */
   bool exact;                   /* its answer depends on the fragmentainer exactly; else on `needed` being left */

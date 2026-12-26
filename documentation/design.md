@@ -7719,6 +7719,14 @@ edges, which neither browser does, and neither is it done here. Balanced columns
 that the end edges would be cut: the height holds both edges beside what is not divided, as in
 both pinned browsers.
 
+Beside a break that a slice of monolithic content goes through, none is repeated
+(`glay_fragment_edge_unrepeated()`). Where the slice ends in a box that holds it
+as its child, has cloned edges and goes on, the box ends with its block-end edges
+and begins again below, so it has two fragments on that page: its token says
+`GLAY_BREAK_CAUSE_SLICE_END`, and the block container that holds it lays it out
+again from that token below the first. Both pinned browsers do this; the text is
+silent.
+
 **Aligned content.** `align-content` moves content that begins and ends in one fragment, in
 the part of the box that is there, and does not move content that is divided. CSS Box
 Alignment 3 does not speak of it; that is Chromium's way, and Firefox moves neither.
