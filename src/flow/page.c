@@ -752,6 +752,9 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     }
   }
   c->column_notes.env = NULL; /* (the columns of margin boxes and the like have none) */
+  if (res) {
+    glay__column_floats_shown(c, glay_layout_result_fragment(res));
+  }
   memset(&all, 0, sizeof all);
   all.size.inline_size = x.page;
   all.size.block_size = y.page;

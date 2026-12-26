@@ -3842,6 +3842,93 @@ TEST(Page, PageFloatsInVerticalText) {
   }
 }
 
+// `float-reference: column` puts a page float at the top, the foot or a side of the column its anchor is in (CSS Page Floats 3, 3.1); the column's
+// content has what room is left. Worked by hand: columns 50px wide, lines of 10px, floats of 40 by 20.
+TEST(Page, FloatsOfAColumn) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const one = "<section><p id=a>X<i id=f></i></p><p id=b>X</p></section>";
+  const char * const later = "<section><p>X</p><p>X</p><p>X</p><p>X</p><p>X</p><p>X</p><p id=a>X<i id=f></i></p></section>";
+  for (const Case & k : std::vector<Case>{
+           {"", one, "a 1:0,20+50x10 | b 1:0,30+50x10 | f 1:0,0+40x20"},
+           {"i{float:bottom}", one, "a 1:0,0+50x10 | b 1:0,10+50x10 | f 1:10,40+40x20"},
+           {"", later, "a 1:50,20+50x10 | f 1:50,0+40x20"},
+           {"i{float:bottom}", later, "a 1:50,0+50x10 | f 1:60,40+40x20"},
+           {"i{float:inline-start;width:20px}", one, "a 1:0,0+50x10 | b 1:0,10+50x10 | f 1:0,0+20x20"},
+           {"i{float:inline-end;width:20px}", one, "a 1:0,0+50x10 | b 1:0,10+50x10 | f 1:30,40+20x20"},
+           // No room beside the first one: the next column has the second.
+           {"i{height:40px}", "<section><p id=a>X<i id=f></i><i id=g></i></p><p id=b>X</p></section>", "a 1:0,40+50x10 | b 1:0,50+50x10 | f 1:0,0+40x40 | g 1:50,0+40x40"},
+           {"section{height:auto;column-fill:balance}", one, "a 1:0,20+50x10 | b 1:50,0+50x10 | f 1:0,0+40x20"},
+           {"section{height:auto;column-fill:balance}i{float:bottom}", one, "a 1:0,0+50x10 | b 1:50,0+50x10 | f 1:10,10+40x20"},
+           // Deferred by one column.
+           {"i{float-defer:1}", one, "a 1:0,0+50x10 | b 1:0,10+50x10 | f 1:50,0+40x20"},
+           // Not in columns it is a line's float.
+           {"section{columns:auto;height:auto}", one, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:0,0+40x20"},
+       }) {
+    Page p(k.body, std::string(kFloats) + "section{columns:2;column-gap:0;column-fill:auto;height:60px}i{float-reference:column;display:block}" + k.sheet,
+        false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(refusedOn(all), "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+  }
+}
+
+// Floats of many sizes in the columns of many heights: the pages end, and every float is shown once.
+TEST(Page, EveryFloatOfTheColumnsIsShownOnce) {
+  uint32_t seed = 11;
+  const auto draw = [&seed](uint32_t below) {
+    seed = seed * 1664525u + 1013904223u;
+    return (seed >> 16) % below;
+  };
+  const char * const ways[] = {"top", "bottom", "inline-start", "inline-end"};
+  for (int round = 0; round < 60; round++) {
+    const uint32_t n = 1 + draw(6), height = 40 + 10 * draw(8);
+    std::string body = "<section><p>x", styles;
+    for (uint32_t i = 0; i < n; i++) {
+      for (uint32_t k = draw(5); k; k--) {
+        body += "<br>x";
+      }
+      body += "<i id=f" + std::to_string(i) + "></i>";
+      styles += "#f" + std::to_string(i) + "{float:" + ways[draw(4)] + ";height:" + std::to_string(10 + 10 * draw(8)) + "px;width:" + std::to_string(20 + 10 * draw(3)) +
+          "px" + (draw(6) ? "" : ";float-defer:1") + "}";
+      if (!draw(3)) {
+        body += "</p><p>y";
+      }
+    }
+    body += "</p></section>";
+    const std::string sheet = std::string("section{columns:2;column-gap:0;") + (draw(2) ? "column-fill:auto;height:" + std::to_string(height) + "px" : "") +
+        "}i{float-reference:column;display:block}@page{size:100px}" + styles;
+    Page p(body, std::string(kFloats) + sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c, 400, 400, 40);
+    ASSERT_EQ(all.error, "") << round << sheet << body;
+    std::vector<size_t> shown(n, 0);
+    for (const GLAY_Page & page : all.pages) {
+      std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(page.result)};
+      while (!todo.empty()) {
+        const GLAY_Fragment * f = todo.back();
+        todo.pop_back();
+        const GLAY_Box * box = glay_fragment_box(f);
+        for (uint32_t i = 0; box && glay_box_pseudo(box) == GLAY_PSEUDO_NONE && i < n; i++) {
+          shown[i] += glay_box_node(box) == p.el(("#f" + std::to_string(i)).c_str());
+        }
+        for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+          todo.push_back(glay_fragment_child(f, i));
+        }
+      }
+    }
+    const std::string refused = refusedOn(all);
+    for (uint32_t i = 0; refused.empty() && i < n; i++) {
+      EXPECT_EQ(shown[i], 1u) << i << " of " << round << " " << sheet << body;
+    }
+  }
+}
+
 TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   struct Case {
     const char * sheet, * want;
@@ -3849,7 +3936,6 @@ TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   for (const Case & k : std::vector<Case>{
            {"i{float:snap-block}", "a page float that snaps"},
            {"i b::first-letter{float-reference:page;float:top}b{display:block}", "a page float that is a ::first-letter in a page float or a footnote"},
-           {"div{columns:2}i{float-reference:column}", "a page float with float-reference: column in columns"},
        }) {
     Page p("<div><p>X<i>m<b>n</b></i></p></div>", std::string(kFloats) + k.sheet, false, true);
     Context cx(p);
@@ -3861,6 +3947,24 @@ TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
 // A page's paint list has what its floats show.
 TEST(Page, APageFloatIsPainted) {
   Page p("<p>X<i id=f></i></p>", std::string(kFloats) + "i{background:red}", false, true);
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 1u) << all.error;
+  const GLAY_LayoutResult * page = all.pages[0].result;
+  GLAY_PaintList * list = nullptr;
+  ASSERT_EQ(glay_context_paint_list_page(cx.c, &page, 1, 0, &list, nullptr), GLAY_OK);
+  size_t drawn = 0;
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * item = glay_paint_list_item(list, i);
+    drawn += item->box && glay_box_node(item->box) == p.el("#f");
+  }
+  glay_paint_list_destroy(list);
+  EXPECT_GT(drawn, 0u);
+}
+
+// And what the floats of its columns show.
+TEST(Page, AColumnsFloatIsPainted) {
+  Page p("<section><p>X<i id=f></i></p></section>", std::string(kFloats) + "section{columns:2}i{float-reference:column;background:red}", false, true);
   Context cx(p);
   Printed all = print(cx.c);
   ASSERT_EQ(all.pages.size(), 1u) << all.error;

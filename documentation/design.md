@@ -8628,11 +8628,20 @@ block-end" ones; the text has no syntax for the other two corners. Those of one 
 wraps around their margin boxes as around an exclusion with `wrap-flow: both` (§12, "Exclusions"), which keeps lines out and no other boxes. For the room, "page
 floats in the inline direction fill the entire block size": all of them together have the page's width, and each is no higher than what the floats at the top and
 foot leave. `clear` closes a side as it closes the top or foot. Refused: a page float
-that snaps, a page float on any other pseudo-element, and a page float whose float reference is a column (in columns) or a region.
+that snaps, a page float on any other pseudo-element, and a page float whose float reference is a region.
 
 **Vertical text.** The sides are those of the document's writing mode: `block-start` and `block-end` are the right and left of the page area in `vertical-rl`, the
 inline ones its top and foot, and `top`, `bottom`, `left` and `right` whichever of the four they are there. The document is laid out in the width between the
 floats at the sides. Footnotes in vertical text are still refused.
+
+**Of a column** (`float-reference: column`, in pages; `multicol.c` with `page_float.c`). A float whose anchor is in a column of a multi-column container, or
+where it is in none, the line's ("If the float anchor is not inside a column, the float reference of the float anchor is the line box"). Each column, when it has
+been laid out, is asked for the floats anchored in it, one at a time: the float is made as wide as the column says, given room at the column's top, foot
+or a side, and the column is laid out again in what is left (wrapped round, at a side). One that has no room is left for the next column, or for the first of
+the next page; the last column there may be takes all that are left, and columns past the flow's end hold floats alone, as footnotes do. A float given room
+stays, though the anchor then moves. Balancing counts a column's floats with its content. `clear` closes a side of the column, `float-defer` counts columns,
+and `float-defer` past the last column of a page is refused. The anchor is where the box's place in the flow is, as for the page's floats. Refused: a float of
+a column in a layout that is not in pages.
 
 **Nesting.** An element that is a page float in another, or in a footnote, has its anchor in that one's content, so it is on the page that shows the outer one (the
 page of a footnote's call), and is taken after it as any float is. So is a `::before` or an `::after` of an element in one. A footnote in a page float is in that

@@ -832,6 +832,7 @@ static bool scope_put(Make * m, const GLAY_Box * root, size_t pattern, size_t ar
 }
 
 static bool read_boxes(Make * m, size_t scope, const GLAY_Box * top, const GLAY_Box * element);
+static bool notes_box(const Make * m, const GLAY_Box * box);
 
 /* The boxes of the footnotes in `area`, a footnote area's fragment. */
 static bool read_notes(Make * m, size_t scope, const GLAY_Fragment * area) {
@@ -843,7 +844,7 @@ static bool read_notes(Make * m, size_t scope, const GLAY_Fragment * area) {
   return true;
 }
 
-/* The areas below the page's own children in `f`, and what is in them. (A page area has at most one fragment for each of the document's boxes a column is
+/* The footnote areas and page floats below the page's own children in `f`, and what is in them. (A page area has at most one fragment for each of the document's boxes a column is
    in, and the tree is no deeper than the limits allow.) */
 static bool read_column_notes(Make * m, size_t scope, const GLAY_Fragment * f) {
   for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
@@ -851,6 +852,10 @@ static bool read_column_notes(Make * m, size_t scope, const GLAY_Fragment * f) {
     const GLAY_Box * box = glay_fragment_box(k);
     const bool area = box && glay__pseudo_page_notes(glay_box_pseudo(box));
     if (area && glay_fragment_box(f) != glay_fragment_box(m->list->root) && (!read_boxes(m, scope, box, NULL) || !read_notes(m, scope, k))) {
+      return false;
+    }
+    /* And the containers of the page floats of columns, each the root of a tree of its own. (Those of the page's are read with its children.) */
+    if (!area && glay_fragment_box(f) != glay_fragment_box(m->list->root) && notes_box(m, box) && !read_boxes(m, scope, box, NULL)) {
       return false;
     }
     if (box && !area && !read_column_notes(m, scope, k)) {

@@ -242,6 +242,7 @@ struct GLAY_PageName {
   bool footnote;
   size_t outer;                      /**< It is in the footnote that is one less than this in the list; 0: in none. */
   bool floated;                      /**< A page float: `name` is NULL, `place` its anchor's, */
+  bool column;                       /**< (its float reference is the column its anchor is in, not the page;) */
   uint32_t on;                       /**< (the page that shows it, where one does;) what is in it (`outer`) is on that page, */
   uint32_t taken;                    /**< and the page that took it, to show it or to leave it for a later one; 0: none has. */
   char * letter;                     /**< Of a floated ::first-letter, which `style` is that of: its text, owned, of `letter_length` bytes; */
@@ -274,6 +275,15 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
 GLAY_Result glay__page_floats_place(const GLAY_Context * c, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page,
     bool * clamped, GLAY_Error * error);
 void glay__page_floats_free(GLAY_Context * c, GLAY_PageMargins * margins);
+/** Let go of the page floats of columns that `hook` keeps. */
+void glay__column_floats_free(struct GLAY_ColumnNoteHook * hook);
+/** Note which of the page floats of columns are shown in `f`, of the page's area. */
+void glay__column_floats_shown(GLAY_Context * c, const GLAY_Fragment * f);
+/** Whether the anchor of the page float `name`, in the column flow `flow`, is in `column`, a fragment of it. */
+GLAY_Result glay__page_anchor_in(GLAY_Context * c, const GLAY_Box * flow, const GLAY_Fragment * column, size_t name, bool * in, GLAY_Error * error);
+/** What `base` (NULL: nothing) wraps around, and the floats at the sides among `floats`, in an area of `width` by `height`. A reference in `*out`. */
+GLAY_Result glay__floats_wrap(GLAY_Context * c, const GLAY_FloatLaid * floats, size_t count, struct GLAY_WrapContext * base, GLAY_Unit width,
+    GLAY_Unit height, struct GLAY_WrapContext ** out, GLAY_Error * error);
 void glay__page_floats_record_free(GLAY_Context * c, GLAY_PageRecord * record);
 /** Find which of the named strings the running elements and the targets of cross-references are on the page `c` is laying out; `on` is its page area, NULL for a blank page. */
 GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GLAY_Error * error);

@@ -1074,7 +1074,9 @@ GLAY_Result glay__page_letter_float_meet(GLAY_Context * c, const GLAY_Box * arou
 GLAY_Result glay__gen_letter_float_boxes(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style, uint64_t version,
     const char * text, size_t length, GLAY_Error * error);
 /** Whether an element of `style` is a page float of its page, by its style alone. */
-bool glay__page_floats_itself(GLAY_Context * c, const GMARK_CSS_Computed_Style * style);
+bool glay__page_floats_itself(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style);
+/** Whether a box of element `n` with `style` has the page, or a column it is in, for its float reference. */
+bool glay__page_referenced(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style);
 /** Whether a page float of the style `style`, on element `n` or its pseudo-element, is built (`*built`); what is not is refused by name (page_float.c). */
 GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * built, GLAY_Error * error);
 /** Whether `n` is in a multi-column container (page_float.c); a style that cannot be had is none. */

@@ -38,6 +38,9 @@ extern "C" {
 
 /** The boxes of the footnotes of some column, kept while the document's boxes are. */
 struct GLAY_ColumnGroup;
+/** And those of its page floats (page_float.c). */
+struct GLAY_ColumnFloat;
+struct GLAY_FloatLaid;
 
 /** A layout context's, which its multi-column containers ask. */
 typedef struct GLAY_ColumnNoteHook {
@@ -53,6 +56,8 @@ typedef struct GLAY_ColumnNoteHook {
   GLAY_BoxTree ** areas;                       /**< The boxes of footnote areas, the last of them that of page `area_page`. */
   size_t area_count, area_cap;
   uint32_t area_page;
+  struct GLAY_ColumnFloat * floats;            /**< The page floats of columns that have been made. */
+  size_t float_count, float_cap;
 } GLAY_ColumnNoteHook;
 
 /** What footnotes are not at their end, or have not begun (page_notes.c): they go on at the foot of the next column, and from the last one at the next page's. */
@@ -74,6 +79,12 @@ typedef struct GLAY_ColumnNotes {
   GLAY_Unit needs;                 /**< Where a footnote has no room in the column: how high that would have to be; else 0. */
   GLAY_LayoutRefusal * refusals;   /**< What was refused in them. */
   size_t refusal_count, refusal_cap;
+  struct GLAY_FloatLaid * floats;  /**< The column's page floats (page_float.c), in the order they were given room; */
+  size_t float_count;
+  GLAY_Unit float_top, float_foot; /**< what they take of the column's height at its top and foot, */
+  GLAY_Unit float_across;          /**< what those at its sides take of its width, */
+  GLAY_Unit float_tall;            /**< and how high the highest of these is. */
+  unsigned float_closed;           /**< The ways `clear` has closed. */
 } GLAY_ColumnNotes;
 
 /**
@@ -90,7 +101,26 @@ void glay__column_rest_clear(GLAY_ColumnRest * rest);
 void glay__column_rest_move(GLAY_ColumnRest * to, GLAY_ColumnRest * from);
 /** The columns are done with: `rest`, which is emptied, goes on at the next page; `in` is the last column's fragment of the flow. */
 GLAY_Result glay__column_rest_out(GLAY_ColumnNoteHook * hook, const GLAY_Fragment * in, GLAY_ColumnRest * rest, GLAY_Error * error);
+/** Let go of the footnotes of `notes`, and keep its page floats. */
+void glay__column_notes_reset(const GLAY_Allocator * a, GLAY_ColumnNotes * notes);
 void glay__column_notes_clear(const GLAY_Allocator * a, GLAY_ColumnNotes * notes);
+/** Where a column is among those of its row. */
+typedef struct GLAY_ColumnAt {
+  const GLAY_Box * flow;                 /**< The column flow. */
+  GLAY_LayoutResult * const * held;      /**< The fragments of it so far, the last that of column `at`. */
+  size_t at;                             /**< Which column, and */
+  size_t fragments;                      /**< how many of `held` there are: a column past them holds no content. */
+  size_t columns;                        /**< How many the row has; */
+  bool ended;                            /**< the flow has ended in this one. */
+  bool defers;                           /**< A float that has no room is left for a later column. */
+} GLAY_ColumnAt;
+/**
+ * The next page float of the column (page_float.c): one whose float reference is the column, whose anchor is in it or in a column before it, and that
+ * no column has shown (`before` are those of the columns before it). `out` has it then, `*added` is what less room the column's content has, and `*more`
+ * that there was one. `left` is set where one has no room in the column and `where` cannot defer it.
+ */
+GLAY_Result glay__column_float_next(GLAY_ColumnNoteHook * hook, const GLAY_ColumnAt * where, const GLAY_ColumnNotes * before, GLAY_Unit width,
+    GLAY_Unit height, bool limited, GLAY_ColumnNotes * out, GLAY_Unit * added, bool * more, bool * clamped, GLAY_Error * error);
 /** Let go of the boxes the hook keeps: the document's are made again. */
 void glay__column_notes_free(GLAY_ColumnNoteHook * hook);
 

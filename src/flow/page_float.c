@@ -123,13 +123,6 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   return GLAY_OK;
 }
 
-bool glay__page_floats_itself(GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
-  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
-  const GLAY_Position at = glay__position(&c->props, style);
-  return at != GLAY_POSITION_ABSOLUTE && at != GLAY_POSITION_FIXED && glay__is_keyword(gmark_css_computed_root(style, c->props.float_reference), "page") &&
-         (word(v, "block-start", "top") || word(v, "block-end", "bottom") || word(v, "left", "right") || word(v, "inline-start", "inline-end"));
-}
-
 bool glay__gen_in_columns(GLAY_Context * c, GLAY_Node n) {
   bool in = false;
   for (GLAY_Node p = c->tree->parent(c->tree->user, n); p && !in; p = c->tree->parent(c->tree->user, p)) {
@@ -143,6 +136,19 @@ bool glay__gen_in_columns(GLAY_Context * c, GLAY_Node n) {
     gmark_css_computed_free(style);
   }
   return in;
+}
+
+bool glay__page_referenced(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.float_reference);
+  /* ("If the float anchor is not inside a column, the float reference of the float anchor is the line box.") */
+  return glay__is_keyword(v, "page") || (glay__is_keyword(v, "column") && glay__gen_in_columns(c, n));
+}
+
+bool glay__page_floats_itself(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style) {
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
+  const GLAY_Position at = glay__position(&c->props, style);
+  return at != GLAY_POSITION_ABSOLUTE && at != GLAY_POSITION_FIXED && glay__page_referenced(c, n, style) &&
+         (word(v, "block-start", "top") || word(v, "block-end", "bottom") || word(v, "left", "right") || word(v, "inline-start", "inline-end"));
 }
 
 /* ---- what is kept ---- */
@@ -478,7 +484,7 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
     w.at = glay__page_counters_point(c, glay_layout_result_fragment(res));
     /* Those whose anchors are on the page, in document order, until one takes room: the page is then laid out again. */
     for (placed = false; r == GLAY_OK && !placed; next++) {
-      while (next < c->page_name_count && !(c->page_names[next].floated && !c->page_names[next].taken && c->page_names[next].place.page == number)) {
+      while (next < c->page_name_count && !(c->page_names[next].floated && !c->page_names[next].column && !c->page_names[next].taken && c->page_names[next].place.page == number)) {
         next++;
       }
       if (next == c->page_name_count) {
@@ -588,11 +594,16 @@ GLAY_Result glay__page_floats_place(const GLAY_Context * c, GLAY_PageMargins * m
 }
 
 GLAY_Result glay__page_sides_wrap(GLAY_Context * c, GLAY_Unit width, GLAY_Unit height, GLAY_WrapContext ** out, GLAY_Error * error) {
+  return glay__floats_wrap(c, c->side_floats, c->side_float_count, NULL, width, height, out, error);
+}
+
+GLAY_Result glay__floats_wrap(GLAY_Context * c, const GLAY_FloatLaid * floats, size_t count, GLAY_WrapContext * base, GLAY_Unit width, GLAY_Unit height,
+    GLAY_WrapContext ** out, GLAY_Error * error) {
   GLAY_WrapWork work = {0, c->limits.max_shape_steps};
   GLAY_Result r = GLAY_OK;
-  *out = NULL;
-  for (size_t i = 0; r == GLAY_OK && i < c->side_float_count; i++) {
-    const GLAY_FloatLaid * f = &c->side_floats[i];
+  *out = glay__wrap_ref(base);
+  for (size_t i = 0; r == GLAY_OK && i < count; i++) {
+    const GLAY_FloatLaid * f = &floats[i];
     GLAY_ShapeEdge edge[4];
     GLAY_ShapeEdges edges;
     GLAY_WrapShape * shape = NULL;
@@ -619,5 +630,238 @@ GLAY_Result glay__page_sides_wrap(GLAY_Context * c, GLAY_Unit width, GLAY_Unit h
     glay__wrap_unref(*out);
     *out = next;
   }
+  return r;
+}
+
+/* ---- those whose reference is a column ---- */
+
+/* The boxes of the float `name` laid out for a column of `width` on page `page`, which are kept as long as the columns' boxes are. */
+struct GLAY_ColumnFloat {
+  size_t name;
+  uint32_t page;
+  GLAY_Unit width;
+  GLAY_BoxTree * tree;
+  GLAY_LayoutResult * laid;
+};
+
+void glay__column_floats_free(GLAY_ColumnNoteHook * h) {
+  GLAY_Context * c = h->c;
+  for (size_t i = 0; i < h->float_count; i++) {
+    glay_layout_result_unref(h->floats[i].laid);
+    glay__gen_tree_drop(c, h->floats[i].tree);
+  }
+  c->a->free_fn(c->a->ctx, h->floats);
+  h->floats = NULL;
+  h->float_count = h->float_cap = 0;
+}
+
+static bool shows(const GLAY_Fragment * f, const GLAY_Box * box) {
+  if (glay_fragment_box(f) == box) {
+    return true;
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    if (shows(glay_fragment_child(f, i), box)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void glay__column_floats_shown(GLAY_Context * c, const GLAY_Fragment * f) {
+  const uint32_t number = c->paging->in->number;
+  const GLAY_ColumnNoteHook * h = &c->column_notes;
+  for (size_t i = 0; i < h->float_count; i++) {
+    const struct GLAY_ColumnFloat * one = &h->floats[i];
+    if (one->page == number && one->name < c->page_name_count && !c->page_names[one->name].on && shows(f, glay_box_tree_root(one->tree))) {
+      c->page_names[one->name].on = number;
+    }
+  }
+}
+
+/* The float `name` laid out in a column of `width`, in a block container of its own. */
+static GLAY_Result column_float(Floats * w, size_t name, GLAY_Unit width, const struct GLAY_ColumnFloat ** out) {
+  GLAY_Context * c = w->c;
+  GLAY_ColumnNoteHook * h = &c->column_notes;
+  const uint32_t number = c->paging->in->number;
+  struct GLAY_ColumnFloat one = {name, number, width, NULL, NULL};
+  GLAY_ConstraintSpace space;
+  GLAY_Result r;
+  for (size_t i = 0; i < h->float_count; i++) {
+    if (h->floats[i].name == name && h->floats[i].page == number && glay_unit_cmp(h->floats[i].width, width) == 0) {
+      *out = &h->floats[i];
+      return GLAY_OK;
+    }
+  }
+  if (h->float_count == h->float_cap) {
+    const size_t cap = h->float_cap ? 2 * h->float_cap : 4;
+    struct GLAY_ColumnFloat * grown = (struct GLAY_ColumnFloat *)c->a->realloc_fn(c->a->ctx, h->floats, cap * sizeof *grown);
+    if (!grown) {
+      return glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory keeping the page floats of a column", NULL);
+    }
+    h->floats = grown;
+    h->float_cap = cap;
+  }
+  if ((r = float_boxes(w, name, &one.tree)) != GLAY_OK) {
+    return r;
+  }
+  glay_space_init(&space);
+  space.flow = gmark_css_computed_flow(w->page);
+  space.environment = w->env;
+  space.available_inline.kind = space.percent_inline.kind = space.percent_block.kind = GLAY_SIZE_DEFINITE;
+  space.available_inline.value = space.percent_inline.value = width;
+  space.percent_block.value = w->height;
+  space.fixed_inline = space.available_inline;
+  if ((r = glay_layout(glay_box_tree_root(one.tree), &space, &c->limits, c->a, &one.laid, w->error)) != GLAY_OK) {
+    glay__gen_tree_drop(c, one.tree);
+    return r;
+  }
+  h->floats[h->float_count] = one;
+  *out = &h->floats[h->float_count++];
+  return GLAY_OK;
+}
+
+static bool among(const GLAY_ColumnNotes * n, size_t name) {
+  for (size_t i = 0; i < n->float_count; i++) {
+    if (n->floats[i].name == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+GLAY_Result glay__column_float_next(GLAY_ColumnNoteHook * h, const GLAY_ColumnAt * where, const GLAY_ColumnNotes * before, GLAY_Unit width, GLAY_Unit height,
+    bool limited, GLAY_ColumnNotes * out, GLAY_Unit * added, bool * more, bool * clamped, GLAY_Error * error) {
+  GLAY_Context * c = h->c;
+  Floats w;
+  GLAY_Result r = GLAY_OK;
+  *added = glay_unit_zero();
+  *more = false;
+  if (!c || !h->env) {
+    return GLAY_OK;
+  }
+  const uint32_t number = c->paging->in->number;
+  const bool last = where->at + 1 >= where->columns;
+  memset(&w, 0, sizeof w);
+  w.c = c;
+  w.env = h->env;
+  w.page = h->page;
+  w.width = width;
+  w.height = limited ? height : h->page_height;
+  w.clamped = clamped;
+  w.error = error;
+  const GMARK_CSS_Flow flow = gmark_css_computed_flow(h->page);
+  const bool rtl = flow.direction == GMARK_CSS_DIRECTION_RTL;
+  for (size_t name = 0; r == GLAY_OK && !*more && name < c->page_name_count; name++) {
+    const GLAY_PageName * one = &c->page_names[name];
+    bool is = one->floated && one->column && !(one->on && one->on < number) && !among(out, name);
+    for (size_t i = 0; is && i < where->at; i++) {
+      is = !among(&before[i], name);
+    }
+    if (!is) {
+      continue;
+    }
+    /* Where its anchor is: a page before, or one of the columns so far. */
+    bool waiting = one->place.page && one->place.page < number, found = waiting;
+    size_t anchor = 0;
+    if (!found) {
+      for (; r == GLAY_OK && !found && anchor <= where->at && anchor < where->fragments; anchor += !found) {
+        r = glay__page_anchor_in(c, where->flow, glay_layout_result_fragment(where->held[anchor]), name, &found, error);
+      }
+    }
+    else {
+      const GLAY_Box * b = one->place.around;
+      while (b && b != where->flow) {
+        b = glay_box_parent(b);
+      }
+      found = b != NULL;
+    }
+    if (r != GLAY_OK || !found) {
+      continue;
+    }
+    const GMARK_CSS_Computed_Style * style = one->style;
+    const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.float_defer);
+    const bool counted = v->kind == GMARK_CSS_VAL_INTEGER || v->kind == GMARK_CSS_VAL_NUMBER;
+    const bool to_last = glay__is_keyword(v, "last") || (counted && v->number <= -1);
+    const double by = counted && v->number >= 1 ? v->number : 0;
+    if (to_last && where->columns > (size_t)(counted ? 1 - v->number : 1) && where->at + (counted ? (size_t)-v->number : 1) < where->columns &&
+        !where->ended) {
+      continue;
+    }
+    if (!waiting && by > 0 && (double)(where->at - anchor) < by) {
+      if (where->defers && (double)(where->columns - 1 - anchor) < by) {
+        r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL, "float-defer past the columns of a page", "7.Z4b",
+            error);
+      }
+      else if (!where->ended || where->at + 1 < where->columns) {
+        continue;
+      }
+    }
+    const Way way = way_of(gmark_css_computed_root(style, c->inl.p.float_), &flow);
+    const bool side = way == WAY_START || way == WAY_END, foot = way == WAY_FOOT || way == WAY_END;
+    const bool right = side && (way == WAY_END) != rtl;
+    if (out->float_closed & 1u << way) {
+      continue;
+    }
+    const struct GLAY_ColumnFloat * made = NULL;
+    GLAY_Unit wide, from, offset;
+    if (r != GLAY_OK || (r = column_float(&w, name, width, &made)) != GLAY_OK || (r = margin_width(&w, made->laid, &wide, &from)) != GLAY_OK) {
+      break;
+    }
+    const GLAY_Unit extent = glay_fragment_size(glay_layout_result_fragment(made->laid)).block_size;
+    if ((r = offset_of(&w, style, side ? width : w.height, side ? wide : extent, &offset)) != GLAY_OK) {
+      break;
+    }
+    const GLAY_Unit need = glay_unit_max_of(glay_unit_add(offset, side ? wide : extent, clamped), glay_unit_zero());
+    const GLAY_Unit both = glay_unit_add(out->float_top, out->float_foot, clamped);
+    if (limited && where->defers && !last) {
+      const bool fits = side ? glay_unit_cmp(glay_unit_add(out->float_across, need, clamped), width) <= 0 &&
+                                   glay_unit_cmp(glay_unit_add(both, extent, clamped), height) <= 0
+                             : glay_unit_cmp(glay_unit_add(glay_unit_add(both, need, clamped), out->float_tall, clamped), height) <= 0;
+      /* One that is higher than the column is left once, for a column of its own; after that it is as any other. */
+      if ((out->float_count && !fits) || (!out->float_count && !waiting && anchor == where->at && !side && glay_unit_cmp(need, height) >= 0)) {
+        continue;
+      }
+    }
+    GLAY_FloatLaid * grown = (GLAY_FloatLaid *)c->a->realloc_fn(c->a->ctx, out->floats, (out->float_count + 1) * sizeof *grown);
+    if (!grown) {
+      r = glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping the page floats of a column", NULL);
+      break;
+    }
+    out->floats = grown;
+    GLAY_FloatLaid * f = &out->floats[out->float_count++];
+    memset(f, 0, sizeof *f);
+    f->name = name;
+    f->laid = made->laid;
+    f->foot = foot;
+    f->side = side;
+    f->right = right;
+    f->wide = wide;
+    f->extent = side ? extent : need;
+    f->at = side ? glay_unit_add(right == rtl ? out->float_across : glay_unit_zero(), offset, clamped)
+                 : foot ? out->float_foot : glay_unit_add(out->float_top, offset, clamped);
+    const GLAY_Unit line = side ? (right ? glay_unit_sub(glay_unit_sub(width, f->at, clamped), wide, clamped) : f->at)
+        : foot != rtl ? glay_unit_sub(width, wide, clamped)
+                      : glay_unit_zero();
+    f->line = glay_unit_sub(line, from, clamped);
+    if (side) {
+      out->float_across = glay_unit_add(out->float_across, need, clamped);
+      out->float_tall = glay_unit_max_of(out->float_tall, extent);
+    }
+    else {
+      *added = need;
+      if (foot) {
+        out->float_foot = glay_unit_add(out->float_foot, need, clamped);
+      }
+      else {
+        out->float_top = glay_unit_add(out->float_top, need, clamped);
+      }
+    }
+    out->float_closed |= closes(gmark_css_computed_root(style, c->props.clear), &flow);
+    for (size_t i = 0; r == GLAY_OK && i < w.refusal_count; i++) {
+      r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL, w.refusals[i].feature, w.refusals[i].step, error);
+    }
+    *more = true;
+  }
+  c->a->free_fn(c->a->ctx, w.refusals);
   return r;
 }

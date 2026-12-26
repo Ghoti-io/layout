@@ -2269,7 +2269,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       const bool divided_root = is_root && c->fragment_node == n && pseudo == GLAY_PSEUDO_NONE;
       const GMARK_CSS_Value * reference = gmark_css_computed_root(style, c->props.float_reference);
       /* (In a margin box what is floated is in no page's flow: its float reference is a line box.) */
-      const bool on_page = c->paging && glay__is_keyword(reference, "page") && !(c->running_node && c->running_note == GLAY_NOTE_NONE);
+      const bool on_page = c->paging && glay__page_referenced(c, n, style) && !(c->running_node && c->running_note == GLAY_NOTE_NONE);
       if (glay__is_keyword(v, "none") || (is_root && !divided_root && (floats_beside(v) || on_page))) {
         /* The viewport floats the root element (viewport.c). It is no out-of-flow box of a block container, but for one with fragment
            boxes, which are in one. */
@@ -2307,7 +2307,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
         }
       }
       else if (glay__is_keyword(reference, "column") && glay__gen_in_columns(c, n)) {
-        r = glay__gen_refuse(c, n, pseudo, "a page float with float-reference: column in columns", "7.Z4b", error);
+        /* (Without pages nothing takes it out of the column; in a float or a footnote it is where it is.) */
+        r = c->paging ? GLAY_OK : glay__gen_refuse(c, n, pseudo, "a page float with float-reference: column in a layout that is not in pages", "7.Z4b", error);
       }
       else if (glay__is_keyword(reference, "region") && c->regions.on) {
         r = glay__gen_refuse(c, n, pseudo, "a page float with float-reference: region", "7.Z4b", error);

@@ -1312,6 +1312,7 @@ void glay__column_notes_free(GLAY_ColumnNoteHook * h) {
   if (!c) {
     return;
   }
+  glay__column_floats_free(h);
   outs_drop(h);
   c->a->free_fn(c->a->ctx, h->outs);
   h->outs = NULL;
@@ -1331,11 +1332,25 @@ void glay__column_notes_free(GLAY_ColumnNoteHook * h) {
   h->area_page = 0;
 }
 
-void glay__column_notes_clear(const GLAY_Allocator * a, GLAY_ColumnNotes * n) {
+void glay__column_notes_reset(const GLAY_Allocator * a, GLAY_ColumnNotes * n) {
+  GLAY_ColumnNotes kept = {0};
   glay__column_rest_clear(&n->rest);
   glay_fragment_unref(n->area);
   a->free_fn(a->ctx, n->names);
   a->free_fn(a->ctx, n->refusals);
+  kept.floats = n->floats;
+  kept.float_count = n->float_count;
+  kept.float_top = n->float_top;
+  kept.float_foot = n->float_foot;
+  kept.float_across = n->float_across;
+  kept.float_tall = n->float_tall;
+  kept.float_closed = n->float_closed;
+  *n = kept;
+}
+
+void glay__column_notes_clear(const GLAY_Allocator * a, GLAY_ColumnNotes * n) {
+  glay__column_notes_reset(a, n);
+  a->free_fn(a->ctx, n->floats);
   memset(n, 0, sizeof *n);
 }
 
@@ -1569,7 +1584,6 @@ GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, c
   Notes w;
   GLAY_Result r;
   *next = had;
-  memset(out, 0, sizeof *out);
   if (!c || !h->env || (!c->page_name_count && !left_count)) {
     return GLAY_OK;
   }
