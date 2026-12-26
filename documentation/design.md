@@ -5957,10 +5957,13 @@ The active marker of a group (a `::scroll-marker-group`, or an element with
 `scroll-target-group: auto`, whose markers are the elements under it that
 `scroll_target` gives a target) is found as the draft's example algorithm does,
 from the nearest common ancestor scroll container of the targets inwards. The
-position of a target is its border box at block start and inline start, less its
-`scroll-margin` and the container's `scroll-padding`; `scroll-snap-align` is not
-applied, snapping being the caller's scrolling, and transforms are not. Of targets
-at one position the first in tree order is taken. A `::scroll-marker` whose
+position of a target is the bounding box of its border box, its transforms applied
+(CSSOM View), aligned as its `scroll-snap-align` says (a column's, as its
+`::column`'s), with its `scroll-margin` and the container's `scroll-padding`; the
+draft passes no alignment, and Chromium takes the target's own. Of targets at one
+position the first in tree order is taken. Activating a marker is the host's, and so
+is the current scroll target that sets: the view source's `current_target` tells it,
+and it is the active one where it is among the group's targets. A `::scroll-marker` whose
 `content` only one of these states sets has no box before the state is known, so is
 in no group and keeps having none; a button's appears with the state. In pages
 nothing scrolls, and no state holds.
