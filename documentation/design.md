@@ -7102,13 +7102,16 @@ placed first.
 *An item in several column lanes* begins after what is before it in each of its lanes, as that is in the fragment,
 the gap and its margin after the furthest of them; what a shorter lane or alignment left free before it is not
 kept (web-platform-tests). What is after it in any of its lanes is after it: where it is pushed or broken, so is
-every one of them. A break before it that is avoided goes back to the best point passed in any of its lanes, and
+every one of them. An item whose box a negative margin lifts into the fragment stays, though its margin box was
+placed past the end. In a later part every lane goes on at the top, however low in the whole `fill-reverse` began
+it. A break before it that is avoided goes back to the best point passed in any of its lanes, and
 the lanes are walked again to stop there. The items are taken in the order of their places in the whole, each
 once, so the lanes are walked together. A break is not looked for inside an earlier item where one before this
 item is avoided.
 
 *Gap decorations of a broken one* are of what of its items is in the fragment: between the columns over all of the
-part, between the items of a lane where both are here, and in row lanes between the rows that are. A gap that a break
+part, between the items of a lane where both are here, before the first item of a lane here where what it follows
+is in an earlier part and there is room for the gap, and in row lanes between the rows that are. A gap that a break
 takes still counts in the lists of rules (css-gaps-1, "fragmentation"), as a grid's does.
 
 
