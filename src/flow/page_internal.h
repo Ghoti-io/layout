@@ -289,6 +289,9 @@ GLAY_Result glay__page_notes_settle(GLAY_Context * c, const GLAY_Environment * e
     area, which is at `area`. */
 GLAY_Result glay__page_notes_room(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_Box * box, GLAY_Unit width, GLAY_Unit height,
     GLAY_NotesArea * out, bool * clamped, GLAY_Error * error);
+/** The area's fragment and where it goes in `area`, with its used margins by side; `margins` has footnotes in it. */
+GLAY_Result glay__page_notes_box(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_Fragment ** out,
+    GLAY_LogicalOffset * at, GLAY_Unit used[4], bool * clamped, GLAY_Error * error);
 GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * builder,
     bool * clamped, GLAY_Error * error);
 void glay__page_notes_free(GLAY_Context * c, GLAY_PageRecord * record);

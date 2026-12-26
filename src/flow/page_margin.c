@@ -839,8 +839,8 @@ GLAY_Result glay__page_notes_room(GLAY_Context * c, const GLAY_Environment * env
   return GLAY_OK;
 }
 
-GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page,
-    bool * clamped, GLAY_Error * error) {
+GLAY_Result glay__page_notes_box(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_Fragment ** out,
+    GLAY_LogicalOffset * out_at, GLAY_Unit used[4], bool * clamped, GLAY_Error * error) {
   Lay w = {c, env, margins, clamped, error};
   GLAY_FragmentBuilder * builder = NULL;
   GLAY_Fragment * f = NULL;
@@ -849,9 +849,7 @@ GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * en
   GLAY_LogicalSize size;
   Box b;
   GLAY_Result r;
-  if (!margins->noted_count) {
-    return GLAY_OK;
-  }
+  *out = NULL;
   memset(&b, 0, sizeof b);
   b.box = glay_box_tree_root(margins->now.notes);
   b.style = style_of(b.box);
@@ -880,7 +878,10 @@ GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * en
   v->from = v->start.value;
   v->to = v->end.value;
   v->content = margins->notes_height;
-  const GLAY_Unit used[4] = {[GMARK_CSS_SIDE_TOP] = v->from, [GMARK_CSS_SIDE_RIGHT] = h->to, [GMARK_CSS_SIDE_BOTTOM] = v->to, [GMARK_CSS_SIDE_LEFT] = h->from};
+  used[GMARK_CSS_SIDE_TOP] = v->from;
+  used[GMARK_CSS_SIDE_RIGHT] = h->to;
+  used[GMARK_CSS_SIDE_BOTTOM] = v->to;
+  used[GMARK_CSS_SIDE_LEFT] = h->from;
   size.inline_size = add(&w, h->content, h->edges);
   size.block_size = add(&w, v->content, v->edges);
   content.offset.inline_offset = h->before;
@@ -912,7 +913,22 @@ GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * en
     at.block_offset = sub(&w, sub(&w, add(&w, b.origin[1], area->size.block_size), v->to), size.block_size);
     margins->notes_top = sub(&w, sub(&w, at.block_offset, v->from), area->offset.block_offset);
   }
-  if ((r = glay_fragment_builder_add_child(page, f, at, error)) == GLAY_OK) {
+  *out = f;
+  *out_at = at;
+  return r;
+}
+
+GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * env, GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page,
+    bool * clamped, GLAY_Error * error) {
+  GLAY_Fragment * f = NULL;
+  GLAY_LogicalOffset at;
+  GLAY_Unit used[4];
+  GLAY_Result r;
+  if (!margins->noted_count) {
+    return GLAY_OK;
+  }
+  if ((r = glay__page_notes_box(c, env, margins, area, &f, &at, used, clamped, error)) == GLAY_OK &&
+      (r = glay_fragment_builder_add_child(page, f, at, error)) == GLAY_OK) {
     glay__fragment_builder_set_child_margins(page, glay__fragment_builder_child_count(page) - 1, used);
   }
   glay_fragment_unref(f);
