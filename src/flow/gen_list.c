@@ -437,10 +437,13 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     if (!apart) {
       glay__counters_outside(c->counters);
     }
+    GLAY_CounterStand before, after;
+    glay__counters_stand(c->counters, &before);
     r = glay__gen_walk(c, n, box, &made, &flow, error);
     if (r == GLAY_OK) {
       r = glay__counters_finish(c->counters, glay__gen_counter_images, c, error);
     }
+    glay__counters_stand(c->counters, &after);
     /* What the whole generation could not say of itself: a style definition that only this content reads, or a value that
        only a second walk gives. */
     const bool unsaid = r == GLAY_OK &&
@@ -468,7 +471,14 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     }
     /* A box outside keeps its results: each is taken again only where its space admits it, as after a restyle in place. */
     /* (The element's own counter properties were not walked again as the whole walk walks them.) */
-    glay__box_set_reach(box, quiet, glay__box_untouched(box), apart && glay__box_apart(box));
+    const bool silent = before.touches == after.touches;
+    glay__box_set_reach(box, quiet && silent, glay__box_untouched(box), apart && glay__box_apart(box));
+    /* Content that counts where none did: nothing above it may be kept as it is, since its numbers are what comes
+       before it. */
+    for (GLAY_Box * a = (GLAY_Box *)glay__mutable(glay_box_parent(box)); !silent && a;
+         a = (GLAY_Box *)glay__mutable(glay_box_parent(a))) {
+      glay__box_set_reach(a, false, glay__box_untouched(a), glay__box_apart(a));
+    }
     glay__box_cache_drop_up(box);
     glay__box_renew_up(box);
     c->points_stale = true;

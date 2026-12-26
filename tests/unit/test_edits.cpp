@@ -1173,6 +1173,21 @@ TEST(Edits, AFloatBeforeTheBreakAfterAnEllipsisIsPlaced) {
   EXPECT_EQ(m.result, GLAY_OK) << m.said;
 }
 
+// A box whose content began to count after it was made is not kept as it is where what comes before it counts otherwise.
+TEST(Edits, ContentThatCameToCountIsCountedAgain) {
+  Page p("<div id=d><div id=p></div></div><div class=cr><div class='ci cn'>X</div></div>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  Node * inner = p.el("#p");
+  Node * counts = element(p, "div", "ci cn");
+  insert(counts, text_node(p, "X"));
+  insert(inner, counts);
+  ASSERT_TRUE(equals_scratch(p, *inc, {inner, GLAY_CHANGE_CHILDREN}));
+  Node * body = p.el("body");
+  ASSERT_EQ(gmark_tree_insert_before(body, element(p, "div", "cr"), p.el("#d")), GMARK_TREE_OK);
+  EXPECT_TRUE(equals_scratch(p, *inc, {body, GLAY_CHANGE_CHILDREN}));
+}
+
 // A paragraph of no height beside a float keeps beside it: a change of the float's size moves what is in the paragraph, which is
 // elsewhere in the tree from all that changed.
 TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
