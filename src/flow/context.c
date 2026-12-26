@@ -5026,8 +5026,12 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           made.makes_box = true;
           made.mode = glay_box_mode(kept);
           made.part = glay__box_table(kept)->part;
+          made.oof = glay__box_out_of_flow(kept);
+          made.inline_level = glay__inline_level(&c->inl, kept);
           if ((r = glay__gen_table_item(c, fi, n, np, &made, &part_parent, error)) != GLAY_OK ||
-              (r = glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+              (r = made.oof           ? oof_target(c, fi, &parent, error)
+                  : made.inline_level ? glay__gen_inline_target(c, fi, &parent, error)
+                                      : glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
             goto fail;
           }
           glay__box_attach(parent, kept);
@@ -5542,6 +5546,16 @@ static GLAY_Result root_scroll_mixed(GLAY_Context * c, GLAY_Node root, const GMA
   return r;
 }
 
+/* Whether a kept child (gen_list.c) is a block-level box in flow. */
+static bool kept_block(const GLAY_Context * c) {
+  for (size_t i = 0; i < c->aside_count; i++) {
+    if (!glay__box_out_of_flow(c->aside[i]) && !glay__inline_level(&c->inl, c->aside[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* The walk of the styled tree below the root. */
 GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box, const Made * root_made, const GMARK_CSS_Flow * list_flow,
     GLAY_Error * error) {
@@ -5576,7 +5590,7 @@ GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box
         ((root_made->math || root_made->math_table || root_made->math_cell) &&
             (r = glay__gen_math_box(c, root_made, root_box, &fr.box, error)) != GLAY_OK) ||
         (root_made->columns && (r = glay__gen_columns_box(c, root_box, &fr.box, error)) != GLAY_OK) ||
-        ((fr.mixed = fr.mixed || c->aside_count), false) ||
+        ((fr.mixed = fr.mixed || kept_block(c)), false) || /* (a kept block-level child needs no look ahead) */
         (!fr.mixed && !fr.skips && !fr.flex && !tabular && fr.math != GEN_MATH_ROW && (r = prescan(c, &kids, fr.style, list_flow ? list_flow : &c->icb_flow, root_made->math, &fr.mixed, error)) != GLAY_OK) ||
         (!list_flow && !fr.skips && !fr.mixed && !tabular && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||

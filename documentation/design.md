@@ -6068,9 +6068,10 @@ the walk that makes the whole tree makes it again from the box. The boxes
 outside stay, and those not above the box keep their layout results, each of
 which is taken again only where its constraint space admits it (§4).
 
-**Children kept.** A child element's box that is a block-level box in flow, of
-a node no edit was reported in, and whose content does nothing to counters or
-quotes, is not walked again: it is taken out before the rest goes and put back
+**Children kept.** A child element's box of a node no edit was reported in, whose
+content does nothing to counters or quotes, and which is a block box, a float, a
+positioned box, an atomic inline or an inline box that no block has broken (in
+the anonymous block boxes of mixed content too), is not walked again: it is taken out before the rest goes and put back
 where the walk meets its element, with its results. So a paragraph added to
 `body` makes its own boxes and no other paragraph's. No child is kept of an
 element reported restyled, or below one.

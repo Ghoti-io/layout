@@ -210,8 +210,8 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
     return r;
   }
   if (made.makes_box && made.mode == glay_box_mode(b) && !made.columns && !made.flex && made.part == glay__box_table(b)->part && !made.math && !made.math_table &&
-      !made.math_cell && !made.replaced && !made.fieldset && !made.legend && !made.top && !made.list_item && !made.skips &&
-      !made.style_contain && made.html.align_descendants == GLAY_HTML_ALIGN_NONE && !made.html.applicable_align && !(glay__gen_scrolls_here(c, n, made.style) && glay__gen_group_wanted(c, made.style))) {
+      !made.math_cell && !made.replaced && !made.fieldset && !made.legend && !made.top && !made.list_item &&
+      !made.skips && !made.style_contain && made.html.align_descendants == GLAY_HTML_ALIGN_NONE && !made.html.applicable_align && !(glay__gen_scrolls_here(c, n, made.style) && glay__gen_group_wanted(c, made.style))) {
     *box = b;
   }
   gmark_css_computed_free(made.style);
@@ -286,8 +286,8 @@ typedef struct Keeping {
   bool oom;
 } Keeping;
 
-/* A child element's own box, in flow and at block level, is kept with all in it where no edit is in it, nothing in it
-   reaches a counter or a quote, and it is a child of the box round its parent's content. */
+/* A child element's own box is kept with all in it where no edit is in it and nothing in it reaches a counter or a
+   quote: a block box, a float or a positioned box, an atomic inline, and an inline box that no block has broken. */
 static bool take_child(void * user, GLAY_Box * b) {
   Keeping * k = (Keeping *)user;
   GLAY_Context * c = k->c;
@@ -296,8 +296,8 @@ static bool take_child(void * user, GLAY_Box * b) {
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
   if (k->oom || glay_box_anonymous(b) || !n || glay_box_pseudo(b) != GLAY_PSEUDO_NONE || !glay__box_quiet(b) ||
       c->tree->kind(c->tree->user, n) != GLAY_NODE_ELEMENT || c->tree->parent(c->tree->user, n) != k->parent ||
-      glay__gen_map_get(&c->map, n) != b || glay__gen_seen_get(k->dirty, n) || glay__inline_level(&c->inl, b) ||
-      glay__box_out_of_flow(b) || glay__box_top(b) || glay__box_split_in(b) || glay__box_legend(b) || glay__box_math(b) ||
+      glay__gen_map_get(&c->map, n) != b || glay__gen_seen_get(k->dirty, n) || glay__inline_part_flags(&c->inl, b) ||
+      glay__box_top(b) || glay__box_split_in(b) || glay__box_legend(b) || glay__box_math(b) ||
       (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER) || (style && glay__gen_group_wanted(c, style))) {
     return false;
   }
@@ -309,6 +309,17 @@ static bool take_child(void * user, GLAY_Box * b) {
   c->aside = grown;
   c->aside[c->aside_count++] = b;
   return true;
+}
+
+/* Set the children of `box` that are kept aside, those in the anonymous block boxes of its inline content too. */
+static void keep_children(Keeping * k, GLAY_Box * box) {
+  glay__box_detach_children(box, take_child, k);
+  for (GLAY_Box * a = (GLAY_Box *)glay__mutable(glay_box_first_child(box)); a;
+       a = (GLAY_Box *)glay__mutable(glay_box_next_sibling(a))) {
+    if (glay_box_mode(a) == &k->c->anon_mode) {
+      glay__box_detach_children(a, take_child, k);
+    }
+  }
 }
 
 /* The nodes an edit was reported in or on, with all above them. */
@@ -365,7 +376,7 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     Keeping keeping = {c, n, dirty, false};
     c->aside_count = c->aside_met = 0;
     if (!restyled_at(c, n)) {
-      glay__box_detach_children(box, take_child, &keeping);
+      keep_children(&keeping, box);
     }
     if (keeping.oom) {
       aside_return(c, box);

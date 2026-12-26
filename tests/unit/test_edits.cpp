@@ -79,8 +79,9 @@ const char * const kTexts[] = {"X", "XX XXX X", " ", "", "\n", "'", " XXXX ", "X
 // Documents with nothing in them that reaches from one element's content to another's, where generating one alone is what
 // happens to an edit (GLAY_ContextOptions::restyles_reported).
 const char * const kPlainClasses[] = {"bl", "bl", "in", "co", "no", "ib", "ro", "tb", "tg", "tr", "td", "tc", "rb", "rt", "fx", "gd", "od", "l", "r",
-    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "h", "w", "p", "m", "f", "", "", "", "", "", ""};
-const char * const kPlainTags[] = {"div", "div", "div", "div", "div", "p", "span", "span", "b", "br", "table", "tbody", "tr", "td", "object"};
+    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "li", "li", "is", "h", "w", "p", "m", "f", "", "", "", "", "", ""};
+const char * const kPlainTags[] = {"div", "div", "div", "div", "div", "p", "span", "span", "b", "br", "ul", "li", "li", "table", "tbody", "tr", "td",
+    "object"};
 bool g_plain = false;
 
 template <size_t N> const char * one(std::mt19937 & rng, const char * const (&of)[N]) {
@@ -826,6 +827,33 @@ TEST(Edits, AnElementPutBackIsFoundAtItsNewPlace) {
   ASSERT_TRUE(equals_scratch(p, *inc, {x, GLAY_CHANGE_CHILDREN}));
   EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds);
   EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1);
+}
+
+// A float, a positioned box, an atomic inline and an inline box that no edit is in are kept, however many there are: a
+// paragraph put among them makes its own boxes and the anonymous ones.
+TEST(Edits, FloatsPositionedAndInlineBoxesAreKept) {
+  const char * const kinds[] = {"<div class=l>X</div>", "<div class=ab>X</div>", "<i class=ib>X</i>", "<span class=p>X <b>X</b></span>"};
+  for (const char * kind : kinds) {
+    uint64_t boxes[2];
+    for (int size = 0; size < 2; size++) {
+      std::string body = "<div id=p>X</div>";
+      for (int i = 0; i < (size ? 40 : 4); i++) {
+        body += kind;
+      }
+      Page p(body, kSheet);
+      std::unique_ptr<Context> inc(promised_context(p));
+      ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+      Node * n = element(p, "div", "");
+      insert(n, text_node(p, "XX"));
+      insert(p.el("body"), n, p.el("#p"));
+      const GLAY_ContextStats was = glay_context_stats(inc->c);
+      ASSERT_TRUE(equals_scratch(p, *inc, {p.el("body"), GLAY_CHANGE_CHILDREN})) << kind;
+      const GLAY_ContextStats is = glay_context_stats(inc->c);
+      EXPECT_EQ(is.box_builds, was.box_builds) << kind;
+      boxes[size] = is.boxes - was.boxes;
+    }
+    EXPECT_EQ(boxes[0], boxes[1]) << kind;
+  }
 }
 
 // Ten thousand edits hold no more memory than ten: the boxes' places, the map's entries and the inline paragraphs of what
