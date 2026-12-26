@@ -546,6 +546,30 @@ TEST(Page, WhatOverflowsGoesOnOnTheNext) {
   }
 }
 
+// A flex or grid container beside floats that goes on keeps its inline size where the float is not beside it any more, and goes to the
+// content edge; a block that makes a formatting context takes the room of each page. Both pinned browsers.
+TEST(Page, AFlexBoxKeepsTheWidthItHadBesideAFloat) {
+  struct Case {
+    const char * what, * body, * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"a row", "<div class=f></div><div id=o style='display:flex'><div id=a class=a></div><div id=b class=a></div></div>", "a 1:100,0+150x200 2:0,0+150x100 | b 1:250,0+150x200 2:150,0+150x100 | o 1:100,0+300x200 2:0,0+300x100"},
+           {"a column", "<div class=f></div><div id=o style='display:flex;flex-direction:column'><div id=a style='height:300px'></div></div>", "a 1:100,0+300x200 2:0,0+300x100 | o 1:100,0+300x200 2:0,0+300x100"},
+           {"a grid", "<div class=f></div><div id=o style='display:grid;grid-template-columns:1fr 1fr'><div id=a class=a></div><div id=b class=a></div></div>", "a 1:100,0+150x200 2:0,0+150x100 | b 1:250,0+150x200 2:150,0+150x100 | o 1:100,0+300x200 2:0,0+300x100"},
+           {"in a block, on a third page", "<div class=f></div><div><div id=o style='display:flex'><div id=a style='flex:1;height:500px'></div></div></div>", "a 1:100,0+300x200 2:0,0+300x200 3:0,0+300x100 | o 1:100,0+300x200 2:0,0+300x200 3:0,0+300x100"},
+           {"on the right", "<div class=f style='float:right'></div><div id=o style='display:flex'><div id=a class=a></div></div>", "a 1:0,0+300x200 2:0,0+300x100 | o 1:0,0+300x200 2:0,0+300x100"},
+           {"a float that goes on too", "<div class=f style='height:300px'></div><div id=o style='display:flex'><div id=a class=a></div></div>", "a 1:100,0+300x200 2:100,0+300x100 | o 1:100,0+300x200 2:100,0+300x100"},
+           {"of a fixed height, overflowed", "<div class=f></div><div id=o style='display:flex;height:50px;align-items:flex-start'><div id=a style='flex:1;height:300px'></div></div>", "a 1:100,0+300x200 2:0,0+300x100 | o 1:100,0+300x50"},
+           {"a block of its own context", "<div class=f></div><div id=o style='display:flow-root'><div id=a style='height:300px'></div></div>", "a 1:100,0+300x200 2:0,0+400x100 | o 1:100,0+300x200 2:0,0+400x100"},
+       }) {
+    Page p(k.body, "@page{size:400px 200px;margin:0}html,body{margin:0}.f{float:left;width:100px;height:100px}.a{height:300px;flex:1}");
+    Context cx(p);
+    Printed all = print(cx.c, 400, 200);
+    EXPECT_EQ(all.error, "") << k.what;
+    EXPECT_EQ(placed(p, all, true), k.at) << k.what;
+  }
+}
+
 // What no page holds is on each page whole, and is told from a further fragment wherever such a box can stand: so is all in it.
 TEST(Page, WhatIsShownOverSaysSo) {
   const std::string in = ";width:50px;height:900px;contain:size'><span id=s>X<br>X</span></div>", box = "<div id=i style='" + in.substr(1);

@@ -254,6 +254,8 @@ typedef struct BlockBreakData {
   uint32_t run;        /* BlockBreak::run */
   uint32_t through;    /* content that no break divides is sliced through the fragmentainer's end, where no cloned edge is repeated */
   uint32_t overhangs;  /* a box of lines': how many atomic inlines in them go on past them, which the token's record holds */
+  int32_t narrowed;    /* the inline size a flex or grid container in it had beside floats, which it keeps where it goes on; */
+  uint32_t narrowed_at; /* and one more than which of the token's children is of it; 0: none */
 } BlockBreakData;
 
 /** An atomic inline that runs past the end of a page further than its line does: it is on each page it reaches, as a slice is. */
@@ -339,6 +341,8 @@ typedef struct BlockBreak {
   GLAY_Unit content;            /* how far its content reaches with the last margin, from its content edge */
   GLAY_BreakToken * next;
   GLAY_BreakToken ** beside;    /* the tokens of flows parallel to its own, in tree order */
+  const GLAY_Box * narrowed_box; /* the flex or grid child that last was narrower for floats, */
+  GLAY_Unit narrowed;            /* and its inline size */
   BlockOverhangs * over;        /* what of its lines the next page has, beside what goes on */
   size_t beside_count, beside_cap;
   const GLAY_Box * waits;       /* the first of the floats put off since the last of those tokens, one token for all of them; NULL: none */
@@ -1034,6 +1038,9 @@ GLAY_Result glay__block_break_floats_placed(BlockLocal * l, const GLAY_InlineFlo
 
 /** `f`, an atomic inline at `at` in a line that ends here: kept for the pages after this one, where it runs past this one's end. */
 GLAY_Result glay__block_break_overhang(BlockLocal * l, const GLAY_Fragment * f, GLAY_LogicalOffset at, GLAY_Error * error);
+
+/** The inline size the current child keeps from the fragment before, where it was a flex or grid container narrowed by floats. */
+bool glay__block_break_narrowed(const BlockLocal * l, GLAY_Unit * width);
 
 /** Place what pages before this one handed on (glay__block_break_overhang()). */
 GLAY_Result glay__block_break_overhangs_resume(BlockLocal * l, GLAY_Error * error);

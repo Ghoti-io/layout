@@ -7769,6 +7769,13 @@ does not, the block's break token holds the atom's fragment (`BlockOverhangs`), 
 reaches has again, as much higher as was shown, beside the lines and boxes that follow. Both
 pinned browsers begin the pages.
 
+**Flex and grid containers beside floats.** Such a container that goes on keeps the inline size it
+had beside the floats, and goes to the content edge where they are no longer beside it; the token
+of the block that holds it carries the size. CSS Fragmentation 3, "Breaking into Varying-size
+Fragmentainers", says a box of stretch-fit size "may change" its inline size; both pinned browsers keep a flex or grid
+container's, as Flexbox's fragmentation algorithm lays it out once, and widen a block that makes
+a formatting context, which is what we do.
+
 **Edges in every fragment.** By `box-decoration-break: clone` each fragment has the start and
 the end edges (`glay__fragment_edges()`), and the content's fragmentainer is what is between
 them (`glay__fragmentainer_within()`). They are no progress: a `height` is of the content, and
@@ -8791,8 +8798,6 @@ background covers it. Neither pinned browser has the two descriptors.
 **Not built yet.**
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
 repeat none until the slice ends.
-A flex or grid container beside a float that goes on to a page without the float lays its items again in the
-full width there; both pinned browsers keep the items' widths.
 References to later pages need
 pages that are not laid out yet, as `counter(pages)` does. How often to lay a document out again is
 the caller's choice, because one can be written that never settles.

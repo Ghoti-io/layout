@@ -1444,6 +1444,15 @@ GLAY_Unit glay__block_break_shown(const BlockLocal * l) {
   return t && !breaks(l, l->child) ? glay_break_token_consumed_block_size(t) : glay_unit_zero();
 }
 
+bool glay__block_break_narrowed(const BlockLocal * l, GLAY_Unit * width) {
+  const BlockBreak * b = &l->brk;
+  if (!b->on || !b->was.narrowed_at || b->at + 1 != b->was.narrowed_at || !glay__block_break_resumes(l)) {
+    return false;
+  }
+  *width = glay_unit_from_raw(b->was.narrowed, NULL);
+  return true;
+}
+
 bool glay__block_break_float_divided(const BlockLocal * l, GLAY_Unit * top, GLAY_Unit * end) {
   if (!glay__block_break_float_on(l) || !breaks(l, l->child)) {
     return false;
@@ -2495,6 +2504,12 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
     init.record = b->over; /* (a box of lines has no record of a mode's) */
     init.record_ref = overhangs_ref;
     init.record_unref = overhangs_unref;
+  }
+  for (size_t i = 0; i < b->beside_count; i++) {
+    if (b->narrowed_box && glay_break_token_box(b->beside[i]) == b->narrowed_box) {
+      ((BlockBreakData *)glay__mutable(init.data))->narrowed = glay_unit_to_raw(b->narrowed);
+      ((BlockBreakData *)glay__mutable(init.data))->narrowed_at = (uint32_t)i + 1;
+    }
   }
   init.children = b->beside;
   init.child_count = b->beside_count;

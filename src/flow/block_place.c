@@ -725,6 +725,24 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     glay__block_ask_measure(step, l, &cb_inline);
     return GLAY_OK;
   }
+  {
+    /* A flex or grid container that goes on keeps the inline size it had beside floats, floats or none where it goes on: it is laid out
+       once, and then divided (CSS Flexbox 1, 12; both pinned browsers). A block beside floats takes the room of each fragment. */
+    const GLAY_Mode * m = l->brk.on ? glay_box_mode(l->child) : NULL;
+    const GLAY_BlockModeData * d = m && m->step == glay__block_step ? (const GLAY_BlockModeData *)m->ctx : NULL;
+    if (d && (d->flex || d->grid)) {
+      GLAY_Unit kept = used.border_box;
+      const bool held = glay__block_break_narrowed(l, &kept);
+      if (held && glay_unit_cmp(kept, used.border_box) != 0) {
+        used.border_box = kept;
+        glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
+      }
+      if (held || (l->floats.beside.on && l->floats.beside.narrow)) {
+        l->brk.narrowed_box = l->child;
+        l->brk.narrowed = used.border_box;
+      }
+    }
+  }
   /* §10.6.3: an `auto` block-axis margin of a block-level box in normal flow is zero. */
   l->child_margin_start = bs.value;
   l->child_margin_end = be.value;
