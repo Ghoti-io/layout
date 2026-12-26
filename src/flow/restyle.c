@@ -37,6 +37,7 @@
 #include "../core/fragment_internal.h"
 #include "flow_internal.h"
 #include "gen_internal.h"
+#include "page_internal.h"
 #include "inline_internal.h"
 
 #include <stddef.h>
@@ -405,6 +406,9 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
     if (why != GLAY_CHANGE_ENVIRONMENT && c->boxes) {
       c->edited = true;
       glay__box_tree_set_outdated(c->boxes, true);
+    }
+    if (why != GLAY_CHANGE_ENVIRONMENT) {
+      glay__page_snaps_clear(c);
     }
     if (why == GLAY_CHANGE_STYLE) {
       glay__page_uses_restyled(c);

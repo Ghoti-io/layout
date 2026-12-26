@@ -1028,6 +1028,7 @@ void glay_context_destroy(GLAY_Context * c) {
   c->a->free_fn(c->a->ctx, c->aside);
   c->a->free_fn(c->a->ctx, c->inherited);
   c->a->free_fn(c->a->ctx, c->note_starts);
+  c->a->free_fn(c->a->ctx, c->snaps);
   c->a->free_fn(c->a->ctx, c->restyled);
   c->a->free_fn(c->a->ctx, c->listed);
   c->a->free_fn(c->a->ctx, c->top);
@@ -2269,7 +2270,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       const bool divided_root = is_root && c->fragment_node == n && pseudo == GLAY_PSEUDO_NONE;
       const GMARK_CSS_Value * reference = gmark_css_computed_root(style, c->props.float_reference);
       /* (In a margin box what is floated is in no page's flow: its float reference is a line box.) */
-      const bool on_page = c->paging && glay__page_referenced(c, n, style) && !(c->running_node && c->running_note == GLAY_NOTE_NONE);
+      /* (One that snaps is in the flow until it is found near an edge.) */
+      const bool on_page = c->paging && glay__page_referenced(c, n, style) && !(c->running_node && c->running_note == GLAY_NOTE_NONE) &&
+                           (!glay__page_snaps(v) || glay__page_snapped(c, n, pseudo));
       if (glay__is_keyword(v, "none") || (is_root && !divided_root && (floats_beside(v) || on_page))) {
         /* The viewport floats the root element (viewport.c). It is no out-of-flow box of a block container, but for one with fragment
            boxes, which are in one. */
@@ -6973,6 +6976,12 @@ static GLAY_Result layout_context(GLAY_Context * c, const GLAY_ContainingBlock *
   if (c->paging && c->paging->in->number == 1) {
     glay__page_refs_pages(c);
     glay__page_uses_pages(c);
+    if (glay_unit_cmp(c->snap_size[0], c->paging->in->width) != 0 || glay_unit_cmp(c->snap_size[1], c->paging->in->height) != 0) {
+      c->snap_size[0] = c->paging->in->width;
+      c->snap_size[1] = c->paging->in->height;
+      c->rebuild = c->rebuild || c->snap_count;
+      glay__page_snaps_clear(c);
+    }
   }
   if ((c->paging && c->cq && c->paging->in->number == 1 && (r = cq_pages_begin(c, error)) != GLAY_OK) || (r = page_units(c, error)) != GLAY_OK) {
     return r;

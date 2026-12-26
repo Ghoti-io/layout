@@ -105,7 +105,7 @@ static uint32_t deferred_to(GLAY_Context * c, const GMARK_CSS_Computed_Style * s
 }
 
 GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * built, GLAY_Error * error) {
-  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
+  (void)style;
   *built = false;
   if (pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER && pseudo != GLAY_PSEUDO_FIRST_LETTER &&
       pseudo != GLAY_PSEUDO_DETAILS_CONTENT_FIRST_LETTER) {
@@ -115,9 +115,6 @@ GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo ps
   if (c->running_node && c->running_note != GLAY_NOTE_NONE && pseudo != GLAY_PSEUDO_NONE && pseudo != GLAY_PSEUDO_BEFORE && pseudo != GLAY_PSEUDO_AFTER &&
       (n != c->running_node || pseudo != c->running_pseudo)) {
     return glay__gen_refuse(c, n, pseudo, "a page float that is a ::first-letter in a page float or a footnote", "7.Z4b", error);
-  }
-  if (!word(v, "block-start", "top") && !word(v, "block-end", "bottom") && !word(v, "left", "right") && !word(v, "inline-start", "inline-end")) {
-    return glay__gen_refuse(c, n, pseudo, "a page float that snaps", "7.Z4b", error);
   }
   *built = true;
   return GLAY_OK;
@@ -144,11 +141,198 @@ bool glay__page_referenced(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Comput
   return glay__is_keyword(v, "page") || (glay__is_keyword(v, "column") && glay__gen_in_columns(c, n));
 }
 
-bool glay__page_floats_itself(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style) {
+struct GLAY_Snapped {
+  GLAY_Node node;
+  GLAY_Pseudo pseudo;
+  uint8_t way;
+};
+
+bool glay__page_snaps(const GMARK_CSS_Value * v) {
+  v = glay__value_single(v);
+  return v && (word(v, "snap-block", "snap-inline") ||
+                  (v->kind == GMARK_CSS_VAL_FUNCTION && v->text.length >= 4 && memcmp(v->text.data, "snap", 4) == 0));
+}
+
+uint8_t glay__page_snapped(const GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo) {
+  for (size_t i = 0; i < c->snap_count; i++) {
+    if (c->snaps[i].node == n && c->snaps[i].pseudo == pseudo) {
+      return (uint8_t)(c->snaps[i].way + 1);
+    }
+  }
+  return 0;
+}
+
+void glay__page_snaps_clear(GLAY_Context * c) {
+  c->snap_count = 0;
+}
+
+/* What `v` asks: whether along the blocks, how near each edge must be, and which edge may be taken (0: either). */
+typedef struct Snap {
+  bool blocks;
+  double start, end;
+  int only;
+} Snap;
+
+static GLAY_Result snap_read(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Value * v, Snap * out,
+    GLAY_Error * error) {
+  const GMARK_CSS_Value * size = glay__value_single(gmark_css_computed_root(style, c->props.font_size));
+  double em = 16;
+  GLAY_LengthKind sized = GLAY_LENGTH_NOT_LENGTH;
+  const GLAY_Unit none = glay_unit_zero();
+  if (size) {
+    const GLAY_Result r = glay__length_px(size, &none, glay__used_zoom(style), &em, &sized, error);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  const char * name = v->kind == GMARK_CSS_VAL_FUNCTION ? v->text.data : NULL;
+  size_t lengths = 0;
+  out->blocks = name ? v->text.length >= 10 && memcmp(name, "snap-block", 10) == 0 : glay__is_keyword(v, "snap-block");
+  out->only = 0;
+  /* ("snap-block: Behaves as snap-block(2em, near)") */
+  out->start = out->end = 2 * em;
+  /* The arguments, however the grammar has grouped them. */
+  const GMARK_CSS_Value * stack[8];
+  size_t depth = 0, next[8];
+  if (v->kind == GMARK_CSS_VAL_FUNCTION) {
+    stack[0] = v;
+    next[0] = 0;
+    depth = 1;
+  }
+  while (depth) {
+    if (next[depth - 1] >= stack[depth - 1]->child_count) {
+      depth--;
+      continue;
+    }
+    const GMARK_CSS_Value * one = &stack[depth - 1]->children[next[depth - 1]++];
+    if (one->child_count && !one->math && depth < sizeof stack / sizeof *stack) {
+      stack[depth] = one;
+      next[depth++] = 0;
+      continue;
+    }
+    {
+      if (word(one, "start", "left")) {
+        out->only = 1;
+      }
+      else if (word(one, "end", "right")) {
+        out->only = 2;
+      }
+      else if (one->kind == GMARK_CSS_VAL_DIMENSION || one->kind == GMARK_CSS_VAL_ZERO) {
+        /* (A function's arguments are as specified.) */
+        const double zoom = glay__used_zoom(style);
+        double px = one->number * zoom;
+        switch (one->kind == GMARK_CSS_VAL_ZERO ? GMARK_CSS_UNIT_PX : one->unit) {
+        case GMARK_CSS_UNIT_PX: break;
+        case GMARK_CSS_UNIT_EM: px = one->number * em; break;
+        case GMARK_CSS_UNIT_IN: px *= 96; break;
+        case GMARK_CSS_UNIT_CM: px *= 96 / 2.54; break;
+        case GMARK_CSS_UNIT_MM: px *= 96 / 25.4; break;
+        case GMARK_CSS_UNIT_Q: px *= 96 / 101.6; break;
+        case GMARK_CSS_UNIT_PT: px *= 96.0 / 72; break;
+        case GMARK_CSS_UNIT_PC: px *= 16; break;
+        default:
+          return glay__gen_refuse(c, n, pseudo, "a snap distance in a unit that is neither absolute nor em", "7.Z4b", error);
+        }
+        out->start = lengths ? out->start : px;
+        out->end = px;
+        lengths++;
+      }
+      else if (one->math) {
+        return glay__gen_refuse(c, n, pseudo, "a snap distance that is calculated", "7.Z4b", error);
+      }
+    }
+  }
+  return GLAY_OK;
+}
+
+typedef struct Snapping {
+  GLAY_Context * c;
+  GLAY_Unit width, height;
+  bool found, clamped;
+  GLAY_Error * error;
+} Snapping;
+
+/* `x` and `y`: where `f` is in its float reference, the page area or a column, of `width` by `height`. */
+static GLAY_Result snaps_in(Snapping * s, const GLAY_Fragment * f, double x, double y, double width, double height, bool column) {
+  GLAY_Context * c = s->c;
+  const GLAY_Box * box = glay_fragment_box(f);
+  GLAY_Result r = GLAY_OK;
+  if (box && !glay_box_anonymous(box) && glay_fragment_part(f) != GLAY_FRAGMENT_CONTINUED) {
+    const GMARK_CSS_Computed_Style * style = glay__block_style_of(box);
+    const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
+    const GMARK_CSS_Value * reference = gmark_css_computed_root(style, c->props.float_reference);
+    const GLAY_Node n = glay_box_node(box);
+    const GLAY_Pseudo pseudo = glay_box_pseudo(box);
+    if (glay__page_snaps(v) && (column ? glay__is_keyword(reference, "column") : glay__is_keyword(reference, "page")) &&
+        !glay__page_snapped(c, n, pseudo)) {
+      const GLAY_LogicalSize size = glay_fragment_size(f);
+      Snap snap;
+      v = glay__value_single(v);
+      if (gmark_css_flow_axis(&c->icb_flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
+        return glay__gen_refuse(c, n, pseudo, "a page float that snaps in vertical text", "7.Z4b", s->error);
+      }
+      if ((r = snap_read(c, n, pseudo, style, v, &snap, s->error)) != GLAY_OK) {
+        return r;
+      }
+      const double at = snap.blocks ? y : x, extent = glay_unit_to_px(snap.blocks ? size.block_size : size.inline_size);
+      const double whole = snap.blocks ? height : width;
+      const bool near_start = snap.only != 2 && at <= snap.start, near_end = snap.only != 1 && whole - at - extent <= snap.end;
+      if (near_start || near_end) {
+        if (c->snap_count == c->snap_cap) {
+          const size_t cap = c->snap_cap ? 2 * c->snap_cap : 8;
+          struct GLAY_Snapped * grown = (struct GLAY_Snapped *)c->a->realloc_fn(c->a->ctx, c->snaps, cap * sizeof *grown);
+          if (!grown) {
+            return glay__gen_fail(s->error, GLAY_ERR_OOM, "Out of memory keeping the page floats that snap", NULL);
+          }
+          c->snaps = grown;
+          c->snap_cap = cap;
+        }
+        /* ("If near is in effect and the element is within the specified distance both from the start and the end, end wins.") */
+        struct GLAY_Snapped * one = &c->snaps[c->snap_count++];
+        one->node = n;
+        one->pseudo = pseudo;
+        one->way = (uint8_t)(snap.blocks ? (near_end ? WAY_FOOT : WAY_TOP) : (near_end ? WAY_END : WAY_START));
+        c->refs_told = c->refs_off = true; /* the document's boxes are made again, and its pages laid out again */
+        s->found = true;
+        return GLAY_OK;
+      }
+    }
+  }
+  const bool columns = box && !glay_box_anonymous(box) && glay__multicol_on(&c->props, glay__block_style_of(box));
+  GLAY_LogicalRect content;
+  if (columns && !glay__fragment_content(f, &content)) {
+    content.size = glay_fragment_size(f);
+    content.offset.inline_offset = content.offset.block_offset = glay_unit_zero();
+  }
+  for (size_t i = 0; r == GLAY_OK && !s->found && i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+    const GLAY_Box * inner = glay_fragment_box(k);
+    if (columns && inner && glay__multicol_flow(box) == inner) { /* a column */
+      r = snaps_in(s, k, 0, 0, glay_unit_to_px(glay_fragment_size(k).inline_size), glay_unit_to_px(content.size.block_size), true);
+    }
+    else {
+      r = snaps_in(s, k, x + glay_unit_to_px(at.inline_offset), y + glay_unit_to_px(at.block_offset), width, height, column);
+    }
+  }
+  return r;
+}
+
+GLAY_Result glay__page_snaps_find(GLAY_Context * c, const GLAY_Fragment * f, GLAY_Unit width, GLAY_Unit height, GLAY_Unit above, GLAY_Error * error) {
+  Snapping s = {c, width, height, false, false, error};
+  /* (One in a pass: what follows it is elsewhere then.) */
+  if (c->refs_told) {
+    return GLAY_OK;
+  }
+  return snaps_in(&s, f, 0, glay_unit_to_px(above), glay_unit_to_px(width), glay_unit_to_px(height), false);
+}
+
+bool glay__page_floats_itself(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style) {
   const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
   const GLAY_Position at = glay__position(&c->props, style);
   return at != GLAY_POSITION_ABSOLUTE && at != GLAY_POSITION_FIXED && glay__page_referenced(c, n, style) &&
-         (word(v, "block-start", "top") || word(v, "block-end", "bottom") || word(v, "left", "right") || word(v, "inline-start", "inline-end"));
+         (word(v, "block-start", "top") || word(v, "block-end", "bottom") || word(v, "left", "right") || word(v, "inline-start", "inline-end") ||
+             (glay__page_snaps(v) && glay__page_snapped(c, n, pseudo)));
 }
 
 /* ---- what is kept ---- */
@@ -328,7 +512,7 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   const GMARK_CSS_Computed_Style * style = c->page_names[name].style;
   const GMARK_CSS_Flow flow = gmark_css_computed_flow(w->page);
   const bool rtl = flow.direction == GMARK_CSS_DIRECTION_RTL;
-  const Way way = way_of(gmark_css_computed_root(style, c->inl.p.float_), &flow);
+  const Way way = c->page_names[name].snapped ? (Way)(c->page_names[name].snapped - 1) : way_of(gmark_css_computed_root(style, c->inl.p.float_), &flow);
   const bool side = way == WAY_START || way == WAY_END, foot = way == WAY_FOOT || way == WAY_END;
   const bool right = side && (way == WAY_END) != rtl;
   GLAY_BoxTree * tree = NULL;
@@ -796,7 +980,7 @@ GLAY_Result glay__column_float_next(GLAY_ColumnNoteHook * h, const GLAY_ColumnAt
         continue;
       }
     }
-    const Way way = way_of(gmark_css_computed_root(style, c->inl.p.float_), &flow);
+    const Way way = one->snapped ? (Way)(one->snapped - 1) : way_of(gmark_css_computed_root(style, c->inl.p.float_), &flow);
     const bool side = way == WAY_START || way == WAY_END, foot = way == WAY_FOOT || way == WAY_END;
     const bool right = side && (way == WAY_END) != rtl;
     if (out->float_closed & 1u << way) {

@@ -754,6 +754,12 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   c->column_notes.env = NULL; /* (the columns of margin boxes and the like have none) */
   if (res) {
     glay__column_floats_shown(c, glay_layout_result_fragment(res));
+    if (!p->context.blank && (r = glay__page_snaps_find(c, glay_layout_result_fragment(res), x.content, y.content,
+                                  glay_unit_add(margins.notes_above, margins.floats_top, &clamped), error)) != GLAY_OK) {
+      glay_layout_result_unref(res);
+      glay__page_margins_free(c, &margins);
+      return r;
+    }
   }
   memset(&all, 0, sizeof all);
   all.size.inline_size = x.page;

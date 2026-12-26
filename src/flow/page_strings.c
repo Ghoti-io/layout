@@ -261,7 +261,7 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
       r = note(c, &one, error);
     }
     /* A ::before or ::after that floats in a page float or a footnote, which `outer` is one more than, is noted as an element in one is. */
-    if (r == GLAY_OK && met && outer && c->paging && g.applies && (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER) && glay__page_floats_itself(c, n, style)) {
+    if (r == GLAY_OK && met && outer && c->paging && g.applies && (pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER) && glay__page_floats_itself(c, n, pseudo, style)) {
       GLAY_PageName one;
       memset(&one, 0, sizeof one);
       one.node = n;
@@ -269,6 +269,7 @@ static GLAY_Result pseudo_counts(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseu
       one.style = style;
       one.floated = true;
       one.column = wants_column(c, one.style);
+      one.snapped = glay__page_snapped(c, n, one.pseudo);
       one.outer = outer;
       one.place.at = glay__counters_now(c->counters) + 1;
       one.place.around = around;
@@ -358,7 +359,7 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
   one->counts = counts && d.kind != GLAY_DISPLAY_NONE;
   one->items = d.kind == GLAY_DISPLAY_CONTENTS ? item : d.flex || d.grid || d.math;
   const bool held = (w->note || w->floats) && !top && one->counts && !item && d.kind != GLAY_DISPLAY_CONTENTS && !glay__page_running(c, one->style);
-  const bool floated = held && c->paging && !w->unnoted && glay__page_floats_itself(c, n, one->style);
+  const bool floated = held && c->paging && !w->unnoted && glay__page_floats_itself(c, n, GLAY_PSEUDO_NONE, one->style);
   footnote = footnote || (held && floats_down(c, one->style));
   if (c->paging && one->counts && !top && !w->unnoted && d.kind != GLAY_DISPLAY_CONTENTS && (footnote || floated || glay__page_running(c, one->style))) {
     GLAY_PageName in;
@@ -369,6 +370,7 @@ static GLAY_Result unseen_enter(GLAY_Context * c, UnseenWalk * w, GLAY_Node n, b
     in.footnote = footnote;
     in.floated = floated;
     in.column = floated && wants_column(c, one->style);
+    in.snapped = glay__page_snapped(c, n, GLAY_PSEUDO_NONE);
     in.outer = footnote || floated ? w->name + 1 : 0;
     in.place.at = glay__counters_now(c->counters) + 1;
     in.place.around = around;
@@ -533,6 +535,7 @@ GLAY_Result glay__page_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, G
   one.node = n;
   one.floated = true;
   one.column = wants_column(c, one.style);
+  one.snapped = glay__page_snapped(c, n, one.pseudo);
   /* Where "an empty inline element" would be (CSS Page Floats 3, "float anchor"): placed as a running element is. */
   one.place.at = glay__counters_now(c->counters) + 1;
   one.place.around = around;
@@ -561,6 +564,7 @@ GLAY_Result glay__page_pseudo_float_meet(GLAY_Context * c, size_t depth, GLAY_No
   one.pseudo = pseudo;
   one.floated = true;
   one.column = wants_column(c, one.style);
+  one.snapped = glay__page_snapped(c, n, one.pseudo);
   one.place.at = glay__counters_now(c->counters) + 1;
   one.place.around = around;
   r = note(c, &one, error);
@@ -584,6 +588,7 @@ GLAY_Result glay__page_letter_float_meet(GLAY_Context * c, const GLAY_Box * arou
   one.style = style;
   one.floated = true;
   one.column = wants_column(c, one.style);
+  one.snapped = glay__page_snapped(c, n, one.pseudo);
   one.place.at = glay__counters_now(c->counters) + 1;
   one.place.around = around;
   if ((r = note(c, &one, error)) != GLAY_OK) {

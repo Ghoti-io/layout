@@ -3929,12 +3929,41 @@ TEST(Page, EveryFloatOfTheColumnsIsShownOnce) {
   }
 }
 
+// `snap-block` floats a box that the flow puts near the top or the foot of its float reference to that edge, and `snap-inline` near a side (CSS Page
+// Floats 3, 3.2); others stay in the flow. Worked by hand: a page of ten lines, a box of 40 by 10.
+TEST(Page, FloatsThatSnap) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const early = "<p id=a>X</p><div id=f></div><p id=b>X</p>";
+  const char * const mid = "<p id=a>X</p><p>X</p><p>X</p><p>X</p><div id=f></div><p id=b>X</p>";
+  const char * const late = "<p id=a>X</p><p>X</p><p>X</p><p>X</p><p>X</p><p>X</p><p>X</p><p>X</p><div id=f></div><p id=b>X</p>";
+  for (const Case & k : std::vector<Case>{
+           {"", early, "a 1:0,10+100x10 | b 1:0,20+100x10 | f 1:0,0+40x10"},
+           {"", mid, "a 1:0,0+100x10 | b 1:0,50+100x10 | f 1:0,40+40x10"},
+           {"", late, "a 1:0,0+100x10 | b 1:0,80+100x10 | f 1:60,90+40x10"},
+           {"#f{float:snap-block(5em)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
+           {"#f{float:snap-block(5em, start)}", mid, "a 1:0,10+100x10 | b 1:0,50+100x10 | f 1:0,0+40x10"},
+           {"#f{float:snap-block(5em, end)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
+           {"#f{float:snap-block(0px)}", early, "a 1:0,0+100x10 | b 1:0,20+100x10 | f 1:0,10+40x10"},
+           {"#f{float-reference:inline}", early, "a 1:0,0+100x10 | b 1:0,20+100x10 | f 1:0,10+40x10"},
+           {"#f{float:snap-inline}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:0,0+40x10"},
+           {"section{columns:2;column-gap:0;column-fill:auto;height:60px}#f{float-reference:column}", "<section><p id=a>X</p><div id=f></div><p id=b>X</p></section>", "a 1:0,10+50x10 | b 1:0,20+50x10 | f 1:0,0+40x10"},
+       }) {
+    Page p(k.body, std::string(kFloats) + "#f{float:snap-block;float-reference:page;width:40px;height:10px}" + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(refusedOn(all), "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+  }
+}
+
 TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
   struct Case {
     const char * sheet, * want;
   };
   for (const Case & k : std::vector<Case>{
-           {"i{float:snap-block}", "a page float that snaps"},
            {"i b::first-letter{float-reference:page;float:top}b{display:block}", "a page float that is a ::first-letter in a page float or a footnote"},
        }) {
     Page p("<div><p>X<i>m<b>n</b></i></p></div>", std::string(kFloats) + k.sheet, false, true);

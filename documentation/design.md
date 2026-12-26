@@ -8628,7 +8628,14 @@ block-end" ones; the text has no syntax for the other two corners. Those of one 
 wraps around their margin boxes as around an exclusion with `wrap-flow: both` (§12, "Exclusions"), which keeps lines out and no other boxes. For the room, "page
 floats in the inline direction fill the entire block size": all of them together have the page's width, and each is no higher than what the floats at the top and
 foot leave. `clear` closes a side as it closes the top or foot. Refused: a page float
-that snaps, a page float on any other pseudo-element, and a page float whose float reference is a region.
+on any other pseudo-element, and a page float whose float reference is a region.
+
+**Snap** (`snap-block`, `snap-inline`; with a float reference of the page or a column, in pages). The box is laid out in the flow. When its page has been
+laid out, its distance from the start and the end of its float reference is measured (the page area, or the column): within the length, it floats to that
+edge (the end where both are near, and `start` and `end` or `left` and `right` take one alone; `2em` where no length is given), and the pages are laid out
+again, not settled until then. One box is found in a pass, in document order, since what follows it moves; a box once found stays a float until a style or the
+size of the pages changes. `snap-inline` floats to the inline-start or inline-end corner, as those values of `float` do with this reference. Refused: a length
+that is calculated or in a unit that is neither absolute nor `em`, and a box that snaps in vertical text.
 
 **Vertical text.** The sides are those of the document's writing mode: `block-start` and `block-end` are the right and left of the page area in `vertical-rl`, the
 inline ones its top and foot, and `top`, `bottom`, `left` and `right` whichever of the four they are there. The document is laid out in the width between the

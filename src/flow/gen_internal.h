@@ -277,6 +277,10 @@ struct GLAY_Context {
   GLAY_NoteDisplay running_note;
   struct GLAY_NoteStart * note_starts;
   size_t note_start_count;
+  /* The page floats that snap and have been found near enough to an edge (page_float.c), for pages of this size. */
+  struct GLAY_Snapped * snaps;
+  size_t snap_count, snap_cap;
+  GLAY_Unit snap_size[2];
   /* The positioned boxes that begin on an earlier page than the one that found them: those the pages being laid out are told of, and those that
      these found; and page 1 of these, how old the document was, and the version of its style (page.c, "what the pages before told"). */
   GLAY_PlacedBoxes * page_told, * page_found;
@@ -1074,7 +1078,10 @@ GLAY_Result glay__page_letter_float_meet(GLAY_Context * c, const GLAY_Box * arou
 GLAY_Result glay__gen_letter_float_boxes(GLAY_Context * c, GLAY_Box * in, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * style, uint64_t version,
     const char * text, size_t length, GLAY_Error * error);
 /** Whether an element of `style` is a page float of its page, by its style alone. */
-bool glay__page_floats_itself(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style);
+bool glay__page_floats_itself(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style);
+/** Whether `value`, of `float`, is one that snaps; and 0 where the box of `n` has not been found near an edge, else one more than the way it goes. */
+bool glay__page_snaps(const GMARK_CSS_Value * value);
+uint8_t glay__page_snapped(const GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo);
 /** Whether a box of element `n` with `style` has the page, or a column it is in, for its float reference. */
 bool glay__page_referenced(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style);
 /** Whether a page float of the style `style`, on element `n` or its pseudo-element, is built (`*built`); what is not is refused by name (page_float.c). */
