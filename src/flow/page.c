@@ -706,15 +706,21 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   p->width = x.page;
   p->height = y.page;
   memset(&margins, 0, sizeof margins);
+  c->column_notes.env = env;
+  c->column_notes.page = style;
+  c->column_notes.page_width = x.content;
+  c->column_notes.page_height = y.content;
+  c->column_notes.used = false;
   /* (On a page left blank is what is fixed to every page, if anything is.) */
   if ((r = glay__page_floats_settle(c, env, style, x.content, y.content, p->context.side == recto, !p->context.blank || glay__break_token_holds(p->in->after),
            &margins, &res, &room, &clamped, error)) != GLAY_OK ||
       (res && ((r = pages_find(c, res, error)) != GLAY_OK || (r = glay__page_reach(&c->props, c->a, glay_layout_result_fragment(res), &reach, error)) != GLAY_OK))) {
     glay_layout_result_unref(res);
     glay__page_margins_free(c, &margins);
+    c->column_notes.env = NULL;
     return r;
   }
-  noted = margins.noted_count || margins.now.rest_count || margins.float_count || margins.now.floats_left_count ||
+  noted = c->column_notes.used || margins.noted_count || margins.now.rest_count || margins.float_count || margins.now.floats_left_count ||
           (p->in->number > 1 && (c->page_records[p->in->number - 2].rest_count || c->page_records[p->in->number - 2].floats_left_count));
   c->page_records[p->in->number - 1].extent = glay_unit_to_px(gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL ? room : x.content);
   c->page_records[p->in->number - 1].moved = reach.moved;
@@ -726,9 +732,11 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
     if ((r = glay__page_area(c, env, x.content, room, p->context.side == recto, true, p->in->after, &res, error)) != GLAY_OK || (r = pages_find(c, res, error)) != GLAY_OK) {
       glay_layout_result_unref(res);
       glay__page_margins_free(c, &margins);
+      c->column_notes.env = NULL;
       return r;
     }
   }
+  c->column_notes.env = NULL; /* (the columns of margin boxes and the like have none) */
   memset(&all, 0, sizeof all);
   all.size.inline_size = x.page;
   all.size.block_size = y.page;

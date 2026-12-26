@@ -741,6 +741,7 @@ static void free_boxes(GLAY_Context * c) {
     }
   }
   glay__gen_regions_free(c->a, &c->regions);
+  glay__column_notes_free(&c->column_notes);
   glay__page_names_free(c);
   {
     GLAY_BoxCounts * n = glay__box_tree_counts(c->boxes);
@@ -897,6 +898,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
       c->block_data[f][i].quirks = c->mode == GLAY_DOCUMENT_QUIRKS;
       c->block_data[f][i].fill = (GLAY_FillQuirk)f;
       c->block_data[f][i].viewport = &c->viewport_data;
+      c->block_data[f][i].column_notes = &c->column_notes;
       c->block_modes[f][i].name = names[f][i];
       c->block_modes[f][i].step = glay__block_step;
       c->block_modes[f][i].release = glay__block_release;
@@ -920,6 +922,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
   c->inl.atomic_table_mode.name = "inline-table";
   c->inl.atomic_math_mode = c->math.line;
   glay__multicol_modes_init(&c->multicol, &c->block_data[GLAY_FILL_NONE][1]);
+  c->column_notes.c = c;
   glay__frameset_modes_init(&c->frameset, &c->block_data[GLAY_FILL_NONE][1]);
   c->inl.atomic_frameset_mode = c->frameset.frameset;
   glay__page_modes_init(&c->page, &c->block_data[GLAY_FILL_NONE][1]);
@@ -2291,7 +2294,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
             return GLAY_OK;
           }
           else {
-            r = glay__gen_refuse(c, n, pseudo, "float: footnote in a document of vertical text, or with float-reference: column", "7.Z5b", error);
+            r = glay__gen_refuse(c, n, pseudo, "float: footnote in a document of vertical text", "7.Z5b", error);
           }
         }
       }

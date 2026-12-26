@@ -39,6 +39,7 @@
 #include "align.h"
 #include "block_internal.h"
 #include "break_internal.h"
+#include "column_notes.h"
 #include "flex.h"
 #include "fragment_feed.h"
 #include "gaps.h"
@@ -271,6 +272,13 @@ struct GLAY_Multicol {
   GLAY_ColumnRow * rows;    /* those so far, for the gaps in them */
   size_t row_count, row_cap;
   GLAY_Feed feed;           /* the fragments so far */
+  /* Footnotes at the foot of the columns (column_notes.h): those of each column held, and the room that the next one is laid out in where
+     its footnotes take some of it. */
+  GLAY_ColumnNotes * noted;
+  size_t noted_cap;
+  bool noting;
+  GLAY_Unit note_room;
+  uint64_t note_tries;
   GLAY_WrapContext * wrap;  /* what the one asked for wraps around */
 };
 
@@ -281,6 +289,10 @@ static GLAY_Result multicol_oom(GLAY_Error * error) {
 void glay__multicol_free(const GLAY_Allocator * a, GLAY_Multicol * m) {
   if (m) {
     glay__feed_free(&m->feed, a);
+    for (size_t i = 0; i < m->noted_cap; i++) {
+      glay__column_notes_clear(a, &m->noted[i]);
+    }
+    a->free_fn(a->ctx, m->noted);
     glay__wrap_unref(m->wrap);
     glay_break_token_unref(m->from);
     a->free_fn(a->ctx, m->rows);
@@ -597,6 +609,59 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
   return r;
 }
 
+static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m);
+
+/* The last column that was taken has footnotes: find them, and whether it is to be laid out again with less room for them. */
+static GLAY_Result column_noted(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol * m, bool * again, GLAY_Error * error) {
+  const GLAY_Allocator * a = l->allocator;
+  GLAY_ColumnNoteHook * hook = l->data->column_notes;
+  const size_t at = m->feed.count - 1;
+  const GLAY_Unit room = m->noting ? m->note_room : m->height;
+  GLAY_Unit next = room;
+  size_t * taken = NULL, count = 0;
+  GLAY_Result r = GLAY_OK;
+  *again = false;
+  if (!hook || !hook->env || !glay__multicol_on(l->data->props, glay__block_style_of(l->box))) {
+    return GLAY_OK;
+  }
+  if (at >= m->noted_cap) {
+    const size_t cap = 2 * m->noted_cap > at + 1 ? 2 * m->noted_cap : at + 4;
+    GLAY_ColumnNotes * grown = (GLAY_ColumnNotes *)a->realloc_fn(a->ctx, m->noted, cap * sizeof *grown);
+    if (!grown) {
+      return multicol_oom(error);
+    }
+    memset(grown + m->noted_cap, 0, (cap - m->noted_cap) * sizeof *grown);
+    m->noted = grown;
+    m->noted_cap = cap;
+  }
+  for (size_t i = 0; i < at; i++) {
+    count += m->noted[i].count;
+  }
+  if (count && !(taken = (size_t *)a->malloc_fn(a->ctx, count * sizeof *taken))) {
+    return multicol_oom(error);
+  }
+  for (size_t i = 0, k = 0; i < at; i++) {
+    for (size_t j = 0; j < m->noted[i].count; j++) {
+      taken[k++] = m->noted[i].names[j];
+    }
+  }
+  glay__column_notes_clear(a, &m->noted[at]);
+  r = glay__column_notes(hook, l->column_flow, glay_layout_result_fragment(m->feed.held[at]), m->width, m->height, m->limited && !takes_rest(step, m), room, taken, count,
+      &m->noted[at], &next, &l->clamped, error);
+  a->free_fn(a->ctx, taken);
+  if (r == GLAY_OK && glay_unit_cmp(next, room) < 0 && m->note_tries++ < glay_step_limits(step)->max_restarts) {
+    glay__column_notes_clear(a, &m->noted[at]);
+    glay__feed_keep(&m->feed, at);
+    m->noting = true;
+    m->note_room = next;
+    *again = true;
+    return GLAY_OK;
+  }
+  m->noting = false;
+  m->note_tries = 0;
+  return r;
+}
+
 /* The last column there may be takes everything that is left, and overflows. */
 static bool takes_rest(const GLAY_ModeStep * step, const GLAY_Multicol * m) {
   return m->limited && !m->trying && !m->bounded && m->before + m->feed.count + 1 >= glay_step_limits(step)->max_columns;
@@ -792,7 +857,7 @@ static GLAY_Result column_ask(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multico
     m->feed.placed = glay__placed_ref(l->columns_placed ? l->columns_placed : space->placed); /* what an outer flow has found of boxes in this one */
   }
   if ((m->finding || m->limited) &&
-      (r = glay__feed_enter(&m->feed, &l->child_space, glay__multicol_on(l->data->props, glay__block_style_of(l->box)) ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION, m->height, m->finding || takes_rest(step, m),
+      (r = glay__feed_enter(&m->feed, &l->child_space, glay__multicol_on(l->data->props, glay__block_style_of(l->box)) ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION, m->noting ? m->note_room : m->height, m->finding || takes_rest(step, m),
            enclosing(&space->fragmentainer, glay__multicol_on(l->data->props, glay__block_style_of(l->box)) ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION), glay_step_limits(step), error)) != GLAY_OK) {
     return r;
   }
@@ -844,9 +909,20 @@ static GLAY_Result column_take(BlockLocal * l, GLAY_Multicol * m, const GLAY_Lay
   return GLAY_OK;
 }
 
+/* The footnotes of column `i` of those held; NULL: it has none. */
+static const GLAY_ColumnNotes * notes_of(const GLAY_Multicol * m, size_t i) {
+  return i < m->noted_cap && m->noted[i].count ? &m->noted[i] : NULL;
+}
+
+static GLAY_Unit notes_extent(const GLAY_Multicol * m, size_t i) {
+  const GLAY_ColumnNotes * n = notes_of(m, i);
+  return n ? n->extent : glay_unit_zero();
+}
+
 /* The columns are to be so high as `balance` has it, which is tried first unless `known`; no higher than the container lets them be, where
    that is what it comes to and content is left over, for columns past the used count. */
 static void balance_try(BlockLocal * l, GLAY_Multicol * m, bool known) {
+  m->noting = false;
   m->trying = !known;
   m->passed_avoided = false;
   m->passed_short = 0;
@@ -872,7 +948,7 @@ static GLAY_Result balance_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
     GLAY_Unit one;
     /* What is positioned in the columns is content that they are to hold, in both browsers; the text does not say. */
     r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), true, m, &one, NULL, error);
-    reach[i] = r == GLAY_OK ? glay_unit_to_raw(one) : 0;
+    reach[i] = r == GLAY_OK ? glay_unit_to_raw(glay_unit_add(one, notes_extent(m, i), &l->clamped)) : 0;
     if (i && glay_break_token_positioned(glay_fragment_break_token(glay_layout_result_fragment(m->feed.held[i - 1])))) {
       /* The flow has ended: this is beside it, in columns that it may need too, so it is no piece to share out. */
       beside = beside > reach[i] ? beside : reach[i];
@@ -917,7 +993,13 @@ static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
      Chromium. */
   const bool avoided = open && o->avoided;
   const bool bad = open && (o->break_appeal < GLAY_BREAK_APPEAL_WIDOWS || avoided || (m->feed.count > 1 && o->few_widows));
-  const bool tall = glay_unit_cmp(o->tallest_unbreakable, m->height) > 0; /* (a table's or a flex container's row was not asked before) */
+  /* A footnote that has no room under what of the column stays with it is as what no break divides. */
+  GLAY_Unit needs = o->tallest_unbreakable;
+  for (size_t i = 0; i < m->feed.count; i++) {
+    const GLAY_ColumnNotes * n = notes_of(m, i);
+    needs = n ? glay_unit_max_of(needs, n->needs) : needs;
+  }
+  const bool tall = glay_unit_cmp(needs, m->height) > 0; /* (a table's or a flex container's row was not asked before) */
   bool trims = false;
   *again = false;
   if (open && !bad && !tall && (uint64_t)m->feed.count < columns) {
@@ -937,7 +1019,7 @@ static GLAY_Result balance_judge(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
     balance_try(l, m, false);
   }
   else {
-    GLAY_BalanceLack lack = {.shortage = m->passed_short, .tallest = glay_unit_to_raw(o->tallest_unbreakable), .avoided = m->passed_avoided || avoided};
+    GLAY_BalanceLack lack = {.shortage = m->passed_short, .tallest = glay_unit_to_raw(needs), .avoided = m->passed_avoided || avoided};
     for (size_t i = 0; i < m->feed.count; i++) {
       const GLAY_LayoutOutputs * of = glay_layout_result_outputs(m->feed.held[i]);
       const GLAY_BreakToken * t = glay_fragment_break_token(glay_layout_result_fragment(m->feed.held[i]));
@@ -1062,7 +1144,12 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
     }
     at.block_offset = glay_unit_add(at.block_offset, stacked, &l->clamped);
     stacked = glay_unit_add(stacked, size.block_size, &l->clamped);
-    high = glay_unit_max_of(high, stacked);
+    const GLAY_ColumnNotes * notes = notes_of(m, i);
+    high = glay_unit_max_of(high, glay_unit_add(stacked, notes ? notes->extent : zero, &l->clamped));
+    const GLAY_LogicalOffset column = at;
+    if (notes && notes->top) {
+      at.block_offset = glay_unit_add(at.block_offset, notes->extent, &l->clamped);
+    }
     l->clamped = l->clamped || glay_layout_result_clamped(res);
     if ((r = glay__block_refusals_take(l->allocator, l, res, error)) != GLAY_OK ||
         (r = glay_fragment_builder_add_child(l->builder, (GLAY_Fragment *)glay__mutable(f), at, error)) != GLAY_OK ||
@@ -1071,7 +1158,21 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
       return r;
     }
     glay__block_inflow_reach(l, glay_unit_add(at.inline_offset, size.inline_size, &l->clamped), glay_unit_add(at.block_offset, size.block_size, &l->clamped));
-    /* CSS Box Alignment 3, 9.1: the highest first baseline of the columns, and the lowest last one. */
+    if (notes && notes->area) {
+      const GLAY_LogicalSize area = glay_fragment_size_in(notes->area, &l->flow);
+      GLAY_LogicalOffset to = {glay_unit_add(column.inline_offset, notes->at.inline_offset, &l->clamped),
+          glay_unit_add(column.block_offset, notes->at.block_offset, &l->clamped)};
+      if ((r = glay_fragment_builder_add_child(l->builder, notes->area, to, error)) != GLAY_OK ||
+          (r = glay__block_record_used(l, glay__fragment_builder_child_count(l->builder) - 1, false, false, error)) != GLAY_OK) {
+        return r;
+      }
+      glay__block_inflow_reach(l, glay_unit_add(to.inline_offset, area.inline_size, &l->clamped), glay_unit_add(to.block_offset, area.block_size, &l->clamped));
+    }
+    for (size_t k2 = 0; notes && k2 < notes->refusal_count; k2++) {
+      if ((r = glay__block_refusal_add(l->allocator, l, l->box, notes->refusals[k2].feature, notes->refusals[k2].step, error)) != GLAY_OK) {
+        return r;
+      }
+    }    /* CSS Box Alignment 3, 9.1: the highest first baseline of the columns, and the lowest last one. */
     if (lines.has_first) {
       const GLAY_Unit first = glay_unit_add(at.block_offset, lines.first, &l->clamped);
       if (!l->baselines.has_first || glay_unit_cmp(first, l->baselines.first) < 0) {
@@ -1102,6 +1203,9 @@ static GLAY_Result columns_place(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
         return r;
       }
       high = glay_unit_max_of(high, m->limited ? glay_unit_min_of(reach, m->height) : reach);
+      if (notes_of(m, i) && m->limited) {
+        high = glay_unit_max_of(high, m->height); /* the footnotes are at the column's foot, where it ends */
+      }
     }
   }
   if (last && m->kept) {
@@ -1635,6 +1739,13 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
   }
   else {
     r = column_take(l, m, glay_step_child_layout(step), error);
+    if (r == GLAY_OK && m->feed.count && !m->feed.again) {
+      bool again = false;
+      if ((r = column_noted(step, l, m, &again, error)) == GLAY_OK && again) {
+        *asked = true;
+        return column_ask(step, l, m, error);
+      }
+    }
   }
   if (r != GLAY_OK || stops) {
     return r != GLAY_OK ? r : content_end(l, m, glay_step_limits(step), error);
@@ -1711,7 +1822,7 @@ GLAY_Result glay__multicol_content(GLAY_ModeStep * step, BlockLocal * l, bool * 
       if ((r = reach_of(l, glay_layout_result_fragment(m->feed.held[i]), columns, m, &reach, NULL, error)) != GLAY_OK) {
         return r;
       }
-      m->tallest = glay_unit_max_of(m->tallest, reach);
+      m->tallest = glay_unit_max_of(m->tallest, glay_unit_add(reach, notes_extent(m, i), &l->clamped));
     }
     if (m->limited && glay_unit_cmp(m->height, m->tallest) < 0) {
       m->marked = false; /* the content may end elsewhere */

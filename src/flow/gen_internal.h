@@ -48,6 +48,7 @@
 #include "gen_fragments.h"
 #include "gen_region.h"
 #include "multicol_internal.h"
+#include "column_notes.h"
 #include "page_internal.h"
 #include "table_internal.h"
 
@@ -166,6 +167,7 @@ struct GLAY_Context {
   GLAY_MulticolModes multicol;
   GLAY_FramesetModes frameset;
   GLAY_PageModes page;
+  GLAY_ColumnNoteHook column_notes;
   GLAY_ViewportData viewport_data; /* the viewport mode's: whose overflow it takes (CSS Overflow 3, 3.3) */
   /* A list item's outside ::marker box (CSS Lists 3, 3.5): a block container its list item lays out and places beside
      itself; an inside one is an inline box. */

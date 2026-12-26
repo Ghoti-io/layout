@@ -803,6 +803,7 @@ typedef struct GLAY_BlockModeData {
   /** The column flow of a multi-column container (multicol.c), with `anonymous` and `independent` set: the box all of the container's
       content is in, whose fragments are the column boxes. */
   bool columns;
+  struct GLAY_ColumnNoteHook * column_notes; /**< Of a multi-column container: asked for the footnotes of its columns (column_notes.h). */
 } GLAY_BlockModeData;
 
 static inline bool glay__pseudo_scroll_group(GLAY_Pseudo pseudo) {

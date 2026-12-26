@@ -635,6 +635,9 @@ static void shown_run(void * user, const GLAY_Box * box, double x, double y, dou
 }
 
 static void shown_in(Shown * s, const GLAY_Fragment * f, bool goes_on) {
+  if (glay_fragment_box(f) && glay__pseudo_page_notes(glay_box_pseudo(glay_fragment_box(f)))) {
+    return; /* the footnote area of a column, whose boxes are not the document's */
+  }
   const GLAY_Box * box = glay_fragment_box(f);
   const size_t count = glay_fragment_child_count(f);
   const bool was = s->aside, on = glay_fragment_break_token(f) != NULL;

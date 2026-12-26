@@ -21,7 +21,7 @@
 /**
  * @file
  *
- * Footnotes (CSS Generated Content for Paged Media 3, "Footnotes"; design.md section 18). The walk of the document notes each footnote and
+ * Footnotes (CSS Generated Content for Paged Media 3, "Footnotes"; design.md section 18; those at the foot of a column: column_notes.h). The walk of the document notes each footnote and
  * makes its call (page_strings.c). Here the boxes of the footnotes that a page's calls are for are made, a tree for each page; and the room of
  * the page is shared between the document and the footnote area, in which what goes on from the page before is first.
  */
@@ -34,6 +34,8 @@
 
 #include "block_internal.h"
 #include "break_internal.h"
+#include "column_notes.h"
+#include "multicol_internal.h"
 #include "gen_internal.h"
 #include "inline_internal.h"
 #include "page_internal.h"
@@ -65,6 +67,8 @@ struct GLAY_NoteStart {
   int64_t value;
 };
 
+static const GLAY_Box * column_of(const GLAY_Context * c, size_t i);
+
 /* ---- the counter ---- */
 
 static int by_node(const void * a, const void * b) {
@@ -73,9 +77,9 @@ static int by_node(const void * a, const void * b) {
 }
 
 bool glay__page_note_able(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style) {
-  /* (In vertical text the end of a line says nothing of the height it takes, and "column" puts the footnotes at the foot of the column.) */
-  return gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL &&
-         !glay__is_keyword(gmark_css_computed_root(style, c->props.float_reference), "column");
+  /* (In vertical text the end of a line says nothing of the height it takes.) */
+  (void)style;
+  return gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
 }
 
 const int64_t * glay__page_note_start(const GLAY_Context * c, GLAY_Node n) {
@@ -153,6 +157,41 @@ GLAY_Result glay__page_notes_paged(GLAY_Context * c, GLAY_Error * error) {
   c->note_start_count = count;
   c->refs_told = c->refs_off = true; /* the document's boxes are made again, and its pages laid out again */
   return GLAY_OK;
+}
+
+/* ---- which are a column's ---- */
+
+/* The outermost footnote that the footnote `i` is in, or it: its call is where that one's is. */
+static const GLAY_PageName * called(const GLAY_Context * c, size_t i) {
+  const GLAY_PageName * one = &c->page_names[i];
+  while (one->outer) {
+    one = &c->page_names[one->outer - 1];
+  }
+  return one;
+}
+
+static bool wants_column(const GLAY_Context * c, size_t i) {
+  return glay__is_keyword(gmark_css_computed_root(c->page_names[i].style, c->props.float_reference), "column");
+}
+
+/* The column flow in whose columns the footnote `i` is shown; NULL: at the foot of the page. That is where it is without `float-reference: column`,
+   where its call is in no column, and where it has no call to be found by. */
+static const GLAY_Box * column_of(const GLAY_Context * c, size_t i) {
+  const GLAY_Box * box = called(c, i)->place.box;
+  if (!wants_column(c, i) || !box) {
+    return NULL;
+  }
+  for (const GLAY_Box * p = box; glay_box_parent(p); p = glay_box_parent(p)) {
+    const GLAY_Box * around = glay_box_parent(p);
+    if ((glay__box_out_of_flow(p) != GLAY_IN_FLOW && !glay__box_floats(p)) || glay__multicol_spans(&c->props, p)) {
+      return NULL;
+    }
+    if (glay_box_parent(around) && glay__multicol_flow(glay_box_parent(around)) == around &&
+        glay__multicol_on(&c->props, glay__block_style_of(glay_box_parent(around)))) {
+      return around;
+    }
+  }
+  return NULL;
 }
 
 /* ---- groups ---- */
@@ -672,9 +711,31 @@ typedef struct Look {
   size_t count;
   double first, last; /* the top of the first and the bottom of the last thing on the page */
   double top, bottom, paragraph;
+  bool by_box; /* the calls are sorted by their boxes, and only whether each is seen is asked: of a column, among all that are left */
 } Look;
 
+static int by_call_box(const void * a, const void * b) {
+  const uintptr_t x = (uintptr_t)((const Call *)a)->box, y = (uintptr_t)((const Call *)b)->box;
+  return (x > y) - (x < y);
+}
+
 static void look_box(Look * k, const GLAY_Box * box) {
+  if (k->by_box) {
+    size_t low = 0, high = k->count;
+    while (low < high) { /* the first of its calls: a footnote and those in it have one */
+      const size_t mid = low + (high - low) / 2;
+      if ((uintptr_t)k->calls[mid].box < (uintptr_t)box) {
+        low = mid + 1;
+      }
+      else {
+        high = mid;
+      }
+    }
+    for (; low < k->count && k->calls[low].box == box; low++) {
+      k->calls[low].seen = true;
+    }
+    return;
+  }
   const uint64_t at = glay__box_point(box, false);
   for (size_t i = 0; i < k->count; i++) {
     Call * c = &k->calls[i];
@@ -753,7 +814,7 @@ static GLAY_Result own_find(Notes * w, const GLAY_Fragment * on) {
   GLAY_Result r = glay__page_names_find(c, on, w->error);
   w->own_count = 0;
   for (size_t i = 0; r == GLAY_OK && i < c->page_name_count; i++) {
-    if (!c->page_names[i].footnote || c->page_names[i].place.page != number) {
+    if (!c->page_names[i].footnote || c->page_names[i].place.page != number || column_of(c, i)) {
       continue;
     }
     if (w->own_count == w->own_cap) {
@@ -903,10 +964,38 @@ static GLAY_Unit units(const Notes * w, double v) {
   return u;
 }
 
+/* Where the calls of the page's own footnotes (or a column's: `by_box`, found by their boxes alone) are on `on`, in `k->calls` by the lines they are on, the caller's to free; after them is one whose `top` is
+   that of the first thing there. */
+static GLAY_Result calls_find(Notes * w, const GLAY_Fragment * on, bool by_box, Look * k) {
+  GLAY_Context * c = w->c;
+  static const char * const policies[] = {"line", "block"};
+  memset(k, 0, sizeof *k);
+  k->w = w;
+  k->count = w->own_count;
+  k->first = HUGE_VAL;
+  if (!(k->calls = (Call *)c->a->calloc_fn(c->a->ctx, w->own_count + 1, sizeof *k->calls))) {
+    return glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory sharing the room of a page", NULL);
+  }
+  for (size_t i = 0; i < w->own_count; i++) {
+    const GLAY_PageName * one = &c->page_names[w->own[i]];
+    const GMARK_CSS_Value * policy = gmark_css_computed_root(one->style, c->props.footnote_policy);
+    const GLAY_PageName * outer = called(c, w->own[i]);
+    k->calls[i].own = i;
+    k->calls[i].at = outer->place.at;
+    k->calls[i].box = outer->place.box && (by_box || glay_box_first_child(outer->place.box)) ? outer->place.box : NULL;
+    for (int p = 0; p < 2; p++) {
+      k->calls[i].policy = glay__is_keyword(policy, policies[p]) ? p + 1 : k->calls[i].policy;
+    }
+  }
+  look(k, on, 0, false);
+  qsort(k->calls, k->count, sizeof *k->calls, by_line);
+  k->calls[k->count].top = k->first;
+  return GLAY_OK;
+}
+
 /* The room the document is to have instead of `had`, in which its part is `on`, in `*next`; `had` itself: it stands. `*last`: where that part ends. */
 static GLAY_Result share(Notes * w, const GLAY_Fragment * on, GLAY_Unit had, GLAY_Unit * next, double * last) {
   GLAY_Context * c = w->c;
-  static const char * const policies[] = {"line", "block"};
   const double one = 1.0 / GLAY_UNIT_PER_PX;
   Look k;
   Filled f;
@@ -915,32 +1004,11 @@ static GLAY_Result share(Notes * w, const GLAY_Fragment * on, GLAY_Unit had, GLA
   double down = 0;
   bool fits;
   GLAY_Result r;
-  memset(&k, 0, sizeof k);
   *next = had;
-  k.w = w;
-  k.count = w->own_count;
-  k.first = HUGE_VAL;
-  if (!(k.calls = (Call *)c->a->calloc_fn(c->a->ctx, w->own_count + 1, sizeof *k.calls))) {
-    return glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory sharing the room of a page", NULL);
+  if ((r = calls_find(w, on, false, &k)) != GLAY_OK) {
+    return r;
   }
-  for (size_t i = 0; i < w->own_count; i++) {
-    const GLAY_PageName * one_ = &c->page_names[w->own[i]];
-    const GMARK_CSS_Value * policy = gmark_css_computed_root(one_->style, c->props.footnote_policy);
-    const GLAY_PageName * outer = one_;
-    while (outer->outer) {
-      outer = &c->page_names[outer->outer - 1]; /* (its call is where that of the footnote it is in is) */
-    }
-    k.calls[i].own = i;
-    k.calls[i].at = outer->place.at;
-    k.calls[i].box = outer->place.box && glay_box_first_child(outer->place.box) ? outer->place.box : NULL;
-    for (int p = 0; p < 2; p++) {
-      k.calls[i].policy = glay__is_keyword(policy, policies[p]) ? p + 1 : k.calls[i].policy;
-    }
-  }
-  look(&k, on, 0, false);
   *last = k.last;
-  qsort(k.calls, k.count, sizeof *k.calls, by_line);
-  k.calls[k.count].top = k.first;
   /* It stands if the footnotes have room below it. */
   if ((r = fill_to(w, k.calls, k.count, k.count, units(w, px(w->height) - gmath_fmax(px(had), k.last)), &f, &g)) != GLAY_OK) {
     goto done;
@@ -1068,6 +1136,13 @@ GLAY_Result glay__page_notes_settle(GLAY_Context * c, const GLAY_Environment * e
     }
     had = next;
   }
+  for (size_t i = 0; r == GLAY_OK && i < c->page_name_count; i++) {
+    const GLAY_Box * box = c->page_names[i].footnote ? called(c, i)->place.box : NULL;
+    if (c->page_names[i].footnote && c->page_names[i].place.page == number && wants_column(c, i) && !box) {
+      r = glay__block_refusal_keep(c->a, &margins->refusals, &margins->refusal_count, &margins->refusal_cap, glay_box_tree_root(c->boxes),
+          "a footnote with no call at the foot of a column", "7.Z5b", error);
+    }
+  }
   if (r == GLAY_OK && alone && (w.left_count || c->page_name_count)) {
     last = 0;
     r = own_find(&w, NULL);
@@ -1129,5 +1204,352 @@ done:
   }
   *out = res;
   *room = had;
+  return r;
+}
+
+/* ---- at the foot of a column ---- */
+
+struct GLAY_ColumnGroup {
+  GLAY_NoteGroup * group;
+  size_t * names;
+  size_t count;
+  uint64_t style; /* the version of its area's style, */
+  GLAY_Unit width; /* and the width it was made for */
+};
+
+void glay__column_notes_free(GLAY_ColumnNoteHook * h) {
+  GLAY_Context * c = h->c;
+  if (!c) {
+    return;
+  }
+  for (size_t i = 0; i < h->group_count; i++) {
+    group_unref(c, h->groups[i].group);
+    c->a->free_fn(c->a->ctx, h->groups[i].names);
+  }
+  for (size_t i = 0; i < h->area_count; i++) {
+    glay__gen_tree_drop(c, h->areas[i]);
+  }
+  c->a->free_fn(c->a->ctx, h->groups);
+  c->a->free_fn(c->a->ctx, (void *)h->areas);
+  h->groups = NULL;
+  h->areas = NULL;
+  h->group_count = h->group_cap = h->area_count = h->area_cap = 0;
+  h->area_page = 0;
+}
+
+void glay__column_notes_clear(const GLAY_Allocator * a, GLAY_ColumnNotes * n) {
+  glay_fragment_unref(n->area);
+  a->free_fn(a->ctx, n->names);
+  a->free_fn(a->ctx, n->refusals);
+  memset(n, 0, sizeof *n);
+}
+
+/* The box of the area in columns of this page: that of the page's footnote area, which is kept as long as the columns' boxes are. */
+static GLAY_Result column_area(GLAY_ColumnNoteHook * h, Notes * w) {
+  GLAY_Context * c = w->c;
+  const uint32_t number = c->paging->in->number;
+  GLAY_Result r;
+  if (h->area_count && h->area_page == number) {
+    w->area = glay_box_tree_root(h->areas[h->area_count - 1]);
+    return glay__page_notes_room(c, w->env, w->margins, w->area, w->width, w->height, &w->room, w->clamped, w->error);
+  }
+  if (h->area_count == h->area_cap) {
+    const size_t cap = h->area_cap ? 2 * h->area_cap : 4;
+    GLAY_BoxTree ** grown = (GLAY_BoxTree **)c->a->realloc_fn(c->a->ctx, (void *)h->areas, cap * sizeof *grown);
+    if (!grown) {
+      return glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory making a footnote area", NULL);
+    }
+    h->areas = grown;
+    h->area_cap = cap;
+  }
+  r = area_make(w);
+  if (w->margins->now.notes) {
+    h->areas[h->area_count++] = w->margins->now.notes;
+    w->margins->now.notes = NULL;
+    h->area_page = number;
+  }
+  return r;
+}
+
+/* The boxes for the footnotes `names`, made once for them. */
+static GLAY_Result column_group(GLAY_ColumnNoteHook * h, Notes * w, const size_t * names, size_t count, GLAY_NoteGroup ** out) {
+  GLAY_Context * c = w->c;
+  const uint64_t style = glay_box_style_version(w->area);
+  struct GLAY_ColumnGroup one = {NULL, NULL, count, style, w->room.width};
+  GLAY_Result r;
+  for (size_t i = 0; i < h->group_count; i++) {
+    const struct GLAY_ColumnGroup * g = &h->groups[i];
+    if (g->count == count && g->style == style && glay_unit_cmp(g->width, w->room.width) == 0 && memcmp(g->names, names, count * sizeof *names) == 0) {
+      *out = g->group;
+      return GLAY_OK;
+    }
+  }
+  if (h->group_count == h->group_cap) {
+    const size_t cap = h->group_cap ? 2 * h->group_cap : 8;
+    struct GLAY_ColumnGroup * grown = (struct GLAY_ColumnGroup *)c->a->realloc_fn(c->a->ctx, h->groups, cap * sizeof *grown);
+    if (!grown) {
+      return glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory making footnotes", NULL);
+    }
+    h->groups = grown;
+    h->group_cap = cap;
+  }
+  if (!(one.names = (size_t *)c->a->malloc_fn(c->a->ctx, count * sizeof *names))) {
+    return glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory making footnotes", NULL);
+  }
+  memcpy(one.names, names, count * sizeof *names);
+  if ((r = group_make(w, names, count, &one.group)) != GLAY_OK) {
+    c->a->free_fn(c->a->ctx, one.names);
+    return r;
+  }
+  h->groups[h->group_count++] = one;
+  *out = one.group;
+  return GLAY_OK;
+}
+
+/* What the area takes of a column with the footnotes of its first `lines` calls in it, each whole. */
+static GLAY_Result column_need(GLAY_ColumnNoteHook * h, Notes * w, const Call * calls, size_t lines, size_t * names, double * out) {
+  GLAY_NoteGroup * g = NULL;
+  Filled f;
+  GLAY_Unit most = glay_unit_zero();
+  size_t n = 0;
+  GLAY_Result r;
+  for (size_t i = 0; i < w->own_count; i++) {
+    bool is = false;
+    for (size_t k = 0; k < lines && !is; k++) {
+      is = calls[k].own == i;
+    }
+    if (is) {
+      names[n++] = w->own[i];
+    }
+  }
+  (void)glay_unit_from_px(1e6, &most, w->clamped);
+  if ((r = column_group(h, w, names, n, &g)) != GLAY_OK || (r = fill(w, g, most, true, &f)) != GLAY_OK) {
+    return r;
+  }
+  *out = px(f.outer);
+  filled_free(w, &f);
+  return GLAY_OK;
+}
+
+/* The room a column of `height` is to have instead of `had`, in which its part is `on`, in `*next`; `had` itself: it stands. A footnote is not divided
+   between columns, so a line stays in a column only with all of its own under it, and within the area's `max-height`; but the first line there stays,
+   whatever is under it. */
+static GLAY_Result column_share(GLAY_ColumnNoteHook * h, Notes * w, const GLAY_Fragment * on, GLAY_Unit had, GLAY_Unit * next) {
+  GLAY_Context * c = w->c;
+  const double one = 1.0 / GLAY_UNIT_PER_PX, height = px(w->height);
+  size_t * names = (size_t *)c->a->calloc_fn(c->a->ctx, w->own_count + 1, sizeof *names);
+  size_t stay = 0;
+  double room, under = 0, need = 0;
+  Look k;
+  GLAY_Result r = names ? calls_find(w, on, true, &k) : glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory sharing the room of a column", NULL);
+  *next = had;
+  if (r != GLAY_OK) {
+    c->a->free_fn(c->a->ctx, names);
+    return r;
+  }
+  /* The lines from the top that have room. */
+  while (r == GLAY_OK && stay < k.count) {
+    size_t end = stay + 1;
+    while (end < k.count && k.calls[end].bottom == k.calls[stay].bottom) {
+      end++;
+    }
+    if ((r = column_need(h, w, k.calls, end, names, &need)) != GLAY_OK ||
+        k.calls[stay].bottom + need > height + one / 2 || (w->room.has_most && need > px(w->room.most) + px(w->room.outside))) {
+      break;
+    }
+    stay = end;
+    under = need;
+  }
+  if (r == GLAY_OK && !(stay == k.count && k.last + under <= height + one / 2)) {
+    if (stay) {
+      room = height - under;
+      room = stay < k.count ? gmath_fmin(room, k.calls[stay].bottom - one) : room;
+    }
+    else if (k.calls[0].top > k.first) {
+      room = k.calls[0].bottom - one;
+    }
+    else {
+      room = k.calls[0].bottom; /* (`need` is that of the first line, which is also the column's) */
+      size_t end = 1;
+      while (end < k.count && k.calls[end].bottom == room) {
+        end++;
+      }
+      room = end < k.count ? gmath_fmin(gmath_fmax(room, height - need), k.calls[end].bottom - one) : gmath_fmax(room, height - need);
+    }
+    if (room < px(had)) {
+      *next = units(w, room);
+    }
+  }
+  c->a->free_fn(c->a->ctx, k.calls);
+  c->a->free_fn(c->a->ctx, names);
+  return r;
+}
+
+/* Of the footnotes of the columns of `flow` that no page before has shown and `taken` has not, those whose calls are in `column`. */
+static GLAY_Result column_names(Notes * w, const GLAY_Box * flow, const GLAY_Fragment * column, const size_t * taken, size_t taken_count, size_t ** out,
+    size_t * count) {
+  GLAY_Context * c = w->c;
+  const uint32_t number = c->paging->in->number;
+  size_t * names = NULL;
+  Look k;
+  GLAY_Result r = GLAY_OK;
+  size_t n = 0, cap = 0;
+  *out = NULL;
+  *count = 0;
+  memset(&k, 0, sizeof k);
+  k.w = w;
+  k.first = HUGE_VAL;
+  for (size_t i = 0; i < c->page_name_count; i++) {
+    const GLAY_PageName * one = &c->page_names[i];
+    bool is = !one->footnote || (one->place.page && one->place.page < number) || column_of(c, i) != flow;
+    for (size_t t = 0; !is && t < taken_count; t++) {
+      is = taken[t] == i;
+    }
+    if (is) {
+      continue;
+    }
+    if (n == cap) {
+      const size_t more = cap ? 2 * cap : 8;
+      Call * calls = (Call *)c->a->realloc_fn(c->a->ctx, k.calls, more * sizeof *calls);
+      size_t * grown = calls ? (size_t *)c->a->realloc_fn(c->a->ctx, names, more * sizeof *grown) : NULL;
+      k.calls = calls ? calls : k.calls;
+      if (!grown) {
+        r = glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory finding the footnotes of a column", NULL);
+        break;
+      }
+      names = grown;
+      cap = more;
+    }
+    memset(&k.calls[n], 0, sizeof *k.calls);
+    k.calls[n].own = n;
+    k.calls[n].box = called(c, i)->place.box;
+    names[n++] = i;
+  }
+  if (r == GLAY_OK && n) {
+    size_t kept = 0;
+    k.count = n;
+    k.by_box = true;
+    qsort(k.calls, n, sizeof *k.calls, by_call_box);
+    look(&k, column, 0, false);
+    for (size_t i = 0; i < n; i++) {
+      if (!k.calls[i].seen) {
+        names[k.calls[i].own] = SIZE_MAX;
+      }
+    }
+    for (size_t i = 0; i < n; i++) {
+      if (names[i] != SIZE_MAX) {
+        names[kept++] = names[i];
+      }
+    }
+    n = kept;
+  }
+  c->a->free_fn(c->a->ctx, k.calls);
+  if (r != GLAY_OK || !n) {
+    c->a->free_fn(c->a->ctx, names);
+    return r;
+  }
+  *out = names;
+  *count = n;
+  return r;
+}
+
+GLAY_Result glay__column_notes(GLAY_ColumnNoteHook * h, const GLAY_Box * flow, const GLAY_Fragment * column, GLAY_Unit width, GLAY_Unit height, bool limited,
+    GLAY_Unit had, const size_t * taken, size_t taken_count, GLAY_ColumnNotes * out, GLAY_Unit * next, bool * clamped, GLAY_Error * error) {
+  GLAY_Context * c = h->c;
+  GLAY_PageMargins margins;
+  GLAY_PageCounters after = {0};
+  Filled f;
+  Notes w;
+  GLAY_Result r;
+  *next = had;
+  memset(out, 0, sizeof *out);
+  if (!c || !h->env || !c->page_name_count) {
+    return GLAY_OK;
+  }
+  memset(&margins, 0, sizeof margins);
+  memset(&w, 0, sizeof w);
+  memset(&f, 0, sizeof f);
+  w.c = c;
+  w.env = h->env;
+  w.page = h->page;
+  w.margins = &margins;
+  w.width = width;
+  w.height = limited ? height : h->page_height; /* (what percentages there are of) */
+  w.clamped = clamped;
+  w.error = error;
+  if ((r = column_names(&w, flow, column, taken, taken_count, &out->names, &out->count)) != GLAY_OK || !out->count) {
+    return r;
+  }
+  h->used = true;
+  w.own = out->names;
+  w.own_count = out->count;
+  {
+    const uint32_t number = c->paging->in->number;
+    const GLAY_PageRecord * before = number > 1 && number - 2 < c->page_box_count ? &c->page_records[number - 2] : NULL;
+    r = glay__page_counters_step(c, glay__page_counters_point(c, column), before ? &before->after : NULL, w.page, &after, &w.shown, error);
+    glay__page_counters_free(c->a, &after);
+  }
+  r = r != GLAY_OK ? r : column_area(h, &w);
+  r = r != GLAY_OK ? r : column_group(h, &w, out->names, out->count, &w.group);
+  if (r != GLAY_OK) {
+    goto done;
+  }
+  double last = content_end(column, 0);
+  if (limited) {
+    GLAY_Unit to = had;
+    if ((r = column_share(h, &w, column, had, &to)) != GLAY_OK) {
+      goto done;
+    }
+    to = glay_unit_max_of(to, glay__least_progress(h->env));
+    if (glay_unit_cmp(to, had) < 0) {
+      *next = to;
+      goto done;
+    }
+    last = content_end(column, 0);
+  }
+  /* Whole, whatever `max-height` says: there is nowhere for the rest to go. */
+  GLAY_Unit most = glay_unit_zero();
+  (void)glay_unit_from_px(1e6, &most, clamped);
+  if ((r = fill(&w, w.group, most, true, &f)) != GLAY_OK) {
+    goto done;
+  }
+  out->extent = f.outer;
+  out->top = w.room.top;
+  if (glay_unit_cmp(f.outer, glay_unit_zero()) > 0 && f.count && f.parts[0].laid) {
+    GLAY_LayoutResult * noted = f.parts[0].laid;
+    GLAY_Unit noted_at = f.parts[0].at, used[4];
+    GLAY_LogicalRect area;
+    memset(&area, 0, sizeof area);
+    area.size.inline_size = width;
+    area.size.block_size = limited ? height : glay_unit_add(units(&w, last), f.outer, clamped);
+    margins.now.notes = h->areas[h->area_count - 1];
+    margins.noted = &noted;
+    margins.noted_at = &noted_at;
+    margins.noted_count = 1;
+    margins.notes_height = f.used;
+    margins.notes_width = w.room.width;
+    margins.notes_content_wide = w.room.content_wide;
+    margins.notes_at_top = w.room.top;
+    r = glay__page_notes_box(c, w.env, &margins, &area, &out->area, &out->at, used, clamped, error);
+    margins.now.notes = NULL;
+    margins.noted = NULL;
+    margins.noted_at = NULL;
+    margins.noted_count = 0;
+    if (r == GLAY_OK && limited && glay_unit_to_px(height) + 1.0 / 32 < last + glay_unit_to_px(f.outer)) {
+      out->needs = glay_unit_add(units(&w, last), f.outer, clamped);
+      r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL,
+          "a footnote taller than its column has room for", "7.Z5b", error);
+    }
+  }
+  for (size_t i = 0; r == GLAY_OK && i < w.group->refusal_count; i++) {
+    r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL, w.group->refusals[i].feature, w.group->refusals[i].step, error);
+  }
+  for (size_t i = 0; r == GLAY_OK && i < margins.refusal_count; i++) {
+    r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL, margins.refusals[i].feature, margins.refusals[i].step, error);
+  }
+done:
+  filled_free(&w, &f);
+  c->a->free_fn(c->a->ctx, margins.refusals);
+  glay__page_counters_free(c->a, &w.shown);
   return r;
 }

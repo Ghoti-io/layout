@@ -2790,6 +2790,103 @@ TEST(Page, FootnotesMayShareALine) {
   }
 }
 
+// `float-reference: column` puts a footnote at the foot of the column its call is in: the column is that much shorter, and a line goes to the next one with its
+// footnote where that has no room. No browser has footnotes; each place is worked out by hand. `b` marks a line.
+TEST(Page, FootnotesAtTheFootOfAColumn) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const sheet = "section{columns:2;column-gap:0;column-fill:auto;height:60px}i{float-reference:column}b{display:inline-block;width:5px;height:5px;vertical-align:top}";
+  for (const Case & k : std::vector<Case>{
+           {"", "<section>X<i id=f>n</i></section>", "f 1:0,50+50x10"},
+           // Each column's own.
+           {"", "<section>X<i id=f>n</i><br>2<br>3<br>4<br>5<br><b id=a></b><br>X<i id=g>o</i></section>", "a 1:50,0+5x5 | f 1:0,50+50x10 | g 1:50,50+50x10"},
+           // The sixth line has no room with its footnote under it.
+           {"", "<section>1<br>2<br>3<br>4<br>5<br>X<i id=f>n</i><b id=a></b></section>", "a 1:68.20312,0+5x5 | f 1:50,50+50x10"},
+           // Nor has the fifth, with a footnote of two lines; the area's border takes room too.
+           {"", "<section>1<br>2<br>3<br>4<br>X<i id=f>aaaa</i><b id=a></b></section>", "a 1:68.20312,0+5x5 | f 1:50,40+50x20"},
+           {"@page{@footnote{border-top:2px solid}}", "<section>1<br>2<br>3<br>4<br>5<b id=a></b>X<i id=f>n</i></section>", "a 1:60,0+5x5 | f 1:50,50+50x10"},
+           // Balanced columns are as high as the text and the footnotes need.
+           {"section{column-fill:balance;height:auto}", "<section>X<i id=f>n</i><br>2<br>3<br><b id=a></b></section><p><b id=c></b></p>", "a 1:50,10+5x5 | c 1:0,30+5x5 | f 1:0,20+50x10"},
+           // The area at the top of the column, and the text under it.
+           {"@page{@footnote{float:top}}", "<section><b id=a></b>X<i id=f>n</i></section>", "a 1:0,10+5x5 | f 1:0,0+50x10"},
+           // In no column it is at the foot of the page, and beside one that is in a column.
+           {"", "<p>X<i id=f>n</i></p><section>X<i id=g>o</i></section>", "f 1:0,90+100x10 | g 1:0,60+50x10"},
+           // In what spans the columns it is the page's.
+           {"h2{column-span:all;margin:0;font:inherit}", "<section><h2>X<i id=f>n</i></h2>X<i id=g>o</i></section>", "f 1:0,90+100x10 | g 1:0,50+50x10"},
+           // One that is in another is in the same column.
+           {"", "<section>X<i id=f>n<i id=g>o</i></i></section>", "f 1:0,40+50x10 | g 1:0,50+50x10"},
+           // Columns that go on over the pages have theirs on each.
+           {"section{height:140px}", "<section>X<i id=f>n</i><br><div style='height:90px'></div><div style='height:100px'></div>X<i id=g>o</i></section>",
+               "f 1:0,90+50x10 | g 2:0,30+50x10"},
+       }) {
+    Page p(k.body, std::string(kNotes) + sheet + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+  }
+}
+
+// Footnotes of many lengths in columns of many heights: the columns settle, and every footnote is shown once.
+TEST(Page, EveryFootnoteOfTheColumnsIsShownOnce) {
+  uint32_t seed = 7;
+  const auto draw = [&seed](uint32_t below) {
+    seed = seed * 1664525u + 1013904223u;
+    return (seed >> 16) % below;
+  };
+  for (int round = 0; round < 40; round++) {
+    const uint32_t n = 1 + draw(10), height = 120 + 10 * draw(8);
+    std::string body = "<section><p>x";
+    for (uint32_t i = 0; i < n; i++) {
+      for (uint32_t k = 1 + draw(3); k; k--) { /* (two footnotes on one line may have no room in any column) */
+        body += "<br>x";
+      }
+      body += "<i>";
+      for (uint32_t k = 0, words = 1 + draw(4); k < words; k++) {
+        body += k ? " nnn" : "nnn";
+      }
+      body += draw(4) ? "</i>" : "</i></p><p>y";
+    }
+    body += "</p></section>";
+    const std::string sheet = std::string("section{columns:2;column-gap:0;") + (draw(2) ? "column-fill:auto;height:" + std::to_string(height) + "px" : "") +
+        "}i{float-reference:column}@page{size:100px 200px}p{orphans:" + std::to_string(1 + draw(2)) + "}";
+
+    Page p(body, std::string(kNotes) + sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.error, "") << round << sheet << body;
+    size_t shown = 0;
+    for (const GLAY_Page & page : all.pages) {
+      std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(page.result)};
+      while (!todo.empty()) {
+        const GLAY_Fragment * f = todo.back();
+        todo.pop_back();
+        const GLAY_Box * box = glay_fragment_box(f);
+        shown += box && glay_box_pseudo(box) == GLAY_PSEUDO_PAGE_FOOTNOTES ? glay_fragment_child_count(glay_fragment_child(f, 0)) : 0;
+        for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+          todo.push_back(glay_fragment_child(f, i));
+        }
+      }
+    }
+    EXPECT_EQ(shown, n) << round << " " << sheet << body;
+  }
+}
+
+// What a column has no room for, and what has no call, is said.
+TEST(Page, AColumnsFootnoteThatCannotBeShownSoSaysIt) {
+  for (const auto & [body, rule, feature] : std::vector<std::tuple<const char *, const char *, const char *>>{
+           {"<section>X<i>aaaa bbbb cccc</i></section>", "section{height:20px}", "a footnote taller than its column has room for"},
+           {"<section>X<i>n</i></section>", "i::footnote-call{content:none}", "a footnote with no call at the foot of a column"},
+       }) {
+    Page p(body, std::string(kNotes) + "section{columns:2;column-gap:0;column-fill:auto;height:60px}i{float-reference:column}" + rule, false, true);
+    Context cx(p);
+    EXPECT_EQ(print(cx.c).error, std::string(feature) + ": The document uses a feature that is not supported yet") << body;
+  }
+}
+
 // How the page is shared: a footnote "must never be placed on a page before the footnote reference", and `footnote-policy` says what gives where it has no room on that page.
 TEST(Page, FootnotesAndTheTextShareThePage) {
   struct Case {
@@ -3040,7 +3137,7 @@ TEST(Page, FootnotesOfManyLines) {
 }
 
 TEST(Page, FootnotesThatAreRefused) {
-  for (const char * sheet : {"html{writing-mode:vertical-rl}", "i{float-reference:column}", "@page{@footnote{float:left}}", "@page{@footnote{position:absolute}}", "@page{@footnote{writing-mode:vertical-rl}}"}) {
+  for (const char * sheet : {"html{writing-mode:vertical-rl}", "@page{@footnote{float:left}}", "@page{@footnote{position:absolute}}", "@page{@footnote{writing-mode:vertical-rl}}"}) {
     Page p("<p>X<i>a</i></p>", std::string(kNotes) + sheet, false, true);
     Context cx(p);
     Printed all = print(cx.c);
