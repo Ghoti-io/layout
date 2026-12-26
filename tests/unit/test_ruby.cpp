@@ -1147,6 +1147,22 @@ TEST(Ruby, AnInconsistentPlanIsAnInternalError) {
   }
 }
 
+// Under the default style sheet of CSS Ruby 1, a base is `white-space: nowrap`, so a segment break that is all an `rb` holds
+// is collapsed, while the one between two bases is kept as the text around them is (css-ruby/ruby-line-break-suppression-004).
+TEST(Ruby, ASegmentBreakThatABaseHoldsIsCollapsedByItsNowrap) {
+  const struct {
+    const char * body;
+    int y;
+  } cases[] = {{"<span><rb>a</rb>\n<rb id=b>b</rb></span>", 1280}, {"<span><rb>a</rb><rb>\n</rb><rb id=b>b</rb></span>", 0}};
+  for (const auto & k : cases) {
+    Page p(k.body, std::string(kBase) + "span{white-space:pre} rb{display:ruby-base;white-space:nowrap}");
+    Context cx(p, false);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#b")).y, k.y) << k.body;
+  }
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
