@@ -383,9 +383,9 @@ TEST(ContainerSize, TheLayoutsAgainAreBoundedByMaxRestarts) {
 }
 
 TEST(ContainerSize, ARefusalOfAStyleTheLayoutDoesNotEndWithIsNotMade) {
-  // Before #c is laid out the query is unknown, so #a floats to the block start (refused); after, it is a block box.
+  // Before #c is laid out the query is unknown, so #a paginates its contents (refused); after, it does not.
   Page p("<div id=c><div id=a></div></div>",
-      "#c{container-type:inline-size;width:300px} #a{float:block-start;height:4px} @container (width > 100px) { #a { float: none } }");
+      "#c{container-type:inline-size;width:300px} #a{continue:paginate;height:4px} @container (width > 100px) { #a { continue: normal } }");
   {
     Context strict(p);
     auto boxes = layout(strict, viewport());
@@ -398,12 +398,12 @@ TEST(ContainerSize, ARefusalOfAStyleTheLayoutDoesNotEndWithIsNotMade) {
 
 TEST(ContainerSize, ARefusalOfTheStyleTheLayoutEndsWithFailsTheStrictForm) {
   Page p("<div id=c><div id=a></div></div>",
-      "#c{container-type:inline-size;width:300px} @container (width > 100px) { #a { float: block-start } }");
+      "#c{container-type:inline-size;width:300px} @container (width > 100px) { #a { continue: paginate } }");
   Context strict(p);
   GLAY_Error e{};
   layout(strict, viewport(), GLAY_ERR_UNSUPPORTED, &e);
   ASSERT_NE(e.field, nullptr);
-  EXPECT_STREQ(e.field, "float: a page float");
+  EXPECT_STREQ(e.field, "continue: paginate");
   Context reporting(p, false);
   layout(reporting, viewport());
   EXPECT_EQ(reporting.refused.features.size(), 1u) << all(reporting.refused);

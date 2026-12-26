@@ -274,7 +274,7 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
         return r;
       }
       gmark_css_computed_free(pm.style);
-      had = pm.makes_box || pm.contents || pm.running || c->refusal_count != kept;
+      had = pm.makes_box || pm.contents || pm.running || pm.floated || c->refusal_count != kept;
     }
     /* Its ::scroll-marker, and a scroll container's ::scroll-marker-group and ::scroll-button()s, which are boxes of
        other boxes (CSS Overflow 5). */

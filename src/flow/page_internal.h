@@ -62,6 +62,13 @@ typedef struct GLAY_PageCounters {
 typedef struct GLAY_NoteGroup GLAY_NoteGroup;
 typedef struct GLAY_NoteRest GLAY_NoteRest;
 
+/** A page float that a page leaves to a later one (page_float.c). */
+typedef struct GLAY_FloatLeft {
+  size_t name;   /**< In the context's `page_names`. */
+  uint32_t from; /**< The first page it can be on: */
+  bool deferred; /**< by `float-defer`, which a document that ends sooner does not wait for. */
+} GLAY_FloatLeft;
+
 /** What a layout context keeps of a page beside its box. */
 typedef struct GLAY_PageRecord {
   GLAY_PageCounters after;                       /**< The counters of page contexts as the page leaves them to the next. */
@@ -76,6 +83,10 @@ typedef struct GLAY_PageRecord {
   bool ended;                                    /**< The document is at its end there, and only what is left of footnotes or was moved is on the pages after. */
   bool resets_notes;                             /**< Its page context sets the `footnote` counter, to this: */
   int64_t notes_from;
+  GLAY_BoxTree ** floats;                        /**< A tree for each page float on it, */
+  size_t float_count;
+  GLAY_FloatLeft * floats_left;                  /**< and those it leaves to later pages, in document order. */
+  size_t floats_left_count;
 } GLAY_PageRecord;
 
 /** The sizes of a footnote area: its content box's width, and what its margins, borders and padding take of the height; and its `height`, `min-height` and `max-height`. */
@@ -97,6 +108,10 @@ typedef struct GLAY_PageMargins {
   GLAY_Unit * noted_at;
   size_t noted_count;
   GLAY_Unit notes_height;        /**< That box's height. */
+  GLAY_Unit notes_top;           /**< Where the area's margin box begins, from the top of the page area (glay__page_notes_place()). */
+  struct GLAY_FloatLaid * floats; /**< The page floats of the page, as laid out; */
+  size_t float_count;
+  GLAY_Unit floats_top, floats_foot; /**< what those at its top and at its foot take of the page area. */
 } GLAY_PageMargins;
 
 /** One axis of a page box: the page, its two margins, its padding and border together, and what is left for the page area. */
@@ -213,12 +228,28 @@ struct GLAY_PageName {
   GLAY_PagePlace place;              /**< A footnote's is its call's. */
   bool footnote;
   size_t outer;                      /**< It is in the footnote that is one less than this in the list; 0: in none. */
+  bool floated;                      /**< A page float: `name` is NULL, `place` its anchor's, */
+  uint32_t taken;                    /**< and the page that took it, to show it or to leave it for a later one; 0: none has. */
 };
 /** Where the `i`th target of the cross-references is, NULL while that is not known; how many there are. */
 size_t glay__page_refs_places(GLAY_Context * c, size_t i, GLAY_PagePlace ** out);
 /** The text of element `n`, of the style `style`, as `string-set` has it: `what` is "text", "first-letter", "before", "after" or "marker".
     `*out` is the caller's to free, with the context's allocator. */
 GLAY_Result glay__page_text(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Computed_Style * style, const char * what, char ** out, size_t * length, GLAY_Error * error);
+/** A page float as a page shows it. */
+typedef struct GLAY_FloatLaid {
+  size_t name;
+  GLAY_LayoutResult * laid;
+  GLAY_Unit at, extent; /**< Its offset in its band, and what of the page area it takes. */
+  bool foot;
+} GLAY_FloatLaid;
+/** As glay__page_notes_settle(), with the page's floats taken first: `*room` is what is left for the document between them. */
+GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * env, const GMARK_CSS_Computed_Style * style, GLAY_Unit width, GLAY_Unit height,
+    bool spread, bool document, GLAY_PageMargins * margins, GLAY_LayoutResult ** out, GLAY_Unit * room, bool * clamped, GLAY_Error * error);
+/** Put the page's floats in `page`, whose page area is `area`. */
+GLAY_Result glay__page_floats_place(GLAY_PageMargins * margins, const GLAY_LogicalRect * area, GLAY_FragmentBuilder * page, bool * clamped, GLAY_Error * error);
+void glay__page_floats_free(GLAY_Context * c, GLAY_PageMargins * margins);
+void glay__page_floats_record_free(GLAY_Context * c, GLAY_PageRecord * record);
 /** Find which of the named strings the running elements and the targets of cross-references are on the page `c` is laying out; `on` is its page area, NULL for a blank page. */
 GLAY_Result glay__page_names_find(GLAY_Context * c, const GLAY_Fragment * on, GLAY_Error * error);
 struct GLAY_RunningIn;

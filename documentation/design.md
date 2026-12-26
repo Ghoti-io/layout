@@ -8594,6 +8594,21 @@ sets it has the first footnote called on it, or on a later page, begin from ther
 A page with footnotes is always laid out again. An area that is itself floated or positioned elsewhere, or of vertical text, footnotes in a document of vertical text, and
 footnotes at the foot of a column are refused.
 
+**Page floats** (`page_float.c`; CSS Page Floats 3). No browser has them. Where the float reference of a box is a line, as it is by default, and wherever there is
+no page, `block-start` and `top` float it as `inline-start` does, `block-end` and `bottom` as `inline-end`, and the snap values do nothing. With `float-reference: page`
+in a layout in pages, an element of `float: block-start`, `block-end`, `top` or `bottom` makes no box where it is. Its anchor is placed as a running element is, and its box
+floats in a block container of its own as wide as the page area, so that an automatic width shrinks to fit and `block-start` is at the line's start and `block-end` at its
+end. It takes its whole height and its `float-offset` from the page area, at the top or above the footnote area, and the document is laid out in what is between.
+
+The floats of a page are taken one at a time, in document order, what the page before left first: the page is laid out, the first one with its anchor on it gets room,
+and the page is laid out again. One that has room stays, though that sends its anchor to the next page. One with no room beside what the page has goes to the next page,
+and a smaller one after it may not have to; `clear` closes the page to later ones of a direction; `float-defer` leaves one so many pages on, or to the last there is. A float
+as high as the page or higher has a page without any of the document, and is not divided.
+
+The floats of one direction are one under the other in document order. Content does not go beside a float at the top or foot, however narrow it is. Refused: a page float
+at an inline side or one that snaps, `float-defer` counted from the last page, a page float on a pseudo-element, in a page float or a footnote, or in vertical text, a
+footnote in a page float, and a page float whose float reference is a column (in columns) or a region.
+
 **Painting.** The list of a page's result (§12, "Paint order") has the document's items for the fragments on that
 page, and up to three of the page box: its background, first of all and over the whole page and its bleed area; its borders, over the canvas,
 which covers the border box; and last its marks, where the sheet has room for them. "The document canvas background is drawn as the page

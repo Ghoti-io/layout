@@ -11,7 +11,7 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 | paint (layout-paint's) | 155 |
 | none | 129 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 331 |
+| implemented | 334 |
 | unscheduled (`?`, needs a ruling) | 0 |
 | drawn by layout-paint (a painting step, or `?`) | 253 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
@@ -382,9 +382,9 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `flex-shrink` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `flex-wrap` | css-flexbox | layout | 6 | - | implemented (not-a-length, not-a-length) |  |  |
 | `float` | css-page-floats | layout | 7.F2,7.F3,7.Z4 | - | implemented (not-a-length, not-a-length) | yes | block-level floats (7.F2) and floats in text (7.F3); the values of css-page-floats are refused by value until page floats (7.Z4) |
-| `float-defer` | css-page-floats | layout | 7.Z4 | - | refused |  |  |
-| `float-offset` | css-page-floats | layout | 7.Z4 | - | refused | yes |  |
-| `float-reference` | css-page-floats | layout | 7.Z4 | - | refused |  |  |
+| `float-defer` | css-page-floats | layout | 7.Z4 | - | implemented (not-a-length, not-a-length) |  |  |
+| `float-offset` | css-page-floats | layout | 7.Z4 | - | implemented (saturate, zero) | yes |  |
+| `float-reference` | css-page-floats | layout | 7.Z4 | - | implemented (not-a-length, not-a-length) |  |  |
 | `flood-color` | filter-effects | none | - | - |  | yes | filter primitives of SVG; vector's |
 | `flood-opacity` | filter-effects | none | - | - |  | yes | filter primitives of SVG; vector's |
 | `flow-from` | css-regions | layout | 7.Z2 | - | implemented (not-a-length, not-a-length) |  | regions are fragmentation contexts of the same contract (design.md §5) |

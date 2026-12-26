@@ -3,6 +3,7 @@
 # A property is listed when layout reads it. A value, or a use of it, that a later step builds is refused by name
 # where it is met (box generation refuses `display: flex` for step 6, `width: calc-size()` for step 3.9), so a
 # property shared by several steps is listed with the first that reads it (design.md §9).
+# `scroll-target-group` makes no box and moves none: it says which links a host's marker activation groups.
 -webkit-box-align	not-a-length	not-a-length
 -webkit-box-direction	not-a-length	not-a-length
 -webkit-box-flex	not-a-length	not-a-length
@@ -81,6 +82,9 @@ dominant-baseline	not-a-length	not-a-length
 filter	not-a-length	not-a-length
 fit-tolerance	saturate	nearest
 float	not-a-length	not-a-length
+float-defer	not-a-length	not-a-length
+float-offset	saturate	zero
+float-reference	not-a-length	not-a-length
 flow-from	not-a-length	not-a-length
 flow-into	not-a-length	not-a-length
 font-family	not-a-length	not-a-length
@@ -282,7 +286,6 @@ position-area	not-a-length	not-a-length
 position-try-fallbacks	not-a-length	not-a-length
 position-try-order	not-a-length	not-a-length
 position-visibility	not-a-length	not-a-length
-# `scroll-target-group` makes no box and moves none: it says which links a host's marker activation groups.
 scroll-marker-group	not-a-length	not-a-length
 scroll-target-group	not-a-length	not-a-length
 scroll-timeline-axis	not-a-length	not-a-length

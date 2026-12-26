@@ -30,7 +30,7 @@ namespace {
 // and those of the ledger become fewer.
 std::vector<GLAY_PropertyEntry> own_table() {
   std::vector<GLAY_PropertyEntry> out;
-  for (const char * name : {"break-inside", "float-offset", "orphans"}) {
+  for (const char * name : {"break-inside", "float-defer", "float-offset", "float-reference", "orphans"}) {
     GLAY_PropertyEntry e{};
     e.name = name;
     e.role = GLAY_PROPERTY_LAYOUT;
@@ -159,7 +159,7 @@ TEST(Refusal, ANonInitialLayoutValueIsRefusedByName) {
   EXPECT_TRUE(has(r, "orphans"));
   EXPECT_TRUE(has(r, "break-inside"));
   EXPECT_FALSE(has(r, "break-before"));
-  EXPECT_TRUE(has(refused("float-offset: 10px"), "float-offset"));
+  EXPECT_TRUE(has(refused("float-offset: 10px", styles().own()), "float-offset"));
   // An implemented property is not asked: block layout (step 3.1) reads width and display, and the layout context
   // refuses by name the display values it does not build.
   EXPECT_TRUE(refused("width: 10px").empty());
@@ -190,7 +190,7 @@ TEST(Refusal, PaintAndNoneAndShorthandEntriesAreNeverRefused) {
 }
 
 TEST(Refusal, RefusalsComeInTheLedgersOrder) {
-  std::vector<std::string> r = refused("float-reference: column; float-offset: 10px; float-defer: last");
+  std::vector<std::string> r = refused("float-reference: column; float-offset: 10px; float-defer: last", styles().own());
   ASSERT_GE(r.size(), 3u);
   for (size_t i = 1; i < r.size(); i++) {
     EXPECT_LT(r[i - 1], r[i]);
@@ -208,12 +208,12 @@ TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
   GMARK_CSS_Computed_Style * s = styles().style("float-reference: column; float-offset: 10px; float-defer: last");
   int calls = 0;
   size_t count = 99;
-  EXPECT_EQ(glay_refusal_check_style(styles().check(), s, stop_first, &calls, &count, nullptr), GLAY_OK);
+  EXPECT_EQ(glay_refusal_check_style(styles().own(), s, stop_first, &calls, &count, nullptr), GLAY_OK);
   EXPECT_EQ(calls, 1);
   EXPECT_EQ(count, 1u);
   // NULL counts them all.
-  EXPECT_EQ(glay_refusal_check_style(styles().check(), s, nullptr, nullptr, &count, nullptr), GLAY_OK);
-  EXPECT_EQ(count, refused("float-reference: column; float-offset: 10px; float-defer: last").size());
+  EXPECT_EQ(glay_refusal_check_style(styles().own(), s, nullptr, nullptr, &count, nullptr), GLAY_OK);
+  EXPECT_EQ(count, refused("float-reference: column; float-offset: 10px; float-defer: last", styles().own()).size());
   gmark_css_computed_free(s);
 }
 
@@ -221,7 +221,7 @@ TEST(Refusal, ACallbackThatReturnsFalseStopsTheCheck) {
 TEST(Refusal, StrictFailsNamingTheFirstRefusedProperty) {
   GMARK_CSS_Computed_Style * s = styles().style("string-set: a 'b'; float-offset: 10px");
   GLAY_Error e{};
-  EXPECT_EQ(glay_refusal_check_strict(styles().check(), s, &e), GLAY_ERR_UNSUPPORTED);
+  EXPECT_EQ(glay_refusal_check_strict(styles().own(), s, &e), GLAY_ERR_UNSUPPORTED);
   ASSERT_NE(e.field, nullptr);
   EXPECT_EQ(e.result, GLAY_ERR_UNSUPPORTED);
   EXPECT_STREQ(e.field, "float-offset");

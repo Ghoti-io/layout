@@ -53,6 +53,7 @@ void glay__page_record_free(GLAY_Context * c, GLAY_PageRecord * record) {
   }
   glay__page_counters_free(c->a, &record->after);
   glay__page_notes_free(c, record);
+  glay__page_floats_record_free(c, record);
   memset(record, 0, sizeof *record);
 }
 
@@ -62,6 +63,7 @@ void glay__page_margins_free(GLAY_Context * c, GLAY_PageMargins * margins) {
   }
   c->a->free_fn(c->a->ctx, margins->noted);
   c->a->free_fn(c->a->ctx, margins->noted_at);
+  glay__page_floats_free(c, margins);
   glay__page_record_free(c, &margins->now);
   c->a->free_fn(c->a->ctx, margins->refusals);
   memset(margins, 0, sizeof *margins);
@@ -881,6 +883,7 @@ GLAY_Result glay__page_notes_place(GLAY_Context * c, const GLAY_Environment * en
   }
   at.inline_offset = add(&w, b.origin[0], h->from);
   at.block_offset = sub(&w, sub(&w, add(&w, b.origin[1], area->size.block_size), v->to), size.block_size);
+  margins->notes_top = sub(&w, sub(&w, sub(&w, at.block_offset, v->from), area->offset.block_offset), glay_unit_zero());
   if ((r = glay_fragment_builder_add_child(page, f, at, error)) == GLAY_OK) {
     glay__fragment_builder_set_child_margins(page, glay__fragment_builder_child_count(page) - 1, used);
   }

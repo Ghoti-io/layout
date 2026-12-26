@@ -695,7 +695,7 @@ TEST(Flex, UnbuiltFeaturesAreRefused) {
     const char * sheet;
     const char * feature;
   } cases[] = {
-      {".f{float:block-start}", "page float"},
+      {".f{continue:paginate}", "paginate"},
   };
   for (const Case & k : cases) {
     Page p("<div class=f><div>X</div></div>", kBase + k.sheet);

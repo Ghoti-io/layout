@@ -2264,7 +2264,10 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
          layer box is positioned. */
       const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->inl.p.float_);
       const bool divided_root = is_root && c->fragment_node == n && pseudo == GLAY_PSEUDO_NONE;
-      if (glay__is_keyword(v, "none") || (is_root && !divided_root && floats_beside(v))) {
+      const GMARK_CSS_Value * reference = gmark_css_computed_root(style, c->props.float_reference);
+      /* (In a margin box what is floated is in no page's flow: its float reference is a line box.) */
+      const bool on_page = c->paging && glay__is_keyword(reference, "page") && !(c->running_node && c->running_note == GLAY_NOTE_NONE);
+      if (glay__is_keyword(v, "none") || (is_root && !divided_root && (floats_beside(v) || on_page))) {
         /* The viewport floats the root element (viewport.c). It is no out-of-flow box of a block container, but for one with fragment
            boxes, which are in one. */
       }
@@ -2274,21 +2277,43 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
            content of a page is not the document's: it stays where it is. */
         const bool element = pseudo == GLAY_PSEUDO_NONE && !is_root;
         c->running = c->running || element;
-        if (element && c->paging && n == c->running_node && c->running_note != GLAY_NOTE_NONE) {
+        if (element && c->paging && n == c->running_node && c->running_note != GLAY_NOTE_NONE && c->running_note != GLAY_NOTE_FLOAT) {
           note = c->running_note;
         }
         else if (element && c->paging && (!c->running_node || c->running_note != GLAY_NOTE_NONE)) {
-          if (glay__page_note_able(c, style)) {
+          if (c->running_note == GLAY_NOTE_FLOAT) {
+            r = glay__gen_refuse(c, n, pseudo, "a footnote in a page float", "7.Z4b", error);
+          }
+          else if (glay__page_note_able(c, style)) {
             gmark_css_computed_free(style);
             memset(out, 0, sizeof *out);
             out->footnote = true;
             return GLAY_OK;
           }
-          r = glay__gen_refuse(c, n, pseudo, "float: footnote in a document of vertical text, or with float-reference: column", "7.Z5b", error);
+          else {
+            r = glay__gen_refuse(c, n, pseudo, "float: footnote in a document of vertical text, or with float-reference: column", "7.Z5b", error);
+          }
         }
       }
+      else if (on_page && !(n == c->running_node && pseudo == GLAY_PSEUDO_NONE && c->running_note == GLAY_NOTE_FLOAT)) {
+        bool built = false;
+        r = glay__page_float_check(c, n, pseudo, style, &built, error);
+        if (built) {
+          c->running = true;
+          gmark_css_computed_free(style);
+          memset(out, 0, sizeof *out);
+          out->floated = true;
+          return GLAY_OK;
+        }
+      }
+      else if (glay__is_keyword(reference, "column") && glay__gen_in_columns(c, n)) {
+        r = glay__gen_refuse(c, n, pseudo, "a page float with float-reference: column in columns", "7.Z4b", error);
+      }
+      else if (glay__is_keyword(reference, "region") && c->regions.on) {
+        r = glay__gen_refuse(c, n, pseudo, "a page float with float-reference: region", "7.Z4b", error);
+      }
       else if (!floats_beside(v)) {
-        r = glay__gen_refuse(c, n, pseudo, "float: a page float", "7.Z4", error);
+        /* What is left are the snap values, which have "no effect if the element is an inline float". */
       }
       else {
         out->oof = GLAY_OOF_FLOAT;
@@ -3949,7 +3974,7 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   }
   glay__counters_stand(c->counters, &c->frames[count - 1].inside);
   c->frames[count - 1].inside_set = true;
-  if (f->node == c->running_node && f->pseudo == GLAY_PSEUDO_NONE && c->running_note != GLAY_NOTE_NONE && !f->skips &&
+  if (f->node == c->running_node && f->pseudo == GLAY_PSEUDO_NONE && c->running_note != GLAY_NOTE_NONE && c->running_note != GLAY_NOTE_FLOAT && !f->skips &&
       (r = glay__gen_marker(c, count - 1, NULL, GLAY_PSEUDO_FOOTNOTE_MARKER, f->style, error)) != GLAY_OK) {
     return r;
   }
@@ -5125,6 +5150,13 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       if (deferred) {
         /* It goes into the block box after it, where that box's frame generates it. */
         gmark_css_computed_free(made.style);
+        WALK_NEXT(n, np);
+        break;
+      }
+      if (made.floated) {
+        if ((r = glay__page_float_meet(c, count, n, error)) != GLAY_OK) {
+          goto fail;
+        }
         WALK_NEXT(n, np);
         break;
       }

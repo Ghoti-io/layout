@@ -163,7 +163,7 @@ TEST(FloatBoxes, WhatDoesNotFloat) {
 TEST(FloatBoxes, RefusalsNameTheirSlice) {
   Check({
       {"<div id=a><div id=f></div></div>", "#f{float:footnote}", "a(f)", {}}, // (it is one in pages alone)
-      {"<div id=a><div id=f></div></div>", "#f{float:block-start}", "a(f)", {"float: a page float (7.Z4)"}},
+      {"<div id=a><div id=f></div></div>", "#f{float:block-start}", "a(~f)", {}}, // (by its line it is as inline-start)
       {"<div id=a></div>", "html{float:left}", "a", {}},
       {"<div id=a><div id=b></div></div>", "#b{clear:both}", "a(b)", {}},
       {"<div id=a>X<br id=b></div>", "#b{clear:left}", "a('X' '\n')", {}},

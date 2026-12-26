@@ -220,6 +220,8 @@ GLAY_Result glay__flow_props_init(GLAY_FlowProps * p, const GMARK_CSS_Registry *
       {"footnote-display", &p->footnote_display},
       {"footnote-policy", &p->footnote_policy},
       {"float-reference", &p->float_reference},
+      {"float-defer", &p->float_defer},
+      {"float-offset", &p->float_offset},
       {"block-step-insert", &p->block_step_insert},
       {"block-step-align", &p->block_step_align},
       {"block-step-round", &p->block_step_round},

@@ -90,7 +90,7 @@ typedef struct GLAY_FlowProps {
   bool line_grids; ///< A box that was generated has a `line-snap` or a `box-snap`: boxes are told what line grid they are in (line_grid.c).
   GMARK_CSS_Property_Id wrap_flow, wrap_through;
   GMARK_CSS_Property_Id flow_into, flow_from, region_fragment;
-  GMARK_CSS_Property_Id string_set, copy_into, footnote_display, footnote_policy, float_reference;
+  GMARK_CSS_Property_Id string_set, copy_into, footnote_display, footnote_policy, float_reference, float_defer, float_offset;
   GMARK_CSS_Property_Id margin[4];
   GMARK_CSS_Property_Id position, clear;
   GMARK_CSS_Property_Id flex_direction, flex_grow, flex_shrink, flex_basis, justify_content, flex_wrap, flex_line_count, order, row_gap, column_gap, rule_style[2] /* by GLAY_GapAxis */, wrap_before, wrap_after;

@@ -681,7 +681,6 @@ TEST(Generated, APseudoElementsDisplayAndPropertiesAreChecked) {
     const char * feature;
   } cases[] = {
       {"content:'';text-autospace:punctuation", "text-autospace: punctuation (the pinned text defines it only by a reference outside the pin) (out)"}, // display: inline, an inline box
-      {"content:'';display:block;float:block-start", "float: a page float (7.Z4)"},
   };
   for (const Case & k : cases) {
     Page p("<div id=a></div>", std::string("#a::before{") + k.decl + "}");

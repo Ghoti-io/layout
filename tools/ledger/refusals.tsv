@@ -8,10 +8,18 @@ a divided region that does not end where it did undivided	7.Z2b
 a footnote area as wide as its content	7.Z5b
 a footnote area of vertical text	7.Z5b
 a footnote area that is floated or positioned elsewhere	7.Z5b
+a footnote in a page float	7.Z4b
 a frameset as the root element	7.T9
 a frameset in a sticky inline box	7.T9
 a frameset in the top layer	7.T9
 a named flow, a region or fragment boxes in fragment boxes whose contents have other styles	7.Z1c
+a page float at an inline side	7.Z4b
+a page float in a document of vertical text	7.Z4b
+a page float in a page float or a footnote	7.Z4b
+a page float that is a pseudo-element	7.Z4b
+a page float that snaps	7.Z4b
+a page float with float-reference: column in columns	7.Z4b
+a page float with float-reference: region	7.Z4b
 a position option of a fragment box that its contents inherit from	7.Z1c
 a positioned box in a table row that breaks	7.B4e
 a positioned box that goes on in a fragment box whose contents have other styles	7.Z1c
@@ -43,7 +51,7 @@ display: grid-lanes (baseline alignment in a subgrid along column lanes)	7.L3
 display: grid-lanes (an item in several lanes of a broken container)	7.L6
 display: grid-lanes (gap decorations of a broken container)	7.L6
 display: run-in at the top of a named flow	7.Z2b
-float: a page float	7.Z4
+float-defer counted from the last page	7.Z4b
 float: footnote in a document of vertical text, or with float-reference: column	7.Z5b
 flow-from on a fieldset	7.Z2b
 flow-from on a pseudo-element	7.Z2b

@@ -140,7 +140,8 @@ TEST(Ledger, ClassifiesByTheMostSpecificRule) {
   EXPECT_TRUE(Find("width")->implemented);
   EXPECT_TRUE(Find("margin-block-start")->implemented);
   EXPECT_TRUE(Find("display")->implemented);
-  EXPECT_FALSE(Find("float-offset")->implemented);
+  EXPECT_FALSE(Find("copy-into")->implemented);
+  EXPECT_TRUE(Find("float-offset")->implemented); // 7.Z4
   EXPECT_TRUE(Find("float")->implemented);
   EXPECT_FALSE(Find("vertical-align")->implemented);
   EXPECT_TRUE(Find("block-step-size")->implemented); // 7.Z6
@@ -191,9 +192,6 @@ TEST(Ledger, EveryPropertyOfStep7NamesTheSliceThatOwnsIt) {
       {"border-boundary", "7.Z8"},
       {"copy-into", "7.P3c"},
       {"empty-cells", "7.PT2"},
-      {"float-defer", "7.Z4"},
-      {"float-offset", "7.Z4"},
-      {"float-reference", "7.Z4"},
   };
   std::map<std::string, std::string> got;
   for (size_t i = 0; i < glay_property_ledger_count(); i++) {

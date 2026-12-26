@@ -77,10 +77,12 @@ bool glay__float_side(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb, 
   else if (glay__is_keyword(value, "right")) {
     *side = GLAY_EXCLUSION_INLINE_END;
   }
-  else if (glay__is_keyword(value, "inline-start")) {
+  /* CSS Page Floats 3: where the float reference is a line box, "block-start behaves like inline-start" and "block-end behaves like inline-end"; "top" and
+     "bottom" are "block-start or inline-start" and "block-end or inline-end" by the writing mode, so they come to the same. */
+  else if (glay__is_keyword(value, "inline-start") || glay__is_keyword(value, "block-start") || glay__is_keyword(value, "top")) {
     *side = start;
   }
-  else if (glay__is_keyword(value, "inline-end")) {
+  else if (glay__is_keyword(value, "inline-end") || glay__is_keyword(value, "block-end") || glay__is_keyword(value, "bottom")) {
     *side = other(start);
   }
   else {
@@ -100,7 +102,7 @@ bool glay__clear_sides(const GMARK_CSS_Value * value, const GMARK_CSS_Flow * cb,
     *sides = 0;
     return true;
   }
-  if (glay__is_keyword(value, "both") || glay__is_keyword(value, "both-inline") || glay__is_keyword(value, "both-block")) {
+  if (glay__is_keyword(value, "both") || glay__is_keyword(value, "both-inline") || glay__is_keyword(value, "both-block") || glay__is_keyword(value, "all")) {
     *sides = GLAY_EXCLUSION_SIDE_START | GLAY_EXCLUSION_SIDE_END;
     return true;
   }

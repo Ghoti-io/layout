@@ -136,8 +136,8 @@ typedef struct GLAY_PageName GLAY_PageName; /* page_strings.c */
 typedef struct GLAY_PageRef GLAY_PageRef;   /* page_refs.c */
 typedef struct GLAY_PageUses GLAY_PageUses; /* page_uses.c */
 
-/** How a footnote is placed in the footnote area. */
-typedef enum GLAY_NoteDisplay { GLAY_NOTE_NONE = 0, GLAY_NOTE_BLOCK, GLAY_NOTE_INLINE } GLAY_NoteDisplay;
+/** How what is made out of the document's boxes is shown: a footnote in its area, or a page float (page_float.c), which floats beside in a box of its own. */
+typedef enum GLAY_NoteDisplay { GLAY_NOTE_NONE = 0, GLAY_NOTE_BLOCK, GLAY_NOTE_INLINE, GLAY_NOTE_FLOAT } GLAY_NoteDisplay;
 
 struct GLAY_Context {
   const GLAY_StyledTree * tree;
@@ -460,6 +460,7 @@ typedef struct Made {
   bool columns;    /* a multi-column container: its content goes into a box of its own in it (glay__gen_columns_box()) */
   bool running;    /* a running element of a document in pages: no box where it is */
   bool footnote;   /* a footnote of one: no box where it is but its ::footnote-call's */
+  bool floated;    /* a page float of one: no box where it is */
 } Made;
 
 /** One element whose children the walk is in. A block container's frame is where its inline content's inline
@@ -1057,6 +1058,12 @@ const GMARK_CSS_Value * glay__page_running(const GLAY_Context * c, const GMARK_C
     its named strings, or the running element it is, are noted. */
 GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t depth, GLAY_Node n, const Made * made, GLAY_Error * error);
 void glay__page_names_free(GLAY_Context * c);
+/** Page float `n` is met as glay__page_names_meet() has it: it is noted, and what it does to the counters is done. */
+GLAY_Result glay__page_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error);
+/** Whether a page float of the style `style`, on element `n` or its pseudo-element, is built (`*built`); what is not is refused by name (page_float.c). */
+GLAY_Result glay__page_float_check(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, bool * built, GLAY_Error * error);
+/** Whether `n` is in a multi-column container (page_float.c); a style that cannot be had is none. */
+bool glay__gen_in_columns(GLAY_Context * c, GLAY_Node n);
 /** Whether `position: running()` takes such a pseudo-element out of the flow. */
 bool glay__page_runs(GLAY_Pseudo pseudo);
 /** A pseudo-element of `n`, whose style is `of`, that is a running element is met in the walk: it is noted, and what it does to the counters is done. */

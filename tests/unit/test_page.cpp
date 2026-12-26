@@ -25,6 +25,7 @@
 #include "fragments.h"
 
 #include <algorithm>
+#include <set>
 #include <cstring>
 
 using namespace fragments;
@@ -3215,13 +3216,13 @@ TEST(Page, AStringInTheDocumentIsOfPagesAlone) {
 
 // Every allocation that fails leaves an error and nothing held, but for those of a box's kept answers, without which the pages are the same.
 TEST(Page, EveryAllocationMayFail) {
-  for (int kind = 0; kind < 5; kind++) {
+  for (int kind = 0; kind < 6; kind++) {
     const bool positioned = kind == 1;
-    Page p(kind == 4 ? "<a></a><p></p><h1 id=x>A</h1>" : kind == 3 ? "<h1>A<i>B</i></h1><p></p><u></u>" : kind == 2 ? block("i", "", "450px") + "<div style='container-type:inline-size'><div class=q>X</div></div>" :
+    Page p(kind == 5 ? "<p>X<i>a</i><i class=q>b</i><i>c</i></p>" : kind == 4 ? "<a></a><p></p><h1 id=x>A</h1>" : kind == 3 ? "<h1>A<i>B</i></h1><p></p><u></u>" : kind == 2 ? block("i", "", "450px") + "<div style='container-type:inline-size'><div class=q>X</div></div>" :
         positioned ? "<div style='position:fixed;top:0'>X</div>" + block("i", "", "450px") + "<div style='position:absolute;top:10px'>Y<i style='position:absolute;top:500px'>Z</i></div>" :
                         block("i") + block("j", "page:a;break-before:right", "450px"), kind == 2 ? "@container (width>1px){.q{height:50px}}" :
         kind == 4 ? "a::after{content:target-counter('#x',page) target-text('#x',before)}h1::before{content:'x'}@page{@top-left{content:target-counters('#x',c,'.')}}" :
-        kind == 3 ? "h1{position:running(h);string-set:s content() counter(page)}h1::before{content:'x'}p::before{content:'y' string(t);position:running(k)}u::after{content:'z'}h1::after{content:string(s)}u{display:none;string-set:t 'v'}@page{@top-left{content:element(h)}@top-right{content:string(s) string(t)}@bottom-left{content:element(k)}}" : "@page a{size:20em 300px;margin:1em}");
+        kind == 3 ? "h1{position:running(h);string-set:s content() counter(page)}h1::before{content:'x'}p::before{content:'y' string(t);position:running(k)}u::after{content:'z'}h1::after{content:string(s)}u{display:none;string-set:t 'v'}@page{@top-left{content:element(h)}@top-right{content:string(s) string(t)}@bottom-left{content:element(k)}}" : kind == 5 ? "i{float-reference:page;float:top;height:250px;width:40px}.q{float:bottom;height:100px}" : "@page a{size:20em 300px;margin:1em}");
     size_t total = 0, quiet = 0;
     std::string whole;
     for (size_t fail = SIZE_MAX, i = 0; i <= total; fail = i++) {
@@ -3232,7 +3233,7 @@ TEST(Page, EveryAllocationMayFail) {
         Printed all = print(cx.c);
         if (fail == SIZE_MAX) {
           total = counter.count;
-          EXPECT_EQ(all.pages.size(), kind >= 3 ? 1u : kind ? 2u : 4u) << all.error;
+          EXPECT_EQ(all.pages.size(), kind == 5 ? 2u : kind >= 3 ? 1u : kind ? 2u : 4u) << all.error;
           whole = placed(p, all);
         }
         else if (counter.count > counter.fail && all.error.empty()) {
@@ -3413,4 +3414,127 @@ TEST(Page, PagesGoOnWhereBoxesHaveNoVersion) {
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+namespace {
+
+const char * const kFloats = "@page{size:100px;margin:0}html,body,p{margin:0}html{font:10px/10px Ahem;orphans:1;widows:1}"
+                             "i{float-reference:page;float:top;width:40px;height:20px}";
+
+// What the pages were refused, each once.
+std::string refusedOn(const Printed & all) {
+  std::set<std::string> said;
+  for (const GLAY_Page & p : all.pages) {
+    const GLAY_LayoutOutputs * o = glay_layout_result_outputs(p.result);
+    for (size_t i = 0; i < o->refusal_count; i++) {
+      said.insert(o->refusals[i].feature);
+    }
+  }
+  std::string out;
+  for (const std::string & s : said) {
+    out += (out.empty() ? "" : "; ") + s;
+  }
+  return out;
+}
+
+}
+
+// CSS Page Floats 3, with the page as the float reference. No browser has it: the places are worked by hand. Pages of 100px, lines of 10px.
+TEST(Page, FloatsAtTheTopAndFootOfAPage) {
+  struct Case {
+    const char * sheet, * body, * at;
+  };
+  const char * const one = "<p id=a>X</p><p id=b>X<i id=f></i></p>";
+  const char * const two = "<p id=a>X<i id=f></i>X<i id=g></i></p>";
+  for (const Case & k : std::vector<Case>{
+           // "block-start and line-start outer edges", and the content goes on below; "block-end and line-end".
+           {"", one, "a 1:0,20+100x10 | b 1:0,30+100x10 | f 1:0,0+40x20"},
+           {"i{float:block-start}", one, "a 1:0,20+100x10 | b 1:0,30+100x10 | f 1:0,0+40x20"},
+           {"i{float:bottom}", one, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:60,80+40x20"},
+           {"i{float:block-end;margin:2px 3px 4px 5px}", one, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:57,76+40x20"},
+           // They stack in document order, at the top and at the foot.
+           {"i{height:10px}", two, "a 1:0,20+100x10 | f 1:0,0+40x10 | g 1:0,10+40x10"},
+           {"i{height:10px;float:bottom}", two, "a 1:0,0+100x10 | f 1:60,80+40x10 | g 1:60,90+40x10"},
+           {"i{height:10px}#g{float:bottom}", two, "a 1:0,10+100x10 | f 1:0,0+40x10 | g 1:60,90+40x10"},
+           // "float-offset": from the edge, and from the float before it; a percentage of what the page has beside the float.
+           {"i{float-offset:5px}", one, "a 1:0,25+100x10 | b 1:0,35+100x10 | f 1:0,5+40x20"},
+           {"i{float:bottom;float-offset:5px}", one, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:60,75+40x20"},
+           {"i{float-offset:50%}", one, "a 1:0,60+100x10 | b 1:0,70+100x10 | f 1:0,40+40x20"},
+           {"i{height:10px;float-offset:5px}", two, "a 1:0,30+100x10 | f 1:0,5+40x10 | g 1:0,20+40x10"},
+           // A float stays on the page its anchor was on when it was taken, though it sends the anchor to the next.
+           {"div{height:80px}p{break-inside:avoid}i{height:30px}", "<div id=a></div><p id=b>X<br>X<i id=f></i></p>", "a 1:0,30+100x70 2:0,0+100x10 | b 2:0,10+100x20 | f 1:0,0+40x30"},
+           // What has no room beside those of a page goes to the next one, a smaller one after it may not wait, and a float no page holds has one to itself.
+           {"i{height:60px}", two, "a 1:0,60+100x10 | f 1:0,0+40x60 | g 2:0,0+40x60"},
+           {"i{height:60px}#g{height:10px}#f{height:95px}", "<p id=a>X</p><p id=b>X<i id=g></i><i id=f></i></p>", "a 1:0,10+100x10 | b 1:0,20+100x10 | f 2:0,0+40x95 | g 1:0,0+40x10"},
+           {"i{height:150px}", "<p id=a>X<i id=f></i></p>", "a 1:0,0+100x10 | f 2:0,0+40x150"},
+           // "clear" closes the page for those after it that float that way.
+           {"i{height:10px}#f{clear:top}", two, "a 1:0,10+100x10 | f 1:0,0+40x10 | g 2:0,0+40x10"},
+           {"i{height:10px}#f{clear:bottom}", two, "a 1:0,20+100x10 | f 1:0,0+40x10 | g 1:0,10+40x10"},
+           // "float-defer": so many pages after the anchor's, or on the last there is.
+           {"i{float-defer:1}p+p{break-before:page}", "<p id=a>X<i id=f></i></p><p id=b>X</p><p id=c>X</p>", "a 1:0,0+100x10 | b 2:0,20+100x10 | c 3:0,0+100x10 | f 2:0,0+40x20"},
+           {"i{float-defer:2}p+p{break-before:page}", "<p id=a>X<i id=f></i></p><p id=b>X</p><p id=c>X</p>", "a 1:0,0+100x10 | b 2:0,0+100x10 | c 3:0,20+100x10 | f 3:0,0+40x20"},
+           {"i{float-defer:5}", one, "a 1:0,20+100x10 | b 1:0,30+100x10 | f 1:0,0+40x20"},
+           // The width of an automatic one is that of what is in it, as a float's is.
+           {"i{width:auto;float:bottom}", "<p id=a>X<i id=f>XX XXX</i></p>", "a 1:0,0+100x10 | f 1:40,80+60x20"},
+           // With no page for its reference it floats by its line, and "block-start behaves like inline-start".
+           {"i{float-reference:inline;float:block-end}", one, "a 1:0,0+100x10 | b 1:0,10+100x10 | f 1:60,10+40x20"},
+       }) {
+    Page p(k.body, std::string(kFloats) + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet << k.body;
+    EXPECT_EQ(refusedOn(all), "") << k.sheet << k.body;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet << k.body;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet << k.body;
+  }
+}
+
+// Footnotes are at the foot, under the floats there.
+TEST(Page, FloatsAndFootnotesShareAPage) {
+  Page p("<p id=a>X<i id=f></i><b id=g>n</b></p>", std::string(kFloats) + "i{float:bottom}b{float:footnote;display:block}b::footnote-marker{content:none}", false, true);
+  Context cx(p);
+  Printed all = print(cx.c);
+  EXPECT_EQ(all.error, "");
+  EXPECT_EQ(placed(p, all), "a 1:0,0+100x10 | f 1:60,70+40x20 | g 1:0,90+100x10");
+}
+
+TEST(Page, PageFloatsThatAreNotBuiltAreRefused) {
+  struct Case {
+    const char * sheet, * want;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"i{float:left}", "a page float at an inline side"},
+           {"i{float:snap-block}", "a page float that snaps"},
+           {"i{float-defer:last}", "float-defer counted from the last page"},
+           {"i{float-defer:-1}", "float-defer counted from the last page"},
+           {"i{float-reference:inline}p::before{content:'';float-reference:page;float:top}", "a page float that is a pseudo-element"},
+           {"i::after{content:'n';float-reference:page;float:top}", "a page float that is a pseudo-element"},
+           {"b{float:footnote}", "a footnote in a page float"},
+           {"b{float-reference:page;float:top}", "a page float in a page float or a footnote"},
+           {"div{columns:2}i{float-reference:column}", "a page float with float-reference: column in columns"},
+       }) {
+    Page p("<div><p>X<i>m<b>n</b></i></p></div>", std::string(kFloats) + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, std::string(k.want) + ": The document uses a feature that is not supported yet") << k.sheet;
+  }
+}
+
+// A page's paint list has what its floats show.
+TEST(Page, APageFloatIsPainted) {
+  Page p("<p>X<i id=f></i></p>", std::string(kFloats) + "i{background:red}", false, true);
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 1u) << all.error;
+  const GLAY_LayoutResult * page = all.pages[0].result;
+  GLAY_PaintList * list = nullptr;
+  ASSERT_EQ(glay_context_paint_list_page(cx.c, &page, 1, 0, &list, nullptr), GLAY_OK);
+  size_t drawn = 0;
+  for (size_t i = 0; i < glay_paint_list_count(list); i++) {
+    const GLAY_PaintItem * item = glay_paint_list_item(list, i);
+    drawn += item->box && glay_box_node(item->box) == p.el("#f");
+  }
+  glay_paint_list_destroy(list);
+  EXPECT_GT(drawn, 0u);
 }

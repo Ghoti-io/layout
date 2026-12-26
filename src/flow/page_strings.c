@@ -486,6 +486,30 @@ GLAY_Result glay__page_names_meet(GLAY_Context * c, const Frame * in, size_t dep
   return r;
 }
 
+GLAY_Result glay__page_float_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error) {
+  const Frame * in = c->frames;
+  const GLAY_Box * around = in[in[depth - 1].block].box;
+  bool contained = false;
+  GLAY_PageName one;
+  uint64_t version;
+  GLAY_Result r;
+  for (size_t i = 0; i < depth && !contained; i++) {
+    contained = in[i].style_contain;
+  }
+  memset(&one, 0, sizeof one);
+  if ((r = glay__gen_style(c, n, GLAY_PSEUDO_NONE, &one.style, &version, error)) != GLAY_OK) {
+    return r;
+  }
+  one.node = n;
+  one.floated = true;
+  /* Where "an empty inline element" would be (CSS Page Floats 3, "float anchor"): placed as a running element is. */
+  one.place.at = glay__counters_now(c->counters) + 1;
+  one.place.around = around;
+  r = note(c, &one, error);
+  gmark_css_computed_free(one.style);
+  return r != GLAY_OK ? r : unseen(c, n, true, contained, NULL, around, error);
+}
+
 GLAY_Result glay__page_note_meet(GLAY_Context * c, size_t depth, GLAY_Node n, GLAY_Error * error) {
   const Frame * in = c->frames;
   const GLAY_Box * around = in[in[depth - 1].block].box;
@@ -787,7 +811,7 @@ static const GLAY_PageName * in_effect(const GLAY_Context * c, const char * name
   const GLAY_PageName * entry = NULL, * first = NULL, * last = NULL;
   for (size_t i = 0; i < c->page_name_count; i++) {
     const GLAY_PageName * one = &c->page_names[i];
-    if (one->footnote || !one->place.page || one->place.page > number || (one->value == NULL) != running || one->name->text.length != length ||
+    if (one->footnote || one->floated || !one->place.page || one->place.page > number || (one->value == NULL) != running || one->name->text.length != length ||
         (length && memcmp(one->name->text.data, name, length) != 0)) {
       continue;
     }
