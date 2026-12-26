@@ -831,6 +831,36 @@ static bool scope_put(Make * m, const GLAY_Box * root, size_t pattern, size_t ar
   return true;
 }
 
+static bool read_boxes(Make * m, size_t scope, const GLAY_Box * top, const GLAY_Box * element);
+
+/* The boxes of the footnotes in `area`, a footnote area's fragment. */
+static bool read_notes(Make * m, size_t scope, const GLAY_Fragment * area) {
+  for (size_t i = 0; i < glay_fragment_child_count(area); i++) {
+    if (!read_boxes(m, scope, glay_fragment_box(glay_fragment_child(area, i)), NULL)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* The areas below the page's own children in `f`, and what is in them. (A page area has at most one fragment for each of the document's boxes a column is
+   in, and the tree is no deeper than the limits allow.) */
+static bool read_column_notes(Make * m, size_t scope, const GLAY_Fragment * f) {
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_Fragment * k = glay_fragment_child(f, i);
+    const GLAY_Box * box = glay_fragment_box(k);
+    const bool area = box && glay__pseudo_page_notes(glay_box_pseudo(box));
+    if (area && glay_fragment_box(f) != glay_fragment_box(m->list->root) && (!read_boxes(m, scope, box, NULL) || !read_notes(m, scope, k))) {
+      return false;
+    }
+    if (box && !area && !read_column_notes(m, scope, k)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+
 /* Read `top` and the boxes below it into `scope`; `element` is the root element's. */
 static bool read_boxes(Make * m, size_t scope, const GLAY_Box * top, const GLAY_Box * element) {
   const size_t from = m->box_count;
@@ -875,11 +905,13 @@ static bool read_document(Make * m) {
     if (margin_box(m, box) && !read_boxes(m, scope, box, NULL)) {
       return false;
     }
-    for (size_t k = 0; box && glay__pseudo_page_notes(glay_box_pseudo(box)) && k < glay_fragment_child_count(glay_fragment_child(m->list->root, i)); k++) {
-      if (!read_boxes(m, scope, glay_fragment_box(glay_fragment_child(glay_fragment_child(m->list->root, i), k)), NULL)) {
-        return false;
-      }
+    if (box && glay__pseudo_page_notes(glay_box_pseudo(box)) && !read_notes(m, scope, glay_fragment_child(m->list->root, i))) {
+      return false;
     }
+  }
+  /* And the footnote areas of the columns, wherever those are in the page area. */
+  if (top && glay_box_pseudo(glay_fragment_box(m->list->root)) == GLAY_PSEUDO_PAGE && !read_column_notes(m, scope, m->list->root)) {
+    return false;
   }
   return true;
 }

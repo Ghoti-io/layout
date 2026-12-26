@@ -2875,6 +2875,16 @@ TEST(Page, EveryFootnoteOfTheColumnsIsShownOnce) {
   }
 }
 
+// The footnotes of a column are drawn in their area, over the pages.
+TEST(Page, AColumnsFootnotesArePainted) {
+  Page p("<section>X<i id=f>n</i><br><div style='height:90px'></div><div style='height:100px'></div>X<i id=g>o</i></section>",
+      std::string(kNotes) + "section{columns:2;column-gap:0;column-fill:auto;height:140px}i{float-reference:column;background:red}", false, true);
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.error, "");
+  EXPECT_EQ(painted(p, cx, all), "2 | f 1:0,90+50x10 | g 2:0,30+50x10");
+}
+
 // What a column has no room for, and what has no call, is said.
 TEST(Page, AColumnsFootnoteThatCannotBeShownSoSaysIt) {
   for (const auto & [body, rule, feature] : std::vector<std::tuple<const char *, const char *, const char *>>{
