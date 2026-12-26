@@ -5113,8 +5113,11 @@ more with it (`GLAY_TableStep`): around the rows as padding, or more for the row
 share, as they share a `height`. Where borders collapse a table has no padding, and
 the rows get all of it. Rounded down, the rows keep what they need.
 
-A formula that puts the space inside is refused by name, and a table that goes on
-from the fragmentainer before.
+Of a table that goes on from the fragmentainer before, the rows were shared out before
+the first break, so what its last fragment has added goes after them, whatever the
+insert, and rounded down nothing is taken.
+
+A formula that puts the space inside is refused by name.
 
 **Line grids** (`line_grid.c`; CSS Line Grid 1). No browser has any of it, so the
 text alone decides, and `test_line_grid.cpp` holds values worked by hand.

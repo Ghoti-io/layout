@@ -525,6 +525,16 @@ TEST(Rhythm, EachFragmentIsStepped) {
   // One in one page is as in none.
   like = "a 0:10+60 | s 0:20+40";
   EXPECT_EQ(broken("#a{block-step-size:60px;block-step-insert:padding-box}", k + "<div id=a><div id=s class=m style='height:40px'></div></div>", like), like);
+  // A table is its last fragment's rows and what the step adds after them; one that goes on has nothing added.
+  const std::string rows = "<table id=a><tr><td><div class=r></div><tr><td><div class=r></div><tr><td><div class=r></div><tr><td><div class=r></div><tr><td><div class=r></div></table>";
+  const std::string table = "#a{border-spacing:0;block-step-size:50px;block-step-insert:";
+  for (const char * insert : {"padding-box", "content-box", "content-box;border-collapse:collapse"}) {
+    like = "a 0:10+90 0:10+90 1:0+50 1:0+50"; // the wrapper and the grid in it
+    EXPECT_EQ(broken(table + insert + "} td{padding:0} .r{height:20px}", k + rows, like), like) << insert;
+  }
+  // Rounded down, the rows keep what they need.
+  like = "a 0:10+90 0:10+90 1:0+10 1:0+10";
+  EXPECT_EQ(broken(table + "padding-box down} td{padding:0} .r{height:20px}", k + rows, like), like);
   // More than a page has: the box is what it is.
   like = "a 0:0+40";
   EXPECT_EQ(broken("#a{block-step-size:300px;block-step-insert:padding-box}", "<div id=a><div class=m style='height:40px'></div></div>", like), like);

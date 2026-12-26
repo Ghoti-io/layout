@@ -360,10 +360,14 @@ GLAY_Result glay__rhythm_box(BlockLocal * l, const GLAY_Box * box, const GMARK_C
   }
   if (l->data->wrapper) {
     /* Its rows share what they get as they share a `height`: the grid is laid out once more, told of it. */
-    if (l->brk.from) {
-      return glay__block_refusal_add(l->allocator, l, box, "block-step-insert in a table that is broken", "7.B7", error);
-    }
     l->step_again = true;
+    if (l->brk.from) {
+      /* Of one that goes on, the last fragment is stepped: its rows were shared out before the first break, and the space goes after
+         them, as for any box whose start is behind it. Rounded down, the rows keep what they need. */
+      memset(&l->table_step, 0, sizeof l->table_step);
+      l->table_step.block_end = glay_unit_max_of(glay_unit_from_raw(extra, &l->clamped), glay_unit_zero());
+      return GLAY_OK;
+    }
     return table_step(l, box, &rhythm, extra, false, false, error);
   }
   if (rhythm.insert == GLAY_STEP_PADDING) {

@@ -159,6 +159,7 @@ typedef struct GridBreak {
   GLAY_Unit shortage, tallest;
   GLAY_Unit rise;                 /* how far above its start, no more than 0, what overflows it does */
   GLAY_Unit reach;                /* how far down the table and what overflows it reach, where all of it has room */
+  GLAY_Unit step_more;            /* how much more `block-step-insert` puts after the rows than when they were found */
 } GridBreak;
 
 typedef struct GridRecord GridRecord;
@@ -214,6 +215,7 @@ typedef struct GridLocal {
   uint32_t * group_first;             /* of each row group, its first row */
   GLAY_TableColumns columns;
   GLAY_Edges padding, border;
+  GLAY_Unit step_end; /* of `padding.block_end`, what `block-step-insert` puts there (GLAY_TableStep) */
   GLAY_Unit edges;                    /* the two of them in the inline axis */
   bool orthogonal;                    /* to the space it is given */
   GLAY_Scrollport scrollport;         /* in its own flow */
@@ -464,6 +466,7 @@ static GLAY_Result grid_begin(const GLAY_FlowProps * props, GLAY_ModeStep * step
   l->padding.inline_end = glay_unit_add(l->padding.inline_end, space->table_step.inline_end, &l->clamped);
   l->padding.block_start = glay_unit_add(l->padding.block_start, space->table_step.block_start, &l->clamped);
   l->padding.block_end = glay_unit_add(l->padding.block_end, space->table_step.block_end, &l->clamped);
+  l->step_end = space->table_step.block_end;
   l->edges = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
       glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
   l->orthogonal = gmark_css_flow_axis(flow, true) != gmark_css_flow_axis(&space->flow, true);
@@ -2568,7 +2571,7 @@ static GLAY_Unit end_edges(GridLocal * l) {
     return glay_unit_zero();
   }
   const GridLocal * w = &l->record->whole;
-  return glay_unit_add(w->padding.block_end, w->border.block_end, &l->clamped);
+  return glay_unit_add(glay_unit_add(w->padding.block_end, l->brk.step_more, &l->clamped), w->border.block_end, &l->clamped);
 }
 
 static GLAY_Unit end_gap(GridLocal * l) {
@@ -3532,6 +3535,10 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
     return r;
   }
   b->on = true;
+  /* The rows of a record were found with what the step asked then; only the last fragment is stepped, and asks again. */
+  l->padding.block_end = glay_unit_add(glay_unit_sub(l->padding.block_end, l->step_end, &l->clamped), space->table_step.block_end, &l->clamped);
+  b->step_more = glay_unit_sub(space->table_step.block_end, l->step_end, &l->clamped);
+  l->step_end = space->table_step.block_end;
   l->lines.grid = space->line_grid; /* (of this fragment, which the grid "is restarted" in) */
   if ((r = open_take(l, error)) != GLAY_OK) {
     return r;
