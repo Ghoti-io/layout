@@ -398,15 +398,23 @@ bool glay__inline_first_line_box(const GLAY_Fragment * fragment, double * x, dou
   rise = ref->h->layout.dominant_baseline_height;
   over = h->first_ascent * ref->scale - rise;
   under = h->first_descent * ref->scale + rise;
+  /* The background goes with the text where the style shifts the line (Firefox). */
+  double shift = 0;
+  for (size_t k = 0; h->first_wrapped && k < l->box_count; k++) {
+    if (l->boxes[k].box == 0) {
+      shift = l->boxes[k].baseline - l->baseline;
+      break;
+    }
+  }
   if (glay__inline_vertical_flow(glay_fragment_flow(fragment))) {
-    *x = l->baseline - (glay__inline_over_right(glay_fragment_flow(fragment)) ? under : over) - l->box.x;
+    *x = l->baseline + shift - (glay__inline_over_right(glay_fragment_flow(fragment)) ? under : over) - l->box.x;
     *y = l->offset;
     *width = over + under;
     *height = l->extent;
   }
   else {
     *x = l->offset;
-    *y = l->baseline - over - l->box.y;
+    *y = l->baseline + shift - over - l->box.y;
     *width = l->extent;
     *height = over + under;
   }

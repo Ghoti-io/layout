@@ -4040,6 +4040,7 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
     }
     if (fe) {
       h->first_ascent = glay__inline_line_side(fe, h->strut.size, env->grid, true);
+      h->first_wrapped = p->b.anon_count && p->b.anon[0].first_line;
       h->first_descent = glay__inline_line_side(fe, h->strut.size, env->grid, false);
     }
   }

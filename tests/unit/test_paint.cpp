@@ -1410,6 +1410,9 @@ TEST(Paint, AFirstLineIsAsItsContentAndItsFont) {
       {"a formula and text", "<math><mtext>X</mtext></math>XX", "", "0,5 60x20"},
       {"a formula in a bordered box", "<i id=i><math><mtext>X</mtext></math></i>", "#i{border-left:5px solid}", "0,5 25x20"},
       {"on no line", "", "", ""},
+      // The background goes with the text of a line that its style shifts.
+      {"a line raised", "XXXX", "#t::first-line{vertical-align:10px}", "0,5 80x20"},
+      {"a line lowered", "XXXX", "#t::first-line{vertical-align:-10px}", "0,15 80x20"},
   };
   for (const Row & row : rows) {
     SCOPED_TRACE(row.name);

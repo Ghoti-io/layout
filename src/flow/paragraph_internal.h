@@ -167,6 +167,7 @@ typedef struct Holder {
   size_t oof_count;
   /* With it: the ascent and descent of the ::first-line's font, px, 0 where it has no face (glay__inline_first_line_box()). */
   double first_ascent, first_descent;
+  bool first_wrapped; /* box 0 is the box round all of the first line that its ::first-line shifts (AnonBox::first_line) */
   /* For each of the paragraph's annotations, the box of the ruby annotation and of its annotation container (NULL where
      it has none, or for an emphasis mark); NULL where it has no annotations (glay__inline_ruby_make()). */
   const GLAY_Box ** ann_box, ** ann_container;
