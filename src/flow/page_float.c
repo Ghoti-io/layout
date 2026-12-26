@@ -181,7 +181,7 @@ static GLAY_Result making(void * user, size_t i, GLAY_Error * error) {
   Making * m = (Making *)user;
   GLAY_Context * c = m->w->c;
   (void)i;
-  return glay__page_counters_running(c, c->page_names[m->name].place.at - 1, &m->shown, NULL, &m->seen, error);
+  return glay__page_counters_running(c, c->page_names[m->name].place.at - 1, &m->shown, "footnote", &m->seen, error);
 }
 
 /* The boxes of the float `name`, in a block container of its own, in `*out`. */
