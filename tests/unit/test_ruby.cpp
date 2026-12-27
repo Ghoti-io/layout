@@ -2865,3 +2865,16 @@ TEST(Ruby, TheAnonymousEmptyAnnotationOfAColumnOfWhiteSpaceAsksNoHeight) {
   ASSERT_NO_FATAL_FAILURE(lay(y, b));
   EXPECT_EQ(x.at(none.el("#a")), y.at(spaced.el("#a")));
 }
+
+// White space that is all an annotation holds, between two others of its level, is in the middle of the level's one line
+// (CSS Ruby 1, "Interlinear Ruby Layout") and is kept: over an empty base it makes a column as wide as itself, 10px of
+// the rt's font.
+TEST(Ruby, AnAnnotationOfWhiteSpaceInItsLevelKeepsItsSpace) {
+  Page p("<div><ruby><rb>X</rb><rb></rb><rb>X</rb><rt>p</rt><rt><span> </span></rt><rt id=t>p</rt></ruby><span id=z>Y</span></div>", kBase,
+      false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#t")), R(30, 0, 20, 10));
+  EXPECT_EQ(l.at(p.el("#z")), R(50, 10, 20, 20));
+}

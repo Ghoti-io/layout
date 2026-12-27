@@ -1332,6 +1332,22 @@ static void white_space_sides(const GLAY_InlineEnv * env, const GLAY_RubyPlan * 
   }
 }
 
+/* Whether annotation `i` of `plan` holds white space alone and has annotations of its level both before and after it:
+   the annotations of a level are one line (CSS Ruby 1, "Interlinear Ruby Layout"), so its space is in the middle of
+   that line and is not collapsed away as one at a line's start or end is. It is set as inter-annotation white space is,
+   which no base's text hides ("Hiding Annotations"). */
+static bool blank_within_level(const GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, size_t i) {
+  const GLAY_RubyAnnotation * a = &plan->annotations[i];
+  size_t length = 0;
+  bool nested = false, some = false;
+  if (!a->first || i == 0 || a[-1].segment != a->segment || a[-1].level != a->level || i + 1 >= plan->annotation_count ||
+      a[1].segment != a->segment || a[1].level != a->level) {
+    return false;
+  }
+  ruby_text(env, a->first, a->last ? a->last : a->first, NULL, &length, &nested, &some);
+  return length && !nested && !some;
+}
+
 /* The verdict on a planned ruby (glay__inline_ruby_check()), and, when `out` is given (plan->annotation_count long),
    each annotation as layout-inline takes it, its text allocated (the caller frees each). */
 static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * plan, bool line, RubyAnn * out, unsigned depth,
@@ -1376,6 +1392,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       bool merges = false, merge_auto = false, hidden = false, own_text = false, emphasis = false;
       double asize = 0, nested = 0;
       uint32_t sides[2];
+      bool blank = false; /* blank_within_level() */
       if (!a || a->segment != seg || a->level != level) {
         /* A level ends: its room on its side. */
         if (level != SIZE_MAX && level_side < 2) {
@@ -1427,12 +1444,13 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
       }
       /* Its text, white space processed. None is an empty annotation, which layout-inline sets as nothing along the
          line with its track over the base (CSS Ruby 1, 3.1.2 sizes an empty annotation container as one). */
-      if (a->white_space) {
+      blank = !a->white_space && blank_within_level(env, plan, i);
+      if (a->white_space || blank) {
         white_space_sides(env, plan, i, sides);
       }
       if ((r = ann_content(env, a->box, a->first, a->last, line, as,
                glay__content_language(glay__inline_lang(env, a->box ? a->box : a->container ? a->container : at)),
-               a->white_space ? sides : NULL, depth,
+               a->white_space || blank ? sides : NULL, depth,
                &held, &nested, v, error)) != GLAY_OK ||
           !glay__inline_taken(*v)) {
         goto deliver;
@@ -1498,7 +1516,7 @@ static GLAY_Result ruby_verdict_at(GLAY_InlineEnv * env, const GLAY_RubyPlan * p
         o->overhang = overhang;
         o->hidden = hidden;
         o->own_text = own_text;
-        o->white_space = a->white_space;
+        o->white_space = a->white_space || blank;
         o->emphasis = emphasis;
         o->text = held.text;
         o->length = held.length;

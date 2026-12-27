@@ -2637,7 +2637,10 @@ annotation container is sized "to contain exactly all of its ruby annotations'
 margin boxes" ("Block-axis Interlinear Layout"), which it is not. A line break
 in it is converted as any in an annotation is (2.2, "Suppress line breaks"), read
 against the characters its neighbors end and begin with, so it is a space, or
-nothing between two that a break is removed between. The anonymous empty white space of a column asks no room across
+nothing between two that a break is removed between. An annotation element
+that holds white space alone, with annotations of its level on both sides, is
+set the same way: it is in the middle of the level's line, so it is not
+collapsed away. The anonymous empty white space of a column asks no room across
 the line either. A `::before` or `::after` that is an annotation box holds its
 own text. Each level
 pairs its annotations with the segment's bases in order. An annotation past the
