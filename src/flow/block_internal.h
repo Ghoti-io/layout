@@ -440,6 +440,7 @@ typedef struct BlockLocal {
   const GLAY_Box * legend;
   bool fieldset, on_legend, legend_done;
   GLAY_Unit fs_border, fs_spill, fs_min, fs_growth;
+  GLAY_Unit fs_taken; /* what the legend's spill took from a definite content block size */
   GLAY_Unit fs_legend_offset; /* the legend fragment's block offset, which align-content leaves where it is */
   GLAY_Flex * flex;                 /* a flex container's content (flex.c) */
   GLAY_FlexBreak * flex_break;      /* and in a fragmentainer what of it is there (flex_break.c) */

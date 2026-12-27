@@ -6393,6 +6393,8 @@ positioned fieldset's containing block is its padding box from below the legend,
 for a box in the legend the whole padding box, since nothing of the content box is round
 that (Chromium; Firefox has it below the legend too). Such a box does not scroll with the
 content.
+Size containment sizes a fieldset as if it had no legend, under an automatic
+height and a definite one (both pinned browsers).
 `glay_fragment_fieldset()` says how far the drawn border is below the border box
 and where the legend is, for a painter. Line clamping is not passed to the
 content box.

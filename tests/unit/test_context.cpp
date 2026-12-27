@@ -512,6 +512,20 @@ TEST(Fieldset, ARestyleChangesWhichLegendIsRendered) {
   EXPECT_EQ(boxes[p.el("#b")].y, px(20));
 }
 
+// Size containment sizes a fieldset as if it had no legend, whatever its height (both pinned browsers).
+TEST(Fieldset, ASizeContainedFieldsetIgnoresItsLegend) {
+  for (const char * height : {"", "height:1px;", "height:50px;"}) {
+    double got[2];
+    for (int legend = 0; legend < 2; legend++) {
+      Page p(legend ? "<fieldset id=f><legend>ab</legend></fieldset>" : "<fieldset id=f></fieldset>",
+          std::string("body{font:20px/1 Ahem} fieldset{margin:0;padding:0;border:2px solid;min-width:0;contain:size;") + height + "}");
+      Context cx(p);
+      got[legend] = layout(cx, viewport())[p.el("#f")].h / 64.0;
+    }
+    EXPECT_EQ(got[0], got[1]) << height;
+  }
+}
+
 // What a painter and a scroller ask of a fieldset's fragment: how far down its border is drawn, where the legend is, and
 // that the legend does not scroll with the content.
 TEST(Fieldset, TheFragmentSaysWhereTheBorderAndLegendAre) {

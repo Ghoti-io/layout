@@ -1667,9 +1667,10 @@ static GLAY_Result used_block(BlockLocal * l, GLAY_Unit content, GLAY_Unit * out
           glay_unit_add(l->border.block_start, l->border.block_end, &l->clamped), &l->clamped),
       &l->clamped);
   if (l->fieldset) {
-    if (l->contain_block && l->content_block.kind != GLAY_SIZE_DEFINITE) {
-      /* Size containment sizes a fieldset as if it had no content, its legend among it (both pinned browsers). */
-      block_size = glay_unit_sub(block_size, l->fs_spill, &l->clamped);
+    if (l->contain_block) {
+      /* Size containment sizes a fieldset as if it had no content, its legend among it (both pinned browsers): an
+         automatic height and a definite one. */
+      block_size = glay_unit_sub(block_size, glay_unit_sub(l->fs_spill, l->fs_taken, &l->clamped), &l->clamped);
     }
     /* The min-height of an automatic block size is the fieldset's alone: its content box is laid out as without it. */
     GLAY_Unit floor = glay_unit_add(glay_unit_add(l->fs_min, l->fs_border, &l->clamped),
@@ -2435,7 +2436,9 @@ static GLAY_Result legend_place(const GLAY_BlockModeData * data, GLAY_ModeStep *
   border_offset = glay_unit_max_of(glay_unit_min_of(border_offset, spill), zero);
   l->border.block_start = space;
   l->fs_spill = spill;
+  l->fs_taken = zero;
   if (l->content_block.kind == GLAY_SIZE_DEFINITE) {
+    l->fs_taken = glay_unit_min_of(l->content_block.value, spill);
     l->content_block.value = glay_unit_max_of(glay_unit_sub(l->content_block.value, spill, &l->clamped), zero);
   }
   if (l->has_max) {
