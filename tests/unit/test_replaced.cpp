@@ -259,6 +259,16 @@ void run_cases(const Case * cases, size_t n, const std::string & wrap_open = "",
 
 } // namespace
 
+// A root whose `content` is one image is that image: as wide as the image is, not stretched across the initial containing
+// block, since "`normal` behaves as `start`" for a replaced box (CSS Box Alignment 3, 6.1).
+TEST(Replaced, ARootReplacedByItsContentIsAsWideAsTheImage) {
+  RPage p("text", ":root{content:url(w40_h30);border:5px solid;padding:3px;margin:11px}");
+  Context cx(p.p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("html")), R(11, 11, 56, 46));
+}
+
 // A stretch height counts a block margin as zero where it could collapse with the containing block's (CSS Sizing 3,
 // "Stretch-fit Sizing"), where the box is placed and in what it contributes to a box that shrinks to fit.
 TEST(Replaced, AStretchHeightAndMarginsThatCouldCollapse) {

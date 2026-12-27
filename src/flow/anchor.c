@@ -449,6 +449,33 @@ static GLAY_Result enter(GLAY_AnchorIndex * ix, const GLAY_Fragment * f, double 
   return GLAY_OK;
 }
 
+/* A block inside an inline box is, to that inline box, a fragment as wide as the containing block: the anonymous blocks beside it, which
+   hold the box's parts, are. Widen the block's entry across the lines to the one at `p`, in the coordinates the entry was made in. */
+static void widen_split(Entry * e, const Walk * in, double x, double y, const GLAY_PhysicalRect * p, bool across_x) {
+  Entry wide;
+  if (across_x) {
+    bounds(in->m, x + glay_unit_to_px(p->x), e->y0, glay_unit_to_px(p->width), 0, &wide);
+    e->x0 = wide.x0 < e->x0 ? wide.x0 : e->x0;
+    e->x1 = wide.x1 > e->x1 ? wide.x1 : e->x1;
+  }
+  else {
+    bounds(in->m, e->x0, y + glay_unit_to_px(p->y), 0, glay_unit_to_px(p->height), &wide);
+    e->y0 = wide.y0 < e->y0 ? wide.y0 : e->y0;
+    e->y1 = wide.y1 > e->y1 ? wide.y1 : e->y1;
+  }
+}
+
+/* Whether `f` is of a block that splits an inline box (a line has no box). */
+static bool split_block(const GLAY_Fragment * f) {
+  const GLAY_Box * box = glay_fragment_box(f);
+  return box && glay__box_split_in(box);
+}
+
+static bool anonymous_block(const GLAY_Fragment * f) {
+  const GLAY_Box * box = glay_fragment_box(f);
+  return box && glay_box_anonymous(box);
+}
+
 /* Index `f` and what is under it, in tree order. */
 static GLAY_Result walk(GLAY_AnchorIndex * ix, const GLAY_Fragment * f, double x, double y, double w, double h, const Walk * in,
     GLAY_Error * error) {
@@ -478,8 +505,28 @@ static GLAY_Result walk(GLAY_AnchorIndex * ix, const GLAY_Fragment * f, double x
     }
     Walk child = at->down;
     child.fixed = child.fixed || glay_fragment_child_fixed(at->f, i);
+    const GLAY_Fragment * holder = at->f;
+    const double hx = at->x, hy = at->y, hw = at->w, hh = at->h; /* (`at` may move) */
+    const size_t before = ix->count;
     r = enter(ix, c, at->x + glay_unit_to_px(p.x), at->y + glay_unit_to_px(p.y), glay_unit_to_px(p.width),
         glay_unit_to_px(p.height), &child, error); /* (`at` may move) */
+    if (r == GLAY_OK && ix->count > before && split_block(c)) {
+      for (size_t k = 0; k < glay_fragment_child_count(holder); k++) {
+        const GLAY_Fragment * beside = glay_fragment_child(holder, k);
+        GLAY_LogicalRect rect;
+        if (!anonymous_block(beside)) {
+          continue;
+        }
+        rect.offset = glay_fragment_child_offset(holder, k);
+        rect.size = glay_fragment_size_in(beside, flow);
+        if (glay_unit_from_px(hw, &width, &clamped), glay_unit_from_px(hh, &height, &clamped),
+            glay_logical_to_physical(flow, width, height, &rect, &p, &clamped) != GLAY_OK) {
+          return internal(error, "A writing mode is outside markup's enumerations");
+        }
+        widen_split(&ix->entries[before], &child, hx, hy, &p, glay_flow_inline_is_horizontal(flow));
+        break;
+      }
+    }
   }
   return r;
 }
@@ -505,9 +552,26 @@ static GLAY_Result update(GLAY_OofSolve * s, GLAY_AnchorIndex * ix, const GLAY_F
     memset(&in, 0, sizeof in);
     in.m[0] = in.m[5] = in.m[10] = in.m[15] = 1.0;
     in.fixed = glay__fragment_builder_child_fixed(builder, ix->walked);
+    const size_t before = ix->count;
     if ((r = walk(ix, c, glay_unit_to_px(p.x), glay_unit_to_px(p.y), glay_unit_to_px(p.width),
              glay_unit_to_px(p.height), &in, error)) != GLAY_OK) {
       return r;
+    }
+    if (ix->count <= before || !split_block(c)) {
+      continue;
+    }
+    for (size_t k = 0; k < glay__fragment_builder_child_count(builder); k++) {
+      GLAY_LogicalRect rect;
+      const GLAY_Fragment * beside = glay__fragment_builder_child(builder, k, &rect.offset);
+      if (!anonymous_block(beside)) {
+        continue;
+      }
+      rect.size = glay_fragment_size_in(beside, &s->flow);
+      if (glay_logical_to_physical(&s->flow, width, height, &rect, &p, &clamped) != GLAY_OK) {
+        return internal(error, "A writing mode is outside markup's enumerations");
+      }
+      widen_split(&ix->entries[before], &in, 0.0, 0.0, &p, glay_flow_inline_is_horizontal(&s->flow));
+      break;
     }
   }
   return GLAY_OK;
@@ -1124,7 +1188,12 @@ static bool rect_of(const GLAY_AnchorIndex * ix, const GLAY_Box * anchor, Entry 
   /* A fragmented anchor box is the rectangle bounding its fragments. */
   for (size_t i = 0; i < ix->count; i++) {
     const Entry * e = &ix->entries[i];
-    if (!same_box(e->box, anchor)) {
+    /* (A block that splits an inline box is one of that box's fragments.) */
+    const GLAY_Box * split = glay__box_split_in(e->box);
+    while (split && !same_box(split, anchor)) {
+      split = glay_box_parent(split);
+    }
+    if (!split && !same_box(e->box, anchor)) {
       continue;
     }
     if (!*first) {

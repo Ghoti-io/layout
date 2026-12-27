@@ -5843,7 +5843,8 @@ order, then tree order, the viewport's fixed boxes last. A box is an acceptable
 anchor only where it is laid out strictly before the positioned box. The initial
 fixed containing block being the parent of the initial containing block, every
 absolute box of the document is before the viewport's fixed boxes and none of
-those is before it. The anchor
+those is before it. A block that splits an inline box is one of that box's
+fragments, as wide as the block around it. The anchor
 rectangle is the bounding rectangle of the anchor's fragments where they are
 drawn: relative offsets and transforms included. Markup resolves each value,
 asking layout for each function (`GMARK_CSS_Math_Env::anchor`); a property

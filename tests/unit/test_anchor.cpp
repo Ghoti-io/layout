@@ -105,6 +105,25 @@ const char * const kSheet =
     "#c{width:50%;height:100%}";
 const char * const kBody = "<div id=cb><div id=a></div><div id=p><div id=c></div></div></div>";
 
+// A block inside an inline anchor box is one of that box's fragments, as wide as its containing block, both where the
+// anonymous blocks round it are the containing block's children and where they are further down.
+TEST(Anchor, AnInlineAnchorIncludesTheBlockThatSplitsIt) {
+  const std::string sheet = std::string(kBase) +
+      "#a{anchor-name:--a}#b{width:60px;height:10px}#w{width:300px}"
+      "#p{position:absolute;position-anchor:--a;left:anchor(left);top:anchor(top);width:anchor-size(width);height:anchor-size(height)}";
+  const std::string inline_box = "<span id=a>aa<div id=b></div></span>";
+  {
+    Page page("<div id=cb>" + inline_box + "<div id=p></div></div>", sheet, false, true);
+    Context cx(page);
+    EXPECT_EQ(where(cx, page, "p"), "0 0 400 20");
+  }
+  {
+    Page page("<div id=cb><div id=w>" + inline_box + "</div><div id=p></div></div>", sheet, false, true);
+    Context cx(page);
+    EXPECT_EQ(where(cx, page, "p"), "0 0 300 20");
+  }
+}
+
 TEST(Anchor, AMovedAnchorMovesWhatItAnchors) {
   Page page(kBody, std::string(kBase) + kSheet, false, true);
   Context cx(page);

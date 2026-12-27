@@ -6116,7 +6116,8 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
     glay__counters_reset(c->counters, t, &c->langs);
     glay__box_set_point(root_box, false, 0);
     r = glay__page_names_meet(c, NULL, 0, root, &made, error);
-    r = r != GLAY_OK ? r : glay__gen_walk(c, root, root_box, &made, NULL, error);
+    /* A root whose `content` replaces it has nothing of its own: no box for its contents, its ::before or its ::after. */
+    r = r != GLAY_OK ? r : made.replaced ? glay__box_set_replaced(root_box, &made.rep, error) : glay__gen_walk(c, root, root_box, &made, NULL, error);
   }
   if (r != GLAY_OK) {
     return r;

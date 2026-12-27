@@ -390,6 +390,9 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
     at = GLAY_ALIGN_NORMAL;
     fit = true;
   }
+  /* A replaced root (its `content` one image) is as wide as its content, not stretched: "`normal` behaves as `start`" for a replaced
+     box (CSS Box Alignment 3, 6.1). */
+  fit = fit || (glay__box_replaced(root) != NULL && at == GLAY_ALIGN_NORMAL);
   inl.kind = GLAY_SIZE_DEFINITE;
   inl.value = l->icb.inline_size;
   if (table) {
