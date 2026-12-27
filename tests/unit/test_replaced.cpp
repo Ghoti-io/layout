@@ -1369,8 +1369,8 @@ TEST(Marker, ListStyleImage) {
   ASSERT_NO_FATAL_FAILURE(lay(l, cx));
   // The image, then a space: 10 + 20, and the text after it.
   EXPECT_EQ(l.at(p.el("#a"), GLAY_PSEUDO_MARKER).w, px(30));
-  // An invalid image: the list-style-type's marker, "• ", two glyphs.
-  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER).w, px(40));
+  // An invalid image: the list-style-type's marker, a disc: its shape's 5px, 1px and 1em inside (Ahem at 20px).
+  EXPECT_EQ(l.at(p.el("#b"), GLAY_PSEUDO_MARKER).w, px(26));
   // No natural size: the default object size of a marker image is 1em square.
   EXPECT_EQ(l.at(p.el("#c"), GLAY_PSEUDO_MARKER).w, px(40));
 }

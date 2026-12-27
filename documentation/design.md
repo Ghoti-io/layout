@@ -1163,11 +1163,8 @@ justify`, a generated line feed under `pre-line` and under `pre`, and an inline
 box's edges beside one, aligned and not. Both browsers agree on every value
 but three, all in `counter-disc`. There the draft lets a user agent draw
 `disc` as an image of its own, "sized to attractively fill a 1em by 1em
-square", and each browser draws one of its own size: the item's content is at
-26px in Chromium and at 19.22px, 1.5px lower, in Firefox, whose list is 21.5px
-tall. The text defines the symbol U+2022 and the suffix " ", two Ahem glyphs,
-so the content is ruled at 40px (neither browser), on the line's top, and the
-list at 20px (Chromium's, both). The `br` with `clear` was refused until floats were built in text.
+square", and each browser draws a shape of its own size; Chromium's is taken.
+The `br` with `clear` was refused until floats were built in text.
 
 The text properties (3.3f) added 36 cases, from CSS Fonts 4, CSS Text 4, CSS
 Text Decoration 4 and CSS Writing Modes 4: kerning, ligatures and letter-spacing,
@@ -1576,8 +1573,26 @@ Counter Styles 3, `symbols`); an image symbol is read back from its serialized
 and an invalid one makes no box. Without `image` it is refused (step `-`). A
 refused counter contributes nothing to the text.
 The draft lets a user agent draw the `disc`, `circle`, `square` and disclosure
-styles as images of its own; layout writes their characters, which is what
-the text defines (§11, `counter-disc`).
+styles as images of its own. In horizontal writing `disc`, `circle` and
+`square` are shapes, as Chromium's: from the font's ascent A in whole px, a
+square of side (2A/3 + 1) / 2 whose top is 3 (A - 2A/3) / 2 below the ascent,
+1px into an outside marker 2A/3 + 8 px wide, or at the start of an inside one
+with its side, 1px and 1em before the text. The 1px and the 8px are device
+pixels at any ratio or zoom, as in Chromium. The run of the text accessor says
+the shape and its square (`GLAY_TextRun::symbol`), and a painter draws it in
+place of the glyph. In vertical writing, and for the disclosure styles, the
+characters are written.
+
+**The size a face is set at** is the font size rounded down to 1/64 px, as
+Chromium sets it (css-fonts-4 rounds nothing, and Firefox rounds each advance
+instead). A length that is a multiple of the font size, a `line-height` number
+included, is of the computed size. The text of a MathML token is set at
+the exact size, as the sizes math layout reads from the face are.
+
+**Alignment of blocks** by `center` and `align` goes on only while the
+`text-align` they gave is inherited: a declared one ends it, as in both
+browsers, and `markup` gives a `table` element the initial `text-align` where
+the inherited one came from them.
 
 **Quotation marks** (CSS Generated Content 3 §4) follow one quote depth
 through all generated content in tree order: `open-quote` inserts the opening

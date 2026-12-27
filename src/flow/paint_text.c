@@ -110,6 +110,18 @@ static void run_out(const GLAY_InlineRunView * v, bool first_line, size_t index,
   out->quarter_turns = v->run->orientation == GLAYINLINE_ORIENT_RUN_CW ? 1u : v->run->orientation == GLAYINLINE_ORIENT_RUN_CCW ? 3u : 0u;
 }
 
+/* The square of a symbol marker's shape, as Chromium places it: from the font's ascent A in whole px, its side (2A/3 + 1) / 2 and its top
+   3 (A - 2A/3) / 2 under the ascent, in integer division. Along the line it begins at the marker's start; an outside marker is 2A/3 + 8 wide
+   (glay__inline_symbol_marker()), and the shape is 1px in from its start, the side away from the item. */
+static void symbol_square(const GLAY_InlineRunView * v, GLAY_TextRun * out) {
+  const int ascent = (int)v->symbol_ascent, two = ascent * 2 / 3;
+  const double side = (two + 1) / 2, in = v->symbol_outside ? 1 : 0;
+  out->symbol = (GLAY_MarkerSymbol)v->symbol;
+  out->symbol_size = side;
+  out->symbol_x = out->x + (v->run->level & 1 ? out->width - side - in : in);
+  out->symbol_y = v->run->glyphs[0].pen_y - v->origin_y + v->dy - ascent + 3 * (ascent - two) / 2;
+}
+
 bool glay_text_run(const GLAY_Fragment * fragment, size_t index, GLAY_TextRun * out) {
   GLAY_InlineLineView lv;
   GLAY_InlineRunView v;
@@ -125,6 +137,9 @@ bool glay_text_run(const GLAY_Fragment * fragment, size_t index, GLAY_TextRun * 
     out->box_offset = v.run->start - v.span_start;
   }
   out->vertical = !glay_flow_inline_is_horizontal(glay_fragment_flow(fragment));
+  if (v.symbol && v.run->glyph_count) {
+    symbol_square(&v, out);
+  }
   if (glay__inline_fragment_text_overflow(fragment, &o)) {
     out->hidden = run_hidden(&o, index, v.run);
   }

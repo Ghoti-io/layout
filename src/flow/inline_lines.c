@@ -368,6 +368,9 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_Inline
     out->style = h->meta[run->span].style;
     out->span_start = h->meta[run->span].start;
     out->span_end = h->meta[run->span].end;
+    out->symbol = run->start <= out->span_start && run->end > out->span_start ? h->meta[run->span].symbol : 0;
+    out->symbol_outside = h->meta[run->span].symbol_outside;
+    out->symbol_ascent = h->meta[run->span].symbol_ascent;
   }
   else {
     out->kind = GLAY_INLINE_SPAN_OTHER;

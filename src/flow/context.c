@@ -5204,7 +5204,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       }
       fr.block = f->block;
       fr.math = made.math_cell ? GEN_MATH_ROW : made.math;
-      fr.align = made.html.align_descendants != GLAY_HTML_ALIGN_NONE ? made.html.align_descendants : f->align;
+      /* Both browsers align blocks only while the `text-align` that the aligning element gave is in effect: a declared one ends it, and so does a table. */
+      fr.align = made.html.align_descendants != GLAY_HTML_ALIGN_NONE ? made.html.align_descendants
+                 : gmark_css_computed_text_align_from_html(made.style) ? f->align : GLAY_HTML_ALIGN_NONE;
       if (made.frameset) {
         if (c->fl_style && c->fl_frame == f->block) {
           glay__gen_fl_cancel(c); /* content before any letter, which has none */

@@ -1524,6 +1524,27 @@ TEST(PaintText, AnAtomicInlineOnAFirstLineIsItsCopy) {
   EXPECT_EQ(shown, 3u); // its group's begin and end, and its border
 }
 
+// A disc, a circle and a square marker are shapes, not their characters: the run says which and where, from the font's ascent A (Ahem at 20px:
+// 16), a square of side (2A/3 + 1) / 2 = 5 whose top is 3 (A - 2A/3) / 2 = 9 below the ascent; an outside marker is 2A/3 + 8 = 18px wide with
+// the shape 1px in from its start.
+TEST(PaintText, ASymbolMarkerIsAShape) {
+  Page p("<ul><li>x</ul><ul style='list-style-type:circle'><li>x</ul><ul style='list-style-type:square'><li>x</ul>",
+      "body{margin:0;font:20px/20px Ahem}ul{margin:0;padding:0 0 0 40px}");
+  Context cx(p);
+  Laid d;
+  ASSERT_NO_FATAL_FAILURE(d.lay(cx));
+  std::vector<GLAY_MarkerSymbol> seen;
+  for (const Pair & pr : pairs(d)) {
+    if (pr.run.symbol != GLAY_MARKER_SYMBOL_NONE) {
+      seen.push_back(pr.run.symbol);
+      EXPECT_EQ(pr.run.symbol_size, 5);
+      EXPECT_EQ(pr.ox + pr.run.symbol_x, 40 - 18 + 1);
+      EXPECT_EQ(pr.run.symbol_y - pr.run.y, 9);
+    }
+  }
+  EXPECT_EQ(seen, (std::vector<GLAY_MarkerSymbol>{GLAY_MARKER_SYMBOL_DISC, GLAY_MARKER_SYMBOL_CIRCLE, GLAY_MARKER_SYMBOL_SQUARE}));
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

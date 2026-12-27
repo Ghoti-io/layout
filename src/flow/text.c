@@ -1298,10 +1298,9 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
 
 /* ---- the paragraph ---- */
 
-/* The advance of the space of `ts`, px (0 when it cannot be had): in the first of its faces that has one, at the size that face is
+/* The advance of the character `sp` of `ts`, px (0 when it cannot be had): in the first of its faces that has it, at the size that face is
    set at. */
-static double space_advance(const GLAYINLINE_TextStyle * ts) {
-  uint32_t sp = 0x20;
+double glay__text_char_advance(const GLAYINLINE_TextStyle * ts, uint32_t sp) {
   uint16_t upem = 0;
   GFNT_ShapeOptions o;
   GFNT_ShapedRun run;
@@ -1411,7 +1410,7 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
       out->tab_width = n * glay__used_zoom(s); /* unscaled, as every computed length (CSS Viewport 1) */
     }
     else if (number(v, &n)) {
-      out->tab_width = n * (space_advance(strut) + (strut ? strut->letter_spacing + strut->word_spacing : 0));
+      out->tab_width = n * (glay__text_char_advance(strut, 0x20) + (strut ? strut->letter_spacing + strut->word_spacing : 0));
     }
     if (out->tab_width > LENGTH_MAX) {
       out->tab_width = LENGTH_MAX;

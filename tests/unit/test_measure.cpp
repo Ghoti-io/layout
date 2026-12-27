@@ -196,10 +196,10 @@ TEST(Measure, IndentedAndUnindentedMeasuresAgree) {
   }
 }
 
-// design.md §2, rule 2: a measured size rounds up to the unit, so the text fits in it (15.3px Ahem: 45.9px of text).
+// design.md §2, rule 2: a measured size rounds up to the unit, so the text fits in it (15px Ahem with 0.1px between: 45.3px of text).
 TEST(Measure, AMeasuredSizeRoundsUp) {
-  Widths t("<div id=a>XXX</div>", "#a{width:max-content;font-size:15.3px}");
-  double exact = 3 * 15.3 * 64;
+  Widths t("<div id=a>XXX</div>", "#a{width:max-content;font-size:15px;letter-spacing:0.1px}");
+  double exact = 3 * 15.1 * 64;
   EXPECT_EQ(t.at("#a").w, int32_t(std::ceil(exact)));
   EXPECT_GT(double(t.at("#a").w), exact);
 }

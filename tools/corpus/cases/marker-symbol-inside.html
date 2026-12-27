@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>marker-symbol-inside</title>
+<meta name="spec" content="css-counter-styles-3 #simple-symbolic; css-lists-3 #list-style-position-property">
+<meta name="assert" content="An inside disc, circle or square marker drawn as a shape takes the shape's side, 1px and 1em before the text.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;font:20px/1 Ahem}
+ul{margin:0;padding:0;list-style-position:inside}
+</style>
+<ul style="list-style-type:disc"><li><span id=a>x</span></ul>
+<ul style="list-style-type:circle"><li><span id=b>x</span></ul>
+<ul style="list-style-type:square;font-size:40px"><li><span id=c>x</span></ul>

@@ -2627,7 +2627,7 @@ TEST(InitialLetter, WhatIsBeforeItIsOnItsFirstLine) {
   EXPECT_TRUE(m.refused.empty()) << m.refused[0];
   EXPECT_EQ(m.s, (std::vector<Rect>{R(40, 0, 45, 45), R(40, 45, 45, 45)}));
   ASSERT_EQ(m.lines.size(), 4u); // three line boxes, and the marker's
-  EXPECT_EQ(m.lines[3], R(20, 0, 20, 20));
+  EXPECT_EQ(m.lines[3], R(22, 0, 18, 20)) << "a disc marker is as wide as its shape and gap";
   // The marker's line box contribution is to the first line box only: a 40px marker makes it 40px tall.
   m = multi("<ul><li id=a><span id=s>X X</span> <span id=t>X</span></li></ul>",
       "ul{margin:0;padding:0 0 0 80px;width:60px} #s{initial-letter:2} li::marker{font-size:40px}");

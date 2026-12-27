@@ -90,6 +90,9 @@ typedef struct SpanMeta {
   const GLAY_Box * box;
   const GMARK_CSS_Computed_Style * style; /* the style its text is set in, a box's (so it lasts as they do); NULL: none, or a
                                              `display: contents` element's, whose style lasts only as long as the build */
+  uint8_t symbol;        /* a GLAY_MarkerSymbol: the span is a symbol marker's */
+  bool symbol_outside;   /* and the marker an outside one */
+  double symbol_ascent;  /* the ascent of its first face, rounded as the browsers round it, px */
 } SpanMeta;
 
 /** A box out of the flow of a paragraph, and the byte of its text it stands before. */

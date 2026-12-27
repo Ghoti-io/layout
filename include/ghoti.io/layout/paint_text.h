@@ -138,6 +138,14 @@ typedef struct GLAY_LineText {
  */
 GLAY_API bool glay_fragment_line_text(const GLAY_Fragment * fragment, GLAY_LineText * out);
 
+/** @brief The shape a list marker is drawn as instead of its glyph (CSS Counter Styles 3, 6.3, lets `disc`, `circle` and `square` be drawn). */
+typedef enum GLAY_MarkerSymbol {
+  GLAY_MARKER_SYMBOL_NONE = 0, ///< The run is drawn as its glyphs.
+  GLAY_MARKER_SYMBOL_DISC,     ///< A filled ellipse.
+  GLAY_MARKER_SYMBOL_CIRCLE,   ///< An ellipse outlined 1px wide, the line centered on the square's edge.
+  GLAY_MARKER_SYMBOL_SQUARE    ///< A filled square.
+} GLAY_MarkerSymbol;
+
 /** @brief A run of a line: its glyphs, where they are drawn, and what they are of. */
 typedef struct GLAY_TextRun {
   size_t index;              ///< Its index in the line's runs, as GLAY_LineText::line->runs.
@@ -174,6 +182,10 @@ typedef struct GLAY_TextRun {
   bool hidden;               ///< Every glyph of the run is a cluster `text-overflow` hides, so none is drawn; a run with none is not.
   size_t decoration_count;   ///< How many boxes decorate it, innermost first.
   const GLAY_TextDecoration * decorations; ///< Those boxes; NULL for none. Geometry: glay_text_decoration_layout().
+  /** Other than ::GLAY_MARKER_SYMBOL_NONE, the run is a marker's symbol: draw this shape in the text's color and not the glyphs. Its
+      size and place are Chromium's, from the marker font's ascent; horizontal lines only. */
+  GLAY_MarkerSymbol symbol;
+  double symbol_x, symbol_y, symbol_size; ///< The square the shape is in, in the fragment's physical px, moved by `dx` and `dy`.
 } GLAY_TextRun;
 
 /**

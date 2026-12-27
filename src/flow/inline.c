@@ -506,19 +506,61 @@ bool glay__inline_break(const GLAY_InlineEnv * env, const GLAY_Box * box) {
 
 /* Whether the text of the ::marker `style` is one of the symbols of CSS Counter Styles 3, 6.3, which a browser may draw as a shape: it is
    no text whose letters and words are spaced, as in both pinned browsers. */
-static bool symbol_marker(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
+static size_t symbol_marker(const GLAY_InlineEnv * env, const GMARK_CSS_Computed_Style * style) {
   static const char * const kSymbols[] = {"disc", "circle", "square", "disclosure-open", "disclosure-closed"};
   const GMARK_CSS_Value * type = glay__value_single(gmark_css_computed_root(style, env->p.list_style_type));
   if (!glay__is_keyword(gmark_css_computed_root(style, env->p.content), "normal") || !type || type->kind == GMARK_CSS_VAL_STRING ||
       !type->text.data) {
-    return false; /* (a counter style's name is an identifier, and these five are predefined and never the author's) */
+    return 0; /* (a counter style's name is an identifier, and these five are predefined and never the author's) */
   }
   for (size_t i = 0; i < sizeof kSymbols / sizeof kSymbols[0]; i++) {
     if (type->text.length == strlen(kSymbols[i]) && memcmp(type->text.data, kSymbols[i], type->text.length) == 0) {
-      return true;
+      return i + 1;
     }
   }
-  return false;
+  return 0;
+}
+
+/* A marker whose symbol is drawn as a shape (`disc`, `circle`, `square`, in a row): its text stays, for what reads it, and is made as wide as
+   Chromium's box for the shape, which is what the text after an inside marker stands by (the side, 1px and 1em) and what an outside marker's
+   shape is placed from (2/3 of the ascent and 8px). The width is the space's. */
+static GLAY_Result symbol_shape(Para * p, size_t i, size_t type, SpanMeta * m, GLAYINLINE_TextStyle * ts, GLAY_Error * error) {
+  static const uint32_t kChar[] = {0x2022, 0x25E6, 0x25AA};
+  static const char * const kText[] = {"\xE2\x80\xA2", "\xE2\x97\xA6", "\xE2\x96\xAA"};
+  const GLAY_InlineEnv * env = p->b.env;
+  const SpanInfo * si = &p->b.info[i];
+  const GLAY_FontEntry * f = NULL;
+  GLAY_Result r;
+  double ascent, width, natural;
+  int two;
+  if (type > 3 || si->end - si->start < 3 || memcmp(p->h->text + si->start, kText[type - 1], 3) != 0) {
+    return GLAY_OK; /* (an image in its place) */
+  }
+  if ((r = glay__inline_fonts_in(&p->b, si->style, &f, error)) != GLAY_OK || !f) {
+    return r;
+  }
+  ascent = floor(glay__inline_line_side(f, ts->size, env->grid, true) + 0.5);
+  if (!(ascent > 0 && ascent < 1e6)) {
+    return GLAY_OK;
+  }
+  m->symbol = (uint8_t)type;
+  m->symbol_outside = glay__inline_outside_marker(env, si->box);
+  m->symbol_ascent = ascent;
+  two = (int)ascent * 2 / 3;
+  width = m->symbol_outside ? two + 8 : (two + 1) / 2 + 1 + ts->size; /* (the 1 and the 8 are device px at any ratio or zoom, as Chromium has them) */
+  natural = glay__text_char_advance(ts, kChar[type - 1]);
+  if (m->symbol_outside) {
+    /* The symbol takes the whole width and the space after it none: a space narrower than nothing would not narrow the box. */
+    ts->letter_spacing = width - natural;
+    ts->letter_spacing_scales = false;
+    ts->word_spacing = -glay__text_char_advance(ts, 0x20) - ts->letter_spacing;
+    ts->word_spacing_scales = false;
+  }
+  else {
+    ts->word_spacing = width - natural - glay__text_char_advance(ts, 0x20) - 2 * ts->letter_spacing;
+    ts->word_spacing_scales = false;
+  }
+  return GLAY_OK;
 }
 
 bool glay__inline_outside_marker(const GLAY_InlineEnv * env, const GLAY_Box * box) {
@@ -2398,6 +2440,16 @@ GLAY_Result glay__inline_text_style(GLAY_InlineEnv * env, const GMARK_CSS_Comput
   glay__inline_read_spacing(env, s, env->p.letter_spacing, out->size, &out->letter_spacing, clamped);
   glay__inline_read_spacing(env, s, env->p.word_spacing, out->size, &out->word_spacing, clamped);
   out->letter_spacing_scales = spacing_scales(env, s, env->p.letter_spacing, out->size, out->letter_spacing);
+  /* The face is set at whole 64ths of a px, rounded down, as Chromium does; what is a multiple of the font size above is of the computed one.
+     A line that just fits there fits here. */
+  const double set_at = floor((double)(float)out->size * GLAY_UNIT_PER_PX) / GLAY_UNIT_PER_PX;
+  if (!env->exact_size && set_at != out->size && out->line_height.kind == GLAYINLINE_LINE_HEIGHT_MULTIPLE) {
+    out->line_height.value = glayinline_line_height_used(out->line_height, out->size);
+    out->line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH;
+  }
+  if (!env->exact_size) {
+    out->size = set_at;
+  }
   out->word_spacing_scales = spacing_scales(env, s, env->p.word_spacing, out->size, out->word_spacing);
   /* CSS Inline 3, 4.1: a span's text is aligned by its own computed dominant baseline, and a box's content by the box's;
      the span or box itself by its parent's (layout-inline's GLAYINLINE_TextStyle::dominant_baseline). */
@@ -3931,7 +3983,7 @@ static GLAY_Result leaders_shape(Para * p, GLAY_Error * error) {
   return GLAY_OK;
 }
 
-GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
+static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
     const GLAY_Unit * indent_basis, const GLAY_Size * letter_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass,
     const FirstLine * first, const ParaLetter * pl, const Mark * mark, const GLAY_Allocator * a, Para * p, bool * clamped,
     GLAY_Error * error) {
@@ -4107,9 +4159,16 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
                 : si->own || si->ruby_empty || si->brk ? GLAY_INLINE_SPAN_OTHER : GLAY_INLINE_SPAN_TEXT;
       }
       *ts = base;
-      if (p->b.info[i].box && glay__pseudo_marker(glay_box_pseudo(p->b.info[i].box)) && symbol_marker(env, p->b.info[i].style)) {
-        ts->letter_spacing = 0;
-        ts->word_spacing = 0;
+      h->meta[i].symbol = 0;
+      if (p->b.info[i].box && glay__pseudo_marker(glay_box_pseudo(p->b.info[i].box))) {
+        const size_t type = symbol_marker(env, p->b.info[i].style);
+        if (type) {
+          ts->letter_spacing = 0;
+          ts->word_spacing = 0;
+          if (!glay__inline_vertical_flow(flow) && (r = symbol_shape(p, i, type, &h->meta[i], ts, error)) != GLAY_OK) {
+            goto done;
+          }
+        }
       }
       letter_sized(p, ts);
       /* CSS Display 3, 2.5: a `display: contents` element's text is directly in the box the element is in, whose layout
@@ -4467,6 +4526,17 @@ GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * b
   }
   r = GLAY_OK;
 done:
+  return r;
+}
+
+GLAY_Result glay__inline_paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, const GMARK_CSS_Flow * flow, GLAY_Unit edge_basis,
+    const GLAY_Unit * indent_basis, const GLAY_Size * letter_basis, const GLAY_InlineAtom * atoms, size_t atom_count, int pass,
+    const FirstLine * first, const ParaLetter * pl, const Mark * mark, const GLAY_Allocator * a, Para * p, bool * clamped,
+    GLAY_Error * error) {
+  const bool outer = env->exact_size;
+  env->exact_size = glay__math_text_owner(box);
+  const GLAY_Result r = paragraph_make(env, box, flow, edge_basis, indent_basis, letter_basis, atoms, atom_count, pass, first, pl, mark, a, p, clamped, error);
+  env->exact_size = outer;
   return r;
 }
 

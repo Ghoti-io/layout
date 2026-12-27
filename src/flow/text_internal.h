@@ -197,6 +197,8 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
     GLAY_TextStore * store, GLAY_Error * error);
 
 /** `line-padding` of `style`, px (CSS Text 4, #line-padding). */
+/* The advance of the character `cp` in the style `ts`, px; 0 when it cannot be had. */
+double glay__text_char_advance(const GLAYINLINE_TextStyle * ts, uint32_t cp);
 double glay__text_line_padding(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
 
 /** The spacing values (`text-autospace`, `text-spacing-trim`) of `style`, as a span's ::GLAYINLINE_TextSpacingValues. */

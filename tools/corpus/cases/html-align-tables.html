@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>html-align-tables</title>
+<meta name="spec" content="html #align-descendants; html #tables-2">
+<meta name="assert" content="A table takes the initial text-align where an align attribute or center gave the inherited one, and a declared text-align ends the alignment of blocks.">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body{margin:0;width:600px;font:10px/10px Ahem}
+table{border-spacing:0}
+td,th{padding:0}
+.b{width:100px}
+</style>
+<center><table id=n1 width=400 ><tr><td id=n2><div id=n3 class=b>x</div><span id=n4>y</span></table></center>
+<div align=center><table id=n5 width=400 ><tr><td id=n6><div id=n7 class=b>x</div><span id=n8>y</span></table></div>
+<div align=right><table id=n9 width=400 ><tr><td id=n10><div id=n11 class=b>x</div><span id=n12>y</span></table></div>
+<div style="text-align:right"><table id=n13 width=400 ><tr><td id=n14><div id=n15 class=b>x</div><span id=n16>y</span></table></div>
+<center><div style="text-align:left"><table id=n17 width=400 ><tr><td id=n18><div id=n19 class=b>x</div><span id=n20>y</span></table></div></center>
+<center><table id=n21 width=400 style="text-align:inherit"><tr><td id=n22><div id=n23 class=b>x</div><span id=n24>y</span></table></center>
+<center><table id=n25 width=400 style="text-align:right"><tr><td id=n26><div id=n27 class=b>x</div><span id=n28>y</span></table></center>
+<center><table id=n29 width=400><tr><th id=n30><div id=n31 class=b>x</div><span id=n32>y</span></table></center>
+<center><table id=n33 width=400><tr align=center><td id=n34><div id=n35 class=b>x</div><span id=n36>y</span></table></center>
+<center><table id=n37 width=400><caption id=n38><span id=n39>y</span></caption><tr><td>z</table></center>
+<center><div style="text-align:center"><div id=n40 class=b>x</div></div></center>
+<center><div><div id=n41 class=b>x</div></div></center>

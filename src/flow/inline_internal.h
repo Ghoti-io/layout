@@ -83,6 +83,8 @@ typedef struct GLAY_InlineColumns {
 struct KeptParagraph;
 
 typedef struct GLAY_InlineEnv {
+  /* The paragraph being made is a MathML token's: its faces are set at the exact size, as the sizes math layout reads from them are. */
+  bool exact_size;
   /* The paragraphs that broke in the layout in progress, the latest last, for their next fragments (inline_break.c); and how
      often one was used again. */
   struct KeptParagraph * kept[GLAY_KEPT_PARAGRAPHS];
@@ -809,6 +811,9 @@ typedef struct GLAY_InlineRunView {
   double x, y, width, height; ///< rectangle, fragment's physical px
   double dx, dy;             ///< `position: relative`'s displacement, physical px
   double origin_x, origin_y; ///< subtract from a glyph's coordinates for the fragment's
+  uint8_t symbol;            ///< SpanMeta::symbol
+  bool symbol_outside;
+  double symbol_ascent;
 } GLAY_InlineRunView;
 
 bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t run, GLAY_InlineRunView * out);
