@@ -339,6 +339,7 @@ GLAY_Result glay__inline_floats_begin(LineFloats * f, GLAY_InlineFloats * io, co
   f->under = f->under_now = SIZE_MAX;
   f->hold = f->barred = SIZE_MAX;
   f->first = f->placed = f->above = f->met = f->lead = f->asked = io->first;
+  f->ended_placed = io->first;
   f->shut = f->put_off = glay__exclusions_barred(io->before);
   f->stays = glay__is_keyword(gmark_css_computed_root(p->b.root_style, p->b.env->p.text_wrap_mode), "nowrap");
   if ((r = find_clears(f, p, error)) != GLAY_OK || (r = find_parts(f, p, error)) != GLAY_OK || !io->count) {
@@ -369,6 +370,7 @@ static void take_back(LineFloats * f, size_t from) {
 GLAY_Result glay__inline_floats_again(LineFloats * f, const Para * p, GLAY_Error * error) {
   GLAY_Result r;
   take_back(f, f->first);
+  f->ended_placed = f->first;
   f->a->free_fn(f->a->ctx, f->clears);
   f->clears = NULL;
   f->clear_count = 0;
@@ -982,7 +984,8 @@ static double line_ended(LineFloats * f, size_t end, double top) {
   if (f->ended == end && top >= f->next) {
     return top; /* the empty line after a last break: no line here */
   }
-  f->before = (LineEnd){f->ended, f->bottom, f->next, f->sides, f->clearing, f->under};
+  f->before = (LineEnd){f->ended, f->bottom, f->next, f->sides, f->clearing, f->under, f->ended_placed};
+  f->ended_placed = f->placed;
   f->ended = end;
   f->clearing = false;
   f->bottom = f->next = top;
@@ -1082,6 +1085,8 @@ void glay__inline_floats_last_phantom(LineFloats * f) {
   f->sides = f->before.sides;
   f->clearing = f->before.clearing;
   f->under = f->under < f->before.under ? f->under : f->before.under;
+  /* A float met on the line that is none goes below the line before it, and moves with that line's trimmed end. */
+  f->under = f->under < f->before.placed ? f->under : f->before.placed;
 }
 
 GLAY_Unit glay__inline_floats_cleared(const LineFloats * f) {
@@ -1133,6 +1138,7 @@ GLAY_Result glay__inline_floats_emit(const Para * p, LineFloats * f, bool clampe
 
 GLAY_Result glay__inline_floats_restart(LineFloats * f, GLAY_Error * error) {
   take_back(f, f->first);
+  f->ended_placed = f->first;
   f->put_off = f->shut;
   f->barred = SIZE_MAX;
   f->owed = 0;

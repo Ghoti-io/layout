@@ -373,6 +373,17 @@ TEST(Clamp, AutoClampPointAtTheStartSuppressesEveryLine) {
   EXPECT_EQ(H(o.find(p.el("#a"))), 0);
 }
 
+// (Not a clamp: the helpers are here.) `text-box-trim` of the last line moves a float that follows the last forced break,
+// which white space keeps on a line that is none: 60px of lines less the 10px under half-leading, and the 5px float.
+TEST(TextBoxTrim, AFloatAfterTheLastBreakMovesWithTheTrimmedEnd) {
+  Page p("<div id=a>aaaa<br>bbbb<br> <div id=f></div> </div>",
+      kBase + "#a{position:absolute;width:50px;line-height:30px;text-box-trim:trim-end;text-box-edge:text}#f{float:right;width:5px;height:5px}");
+  Context cx(p);
+  Laid o;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, o));
+  EXPECT_DOUBLE_EQ(H(o.find(p.el("#a"))), 55);
+}
+
 // `max-lines: auto` (the initial value) with `continue: collapse`: "the last clamp opportunity such that, for it and all
 // previous clamp opportunities, the container's automatic block size ... is not greater than the block size the box would
 // have if its automatic block size were infinite", here its max-height, 25px: after two lines (20px); after three is 30px.

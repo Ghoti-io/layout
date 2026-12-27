@@ -777,6 +777,7 @@ typedef struct LineEnd {
   unsigned sides;                  /* what a break that ended it clears */
   bool clearing;                   /* whether one did */
   size_t under;                    /* the first float that it sent below it, SIZE_MAX for none */
+  size_t placed;  /* how many floats had been placed when it ended */
 } LineEnd;
 
 typedef struct LineFloats {
@@ -815,6 +816,7 @@ typedef struct LineFloats {
   bool clearing;                   /* whether one did */
   /* The first of its own that that line sent below it, and the first that the line in progress has: SIZE_MAX for none. */
   size_t under, under_now;
+  size_t ended_placed;             /* and how many floats were placed by then */
   LineEnd before;                  /* how the line before the last one ended */
   bool * clamped;
   GLAY_Error * error;
