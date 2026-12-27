@@ -687,6 +687,10 @@ GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Comp
 
 /** Whether the inline-axis padding of `style` (sides by `flow`) has a percentage: a measure of the box then reads its
     containing block's inline size. */
+/** Whether the preferred inline size of `style` in `flow` holds a percentage. */
+bool glay__inline_size_needs_basis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow);
+
 bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * flow);
 

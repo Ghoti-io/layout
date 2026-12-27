@@ -551,6 +551,13 @@ static GLAY_Result measure_finish(const GLAY_BlockModeData * data, GLAY_ModeStep
   GLAY_Dependencies deps;
   GLAY_Unit min, max;
   measure_sizes(l, &min, &max);
+  /* A slider whose width is a percentage has no min-content size of its own, which its `min-width: min-content` asks for
+     (csswg-drafts issue 15140; both pinned browsers). */
+  if (glay__box_slider(glay_step_box(step)) &&
+      glay__inline_size_needs_basis(data->props, glay__block_style_of(glay_step_box(step)), &l->flow)) {
+    min = glay_unit_add(glay_unit_add(l->padding.inline_start, l->padding.inline_end, &l->clamped),
+        glay_unit_add(l->border.inline_start, l->border.inline_end, &l->clamped), &l->clamped);
+  }
   if (l->bar_at_min) {
     min = glay_unit_add(min, l->bar_gutter, &l->clamped);
   }

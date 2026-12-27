@@ -1486,7 +1486,9 @@ TEST(Replaced, ACompressibleFormControl) {
       {"input type=checkbox", "width:50%", 0, 0}, {"select", "width:50%", 0, 0}, {"textarea", "width:50%", 0, 0},
       {"progress", "width:50%", 0, 0}, {"meter", "width:50%", 0, 0}, {"input", "width:calc(50% + 10px)", 10, 15},
       {"input", "max-width:50%", 100, 50}, {"input type=button", "width:50%", 100, 50}, {"input type=SUBMIT", "width:50%", 100, 50},
-      {"input type=date", "width:50%", 100, 50}, {"button", "width:50%", 100, 50}, {"div", "width:50%", 100, 50}};
+      {"input type=date", "width:50%", 100, 50},
+      /* A slider with a percentage width has no min-content size either; a text field keeps its own. */
+      {"input type=range", "width:50%;min-width:min-content", 0, 0}, {"input", "width:50%;min-width:min-content", 100, 100}, {"button", "width:50%", 100, 50}, {"div", "width:50%", 100, 50}};
   const char * displays[] = {"#a{width:min-content}", "#a{display:grid;width:min-content;grid-template-columns:min-content}",
       "#a{display:flex;flex-direction:column;align-items:flex-start;width:min-content}"};
   for (const char * around : displays) {
@@ -1500,6 +1502,32 @@ TEST(Replaced, ACompressibleFormControl) {
       EXPECT_EQ(l.at(p.el("#a")).w, px(k.parent)) << k.control << " {" << k.style << "} " << around;
       EXPECT_EQ(l.at(p.el("#c")).w, px(k.control_width)) << k.control << " {" << k.style << "} " << around;
     }
+  }
+}
+
+// A slider whose height is a percentage has no min-content height, as both pinned browsers have it: in a row the
+// control's own 20px makes, it is half the row, where a text field keeps its own height.
+TEST(Replaced, ASliderOfAPercentageHeightInAGridRow) {
+  const struct {
+    const char * control;
+    double h;
+  } cases[] = {{"input type=range", 10}, {"input", 20}};
+  for (const auto & k : cases) {
+    std::string html = std::string("<div id=g><") + k.control + " id=c></div>";
+    RPage p(html.c_str(), kBase + " #g{display:grid;grid-template-rows:min-content} #c{display:block;contain:size;"
+                                  "contain-intrinsic-size:100px 20px;height:50%;min-height:min-content}");
+    Context cx(p.p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#g")).h, px(20)) << k.control;
+    EXPECT_EQ(l.at(p.el("#c")).h, px(k.h)) << k.control;
+    /* In a block of a definite height too. */
+    RPage q(html.c_str(), kBase + " #g{height:20px} #c{display:block;contain:size;contain-intrinsic-size:100px 20px;height:50%;"
+                                  "min-height:min-content}");
+    Context qx(q.p);
+    Laid m;
+    ASSERT_NO_FATAL_FAILURE(lay(m, qx));
+    EXPECT_EQ(m.at(q.el("#c")).h, px(k.h)) << k.control;
   }
 }
 

@@ -2388,6 +2388,16 @@ bool glay__inline_padding_needs_basis(const GLAY_FlowProps * props, const GMARK_
   return false;
 }
 
+bool glay__inline_size_needs_basis(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
+    const GMARK_CSS_Flow * flow) {
+  GLAY_SizeValue sv[3];
+  GLAY_Unit out;
+  GLAY_LengthKind kind = GLAY_LENGTH_RESOLVED;
+  bool clamped = false;
+  return read_axis_sizes(props, NULL, style, flow, true, sv, NULL) == GLAY_OK && sv[0].kind == GLAY_SV_LENGTH &&
+         glay_length_resolve(sv[0].value, NULL, sv[0].zoom, &out, &kind, &clamped, NULL) == GLAY_OK && kind == GLAY_LENGTH_NEEDS_BASIS;
+}
+
 void glay__measure_space(const GMARK_CSS_Flow * flow, const GLAY_Size * cb_inline, const GLAY_Size * cb_percent_block,
     const GLAY_Size * cb_available_block, const GLAY_Environment * environment, const GLAY_Scrollport * scrollport,
     GLAY_ConstraintSpace * out) {

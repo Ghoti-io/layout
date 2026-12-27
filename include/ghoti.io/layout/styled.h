@@ -150,6 +150,15 @@ typedef enum GLAY_HtmlInput {
   GLAY_HTML_INPUT_IMAGE_BUTTON  ///< An image button, which the Standard leaves out of that rule.
 } GLAY_HtmlInput;
 
+/** How an `input` element's `type` has it sized, where its container shrinks to it (CSS Sizing 3, 5.2.2). */
+typedef enum GLAY_HtmlInputSizing {
+  GLAY_HTML_INPUT_SIZING_FIELD = 0, ///< Any other, and an element that is not an `input`: a compressible replaced element.
+  GLAY_HTML_INPUT_SIZING_BUTTON,    ///< Drawn as a button, or as fields it sizes itself by (button, submit, reset, date,
+                                    ///< time, datetime-local, month and week): not compressible.
+  GLAY_HTML_INPUT_SIZING_RANGE      ///< A slider (`range`): compressible, and with a percentage width its min-content size
+                                    ///< is that of no content too, as in both pinned browsers.
+} GLAY_HtmlInputSizing;
+
 typedef struct GLAY_HtmlRendering {
   size_t size; ///< `sizeof` this struct as the caller's header has it. Required, and first so that the struct can grow.
   /** "Align descendants" (Rendering, "Alignment"): the block-level descendants whose inline margins are both other than
@@ -187,9 +196,7 @@ typedef struct GLAY_HtmlRendering {
   /** The element has a `nowrap` attribute. Read in quirks mode, of a table cell: its `width`, if a length other than 0, is
       then the least its min-content width can be (Quirks Mode Standard, 3.9). */
   bool nowrap;
-  /** An `input` whose `type` is drawn as a button, or as fields it sizes itself by (button, submit, reset, date, time,
-      datetime-local, month and week): the only inputs that are no compressible replaced element (CSS Sizing 3, 5.2.2). */
-  bool button_input;
+  GLAY_HtmlInputSizing input_sizing; ///< How an `input` element's `type` has it sized.
 } GLAY_HtmlRendering;
 
 /**

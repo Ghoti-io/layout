@@ -2979,6 +2979,17 @@ static GLAY_Result minimum_of(const GLAY_GridInput * in, const GLAY_Box * box, c
     return GLAY_OK;
   }
   if (glay__size_is_intrinsic(sv.kind)) {
+    /* A slider whose height is a percentage has no min-content height (both pinned browsers; glay__block_begin()). */
+    GLAY_SizeValue preferred;
+    if (!inline_axis && glay__box_slider(box)) {
+      if ((r = glay__box_read_size(box, style, glay__axis_property(in->props, &in->flow, inline_axis, 0), &preferred, error)) !=
+          GLAY_OK) {
+        return r;
+      }
+      if (sv.kind == GLAY_SV_MIN_CONTENT && glay__block_needs_basis(&preferred)) {
+        return GLAY_OK;
+      }
+    }
     *content = sv;
     return GLAY_OK;
   }

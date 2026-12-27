@@ -1281,8 +1281,13 @@ static GLAY_Result cb_html_rendering(void * user, GLAY_Node element, GLAY_HtmlRe
         : attribute_is(n, "type", "image")                                                ? GLAY_HTML_INPUT_IMAGE_BUTTON
                                                                                           : GLAY_HTML_INPUT_OTHER;
     static const char * const buttons[] = {"button", "submit", "reset", "date", "time", "datetime-local", "month", "week"};
-    for (size_t i = 0; i < sizeof buttons / sizeof *buttons && !out->button_input; i++) {
-      out->button_input = attribute_is(n, "type", buttons[i]);
+    for (size_t i = 0; i < sizeof buttons / sizeof *buttons; i++) {
+      if (attribute_is(n, "type", buttons[i])) {
+        out->input_sizing = GLAY_HTML_INPUT_SIZING_BUTTON;
+      }
+    }
+    if (attribute_is(n, "type", "range")) {
+      out->input_sizing = GLAY_HTML_INPUT_SIZING_RANGE;
     }
   }
   out->nowrap = name && gmark_tree_element_get_attribute(n, NULL, "nowrap", NULL);

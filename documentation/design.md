@@ -4184,7 +4184,10 @@ preferred inline size is zero for its min-content contribution. Against the text
 one in its max inline size stays `none`, as in both pinned browsers
 (csswg-drafts issue 5665). Where they differ, over checkboxes, radio buttons and
 the `month` and `week` states, the text is followed for the first two and
-Chromium's date picker for the last.
+Chromium's date picker for the last. A `range` input whose width or height is a percentage
+has no min-content size in that axis either, so `min-width: min-content` or
+`min-height: min-content` is zero for it (csswg-drafts issue 15140; both pinned
+browsers, a flex column's `min-height` excepted, where they differ).
 
 An absolutely positioned box whose insets give its block size is measured with
 that size: a percentage of it, in a replaced element's height, goes through the

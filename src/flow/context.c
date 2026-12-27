@@ -2400,7 +2400,9 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   out->compressible = pseudo == GLAY_PSEUDO_NONE &&
       (out->textarea || html_named(c, n, "select") || html_named(c, n, "progress") || html_named(c, n, "meter") ||
           html_named(c, n, "marquee") ||
-          (html_named(c, n, "input") && !out->html.button_input && out->html.input != GLAY_HTML_INPUT_IMAGE_BUTTON));
+          (html_named(c, n, "input") && out->html.input_sizing != GLAY_HTML_INPUT_SIZING_BUTTON &&
+              out->html.input != GLAY_HTML_INPUT_IMAGE_BUTTON));
+  out->slider = pseudo == GLAY_PSEUDO_NONE && html_named(c, n, "input") && out->html.input_sizing == GLAY_HTML_INPUT_SIZING_RANGE;
   if (out->oof && display.kind == GLAY_DISPLAY_INLINE && display.table == GLAY_TABLE_ROLE_TABLE && pseudo == GLAY_PSEUDO_NONE &&
       (html_named(c, n, "br") || html_named(c, n, "wbr"))) {
     /* A break is one whatever part of a table it names (glay__gen_table()), but out of flow it is a box, as with the `block` that any
@@ -2905,7 +2907,7 @@ GLAY_Result glay__gen_append(GLAY_Context * c, GLAY_Box * parent, GLAY_Node n, G
   glay__box_set_point(*out, false, glay__counters_now(c->counters));
   glay__box_set_fieldset(*out, made->fieldset, made->legend);
   glay__box_set_textarea(*out, made->textarea);
-  glay__box_set_compressible(*out, made->compressible);
+  glay__box_set_compressible(*out, made->compressible, made->slider);
   if (glay__gen_style_block_dependent(c, made->style)) {
     glay__box_mark_block_dependent(*out);
   }

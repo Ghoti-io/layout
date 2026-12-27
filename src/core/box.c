@@ -97,6 +97,7 @@ struct GLAY_Box {
   bool legend;                 /* a fieldset's rendered legend */
   bool textarea;               /* the box of a `textarea` element (box_internal.h) */
   bool compressible;           /* the box of a compressible form control (box_internal.h) */
+  bool slider;                 /* the box of an `input` of type `range` */
   GLAY_BoxTable table;         /* its part in a table (box_internal.h) */
   uint64_t points[2];          /* glay__box_point() */
   uint8_t out_of_flow;         /* GLAY_OutOfFlowBox (box_internal.h) */
@@ -1211,12 +1212,17 @@ bool glay__box_textarea(const GLAY_Box * box) {
   return box->textarea;
 }
 
-void glay__box_set_compressible(GLAY_Box * box, bool compressible) {
+void glay__box_set_compressible(GLAY_Box * box, bool compressible, bool slider) {
   box->compressible = compressible;
+  box->slider = slider;
 }
 
 bool glay__box_compressible(const GLAY_Box * box) {
   return box->compressible;
+}
+
+bool glay__box_slider(const GLAY_Box * box) {
+  return box->slider;
 }
 
 void glay__box_set_fieldset(GLAY_Box * box, bool fieldset, bool legend) {

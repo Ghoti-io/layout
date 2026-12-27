@@ -863,6 +863,12 @@ GLAY_Result glay__block_begin(const GLAY_BlockModeData * data, GLAY_ModeStep * s
            &l->clamped, error)) != GLAY_OK) {
     return r;
   }
+  /* A slider whose height is a percentage has no min-content height either (both pinned browsers): as its `min-height`,
+     the keyword is zero. */
+  if (min.kind == GLAY_SV_MIN_CONTENT && glay__box_slider(glay_step_box(step)) && glay__block_needs_basis(&size)) {
+    l->min_block_content = false;
+    l->min_block = glay_unit_zero();
+  }
   if (!l->has_max && max.calc && l->max_block_content) {
     l->content_calc[2] = max;
   }
