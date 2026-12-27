@@ -901,7 +901,7 @@ static GLAY_Result atom_ask_column(const GLAY_BlockModeData * data, GLAY_ModeSte
         }
       }
       else if ((r = glay__inline_contribution(props, cs, &column, &none, &none, &none, 0, letter, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
-                    &l->clamped, error)) != GLAY_OK) {
+                    &l->clamped, glay__box_compressible(k), error)) != GLAY_OK) {
         return r;
       }
       /* (Where the contribution reads the child's intrinsic sizes and they are not measured yet, `c` is not written.) */

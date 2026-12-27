@@ -1475,6 +1475,34 @@ int main(int argc, char ** argv) {
   return RUN_ALL_TESTS();
 }
 
+// Form controls and `marquee` are compressible replaced elements (CSS Sizing 3, 5.2.2): a cyclic percentage in their
+// preferred inline size is zero for their min-content contribution, so a `min-content` box around one is as wide as
+// what is added to the percentage. Button-like inputs are none, and neither pinned browser compresses a max size.
+TEST(Replaced, ACompressibleFormControl) {
+  const struct {
+    const char * control, * style;
+    double parent, control_width;
+  } cases[] = {{"input", "width:50%", 0, 0}, {"input type=range", "width:50%", 0, 0}, {"input type=color", "width:50%", 0, 0},
+      {"input type=checkbox", "width:50%", 0, 0}, {"select", "width:50%", 0, 0}, {"textarea", "width:50%", 0, 0},
+      {"progress", "width:50%", 0, 0}, {"meter", "width:50%", 0, 0}, {"input", "width:calc(50% + 10px)", 10, 15},
+      {"input", "max-width:50%", 100, 50}, {"input type=button", "width:50%", 100, 50}, {"input type=SUBMIT", "width:50%", 100, 50},
+      {"input type=date", "width:50%", 100, 50}, {"button", "width:50%", 100, 50}, {"div", "width:50%", 100, 50}};
+  const char * displays[] = {"#a{width:min-content}", "#a{display:grid;width:min-content;grid-template-columns:min-content}",
+      "#a{display:flex;flex-direction:column;align-items:flex-start;width:min-content}"};
+  for (const char * around : displays) {
+    for (const auto & k : cases) {
+      std::string name(k.control, std::strcspn(k.control, " "));
+      std::string html = std::string("<div id=a><") + k.control + " id=c>" + (name == "input" ? "" : "</" + name + ">") + "</div>";
+      RPage p(html.c_str(), kBase + " #c{display:block;contain:size;contain-intrinsic-size:100px 10px;" + k.style + "} " + around);
+      Context cx(p.p);
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+      EXPECT_EQ(l.at(p.el("#a")).w, px(k.parent)) << k.control << " {" << k.style << "} " << around;
+      EXPECT_EQ(l.at(p.el("#c")).w, px(k.control_width)) << k.control << " {" << k.style << "} " << around;
+    }
+  }
+}
+
 // An atomic initial letter (CSS Inline 3, Initial Letter Layout): an image's automatic block size "is determined as for
 // an inline initial letter with border-box alignment, and is definite", the body's cap height (16px) and one line
 // (20px), 36px; its natural ratio makes it 72px wide, in its layout and in its contribution to a max-content container

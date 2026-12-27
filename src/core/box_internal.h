@@ -179,6 +179,11 @@ bool glay__box_fieldset(const GLAY_Box * box);
 /* Whether a box is a `textarea` element's: it keeps its own lines and is no line-clamp container. */
 void glay__box_set_textarea(GLAY_Box * box, bool textarea);
 bool glay__box_textarea(const GLAY_Box * box);
+
+/* Whether a box is a form control's or a `marquee`'s that CSS Sizing 3, 5.2.2 compresses as a replaced element: its min-content
+   contribution takes a cyclic percentage of its preferred inline size against zero. */
+void glay__box_set_compressible(GLAY_Box * box, bool compressible);
+bool glay__box_compressible(const GLAY_Box * box);
 bool glay__box_legend(const GLAY_Box * box);
 
 /** What walks up a box's ancestors have answered for it, kept so that asking it of every box of a chain walks the chain

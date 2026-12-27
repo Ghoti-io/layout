@@ -187,6 +187,9 @@ typedef struct GLAY_HtmlRendering {
   /** The element has a `nowrap` attribute. Read in quirks mode, of a table cell: its `width`, if a length other than 0, is
       then the least its min-content width can be (Quirks Mode Standard, 3.9). */
   bool nowrap;
+  /** An `input` whose `type` is drawn as a button, or as fields it sizes itself by (button, submit, reset, date, time,
+      datetime-local, month and week): the only inputs that are no compressible replaced element (CSS Sizing 3, 5.2.2). */
+  bool button_input;
 } GLAY_HtmlRendering;
 
 /**

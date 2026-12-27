@@ -2558,7 +2558,7 @@ static GLAY_Result turned_contribution(const GLAY_GridInput * in, const GridItem
   if ((r = own_sizes(in, it, area_inline, &sizes, error)) != GLAY_OK ||
       (r = turned_edges(in, it, area_inline, &unused, pb, &unused, margins, error)) != GLAY_OK ||
       (r = glay__edged_contribution(in->props, style, &own, area_inline, &indefinite, area_inline, &indefinite, 0, &indefinite, &sizes, out,
-           &needs, in->clamped, error)) != GLAY_OK) {
+           &needs, in->clamped, glay__box_compressible(it->box), error)) != GLAY_OK) {
     return r;
   }
   if (it->has_ratio) {
@@ -3139,7 +3139,7 @@ static GLAY_Result column_contribution(GLAY_Grid * g, const GLAY_GridInput * in,
     bool needs = false;
     const GLAY_Intrinsic measured = c;
     if ((r = glay__inline_contribution(p, style, &in->flow, &indefinite, &area, &indefinite, 0, &indefinite, &measured, &c, &needs,
-             in->clamped, error)) != GLAY_OK ||
+             in->clamped, glay__box_compressible(it->box), error)) != GLAY_OK ||
         (r = glay__read_margins(p, style, &in->flow, glay_unit_zero(), &is, &ie, &bs, &be, in->clamped, error)) !=
             GLAY_OK ||
         (r = glay__read_padding_border(p, style, &in->flow, glay_unit_zero(), &padding, &border, in->clamped, error)) !=

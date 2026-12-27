@@ -1146,6 +1146,7 @@ typedef struct Axis {
   const GLAY_Intrinsic * sizes; /* the box's min-content and max-content sizes, NULL when not measured */
   bool needed;                  /* a value read `sizes` while it was NULL */
   bool * clamped;
+  bool compressed_percent; /* a cyclic percentage of the preferred size is taken against zero */
 } Axis;
 
 /* A content box is never negative (CSS Sizing 3: "the content box size is floored at zero"), so a border box is never
@@ -1246,7 +1247,7 @@ static GLAY_Result limit_basis(Axis * x, const GLAY_SizeValue * sv, int which, L
          for the cyclic case); a min size is 0 under §10.7, and resolves against zero in the cyclic case, which for a
          min size is the same unless a length is added to the percentage, so it is resolved against zero. */
       GLAY_Unit zero = glay_unit_zero();
-      if (which != 1) {
+      if (which != 1 && !(which == 0 && x->compressed_percent)) {
         return GLAY_OK;
       }
       if ((r = resolve_lp(sv->value, &zero, sv->zoom, &v, &resolved, x->clamped, error)) != GLAY_OK) {
@@ -2134,15 +2135,15 @@ GLAY_Result glay__letter_size(const GLAY_FlowProps * props, const GMARK_CSS_Comp
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
     uint8_t joined, const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
-    GLAY_Error * error) {
+    bool compressible, GLAY_Error * error) {
   return glay__edged_contribution(props, style, cb_flow, basis, basis, block_basis, block_avail, joined, letter_block, sizes, out,
-      needs, clamped, error);
+      needs, clamped, compressible, error);
 }
 
 GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * edge_basis, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
-    GLAY_Error * error) {
+    bool compressible, GLAY_Error * error) {
   GLAY_Edges padding, border;
   GLAY_Margin ms, me, bs, be;
   GLAY_SizeValue sv[3];
@@ -2185,6 +2186,9 @@ GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_C
     Limit lim[3];
     x.available.kind = c == 0 ? GLAY_SIZE_MIN_CONTENT : GLAY_SIZE_MAX_CONTENT;
     x.available.value = glay_unit_zero();
+    /* CSS Sizing 3, 5.2.2: a compressible control's cyclic percentage is zero for its min-content contribution. Only its preferred size's:
+       both pinned browsers leave such a percentage of its max size `none`. */
+    x.compressed_percent = c == 0 && compressible;
     if ((r = ratio_axis(&x, sv, &t, lim, error)) != GLAY_OK) {
       return r;
     }

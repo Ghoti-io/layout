@@ -1280,6 +1280,10 @@ static GLAY_Result cb_html_rendering(void * user, GLAY_Node element, GLAY_HtmlRe
     out->input = attribute_is(n, "type", "checkbox") || attribute_is(n, "type", "radio") ? GLAY_HTML_INPUT_CHECKABLE
         : attribute_is(n, "type", "image")                                                ? GLAY_HTML_INPUT_IMAGE_BUTTON
                                                                                           : GLAY_HTML_INPUT_OTHER;
+    static const char * const buttons[] = {"button", "submit", "reset", "date", "time", "datetime-local", "month", "week"};
+    for (size_t i = 0; i < sizeof buttons / sizeof *buttons && !out->button_input; i++) {
+      out->button_input = attribute_is(n, "type", buttons[i]);
+    }
   }
   out->nowrap = name && gmark_tree_element_get_attribute(n, NULL, "nowrap", NULL);
   out->frameset_border_width = -1;

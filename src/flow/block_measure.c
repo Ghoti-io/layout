@@ -298,7 +298,7 @@ static GLAY_Result measure_child(const GLAY_FlowProps * props, GLAY_ModeStep * s
   }
   else if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block,
            glay__block_child_joined(l), NULL, l->child_sized ? &l->child_sizes : NULL, &c, &needs,
-           &l->clamped, error)) != GLAY_OK) {
+           &l->clamped, glay__box_compressible(l->child), error)) != GLAY_OK) {
     return r;
   }
   if (needs || (l->flex_sum && !l->child_sized)) {
@@ -436,7 +436,7 @@ static GLAY_Result atom_measure(const GLAY_BlockModeData * data, GLAY_ModeStep *
     }
   }
   else if ((r = glay__inline_contribution(props, cs, &l->flow, &indefinite, &l->child_percent_block, &l->child_available_block, 0, &letter,
-                l->child_sized ? &l->child_sizes : NULL, &l->atoms[l->atom].contribution, &needs, &l->clamped, error)) != GLAY_OK) {
+                l->child_sized ? &l->child_sizes : NULL, &l->atoms[l->atom].contribution, &needs, &l->clamped, glay__box_compressible(l->child), error)) != GLAY_OK) {
     return r;
   }
   if (needs) {

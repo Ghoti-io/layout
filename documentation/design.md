@@ -4176,6 +4176,16 @@ min or max size it is the natural size held to the other axis's own limits
 (Chromium; Firefox so for `width: max-content` and the block axis's preferred
 size).
 
+A form control that is not drawn as a button (`select`, `textarea`, `progress`,
+`meter`, `marquee`, and an `input` other than a button, submit, reset or
+date-like one; `GLAY_HtmlRendering::button_input`) is compressible too (CSS
+Sizing 3 §5.2.2), though it is not replaced to layout: a cyclic percentage in its
+preferred inline size is zero for its min-content contribution. Against the text,
+one in its max inline size stays `none`, as in both pinned browsers
+(csswg-drafts issue 5665). Where they differ, over checkboxes, radio buttons and
+the `month` and `week` states, the text is followed for the first two and
+Chromium's date picker for the last.
+
 An absolutely positioned box whose insets give its block size is measured with
 that size: a percentage of it, in a replaced element's height, goes through the
 ratio into the width the box is fitted to (both browsers).

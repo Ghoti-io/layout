@@ -607,19 +607,19 @@ void glay__solve_inline_margins(GLAY_Unit cb_inline, GLAY_Unit extent, GLAY_Marg
  * holding one is its initial value, a min size, margin or padding holding one resolves against zero. `sizes` and `needs`
  * are as for glay__block_inline_size(), `block_avail` and `joined` too (a stretch-fit block size is definite under an inline
  * constraint, and a preferred aspect ratio carries it), and `letter_block` as for glay__fit_inline_size(). A contribution may be negative
- * (negative margins); the container floors its sum.
+ * (negative margins); the container floors its sum. `compressible` is the box's (box_internal.h).
  */
 GLAY_Result glay__inline_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * basis, const GLAY_Size * block_basis, const GLAY_Size * block_avail,
     uint8_t joined, const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
-    GLAY_Error * error);
+    bool compressible, GLAY_Error * error);
 
 /** glay__inline_contribution() for a box whose margin and padding percentages are of another size than its inline sizes':
     `edge_basis`, where an orthogonal box's containing block has its inline size and its block size is not known. */
 GLAY_Result glay__edged_contribution(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style,
     const GMARK_CSS_Flow * cb_flow, const GLAY_Size * edge_basis, const GLAY_Size * basis, const GLAY_Size * block_basis,
     const GLAY_Size * block_avail, uint8_t joined, const GLAY_Size * letter_block, const GLAY_Intrinsic * sizes, GLAY_Intrinsic * out, bool * needs, bool * clamped,
-    GLAY_Error * error);
+    bool compressible, GLAY_Error * error);
 
 /** What a table gives its inline size: the intrinsic sizes of its grid, border box, the captions' minimum held in both. */
 typedef struct GLAY_TableIntrinsic {
