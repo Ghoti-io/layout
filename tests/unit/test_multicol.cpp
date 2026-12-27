@@ -136,6 +136,17 @@ struct Row {
   const char * style, * want;
 };
 
+// A float in the other writing mode with no room left in a column stays where it is, where any other monolith goes to the next.
+TEST(Multicol, AnOrthogonalFloatStaysWhereItIs) {
+  struct Case {
+    const char * style, * want;
+  };
+  for (const Case & k : {Case{"writing-mode:vertical-rl", "0,40 80x30"}, Case{"contain:size", "150,0 30x80"}}) {
+    EXPECT_EQ(places(cols("columns:2;height:100px", high(40) + "<div id=a style='float:left;width:30px;height:80px;" + k.style + "'></div>"), "a"), k.want)
+        << k.style;
+  }
+}
+
 // 300px, columns of 60px and gaps of 10px: four columns take 270 of them, and 30 are left.
 TEST(Multicol, JustifyContentPlacesColumnsOfTheirWidth) {
   const Row rows[] = {
