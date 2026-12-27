@@ -676,6 +676,7 @@ static GLAY_Result segment_pair(Fix * f, const Items * items, const Segment * sg
           none.box = NULL;
           none.first = none.last = NULL;
           none.empty = true;
+          none.white_space = true; /* white space, so it asks no room across the line */
           none.base_first = none.base_last = gap[j];
           if ((r = add_annotation(f, none)) != GLAY_OK) {
             goto done;

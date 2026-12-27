@@ -2616,7 +2616,7 @@ hangs over nothing, which `auto` allows. A ruby
 base or annotation is broken across lines only by a forced break in a base
 (below), so its `text-wrap-mode` (the sheet's `nowrap`) is not compared with its
 block container's. An annotation's
-`text-justify` (the sheet's `ruby`) is read where `ruby-align` would spread it.
+`text-justify` (the initial `auto`; markup's sheet has no `ruby` there) is read where `ruby-align` would spread it.
 
 The anonymous boxes and the pairing (2.2, 2.3) are worked out when the inline
 layout gathers its paragraph (`ruby.c`), as a plan over the boxes, and are not
@@ -2637,7 +2637,9 @@ annotation container is sized "to contain exactly all of its ruby annotations'
 margin boxes" ("Block-axis Interlinear Layout"), which it is not. A line break
 in it is converted as any in an annotation is (2.2, "Suppress line breaks"), read
 against the characters its neighbors end and begin with, so it is a space, or
-nothing between two that a break is removed between. Each level
+nothing between two that a break is removed between. The anonymous empty white space of a column asks no room across
+the line either. A `::before` or `::after` that is an annotation box holds its
+own text. Each level
 pairs its annotations with the segment's bases in order. An annotation past the
 bases pairs with an anonymous empty base, which is an object of no advance
 that is measured across the line as text of its ruby container would be
@@ -2756,7 +2758,7 @@ R - 2h past it (a negative h included), on the annotations' side.
   columns ("Column sizing"), each base placed by its own `ruby-align`. Under
   `space-around` and `space-between` an annotation narrower than its column is
   spread at its justification opportunities, by its own `text-justify` (CSS
-  Text 4; the sheet's `ruby` on `rt`: between two adjacent characters of which
+  Text 4; `ruby`, where an author sets it: between two adjacent characters of which
   one is CJK, not both Bopomofo), and centered where it has none.
   `text-justify: no-compress` asks nothing more: layout-inline compresses no
   annotation.

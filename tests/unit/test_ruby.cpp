@@ -109,7 +109,10 @@ void lay(Laid & out, Context & cx, const GLAY_Environment & env = viewport()) {
 
 // Every case: 20px Ahem (16px ascent, 4px descent) on 20px lines, annotations at 10px. markup's sheet gives `rt` no
 // font size, so the cases give it one.
-const char * const kBase = "body{font:20px/1 Ahem} rt{font-size:10px;line-height:1}";
+// The cases whose annotations have spaces give rt and rtc `text-justify: ruby`, CSS Ruby 1's Appendix A.1, which
+// markup's sheet leaves out: under it an annotation is not spread at its spaces.
+const char * const kPlain = "body{font:20px/1 Ahem} rt{font-size:10px;line-height:1}";
+const char * const kBase = "body{font:20px/1 Ahem} rt{font-size:10px;line-height:1} rt,rtc{text-justify:ruby}";
 
 // Whether a refusal starts with `feature` and names `step`.
 bool refused(const Context & cx, const std::string & feature, const std::string & step) {
@@ -639,7 +642,7 @@ TEST(Ruby, ABasesEdgesArePartOfItsColumn) {
 }
 
 // Under space-around and space-between an annotation narrower than its column is spread at its own `text-justify`'s
-// justification opportunities (the UA sheet's `ruby`, which has none between Latin words), and centered where there are
+// justification opportunities (`ruby` has none between Latin words), and centered where there are
 // none (CSS Ruby 1, 4.3; CSS Text 4). "pp p", 40px, in a 120px column.
 TEST(Ruby, AnAnnotationIsSpreadByItsOwnTextJustify) {
   const std::pair<const char *, std::pair<int, int>> cases[] = {
@@ -658,6 +661,14 @@ TEST(Ruby, AnAnnotationIsSpreadByItsOwnTextJustify) {
     EXPECT_EQ(l.at(p.el("#s")).x, fine ? at.first : at.first * 64) << value;
     EXPECT_EQ(l.at(p.el("#u")).x, fine ? at.second : at.second * 64) << value;
   }
+  /* With no value of its own it is `auto`, which spreads Latin at its spaces, as browsers do. */
+  Page plain("<div><ruby>XXXXXX<rt>p<span id=s>p</span> <span id=u>p</span></rt></ruby></div>",
+      std::string(kPlain) + "ruby{ruby-align:space-between}", false, true);
+  Context cx(plain, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(plain.el("#s")).x, px(10));
+  EXPECT_EQ(l.at(plain.el("#u")).x, px(110));
 }
 
 // A merging level (CSS Ruby 1, 4.2): its annotations set as one text over their bases, each in its own boxes and styles,
@@ -670,7 +681,7 @@ TEST(Ruby, MergingLevels) {
     Rect first, second;
   } cases[] = {
       // The space between the annotations is the container's to justify at, by its `text-justify` (the initial `auto`;
-      // the sheet's `ruby` is rt's and rtc's).
+      // `ruby` would be rt's only where an author set it).
       {"<ruby style='ruby-merge:merge'><rb>XX</rb> <rb>XX</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>", "",
           R(17.5, 0, 10, 10), R(72.5, 0, 10, 10)},
       {"<ruby style='ruby-merge:merge;text-justify:none'><rb>XX</rb> <rb>XX</rb><rt id=a>p</rt> <rt id=b>p</rt></ruby>",
@@ -2827,4 +2838,30 @@ TEST(Ruby, AnAnnotationWithEdgesPastTheGridIsClamped) {
       glay_layout_result_unref(res);
     }
   }
+}
+
+// A ::before or ::after made an annotation is one with its text in it, as an element is: it takes its column and is
+// painted there.
+TEST(Ruby, AGeneratedAnnotationHoldsItsText) {
+  Page own("<div>Y<ruby id=r><rb>X</rb><rtc id=c><rt>pppp</rt></rtc></ruby>Y</div>",
+      std::string(kBase) + "rtc::after{content:'pppp';display:ruby-text}", false, true);
+  Page written("<div>Y<ruby id=r><rb>X</rb><rtc id=c><rt>pppp</rt><rt>pppp</rt></rtc></ruby>Y</div>", kBase, false, true);
+  Context a(own, false), b(written, false);
+  Laid x, y;
+  ASSERT_NO_FATAL_FAILURE(lay(x, a));
+  ASSERT_NO_FATAL_FAILURE(lay(y, b));
+  EXPECT_EQ(x.at(own.el("#r")), y.at(written.el("#r")));
+  EXPECT_EQ(x.at(own.el("#c")), y.at(written.el("#c")));
+}
+
+// An anonymous empty annotation beside white space between bases (CSS Ruby 1, 2.3.2) asks no room across the line, in
+// whatever font its container is.
+TEST(Ruby, TheAnonymousEmptyAnnotationOfAColumnOfWhiteSpaceAsksNoHeight) {
+  Page none("<div><ruby><rb>X</rb> <rb>X</rb><rt>p</rt><rt>p</rt></ruby></div><div id=a>Y</div>", kBase, false, true);
+  Page spaced("<div><ruby><rb>X</rb> <rb>X</rb><rt>p</rt> <rt>p</rt></ruby></div><div id=a>Y</div>", kBase, false, true);
+  Context a(none, false), b(spaced, false);
+  Laid x, y;
+  ASSERT_NO_FATAL_FAILURE(lay(x, a));
+  ASSERT_NO_FATAL_FAILURE(lay(y, b));
+  EXPECT_EQ(x.at(none.el("#a")), y.at(spaced.el("#a")));
 }

@@ -959,6 +959,14 @@ static GLAY_Result ann_content(GLAY_InlineEnv * env, const GLAY_Box * own, const
   if ((r = content_walk(env, &m, first, last, cur, v, error)) != GLAY_OK || !glay__inline_taken(*v)) {
     goto done;
   }
+  /* A ::before or ::after that is the annotation box holds its text itself, after its children, as an inline one does. */
+  if (own && glay_box_pseudo(own) != GLAY_PSEUDO_NONE) {
+    size_t n = 0;
+    const char * t = glay_box_text(own, &n);
+    if (t && n && (r = text_put(env, &m, t, n, as, cur, own, error)) != GLAY_OK) {
+      goto done;
+    }
+  }
   if (cur) {
     m.boxes[cur - 1].end = m.text.n;
   }
@@ -3112,8 +3120,8 @@ static GLAY_Result ruby_desc_in(Para * p, RubyAnn * a, GLAYINLINE_Annotation * x
     return r;
   }
   /* CSS Ruby 1, 4.3: under space-around and space-between an annotation narrower than its column is spread at its
-     justification opportunities (its own `text-justify`, the UA sheet's `ruby` on rt, Appendix A.1), and centered
-     where it has none. */
+     justification opportunities (its own `text-justify`, the initial `auto`: markup's sheet leaves out Appendix A.1's
+     `ruby`, as browsers do), and centered where it has none. */
   x->has_text_justify = true;
   x->text_justify = glay__text_justify(&env->t, a->style);
   x->align = a->align;
