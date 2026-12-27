@@ -28,6 +28,8 @@
  * (gmark_css_markup_interface()), so that an element handle is the tree's node, and keeps its sheets current
  * (a markup binding and its sync). The adapter reads; it changes neither the tree nor the document.
  *
+ * - **Visited links**: with a history (GMARK_CSS_Markup_Options::visited) the styles are the ones an element is drawn with
+ *   (gmark_css_computed_painted()), so a style read through this tree may say what was visited and is not to be handed to script.
  * - **Element state** is the caller's, given where markup's element interface is made (gmark_css_markup_adapter_new()'s
  *   options): `state` for an element (`:hover`, `:focus`), `backing_state` for the element that backs
  *   `::details-content` (`::details-content:hover`), and `pseudo_state` for a pseudo-element that is no element

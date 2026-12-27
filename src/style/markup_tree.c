@@ -448,6 +448,18 @@ static bool never_styled(GLAY_Pseudo pseudo) {
   return pseudo >= GLAY_PSEUDO_PAGE;
 }
 
+/* The style layout is handed for one the document made: the one it is drawn with, where `:visited` rules give colors
+   (gmark_css_computed_painted()). Nothing layout answers is read by the page, so it may say what was visited. */
+static GMARK_CSS_Computed_Style * drawn(GMARK_CSS_Computed_Style * s) {
+  const GMARK_CSS_Computed_Style * p = gmark_css_computed_painted(s);
+  if (p == s) {
+    return s;
+  }
+  GMARK_CSS_Computed_Style * kept = gmark_css_computed_retain((GMARK_CSS_Computed_Style *)glay__mutable(p));
+  gmark_css_computed_free(s);
+  return kept;
+}
+
 // The default summary of a details, or its ::marker: markup styles it apart from any selector
 // (gmark_cssom_document_html_default_summary_style()), from the details and its `open` attribute. Its version is made
 // from the details' style's and its ::details-content's, which together move whenever either of those does: the
@@ -479,7 +491,7 @@ static GLAY_Result default_summary(GLAY_MarkupTree * a, const GMARK_Tree_Node * 
     uint64_t v = (vd * UINT64_C(0x9E3779B97F4A7C15)) ^ (vs + UINT64_C(0x632BE59BD9B4E019)) ^ (marker ? UINT64_C(0x5851F42D4C957F2D) : 0);
     *version = v ? v : 1;
   }
-  *out = s;
+  *out = drawn(s);
   return GLAY_OK;
 }
 
@@ -513,6 +525,9 @@ static GLAY_Result cb_position_option_style(void * user, GLAY_Node element, GLAY
   GMARK_CSS_Status st = gmark_cssom_document_position_option_style(a->document,
       gmark_css_markup_handle((const GMARK_Tree_Node *)element), selector, length,
       option == GLAY_POSITION_OPTION_NONE ? GMARK_CSS_POSITION_OPTION_NONE : option, containing_flow, out);
+  if (st == GMARK_CSS_OK) {
+    *out = drawn(*out);
+  }
   return st == GMARK_CSS_OK ? GLAY_OK : markup_failed(a, st, error);
 }
 
@@ -623,7 +638,7 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   if (!s && pseudo == GLAY_PSEUDO_NONE) {
     return fail(error, GLAY_ERR_INVALID, "markup says the element is not rendered (its element_state), so it is not laid out", "element_state");
   }
-  *out = s;
+  *out = drawn(s);
   *version = v;
   return GLAY_OK;
 }
@@ -743,7 +758,7 @@ static GLAY_Result cb_highlight_style(void * user, GLAY_Node element, GLAY_Highl
     gmark_css_computed_free(s);
     return fail(error, GLAY_ERR_INTERNAL, "markup's style and its version disagree on whether there is a style", "markup");
   }
-  *out = s;
+  *out = drawn(s);
   *version = v;
   return GLAY_OK;
 }
@@ -790,7 +805,7 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
     if (ds_st != GMARK_CSS_OK) {
       return markup_failed(a, ds_st, error);
     }
-    *out = ds;
+    *out = drawn(ds);
     *version = ds ? (dv ? dv : 1) : 0;
     return GLAY_OK;
   }
@@ -810,7 +825,7 @@ static GLAY_Result cb_style_with_parents(void * user, GLAY_Node element, GLAY_Ps
   if (!s && pseudo == GLAY_PSEUDO_NONE) {
     return fail(error, GLAY_ERR_INVALID, "markup says the element is not rendered (its element_state), so it is not laid out", "element_state");
   }
-  *out = s;
+  *out = drawn(s);
   *version = v;
   return GLAY_OK;
 }
@@ -846,7 +861,7 @@ static GLAY_Result cb_fragment_style(void * user, GLAY_Node element, uint64_t in
     gmark_css_computed_free(s);
     return fail(error, GLAY_ERR_INVALID, "markup says the element is not rendered (its element_state), so it is not laid out", "element_state");
   }
-  *out = s;
+  *out = drawn(s);
   *version = v;
   *inside = !gmark_css_rule_index_fragments_alike(rules, index, 0);
   return GLAY_OK;
@@ -906,7 +921,7 @@ static GLAY_Result cb_style_in_fragments(void * user, GLAY_Node element, GLAY_Ps
   if (!s && pseudo == GLAY_PSEUDO_NONE) {
     return fail(error, GLAY_ERR_INVALID, "markup says the element is not rendered (its element_state), so it is not laid out", "element_state");
   }
-  *out = s;
+  *out = drawn(s);
   *version = v;
   return GLAY_OK;
 }
@@ -941,7 +956,7 @@ static GLAY_Result cb_anonymous_style(void * user, const GMARK_CSS_Computed_Styl
   if (st != GMARK_CSS_OK) {
     return markup_failed(a, st, error);
   }
-  *out = s;
+  *out = drawn(s);
   return GLAY_OK;
 }
 
@@ -1695,6 +1710,9 @@ static GLAY_Result cb_state_style(void * user, GLAY_Node element, GLAY_Pseudo ps
   }
   const GMARK_CSS_Status st = gmark_cssom_document_computed_style_in_state(a->document,
       gmark_css_markup_handle((const GMARK_Tree_Node *)element), selector, length, markup_states(states), out);
+  if (st == GMARK_CSS_OK) {
+    *out = drawn(*out);
+  }
   return st == GMARK_CSS_OK ? GLAY_OK : markup_failed(a, st, error);
 }
 
@@ -1975,7 +1993,7 @@ static GLAY_Result cb_container_style(void * user, GLAY_Node element, GMARK_CSS_
   if (st != GMARK_CSS_OK) {
     return markup_failed(a, st, error);
   }
-  *out = s;
+  *out = drawn(s);
   return GLAY_OK;
 }
 
