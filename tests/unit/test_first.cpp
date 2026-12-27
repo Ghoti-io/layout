@@ -1441,9 +1441,9 @@ TEST(InitialLetter, ADefiniteSizeIsItsBoxs) {
     EXPECT_EQ(l.at(p.el("#l")).h, px(30));
   }
   {
-    // Its definite width is its contribution: 60px and 20px in a max-content container; in a min-content one the
-    // letter and the X joined to it (80px), and the line beside it holds the letter and the widest later stretch
-    // (60px and 40px).
+    // Its definite width is its contribution: 60px and 20px in a max-content container. In a min-content one the text
+    // that has no room beside the letter goes below it, as beside a float, so it is the letter's 60px alone (CSS Sizing
+    // 3, the min-content size: a float's in a containing block of no width).
     Page p("<div id=a><span id=l>X</span>X</div><div id=b><span id=m>X</span>X XX</div>",
         std::string(kBase) + "#a{width:max-content} #b{width:min-content} #l,#m{initial-letter:2;width:60px}");
     Context cx(p);
@@ -1451,7 +1451,7 @@ TEST(InitialLetter, ADefiniteSizeIsItsBoxs) {
     ASSERT_NO_FATAL_FAILURE(lay(l, cx));
     EXPECT_TRUE(cx.refused.features.empty()) << cx.refused.features[0];
     EXPECT_EQ(l.at(p.el("#a")).w, px(80));
-    EXPECT_EQ(l.at(p.el("#b")).w, px(100));
+    EXPECT_EQ(l.at(p.el("#b")).w, px(60));
   }
 }
 

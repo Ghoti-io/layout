@@ -5534,8 +5534,6 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       }
     }
     const Letter * L = twin ? &q.b.letter : &p.b.letter;
-    /* The widest stretch after the first line's (the letter's own), which an initial letter's lines hold beside it. */
-    double rest = 0;
     if (!twin && p.po.text_indent == 0 && !(k == 0 && L->on) && !(k == 1 && beside)) {
       /* layout-inline's own: the widest unbreakable stretch, and the widest line between forced breaks, inline box
          edges and objects counted where they fall. */
@@ -5596,9 +5594,6 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
           const bool open = l->end == p.h->text_length && !glay__inline_ends_at_break(p.h->text, l);
           need += line_floats(&sums, &p, open ? SIZE_MAX : l->end);
           px[k] = need > px[k] ? need : px[k];
-          if (!first) {
-            rest = need > rest ? need : rest;
-          }
           prev = l;
           first = false;
         }
@@ -5613,14 +5608,6 @@ GLAY_Result glay__inline_measure(GLAY_InlineEnv * env, const GLAY_Box * box, con
       if (laid.rest) {
         glay__inline_lines_drop(laid.rest->h);
       }
-    }
-    if (k == 0 && L->on && L->bottom - L->top > 0) {
-      /* An initial letter keeps the lines its margin box reaches after the first clear of it (CSS Inline 3, 7.5, the
-         exclusion of `initial-letter-wrap: none`; the other wraps take less): laid out at zero width, the first line
-         holds the letter and what no break parts from it, and each later line one stretch, any of which can be the
-         line beside it. The letter is counted once: the stretches beside it are the later lines', not the first's. */
-      double beside = L->advance + rest;
-      px[0] = beside > px[0] ? beside : px[0];
     }
     if (L->on && L->lines > 1) {
       /* A multi-line initial letter's lines before its last, each on a line box of its own (letter_lines()). */
