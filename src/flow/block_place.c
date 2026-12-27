@@ -725,22 +725,21 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
     glay__block_ask_measure(step, l, &cb_inline);
     return GLAY_OK;
   }
-  {
-    /* A flex or grid container that goes on keeps the inline size it had beside floats, floats or none where it goes on: it is laid out
-       once, and then divided (CSS Flexbox 1, 12; both pinned browsers). A block beside floats takes the room of each fragment. */
-    const GLAY_Mode * m = l->brk.on ? glay_box_mode(l->child) : NULL;
+  /* A flex or grid container that goes on keeps the inline size it had beside floats, floats or none where it goes on: it is laid
+     out once, and then divided (CSS Flexbox 1, 12; both pinned browsers). A block beside floats takes the room of each fragment.
+     A box of either kind whose positioned boxes alone go on keeps its place along the line, as they do: they are placed from it as
+     if nothing broke (CSS Positioned Layout 3, "Fragmenting Absolutely-positioned Elements"; both pinned browsers). */
+  const bool beside = l->floats.beside.on && l->floats.beside.narrow;
+  GLAY_Unit kept = used.border_box, kept_start = glay_unit_zero();
+  bool positioned = false, held = false, keeps = false;
+  if (l->brk.on) {
+    const GLAY_Mode * m = glay_box_mode(l->child);
     const GLAY_BlockModeData * d = m && m->step == glay__block_step ? (const GLAY_BlockModeData *)m->ctx : NULL;
-    if (d && (d->flex || d->grid)) {
-      GLAY_Unit kept = used.border_box;
-      const bool held = glay__block_break_narrowed(l, &kept);
-      if (held && glay_unit_cmp(kept, used.border_box) != 0) {
-        used.border_box = kept;
-        glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
-      }
-      if (held || (l->floats.beside.on && l->floats.beside.narrow)) {
-        l->brk.narrowed_box = l->child;
-        l->brk.narrowed = used.border_box;
-      }
+    keeps = d && (d->flex || d->grid);
+    held = glay__block_break_narrowed(l, &kept, &kept_start, &positioned);
+    if (held && keeps && glay_unit_cmp(kept, used.border_box) != 0) {
+      used.border_box = kept;
+      glay__solve_inline_margins(l->content_inline, used.border_box, is, ie, &used.margin_start, &used.margin_end, &l->clamped);
     }
   }
   /* §10.6.3: an `auto` block-axis margin of a block-level box in normal flow is zero. */
@@ -753,9 +752,18 @@ GLAY_Result glay__block_ask_child(const GLAY_FlowProps * props, GLAY_ModeStep * 
   else if (!l->data->wrapper) {
     html_align(l, l->child, l->content_inline, is, ie, used.border_box, &used.margin_start, &l->clamped);
   }
-  if (l->floats.beside.on && l->floats.beside.narrow) {
+  if (beside) {
     used.margin_start = l->floats.beside.offset;
     justify_at = GLAY_ALIGN_NORMAL; /* (as in ask_replaced()) */
+  }
+  else if (held && positioned) {
+    used.margin_start = kept_start;
+    justify_at = GLAY_ALIGN_NORMAL;
+  }
+  if (l->brk.on && (beside || held)) {
+    l->brk.narrowed_box = l->child;
+    l->brk.narrowed = used.border_box;
+    l->brk.narrowed_start = used.margin_start;
   }
   l->child_used_start = glay__block_used_start_margin(is, used.margin_start);
   l->child_used_end = glay__block_end_margin(justify_at, l->content_inline, is, ie, used.border_box, used.margin_start, &l->clamped);

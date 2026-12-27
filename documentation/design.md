@@ -7796,6 +7796,9 @@ of the block that holds it carries the size. CSS Fragmentation 3, "Breaking into
 Fragmentainers", says a box of stretch-fit size "may change" its inline size; both pinned browsers keep a flex or grid
 container's, as Flexbox's fragmentation algorithm lays it out once, and widen a block that makes
 a formatting context, which is what we do.
+Either kind of box, in which all that is in flow has ended and positioned boxes alone go on, keeps
+its place along the line too, so that each of them is at one place on every page: CSS Positioned
+Layout 3 places them as if nothing broke, and both pinned browsers do.
 
 **Edges in every fragment.** By `box-decoration-break: clone` each fragment has the start and
 the end edges (`glay__fragment_edges()`), and the content's fragmentainer is what is between

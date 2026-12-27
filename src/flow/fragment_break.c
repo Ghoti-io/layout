@@ -1444,12 +1444,25 @@ GLAY_Unit glay__block_break_shown(const BlockLocal * l) {
   return t && !breaks(l, l->child) ? glay_break_token_consumed_block_size(t) : glay_unit_zero();
 }
 
-bool glay__block_break_narrowed(const BlockLocal * l, GLAY_Unit * width) {
+/* Whether positioned boxes alone go on of the box of `token`: all in flow is laid out, in the boxes in it too, and each of
+   those that goes on holds some (a float that goes on holds none). */
+static bool positioned_alone(const GLAY_BreakToken * token) {
+  const size_t n = glay_break_token_child_count(token);
+  bool alone = glay_break_token_finished(token) && (n || glay_break_token_held(token));
+  for (size_t i = 0; alone && i < n; i++) {
+    alone = positioned_alone(glay_break_token_child(token, i));
+  }
+  return alone;
+}
+
+bool glay__block_break_narrowed(const BlockLocal * l, GLAY_Unit * width, GLAY_Unit * start, bool * positioned) {
   const BlockBreak * b = &l->brk;
   if (!b->on || !b->was.narrowed_at || b->at + 1 != b->was.narrowed_at || !glay__block_break_resumes(l)) {
     return false;
   }
   *width = glay_unit_from_raw(b->was.narrowed, NULL);
+  *start = glay_unit_from_raw(b->was.narrowed_start, NULL);
+  *positioned = positioned_alone(glay__block_break_resumes(l));
   return true;
 }
 
@@ -2509,6 +2522,7 @@ static GLAY_Result token_make(const GLAY_ConstraintSpace * space, BlockLocal * l
     if (b->narrowed_box && glay_break_token_box(b->beside[i]) == b->narrowed_box) {
       ((BlockBreakData *)glay__mutable(init.data))->narrowed = glay_unit_to_raw(b->narrowed);
       ((BlockBreakData *)glay__mutable(init.data))->narrowed_at = (uint32_t)i + 1;
+      ((BlockBreakData *)glay__mutable(init.data))->narrowed_start = glay_unit_to_raw(b->narrowed_start);
     }
   }
   init.children = b->beside;

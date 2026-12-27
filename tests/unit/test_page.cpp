@@ -570,6 +570,27 @@ TEST(Page, AFlexBoxKeepsTheWidthItHadBesideAFloat) {
   }
 }
 
+// A box beside floats whose positioned boxes alone go on keeps its place along the line, and they theirs. Both pinned browsers.
+TEST(Page, APositionedBoxKeepsItsPlaceFromABoxBesideAFloat) {
+  const std::string p = "<div id=p style='position:absolute;top:150px;left:10px;width:40px;height:100px'></div>", line = "<div style='height:50px'></div>";
+  struct Case {
+    const char * what;
+    std::string body;
+    const char * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"of a flex box", "<div class=f></div><div style='display:flex;position:relative'><div style='flex:1'>" + line + "</div>" + p + "</div>", "p 1:110,150+40x50 2:110,0+40x50"},
+           {"in a flex box", "<div class=f></div><div style='display:flex'><div style='flex:1;position:relative'>" + line + p + "</div></div>", "p 1:110,150+40x50 2:110,0+40x50"},
+           {"of a block of its own context", "<div class=f></div><div style='display:flow-root;position:relative'>" + line + p + "</div>", "p 1:110,150+40x50 2:110,0+40x50"},
+       }) {
+    Page page(k.body, "@page{size:400px 200px;margin:0}html,body{margin:0}.f{float:left;width:100px;height:100px}");
+    Context cx(page);
+    Printed all = print(cx.c, 400, 200);
+    EXPECT_EQ(all.error, "") << k.what;
+    EXPECT_EQ(placed(page, all, true), k.at) << k.what;
+  }
+}
+
 // What no page holds is on each page whole, and is told from a further fragment wherever such a box can stand: so is all in it.
 TEST(Page, WhatIsShownOverSaysSo) {
   const std::string in = ";width:50px;height:900px;contain:size'><span id=s>X<br>X</span></div>", box = "<div id=i style='" + in.substr(1);
