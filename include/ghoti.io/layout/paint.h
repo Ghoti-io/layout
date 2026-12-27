@@ -71,7 +71,7 @@ typedef enum GLAY_PaintKind {
   GLAY_PAINT_CONTAINER_END, ///< It ends.
   GLAY_PAINT_CANVAS,        ///< The root element's background, over the whole canvas.
   GLAY_PAINT_DECORATIONS,   ///< One fragment's background and borders.
-  GLAY_PAINT_CONTENT,       ///< One replaced element's content.
+  GLAY_PAINT_CONTENT,       ///< One replaced element's content, or the document a frameset's `frame` shows.
   /**
    * One text box's text on one line: its decorating lines and its glyphs. `fragment` is the line's, `box` the text
    * run's, and `rect` what one run of it covers (a box split by direction or by face has several). A line with no text

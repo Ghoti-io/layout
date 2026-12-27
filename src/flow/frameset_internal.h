@@ -49,6 +49,9 @@ typedef struct GLAY_FramesetModes {
 /** Set the modes up. `base` is the data of an independent block box of the context; `modes` must not move afterwards. */
 void glay__frameset_modes_init(GLAY_FramesetModes * modes, const GLAY_BlockModeData * base);
 
+/** Whether `mode` is a `frame`'s in a frameset, whose box has a paint item for the document it shows. */
+bool glay__frameset_frame(const GLAY_Mode * mode);
+
 #ifdef __cplusplus
 }
 #endif

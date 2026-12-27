@@ -490,7 +490,8 @@ TEST(Frameset, AFramesetInARubyIsOnTheLine) {
   EXPECT_EQ(r.y + r.h + px(3), ruby.y + px(8)); // Ahem's ascent, 0.8em
 }
 
-// The borders are an item of the frameset over its background and under its frames, where there is a space for one.
+// The borders are an item of the frameset over its background and under its frames, where there is a space for one. A frame
+// has an item for the document it shows, which is the caller's to draw.
 TEST(Frameset, TheBordersAreInThePaintList) {
   const auto items = [](const std::string & attributes, const std::string & style = "") {
     Framed f(document("<frameset id=s " + attributes + " style='background:red'><frame id=a style='background:red;border:1px solid;" + style + "'>"
@@ -506,6 +507,9 @@ TEST(Frameset, TheBordersAreInThePaintList) {
       if (name && it->kind == GLAY_PAINT_DECORATIONS) {
         out += std::string(" background-") + name;
       }
+      if (name && it->kind == GLAY_PAINT_CONTENT) {
+        out += std::string(" document-") + name;
+      }
       if (it->kind == GLAY_PAINT_FRAME_BORDERS) {
         EXPECT_EQ(glay_unit_to_raw(it->rect.width), px(1000));
         EXPECT_NE(glay_fragment_frameset(it->fragment), nullptr);
@@ -515,12 +519,12 @@ TEST(Frameset, TheBordersAreInThePaintList) {
     glay_paint_list_destroy(list);
     return out;
   };
-  EXPECT_EQ(items("cols='*,*'"), " background-s borders-s background-a");
-  EXPECT_EQ(items("rows='*,*'"), " background-s borders-s background-a");
-  EXPECT_EQ(items(""), " background-s background-a") << "one track each way";
-  EXPECT_EQ(items("cols='*,*' frameborder=0"), " background-s background-a");
-  EXPECT_EQ(items("cols='*,*' border=0"), " background-s background-a");
-  EXPECT_EQ(items("cols='*,*'", "position:relative;z-index:-1"), " background-s borders-s background-a") << "position says nothing";
+  EXPECT_EQ(items("cols='*,*'"), " background-s borders-s background-a document-a");
+  EXPECT_EQ(items("rows='*,*'"), " background-s borders-s background-a document-a");
+  EXPECT_EQ(items(""), " background-s background-a document-a") << "one track each way";
+  EXPECT_EQ(items("cols='*,*' frameborder=0"), " background-s background-a document-a");
+  EXPECT_EQ(items("cols='*,*' border=0"), " background-s background-a document-a");
+  EXPECT_EQ(items("cols='*,*'", "position:relative;z-index:-1"), " background-s borders-s background-a document-a") << "position says nothing";
 }
 
 // Lists and nesting stop at the limits, and what is within them takes memory and callbacks in proportion.

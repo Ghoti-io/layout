@@ -642,6 +642,10 @@ bool glay__frameset_whole(const GLAY_Mode * mode) {
   return mode && (mode->step == holder_step || glay__frameset_mode(mode));
 }
 
+bool glay__frameset_frame(const GLAY_Mode * mode) {
+  return mode && mode->step == frame_step;
+}
+
 bool glay__frameset_mode(const GLAY_Mode * mode) {
   return mode && (mode->step == frameset_step || mode->step == frame_step);
 }

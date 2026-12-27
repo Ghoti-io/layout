@@ -28,6 +28,7 @@
  * unit's content is put in order, and the units are walked. Every walk is a loop over an array, never a recursion.
  */
 
+#include "frameset_internal.h"
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "../core/fragment_internal.h"
@@ -553,7 +554,8 @@ static bool classify(Make * m, size_t scope, const GLAY_Box * box, bool root_ele
   b->ord_first = b->ord_next = b->first_piece = b->last_piece = b->at_piece = NONE;
   b->split = UNKNOWN;
   b->styled = style && !glay_box_anonymous(box) && mode != &env->inl->text_mode && mode != &env->inl->break_mode;
-  b->replaced = glay__box_replaced(box) != NULL;
+  /* (A frame's box shows a document, which is the caller's to draw as a replaced element's content is.) */
+  b->replaced = glay__box_replaced(box) != NULL || glay__frameset_frame(mode);
   b->rc = above != NONE ? m->boxes[above].rc : NONE;
   b->unit = UNIT_NONE;
   /* The top layer is out of its ancestors' clips. */
