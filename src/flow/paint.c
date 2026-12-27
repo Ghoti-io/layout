@@ -2656,6 +2656,7 @@ typedef struct Frame {
   GLAY_PaintPhase phase; /* the step of the group round it that it is painted in */
   int stage;
   size_t entry, child;   /* cursors */
+  size_t outlines;       /* where the group's outlines item is */
 } Frame;
 
 /* The begin or end item of the group of piece `at`. */
@@ -2755,7 +2756,7 @@ static bool walk_context(Make * m, size_t piece) {
   if (!s) {
     return false;
   }
-  *s = (Frame){piece, GLAY_PAINT_PHASE_ROOT, 0, 0, 0};
+  *s = (Frame){piece, GLAY_PAINT_PHASE_ROOT, 0, 0, 0, 0};
   while (depth) {
     Frame * f = &stack[depth - 1];
     const Piece * b = &m->pieces[f->piece];
@@ -2815,6 +2816,15 @@ static bool walk_context(Make * m, size_t piece) {
           }
           break;
         }
+        {
+          /* The outlines are over what is in flow and under what is positioned or at a z-index of zero or more, as both browsers have them. */
+          GLAY_PhysicalRect none;
+          memset(&none, 0, sizeof none);
+          f->outlines = m->list->count;
+          if (!item(m, GLAY_PAINT_OUTLINES, GLAY_PAINT_PHASE_OUTLINES, 0, b->unit, NULL, 0, none)) {
+            goto done;
+          }
+        }
         f->stage = 4;
         break;
       case 4: /* positioned, z-index auto and 0 */
@@ -2833,24 +2843,20 @@ static bool walk_context(Make * m, size_t piece) {
         }
         f->stage = 6;
         break;
-      default: {
-        GLAY_PhysicalRect none;
-        memset(&none, 0, sizeof none);
-        if (!item(m, GLAY_PAINT_OUTLINES, GLAY_PAINT_PHASE_OUTLINES, 0, b->unit, NULL, 0, none) ||
-            !group(m, f->piece, f->phase, false)) {
+      default:
+        if (!group(m, f->piece, f->phase, false)) {
           goto done;
         }
-        m->list->items[m->list->count - 2].page = m->list->items[m->list->count - 1].page; /* (they are of the group's page) */
+        m->list->items[f->outlines].page = m->list->items[m->list->count - 1].page; /* (they are of the group's page) */
         depth--;
         break;
-      }
     }
     if (child != NONE) {
       PUSH(m, Frame, stack, depth, cap, s);
       if (!s) {
         goto done;
       }
-      *s = (Frame){child, phase, 0, 0, 0};
+      *s = (Frame){child, phase, 0, 0, 0, 0};
     }
   }
   ok = true;

@@ -81,8 +81,9 @@ typedef enum GLAY_PaintKind {
    */
   GLAY_PAINT_TEXT,
   /**
-   * The outlines of the boxes drawn since the matching begin that no inner pair drew (step 12 of the painting
-   * algorithm: outlines a painter keeps out of band are drawn here).
+   * The outlines of the boxes drawn since the matching begin that no inner pair drew (outlines a painter keeps out of
+   * band are drawn here). It comes after what is in flow in the group and before its positioned boxes with `z-index:
+   * auto` and its stacking contexts of zero or positive `z-index`, which are over the outlines.
    */
   GLAY_PAINT_OUTLINES,
   /**
@@ -170,7 +171,7 @@ typedef enum GLAY_PaintPhase {
   GLAY_PAINT_PHASE_CONTENT,    ///< In-flow content: line boxes and replaced elements.
   GLAY_PAINT_PHASE_POSITIONED, ///< Positioned boxes with `z-index: auto` or 0, and other contexts at that level.
   GLAY_PAINT_PHASE_POSITIVE,   ///< Stacking contexts with a positive `z-index`.
-  GLAY_PAINT_PHASE_OUTLINES    ///< Outlines.
+  GLAY_PAINT_PHASE_OUTLINES    ///< Outlines. Their item comes before those of ::GLAY_PAINT_PHASE_POSITIONED and ::GLAY_PAINT_PHASE_POSITIVE.
 } GLAY_PaintPhase;
 
 /** @brief What a node of a paint list's chains does to what is under it. */

@@ -1381,6 +1381,29 @@ TEST(Paint, AFirstLinesGroupIsOfItsLine) {
   EXPECT_GE(inside, 8u);
 }
 
+// A context's outlines are over what is in flow and under what is positioned, or has a context at a z-index of zero or more.
+TEST(Paint, OutlinesAreUnderWhatIsPositioned) {
+  for (const char * style : {"position:relative", "opacity:.5", "position:relative;z-index:1", "position:absolute"}) {
+    Page p("<div id=o style='outline:2px solid'></div><div id=a></div>",
+        (std::string(kBase) + "#o,#a{height:10px}#a{" + style + "}").c_str());
+    Context cx(p);
+    Painted out;
+    ASSERT_NO_FATAL_FAILURE(out.paint(cx, p, {"o", "a"}));
+    size_t outlines = 0, a = 0;
+    for (size_t i = 0; i < glay_paint_list_count(out.list) && !a; i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(out.list, i);
+      if (it->kind == GLAY_PAINT_OUTLINES) {
+        outlines++;
+      }
+      if (it->kind == GLAY_PAINT_DECORATIONS && out.name(it) == "a") {
+        a = i;
+      }
+    }
+    EXPECT_GT(a, 0u) << style;
+    EXPECT_EQ(outlines, 1u) << style; // the root context's, already
+  }
+}
+
 TEST(Paint, AFirstLineIsAsItsContentAndItsFont) {
   struct Row {
     const char * name, * body, * sheet, * want;

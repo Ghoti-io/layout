@@ -6045,8 +6045,11 @@ content, in tree order, each line's inline boxes and text in their order, a ruby
 annotation's text (`GLAY_PAINT_ANNOTATION`) at its own box's place, so over its base
 and under the text after it, or in its box's own group where that has one and a list item's
 outside marker first of what the item holds, so under its content (both browsers; CSS Lists 3 does not say);
-its positioned boxes and contexts of `z-index` `auto` or zero, in tree order;
-those of positive `z-index`; its outlines. A box makes a stacking context when
+its outlines; its positioned boxes and contexts of `z-index` `auto` or zero, in
+tree order; those of positive `z-index`. The outlines' place is a departure: CSS 2
+(Appendix E, step 10) recommends the end of the context, and leaves it open. Both
+pinned browsers draw a positioned box, and what `opacity` or a `filter` makes a
+context of, over the outline of an earlier block. A box makes a stacking context when
 it is the root element; is `fixed` or `sticky`; is positioned with a `z-index`
 other than `auto`; has `opacity` below 1, or a `filter`, `backdrop-filter`,
 `clip-path`, mask image, mask border, `mix-blend-mode` other than `normal`,
