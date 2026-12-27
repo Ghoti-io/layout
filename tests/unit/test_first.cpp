@@ -210,6 +210,19 @@ TEST(FirstLine, SpacingOnTheFirstLineOnly) {
 
 // A line that holds only formulas is no first formatted line (MathML Core, "CSS styling"), and neither is the one after it. Text beside the
 // formula makes one, and so does a forced break, which makes a line box without the formula too.
+// The break of a first line is chosen by laying lines, which place the floats they meet: the lines that are kept start from where those
+// did, so that a float before an initial letter is still beside it, not under it.
+TEST(FirstLine, AFloatBeforeAnInitialLetterStaysBesideItsFirstLine) {
+  for (const char * first : {"", "#a::first-line{color:red}"}) {
+    Page p("<div id=a><i id=f></i>X XX XX XX XX XX XX XX XX XX XX</div>",
+        std::string(kBase) + "#a{width:200px} #f{float:left;width:60px;height:60px} #a::first-letter{initial-letter:3}" + first);
+    Context cx(p);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    EXPECT_EQ(l.at(p.el("#f")), R(0, 0, 60, 60)) << first;
+  }
+}
+
 TEST(FirstLine, FormulasDoNotMakeOne) {
   const std::string css = std::string(kBase) + "#a{width:200px;line-height:20px} #a::first-line{line-height:50px} math{font-family:Ahem}";
   const std::string math = "<math><mtext>X</mtext></math>";

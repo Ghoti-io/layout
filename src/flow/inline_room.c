@@ -418,6 +418,22 @@ static GLAY_Result lay_once(Para * o, Para * f, Room * room, double top, Laid * 
     else if ((lr = glayinline_first_line_stop(f->h->paragraph, o->h->paragraph, &fo, &stop, &ie)) != GLAYINLINE_OK) {
       return flow_failed(room, lr, &ie, error);
     }
+    else if (room->floats) {
+      /* Choosing the stop laid lines, which met floats and placed what they met: the lines that are kept start as it did. */
+      GLAY_Result r = glay__inline_floats_restart(room->floats, error);
+      if (r != GLAY_OK) {
+        return r;
+      }
+      room->floats->ended = SIZE_MAX;
+      room->floats->letter_ended = false;
+      room->started = false;
+      if (room->stop) {
+        room->stop->base = room->stop->fits = 0;
+        room->stop->fits_end = top;
+        room->stop->stopped = false;
+        room->stop->start = room->from;
+      }
+    }
     if (stop >= f->b.length || stop <= room->from) {
       if ((lr = glay__inline_lay_boxes(&f->b, f->h->paragraph, &fo, &f->h->layout, &ie)) != GLAYINLINE_OK) {
         return flow_failed(room, lr, &ie, error);
