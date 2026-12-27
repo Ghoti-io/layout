@@ -363,6 +363,16 @@ TEST(Clamp, IndependentFormattingContextsAreSkipped) {
 
 // ---- the automatic clamp point ----
 
+// The same where not even one line fits: the clamp point is the container's start, and every line of it is suppressed.
+TEST(Clamp, AutoClampPointAtTheStartSuppressesEveryLine) {
+  Page p("<div id=a>aaaa bbbb cccc dddd</div>", kBase + "#a{width:50px;continue:collapse;max-height:5px}");
+  Context cx(p);
+  Laid o;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, o));
+  EXPECT_EQ(lines_of(o.find(p.el("#a"))).suppressed, (std::vector<bool>{true, true, true, true}));
+  EXPECT_EQ(H(o.find(p.el("#a"))), 0);
+}
+
 // `max-lines: auto` (the initial value) with `continue: collapse`: "the last clamp opportunity such that, for it and all
 // previous clamp opportunities, the container's automatic block size ... is not greater than the block size the box would
 // have if its automatic block size were infinite", here its max-height, 25px: after two lines (20px); after three is 30px.

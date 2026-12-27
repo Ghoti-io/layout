@@ -2240,6 +2240,14 @@ GLAY_Result glay__block_lay_inline(const GLAY_BlockModeData * data, GLAY_ModeSte
   if (io.has_line_room) {
     line_room_take(l, io.line_room);
   }
+  /* A clamp point at the container's start is before all of its lines: they are suppressed, as children after one are. */
+  if (l->clamp.active && l->clamp_found) {
+    for (size_t i = lines_at; i < glay__fragment_builder_child_count(l->builder); i++) {
+      if ((r = glay_fragment_builder_suppress_child(l->builder, i, error)) != GLAY_OK) {
+        goto fail;
+      }
+    }
+  }
   for (size_t i = 0; i < glay__fragment_builder_child_count(l->builder); i++) {
     GLAY_LogicalOffset at;
     const GLAY_Fragment * line = glay__fragment_builder_child(l->builder, i, &at);
