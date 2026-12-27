@@ -2861,9 +2861,11 @@ static GLAY_Result ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step
   sp->fragmentainer.spanners = sp->fragmentainer.spanned = sp->fragmentainer.contained = false;
   sp->fragmentainer.spanner = NULL;
   sp->fragmentainer.yields = sp->fragmentainer.yields && t; /* (a row that begins goes whole) */
-  /* A cell that is asked only for what is above the fragmentainer (before_here()) is in a row that ends here. */
-  sp->fragmentainer.whole_row = b->stage != STAGE_SPANS && cell_fits(props, step, l, cell) &&
-      before_here(step, l, rise_of(props, step, l, l->record->whole.held[cell], cell, top));
+  /* A cell that is asked only for what is above the fragmentainer (before_here()) is in a row that ends here. So is one asked once
+     more in a row that turned out not to break, in a table with a forced break: one at a cell's very start divides nothing. */
+  sp->fragmentainer.whole_row = (l->forces && b->stage == STAGE_STRETCH && !b->goes_on && !cell_from(l, cell)) ||
+      (b->stage != STAGE_SPANS && cell_fits(props, step, l, cell) &&
+          before_here(step, l, rise_of(props, step, l, l->record->whole.held[cell], cell, top)));
   if (sp->fragmentainer.whole_row) {
     sp->flex_block = resolves(l, cell) ? GLAY_FLEX_BLOCK_NONE : GLAY_FLEX_BLOCK_INDEFINITE; /* as where nothing breaks */
   }
@@ -2933,8 +2935,11 @@ static bool ask_listed(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridL
   }
   for (; l->cell < b->list_count; l->cell++) {
     const size_t cell = b->list[l->cell];
+    /* (In a row that turned out not to break, one that was asked to was given all of the row, with its content at the top.) */
+    GLAY_AlignSafety safety;
     const bool lower = b->stage != STAGE_STRETCH || (held(l, cell) &&
-        glay_unit_cmp(tall_of(l, cell), glay_unit_sub(bottom_of(l), cell_top(l, cell), &l->clamped)) < 0);
+        (glay_unit_cmp(tall_of(l, cell), glay_unit_sub(bottom_of(l), cell_top(l, cell), &l->clamped)) < 0 ||
+            (l->forces && !b->goes_on && !cell_from(l, cell) && glay__table_cell_align(props, l->columns.boxes.cells[cell], &safety) != GLAY_TABLE_ALIGN_TOP)));
     if (!cell_whole(props, step, l, cell)) {
       if (lower) {
         *r = ask_broken(props, step, l, cell, false, error);

@@ -8052,7 +8052,9 @@ from each other (CSS Fragmentation 3, 3).
 it is the larger of what is left of its height and what its cells still need. A cell whose
 content is all laid out goes on empty beside the others (its token is `finished`). The
 content of a cell that breaks is at the cell's top whatever `vertical-align` says, as in
-both pinned browsers, but the height its row has from moving it to a baseline stays.
+both pinned browsers, but the height its row has from moving it to a baseline stays. A row
+whose cells were asked to break and none did, as under a break forced at the very start of
+one, does not break: its cells are aligned.
 Percentages in it are of the cell's height in all its fragments. A cell whose child is a
 percentage of it and taller, which makes no unbroken cell taller, is not made taller where it
 breaks: its fragments end with its height and the rest overflows them (Chromium;

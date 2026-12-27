@@ -333,6 +333,22 @@ TEST(TableBreak, ForcedBreaks) {
   }
 }
 
+// A break forced at the start of a cell, before which its row has nothing, divides no row: `vertical-align` says where the content of
+// the other cells is, as in a row that was not asked to break (both pinned browsers).
+TEST(TableBreak, ABreakThatDividesNoRowLeavesItsCellsAligned) {
+  const std::string cells = "<td id=k1>" + mono(40, "n1", kSized + "break-before:column") + "</td><td id=k2 style='vertical-align:middle'>" +
+      mono(10, "n2", kSized) + "</td><td id=k3 style='vertical-align:bottom'>" + mono(10, "n3", kSized) + "</td></tr>";
+  const Case rows[] = {
+      {"the first row, at the start", table("<tr id=s1>" + cells),
+          "tab 0:0+40 | s1 0:0+40 | k1 0:0+40 | n1 0:0+40 | k2 0:0+40 | n2 0:15+10 | k3 0:0+40 | n3 0:30+10"},
+      {"a second row", table(row(1, 20) + "<tr id=s2>" + cells),
+          "tab 0:0+100 1:0+40 | r1 0:0+20 | c1 0:0+20 | m1 0:0+20 | s2 1:0+40 | k1 1:0+40 | n1 1:0+40 | k2 1:0+40 | n2 1:15+10 | k3 1:0+40 | n3 1:30+10"},
+  };
+  for (const Case & k : rows) {
+    compare(k);
+  }
+}
+
 // Rows of several cells, of a percentage height, collapsed, moved and empty, and a table in a cell. (A collapsed row takes no room
 // after a break either: Firefox and the text. In Chromium it does.)
 TEST(TableBreak, RowsOfManyKinds) {
