@@ -117,6 +117,7 @@ module	css-syntax	none	-	-	parsing is markup's
 module	css-tables	layout	7.T2	-
 module	css-text	none	-	-	level 3; its properties are listed, and classified, under css-text-4
 module	css-text-4	inline	3	-
+module	css-text-4 (supplement)	inline	3	-	what css-text-4 added after the pin; layout reads it
 module	css-text-5	inline	1b	-	text-fit scales text to fit its line; layout-inline's list (Corey, 2026-12-05)
 module	css-text-decor	none	-	-	level 3; its properties are listed, and classified, under css-text-decor-4
 module	css-text-decor-4	paint	-	5	decoration geometry, style and color are step 5's (layout-paint); propagation is classified below

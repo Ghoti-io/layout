@@ -239,6 +239,7 @@ table-layout	not-a-length	not-a-length
 text-align-all	not-a-length	not-a-length
 text-align-last	not-a-length	not-a-length
 text-autospace	not-a-length	not-a-length
+text-autospace-size	not-a-length	not-a-length
 text-box-edge	not-a-length	not-a-length
 text-box-trim	not-a-length	not-a-length
 text-combine-upright	not-a-length	not-a-length

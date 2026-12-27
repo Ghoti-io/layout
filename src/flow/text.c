@@ -62,6 +62,7 @@ GLAY_Result glay__text_props_init(GLAY_TextProps * t, const GMARK_CSS_Registry *
       P(hyphenate_limit_zone, "hyphenate-limit-zone"), P(line_break, "line-break"), P(word_break, "word-break"),
       P(overflow_wrap, "overflow-wrap"), P(tab_size, "tab-size"), P(text_transform, "text-transform"),
       P(text_justify, "text-justify"), P(text_wrap_style, "text-wrap-style"), P(text_autospace, "text-autospace"),
+      P(text_autospace_size, "text-autospace-size"),
       P(text_spacing_trim, "text-spacing-trim"), P(white_space_trim, "white-space-trim"),
       P(word_space_transform, "word-space-transform"), P(wrap_before, "wrap-before"), P(wrap_after, "wrap-after"),
       P(wrap_inside, "wrap-inside"), P(text_group_align, "text-group-align"), P(line_padding, "line-padding"),
@@ -572,7 +573,7 @@ size_t glay__text_first_line_props(const GLAY_TextProps * t, const GMARK_CSS_Com
       t->font_synthesis_position, t->font_variant_caps, t->font_variant_east_asian, t->font_variant_ligatures,
       t->font_variant_position, t->font_variant_alternates, t->font_variation_settings, t->text_transform,
       t->text_emphasis_style, t->text_emphasis_position, t->font_variant_emoji, t->hyphenate_character,
-      t->word_space_transform, t->line_padding, t->line_fit_edge, t->text_emphasis_skip, t->text_autospace,
+      t->word_space_transform, t->line_padding, t->line_fit_edge, t->text_emphasis_skip, t->text_autospace, t->text_autospace_size,
       t->text_spacing_trim, t->line_break, t->word_break, t->overflow_wrap, t->hyphens, t->hyphenate_limit_chars,
       t->tab_size, t->hanging_punctuation, t->text_justify, t->font_synthesis_style};
   size_t n = 0;
@@ -1062,6 +1063,7 @@ void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
     out->text_autospace = GLAYINLINE_TEXT_AUTOSPACE_NORMAL;
   }
   out->text_autospace_replace = has(a, "replace");
+  out->text_autospace_size_set = number(root(s, t->text_autospace_size), &out->text_autospace_size);
   /* 6.4: the single keywords, or the three positions (omitted ones trim-start, trim-adjacent, allow-end). */
   if (is(m, "normal") || is(m, "auto")) {
     out->text_spacing_trim = GLAYINLINE_TEXT_SPACING_TRIM_NORMAL;
@@ -1482,6 +1484,8 @@ void glay__text_paragraph(const GLAY_TextProps * t, const GMARK_CSS_Computed_Sty
     glay__text_spacing(t, s, &sv);
     po->text_autospace = sv.text_autospace;
     po->text_autospace_replace = sv.text_autospace_replace;
+    po->text_autospace_size = sv.text_autospace_size;
+    po->text_autospace_size_set = sv.text_autospace_size_set;
     po->text_spacing_trim = sv.text_spacing_trim;
     po->text_spacing_trim_start = sv.text_spacing_trim_start;
     po->text_spacing_trim_adjacent = sv.text_spacing_trim_adjacent;

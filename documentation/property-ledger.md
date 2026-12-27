@@ -5,18 +5,18 @@ Do not edit; run `make ledger`. What the columns mean is in `design.md` §9.
 
 | | Properties |
 | --- | --- |
-| In the pin | 826 |
-| layout | 293 |
-| inline (layout-inline's) | 72 |
+| In the pin | 828 |
+| layout | 294 |
+| inline (layout-inline's) | 73 |
 | paint (layout-paint's) | 155 |
 | none | 128 |
 | shorthand (expanded by markup) | 178 |
-| implemented | 335 |
+| implemented | 336 |
 | unscheduled (`?`, needs a ruling) | 0 |
-| drawn by layout-paint (a painting step, or `?`) | 253 |
+| drawn by layout-paint (a painting step, or `?`) | 254 |
 | of those, painting unscheduled (`?`, needs a ruling) | 0 |
 | out of scope (`out`, refused by name for good) | 0 |
-| layout or inline, and its grammar reaches a length or percentage | 150 |
+| layout or inline, and its grammar reaches a length or percentage | 151 |
 
 | | Specifications |
 | --- | --- |
@@ -60,6 +60,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `-webkit-box-pack` | compat (the pin lists the name alone); values as Chromium 156 and Firefox 158 take them (supplement) | layout | 6 | - | implemented (not-a-length, not-a-length) |  | the five -webkit-box-* longhands, which the pin names without a grammar; markup takes their values as both pinned browsers do, and layout lays a legacy box out as flex |
 | `-webkit-box-shadow` | compat | shorthand | - | - |  | yes | alias of `box-shadow`. an alias of a shorthand markup expands |
 | `-webkit-box-sizing` | compat | layout | 3 | - | as `box-sizing` |  | alias of `box-sizing`. |
+| `-webkit-clip-path` | css-masking | layout | 4 | 5b | as `clip-path` | yes | alias of `clip-path`. a stacking context; clipping is layout-paint's |
 | `-webkit-filter` | compat | layout | 4 | 5b | as `filter` |  | alias of `filter`. a containing block and a stacking context; drawing is layout-paint's |
 | `-webkit-flex` | compat | shorthand | - | - |  | yes | alias of `flex`. an alias of a shorthand markup expands |
 | `-webkit-flex-basis` | compat | layout | 6 | - | as `flex-basis` | yes | alias of `flex-basis`. |
@@ -751,6 +752,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `text-align-last` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
 | `text-anchor` | SVG | none | - | - |  |  | SVG content is replaced content drawn by vector (design.md §1); its geometry properties are vector's |
 | `text-autospace` | css-text-4 | inline | 3 | - | implemented (not-a-length, not-a-length) |  |  |
+| `text-autospace-size` | css-text-4 (supplement) | inline | 3 | - | implemented (not-a-length, not-a-length) |  | what css-text-4 added after the pin; layout reads it |
 | `text-box` | css-inline | shorthand | - | - |  |  | expanded by markup; its longhands are classified |
 | `text-box-edge` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | the edges of a block container's first and last lines and, with text-box-trim, of an inline box's content area (3) |
 | `text-box-trim` | css-inline | inline | 3 | - | implemented (not-a-length, not-a-length) |  | layout asks layout-inline for the trim amounts at a block's first and last line |

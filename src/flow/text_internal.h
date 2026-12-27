@@ -50,7 +50,7 @@ typedef struct GLAY_TextProps {
       hyphenate_limit_zone;
   GMARK_CSS_Property_Id line_break, word_break, overflow_wrap, tab_size, text_transform, text_justify, text_wrap_style;
   GMARK_CSS_Property_Id text_align_all, text_align_last;
-  GMARK_CSS_Property_Id text_autospace, text_spacing_trim, white_space_trim, word_space_transform, wrap_before, wrap_after,
+  GMARK_CSS_Property_Id text_autospace, text_autospace_size, text_spacing_trim, white_space_trim, word_space_transform, wrap_before, wrap_after,
       wrap_inside;
   GMARK_CSS_Property_Id text_group_align, line_padding, line_fit_edge, text_emphasis_style, text_emphasis_position, writing_mode,
       text_emphasis_skip;
@@ -150,7 +150,7 @@ GLAY_Result glay__text_first_font(const GLAY_TextProps * t, const GMARK_CSS_Comp
 bool glay__text_hyphenates(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style * style);
 
 /** How many text properties a span reads that a ::first-line can set (::glay__text_first_line_props()). */
-enum { GLAY_TEXT_FIRST_LINE_PROPS = 33 };
+enum { GLAY_TEXT_FIRST_LINE_PROPS = 34 };
 
 /** The text properties layout reads per span (font features and variations, `text-transform`, the emphasis marks, the
     spacing and trimming of CSS Text 4, and those a span is checked for) that
