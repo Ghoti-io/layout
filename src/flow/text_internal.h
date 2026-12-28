@@ -40,6 +40,29 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/** The advances a layout keeps: a few font settings are what a document's paragraphs are set in. A setting with more features or
+    axes than these is shaped for each time. */
+enum { GLAY_ADVANCE_SLOTS = 8, GLAY_ADVANCE_FEATURES = 8, GLAY_ADVANCE_COORDS = 8 };
+
+/** The advance of one character as a face shapes it with one set of features and one location, in the face's units. */
+typedef struct GLAY_Advance {
+  const GFNT_Face * face; ///< NULL: an empty slot.
+  uint32_t cp;
+  uint32_t value_count, coord_count;
+  uint32_t values[GLAY_ADVANCE_FEATURES][2]; ///< Each feature's tag and value (all of one glyph: a feature of one character alone is its own).
+  size_t ranges[GLAY_ADVANCE_FEATURES][2];   ///< And its range.
+  GFNT_F2Dot14 coords[GLAY_ADVANCE_COORDS];
+  GFNT_DeltaRounding rounding;
+  double advance;
+} GLAY_Advance;
+
+/** The advances asked for last (a `tab-size` number asks for a space's in every paragraph). Zeroed: empty. A face is known by its
+    address, so it is emptied at each layout, as the caller may free a face between two. */
+typedef struct GLAY_Advances {
+  GLAY_Advance slot[GLAY_ADVANCE_SLOTS];
+  unsigned next;
+} GLAY_Advances;
+
 /** The text properties layout reads, by id. */
 typedef struct GLAY_TextProps {
   GMARK_CSS_Property_Id font_feature_settings, font_kerning, font_language_override, font_optical_sizing, font_size_adjust;
@@ -57,6 +80,7 @@ typedef struct GLAY_TextProps {
   GMARK_CSS_Property_Id math_depth;
   bool ssty; ///< Text at a `math-depth` above 0 is set in the font's `ssty` forms (::GLAY_MATH_EXTENSION_SSTY).
   GMARK_CSS_Property_Id text_combine_upright, inline_sizing, text_fit, hanging_punctuation;
+  struct GLAY_Advances * advances; ///< Or NULL: every advance is shaped for.
 } GLAY_TextProps;
 
 /** Find every id in `registry`; ::GLAY_ERR_INTERNAL naming the first it lacks. */

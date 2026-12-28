@@ -3197,3 +3197,24 @@ TEST(TextAutospaceSize, IsTheSpaceBetweenAnIdeographAndALetter) {
     EXPECT_EQ(l.at(p.el("#a")).w, px(width)) << declaration;
   }
 }
+
+// The advance a `tab-size` number counts in is kept for each face, set of features and location, not for each size: paragraphs
+// that alternate sizes, and more sets of features than are kept, each have their own stops, on a second layout too.
+TEST(TabSize, TheSpaceIsOfEachParagraphsSettings) {
+  std::string body, style = std::string(kBase) + "div{white-space:pre;tab-size:4} i{display:inline-block;width:5px;height:5px}";
+  const int n = 24;
+  for (int i = 0; i < n; i++) {
+    body += "<div id=d" + std::to_string(i) + ">&#9;<i id=s" + std::to_string(i) + "></i></div>";
+    style += " #d" + std::to_string(i) + "{font-size:" + (i % 2 ? "40px" : "20px") + ";font-feature-settings:'ss" +
+             std::to_string(10 + i % 11) + "'}";
+  }
+  Page p(body.c_str(), style);
+  Context cx(p);
+  for (int again = 0; again < 2; again++) {
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+    for (int i = 0; i < n; i++) {
+      EXPECT_EQ(l.at(p.el(("#s" + std::to_string(i)).c_str())).x, px(i % 2 ? 160 : 80)) << i;
+    }
+  }
+}

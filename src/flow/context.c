@@ -7233,6 +7233,7 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
   if (c) {
     c->inl.root_steps = 0;
     glay__inline_kept_clear(&c->inl);
+    memset(&c->inl.advances, 0, sizeof c->inl.advances); /* (the caller may have freed a face since) */
     glay__lang_table_next(&c->langs);
   }
   GLAY_Result r = layout_context(c, block, env, out, &found);

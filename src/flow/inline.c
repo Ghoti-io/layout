@@ -218,6 +218,7 @@ GLAY_Result glay__inline_env_init(GLAY_InlineEnv * env, const GMARK_CSS_Registry
       glay__font_cache_free(&env->fonts_cache);
       return r;
     }
+    env->t.advances = &env->advances;
     (void)glay__hyphenation_init(&env->hyph, NULL, 0, a, NULL);
   }
   env->max_text_bytes = limits->max_text_bytes;

@@ -1302,7 +1302,40 @@ GLAY_Result glay__text_span(const GLAY_TextProps * t, const GMARK_CSS_Computed_S
 
 /* The advance of the character `sp` of `ts`, px (0 when it cannot be had): in the first of its faces that has it, at the size that face is
    set at. */
+static double char_advance(GLAY_Advances * cache, const GLAYINLINE_TextStyle * ts, uint32_t sp);
+
 double glay__text_char_advance(const GLAYINLINE_TextStyle * ts, uint32_t sp) {
+  return char_advance(NULL, ts, sp);
+}
+
+/* What `o` and the rest ask `face` for, as a slot's key; false where it has more than a slot holds. */
+static bool advance_key(const GFNT_Face * face, uint32_t cp, const GFNT_ShapeOptions * o, GLAY_Advance * key) {
+  const size_t coords = o->variation ? o->variation->count : 0;
+  if (o->feature_count > GLAY_ADVANCE_FEATURES || coords > GLAY_ADVANCE_COORDS || (coords && !o->variation->coords)) {
+    return false;
+  }
+  memset(key, 0, sizeof *key); /* (padding is compared too) */
+  key->face = face;
+  key->cp = cp;
+  key->value_count = (uint32_t)o->feature_count;
+  for (size_t i = 0; i < o->feature_count; i++) {
+    key->values[i][0] = o->features[i].tag;
+    key->values[i][1] = o->features[i].value;
+    key->ranges[i][0] = o->features[i].start;
+    key->ranges[i][1] = o->features[i].end;
+  }
+  /* (No coordinates and no location are the default both; a rounding with no coordinate rounds nothing.) */
+  key->coord_count = (uint32_t)coords;
+  for (size_t i = 0; i < coords; i++) {
+    key->coords[i] = o->variation->coords[i];
+  }
+  if (coords) {
+    key->rounding = o->variation->delta_rounding;
+  }
+  return true;
+}
+
+static double char_advance(GLAY_Advances * cache, const GLAYINLINE_TextStyle * ts, uint32_t sp) {
   uint16_t upem = 0;
   GFNT_ShapeOptions o;
   GFNT_ShapedRun run;
@@ -1326,13 +1359,30 @@ double glay__text_char_advance(const GLAYINLINE_TextStyle * ts, uint32_t sp) {
   o.features = ts->face_features ? ts->face_features[at] : ts->features;
   o.feature_count = ts->face_features ? ts->face_feature_counts[at] : ts->feature_count;
   o.variation = ts->face_variations ? ts->face_variations[at] : ts->variation;
-  if (gfnt_face_shape(ts->faces[at], &sp, 1, &o, NULL, &run, NULL) != GFNT_OK) {
-    return 0;
+  GLAY_Advance key;
+  GLAY_Advance * kept = NULL;
+  const bool keyed = cache && advance_key(ts->faces[at], sp, &o, &key);
+  for (size_t i = 0; keyed && !kept && i < GLAY_ADVANCE_SLOTS; i++) {
+    if (!memcmp(&cache->slot[i], &key, offsetof(GLAY_Advance, advance))) {
+      kept = &cache->slot[i];
+    }
   }
-  for (size_t i = 0; i < run.count; i++) {
-    adv += run.glyphs[i].x_advance;
+  if (kept) {
+    adv = kept->advance;
   }
-  gfnt_shaped_run_free(&run);
+  else {
+    if (gfnt_face_shape(ts->faces[at], &sp, 1, &o, NULL, &run, NULL) != GFNT_OK) {
+      return 0;
+    }
+    for (size_t i = 0; i < run.count; i++) {
+      adv += run.glyphs[i].x_advance;
+    }
+    gfnt_shaped_run_free(&run);
+    if (keyed) {
+      key.advance = adv;
+      memcpy(&cache->slot[cache->next++ % GLAY_ADVANCE_SLOTS], &key, sizeof key); /* (its padding with it) */
+    }
+  }
   /* At the size the face is set at, as the spaces of the text are. */
   return glayinline_face_size(ts, at, &size, NULL) == GLAYINLINE_OK ? adv * size / upem : 0;
 }
@@ -1412,7 +1462,7 @@ void glay__text_rules(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style *
       out->tab_width = n * glay__used_zoom(s); /* unscaled, as every computed length (CSS Viewport 1) */
     }
     else if (number(v, &n)) {
-      out->tab_width = n * (glay__text_char_advance(strut, 0x20) + (strut ? strut->letter_spacing + strut->word_spacing : 0));
+      out->tab_width = n * (char_advance(t->advances, strut, 0x20) + (strut ? strut->letter_spacing + strut->word_spacing : 0));
     }
     if (out->tab_width > LENGTH_MAX) {
       out->tab_width = LENGTH_MAX;

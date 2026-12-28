@@ -182,6 +182,7 @@ typedef struct GLAY_InlineEnv {
   /* The text properties (text.c): their ids, the hyphenators of the context's patterns, and the styled tree whose
      `lang` gives each element's content language (NULL, or a tree without it: no language is known). */
   GLAY_TextProps t;
+  GLAY_Advances advances; /* t.advances: emptied at each layout */
   GLAY_Hyphenation hyph;
   const GLAY_StyledTree * tree;
   struct GLAY_Context * context; /* whose boxes these are: what glay__gen_style() is asked with */
