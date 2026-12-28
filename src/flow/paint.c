@@ -890,6 +890,74 @@ static bool read_boxes(Make * m, size_t scope, const GLAY_Box * top, const GLAY_
   return rank_boxes(m, scope, from);
 }
 
+/* What read_boxes() makes of the document's tree, which is the same for every page: a list of each of many pages would otherwise
+   read the whole document again, so that printing took the square of its length. It holds until the boxes are changed. */
+typedef struct GLAY_PaintKept {
+  const GLAY_Allocator * a;
+  const GLAY_Box * top;
+  BoxInfo * boxes;
+  size_t box_count;
+  Ptrs map;
+  bool tables;
+  size_t root_box;
+} GLAY_PaintKept;
+
+void glay__paint_kept_drop(GLAY_PaintKept ** kept) {
+  if (kept && *kept) {
+    const GLAY_Allocator * a = (*kept)->a;
+    a->free_fn(a->ctx, (*kept)->boxes);
+    a->free_fn(a->ctx, (*kept)->map.slots);
+    a->free_fn(a->ctx, *kept);
+    *kept = NULL;
+  }
+}
+
+/* A copy of `bytes` at `from`, or NULL (memory). */
+static void * copy_of(const GLAY_Allocator * a, const void * from, size_t bytes) {
+  void * to = a->calloc_fn(a->ctx, 1, bytes);
+  if (to) {
+    memcpy(to, from, bytes);
+  }
+  return to;
+}
+
+/* Keep what has been read of the tree under `top`, before anything of one page is written into it. Without the memory for it the
+   next page reads the tree again. */
+static void keep_boxes(const Make * m, const GLAY_Box * top) {
+  GLAY_PaintKept * k = (GLAY_PaintKept *)m->a->calloc_fn(m->a->ctx, 1, sizeof *k);
+  if (!k) {
+    return;
+  }
+  k->a = m->a;
+  k->top = top;
+  k->box_count = m->box_count;
+  k->map = m->scopes[0].map;
+  k->tables = m->tables;
+  k->root_box = m->root_box;
+  k->boxes = (BoxInfo *)copy_of(m->a, m->boxes, m->box_count * sizeof *m->boxes);
+  k->map.slots = (Slot *)copy_of(m->a, m->scopes[0].map.slots, m->scopes[0].map.cap * sizeof *k->map.slots);
+  *m->env->kept = k;
+  if (!k->boxes || !k->map.slots) {
+    glay__paint_kept_drop(m->env->kept);
+  }
+}
+
+/* Take what was kept as read_boxes() of the document's tree made it. */
+static bool take_boxes(Make * m, const GLAY_PaintKept * k) {
+  m->boxes = (BoxInfo *)copy_of(m->a, k->boxes, k->box_count * sizeof *m->boxes);
+  m->scopes[0].map = k->map;
+  m->scopes[0].map.slots = (Slot *)copy_of(m->a, k->map.slots, k->map.cap * sizeof *k->map.slots);
+  if (!m->boxes || !m->scopes[0].map.slots) {
+    m->result = GLAY_ERR_OOM;
+    glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+    return false;
+  }
+  m->box_count = m->box_cap = k->box_count;
+  m->tables = k->tables;
+  m->root_box = k->root_box;
+  return true;
+}
+
 static bool read_document(Make * m) {
   const GLAY_Box * top = m->env->root_box;
   const GLAY_Box * element = top;
@@ -904,8 +972,21 @@ static bool read_document(Make * m) {
   if (glay_box_mode(top) == m->env->viewport_mode) {
     element = glay_box_first_child(top);
   }
-  if (!read_boxes(m, scope, top, element)) {
-    return false;
+  GLAY_PaintKept ** kept = m->env->kept;
+  if (kept && *kept && (*kept)->top == top) {
+    if (!take_boxes(m, *kept)) {
+      return false;
+    }
+  }
+  else {
+    if (!read_boxes(m, scope, top, element)) {
+      return false;
+    }
+    /* (A document that is printed is listed once a page, a page alone or among the others; one on a screen mostly once.) */
+    if (kept && glay_box_pseudo(glay_fragment_box(m->list->root)) == GLAY_PSEUDO_PAGE && m->box_count) {
+      glay__paint_kept_drop(kept);
+      keep_boxes(m, top);
+    }
   }
   for (size_t i = 0; i < glay_fragment_child_count(m->list->root); i++) {
     const GLAY_Box * box = glay_fragment_box(glay_fragment_child(m->list->root, i));

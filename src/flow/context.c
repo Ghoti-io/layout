@@ -1012,6 +1012,7 @@ void glay_context_destroy(GLAY_Context * c) {
   if (!c) {
     return;
   }
+  glay__paint_kept_drop(&c->paint_kept);
   free_boxes(c);
   glay__gen_fragments_free(c->a, &c->fragments);
   c->a->free_fn(c->a->ctx, c->column_states);
@@ -7234,6 +7235,7 @@ static GLAY_Result context_layout(GLAY_Context * c, const GLAY_ContainingBlock *
     c->inl.root_steps = 0;
     glay__inline_kept_clear(&c->inl);
     memset(&c->inl.advances, 0, sizeof c->inl.advances); /* (the caller may have freed a face since) */
+    glay__paint_kept_drop(&c->paint_kept);
     glay__lang_table_next(&c->langs);
   }
   GLAY_Result r = layout_context(c, block, env, out, &found);
@@ -7290,6 +7292,8 @@ static void paint_env(const GLAY_Context * context, GLAY_PaintEnv * env) {
   env->root_box = context->boxes ? glay_box_tree_root(context->boxes) : NULL;
   env->a = context->a;
   env->limits = &context->limits;
+  /* (What is kept for the next page's list is no part of the context's state as a caller sees it, and a context is one thread's.) */
+  env->kept = &((GLAY_Context *)context)->paint_kept;
 }
 
 GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_LayoutResult * result, GLAY_PaintList ** out,

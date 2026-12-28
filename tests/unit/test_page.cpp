@@ -4089,3 +4089,27 @@ TEST(Page, AColumnsFloatIsPainted) {
   glay_paint_list_destroy(list);
   EXPECT_GT(drawn, 0u);
 }
+
+// What the paint list of one page reads of the boxes is kept for the next page's: every page lists the same a second time, and a
+// document that is changed and laid out again is listed as it is now, not as it was read before.
+TEST(Page, ThePaintListsOfPagesFollowTheDocumentThatIsLaidOutAgain) {
+  Page p("<div id=a style='height:150px'></div><div id=b style='height:150px'></div>",
+      "@page{size:300px 200px;margin:0}html,body{margin:0}div{width:100px;background:red}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 2u) << all.error;
+  const std::string before = painted(p, cx, all);
+  EXPECT_EQ(painted(p, cx, all), before);
+  const std::string style = "height:150px;position:relative;left:30px";
+  ASSERT_EQ(gmark_tree_element_set_attribute(p.el("#a"), nullptr, nullptr, "style", style.c_str(), style.size()), GMARK_TREE_OK);
+  p.sync();
+  const GLAY_Change change = {p.el("#a"), GLAY_CHANGE_STYLE};
+  ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+  Printed again = print(cx.c);
+  ASSERT_EQ(again.pages.size(), 2u) << again.error;
+  const std::string after = painted(p, cx, again);
+  EXPECT_NE(after, before);
+  Context fresh(p);
+  Printed anew = print(fresh.c);
+  EXPECT_EQ(after, painted(p, fresh, anew));
+}

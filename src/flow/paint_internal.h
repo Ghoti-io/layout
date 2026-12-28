@@ -40,7 +40,13 @@ typedef struct GLAY_PaintEnv {
   const GLAY_Box * root_box;        /* the box tree's root, NULL for an empty tree */
   const GLAY_Allocator * a;
   const GLAY_Limits * limits;
+  /* Where what one page's list reads of the whole box tree is kept for the next page's (paint.c): NULL, or what is there, itself NULL
+     until a list of several pages has been made. */
+  struct GLAY_PaintKept ** kept;
 } GLAY_PaintEnv;
+
+/** Forget what is kept of the boxes, as before anything changes them; `*kept` NULL: nothing is. */
+void glay__paint_kept_drop(struct GLAY_PaintKept ** kept);
 
 /** The paint order of page `index` of `pages`, layouts of `env`'s boxes; `count` 1 for a layout that is in no pages, or a page alone. */
 GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * const * pages, size_t count, size_t index, GLAY_PaintList ** out,
