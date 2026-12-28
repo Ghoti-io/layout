@@ -568,11 +568,13 @@ static bool in_top_layer(const GLAY_MarkupTree * a, const GMARK_Tree_Node * n) {
   return false;
 }
 
-/* The pseudo-elements that are nothing where nothing declares for them: a ::before or ::after whose `content` is `normal`
-   makes no box (CSS Generated Content 3), and a ::first-line or ::first-letter with no declaration changes nothing. */
+/* The pseudo-elements that are nothing where nothing declares for them: a ::before, ::after or ::scroll-button() whose
+   `content` is `normal` makes no box (CSS Generated Content 3, CSS Overflow 5), and a ::first-line or ::first-letter with no
+   declaration changes nothing. Every scroll container is asked about its four buttons. */
 static bool nothing_undeclared(GLAY_Pseudo pseudo) {
   return pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER || pseudo == GLAY_PSEUDO_FIRST_LINE ||
-      pseudo == GLAY_PSEUDO_FIRST_LETTER;
+      pseudo == GLAY_PSEUDO_FIRST_LETTER ||
+      (pseudo >= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START && pseudo <= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END);
 }
 
 static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style ** out,
@@ -609,9 +611,12 @@ static GLAY_Result cb_style(void * user, GLAY_Node element, GLAY_Pseudo pseudo, 
   uint64_t v = 0;
   GMARK_CSS_Status st;
   if (nothing_undeclared(pseudo)) {
-    // Most elements have none of the four, and their styles would be made and hashed only to be put away.
+    // Most elements have none of these, and their styles would be made and hashed only to be put away.
     bool declared = false;
-    st = gmark_cssom_document_pseudo_element_declared(a->document, handle, selector, length, &declared);
+    // A ::scroll-button() is asked about its `content` alone: the user-agent sheet declares its look for all of them.
+    st = pseudo >= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_START && pseudo <= GLAY_PSEUDO_SCROLL_BUTTON_BLOCK_END
+        ? gmark_cssom_document_pseudo_element_content_declared(a->document, handle, selector, length, &declared)
+        : gmark_cssom_document_pseudo_element_declared(a->document, handle, selector, length, &declared);
     if (st != GMARK_CSS_OK) {
       return markup_failed(a, st, error);
     }
