@@ -1171,6 +1171,37 @@ TEST(Paint, APieceAheadOfItsContainingBlockIsInItsEffects) {
   EXPECT_EQ(glay_unit_to_px(it->rect.y), 50);
 }
 
+// A positioned box that a table row or row group contains is laid out by the table's wrapper where a break may divide the table. It is painted as the
+// part's all the same: in its group, at its place in the stacking order and through its chain, past the part's last fragment too.
+TEST(Paint, ABoxARowLeavesToItsTableIsPaintedAsTheRows) {
+  const std::string table = "<table style='border-spacing:0;width:100px'><tbody id=g><tr id=r><td style='padding:0'><div id=a></div><div id=p></div></td></tr></tbody></table>";
+  const std::string sheet = "#a,#p{background:red}#a{height:30px}#p{position:absolute;top:0;width:5px;height:250px}";
+  const struct {
+    const char * part, * order, * chains;
+  } rows[] = {
+      {"#r{position:relative;opacity:.5}", "part-g [r part-r bg-a (p bg-p bg-p bg-p p) r]", "0:scroll | 103:scroll | 207:scroll"},
+      {"#g{position:relative;opacity:.5}", "[g part-g part-r bg-a (p bg-p bg-p bg-p p) g]", "0:scroll | 103:scroll | 207:scroll"},
+      {"#r{position:relative;z-index:-1}", "[r part-r bg-a (p bg-p bg-p bg-p p) r] part-g", "0:scroll | 103:scroll | 207:scroll"},
+      {"#r{transform:translate(1px)}", "part-g [r part-r bg-a (p bg-p bg-p bg-p p) r]", "0:scroll transform | 103:scroll transform | 207:scroll transform"},
+      {"#g{transform:translate(1px)}", "[g part-g part-r bg-a (p bg-p bg-p bg-p p) g]", "0:scroll transform | 103:scroll transform | 207:scroll transform"},
+  };
+  for (const auto & k : rows) {
+    Page p(("<div style='columns:3;column-fill:auto;column-gap:10px;height:100px;width:300px'>" + table + "</div>").c_str(), std::string(kBase) + sheet + k.part);
+    Context cx(p);
+    Painted d;
+    ASSERT_NO_FATAL_FAILURE(d.paint(cx, p, {"g", "r", "a", "p"}));
+    std::string chains;
+    for (size_t i = 0; i < glay_paint_list_count(d.list); i++) {
+      const GLAY_PaintItem * it = glay_paint_list_item(d.list, i);
+      if (it->kind == GLAY_PAINT_DECORATIONS && d.name(it) == "p") {
+        chains += (chains.empty() ? "" : " | ") + std::to_string(std::lround(glay_unit_to_px(it->rect.x))) + ":" + d.chain(it);
+      }
+    }
+    EXPECT_EQ(d.words(), k.order) << k.part;
+    EXPECT_EQ(chains, k.chains) << k.part;
+  }
+}
+
 // Each group names its own fragment, and each place a header is shown over again has one.
 TEST(Paint, AGroupIsOfItsFragment) {
   Page p("<div style='columns:3;column-fill:auto;height:100px;width:300px;column-gap:0'><table style='border-spacing:0'><thead id=h><tr><td>H</td></tr></thead>"

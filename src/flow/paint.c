@@ -1707,7 +1707,15 @@ static bool read_fragments(Make * m) {
       size_t p = i;
       while (--p > at.parent && glay_fragment_box(m->frags[p].f) != at.within) {
       }
-      under = p > at.parent ? m->frags[p].content : under;
+      if (p > at.parent) {
+        under = m->frags[p].content;
+      }
+      else if (glay__box_table(at.within)->part != GLAY_TABLE_BOX_NONE) {
+        /* A row or a row group has no fragment past its own end, as a block has, though what it contains goes on: that is drawn
+           through the part's first, as Chromium transforms it. */
+        const size_t part = info_of(m, f->scope, at.within);
+        under = part != NONE && m->boxes[part].first_frag ? m->frags[m->boxes[part].first_frag - 1].content : under;
+      }
     }
     if ((at.clamped && !clamp_chain(m, at.parent, &under)) || (at.sliced && !slice_clip(m, at.parent, under, &under))) {
       goto done;

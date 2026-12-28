@@ -8137,8 +8137,10 @@ in each of its fragments and make its row longer. On a row the property does not
 collapsed borders the room of the table's half is kept at both sides of a break, and nothing is
 drawn in it, as in Chromium.
 
-*Refused by name:* a positioned box whose containing block is a row or a row group, where a break
-divides the box or the row.
+*What a row or a row group contains* by its position, its transform, its `z-index` or its stickiness is laid out by the table's
+wrapper where a break may divide the table, and is painted as the part's: in its group, at its place in the stacking order and
+through its chain. Where such a box goes on past the part's last fragment, as no block's can, it is still drawn through the
+part's first, as Chromium transforms it. A page that has no fragment of the part draws it without the part's transform.
 
 **Flex containers** (`flex_break.c`). The algorithm of `flex.c` runs once, in no fragmentainer,
 with the container's whole size: "grid, flex, and table fragmentation align globally before
