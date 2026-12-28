@@ -386,6 +386,7 @@ struct GLAY_Context {
   Seen typo; /* the elements of the current box tree with boxes a restyle of them cannot find from their own: a
                 ::first-line or ::first-letter that sets anything, or a ::scroll-marker, ::scroll-marker-group or
                 ::scroll-button() */
+  bool typo_scroll; /* one of those is a scroll marker, a group or a button */
 
   uint64_t box_builds;
   GLAY_BoxCounts retired; /* the counts of box trees already freed */
@@ -655,6 +656,7 @@ GLAY_Box * glay__gen_map_get(const Map * m, GLAY_Node node);
 unsigned glay__gen_seen_get(const Seen * m, GLAY_Node node);
 bool glay__gen_seen_add(const GLAY_Allocator * a, Seen * m, GLAY_Node node, unsigned bits);
 void glay__gen_seen_clear(const GLAY_Allocator * a, Seen * m);
+void glay__gen_seen_delete(const GLAY_Allocator * a, Seen * m, GLAY_Node node);
 /** GLAY_ContextOptions::check_restyles: ::GLAY_ERR_INVALID where an element box's style version moved unreported (gen_list.c). */
 GLAY_Result glay__gen_restyles_check(GLAY_Context * c, GLAY_Error * error);
 /** Keep that `node`'s text or child list changed; false where it cannot be kept, so that all boxes are to be made. */

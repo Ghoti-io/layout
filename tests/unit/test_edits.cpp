@@ -65,11 +65,12 @@ const char * const kSheet =
     ".l{float:left} .r{float:right} .ab{position:absolute} .fd{position:fixed;top:3px} .re{position:relative;top:1px}"
     ".mc{columns:2;column-gap:4px} .pr{white-space:pre} .lc{line-clamp:2} .sk{content-visibility:hidden} .vr{writing-mode:vertical-rl;height:50px}"
     ".sc{overflow:auto;height:40px} .gr{overflow:auto;height:40px;scroll-marker-group:after} .sm::scroll-marker{content:'X'} .mc::column::scroll-marker{content:'X'} .mc.sm{overflow:hidden;scroll-marker-group:before;height:20px}"
+    ".cq{container-type:inline-size} @container (min-width:100px){.qq{margin-left:3px}.qq::before{content:'X'}}"
     ".h{height:7px} .w{width:60px} .p{padding:2px} .m{margin:5px 0} .f{font-size:20px}";
 
 const char * const kClasses[] = {"bl", "in", "co", "co", "no", "ib", "ro", "li", "is", "ri", "tb", "it", "tg", "th", "tr", "td", "td", "tc", "cl",
     "rb", "kr", "rt", "ba", "fx", "fi", "gd", "lb", "od", "fl", "fe", "ff", "cr", "rv", "ci", "cn", "cs", "st", "qo", "qc", "be", "af", "di", "dc", "l", "r",
-    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "gr", "sm", "h", "w", "p", "m", "f", "", "", "", "", "", ""};
+    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "gr", "sm", "h", "w", "p", "m", "f", "cq", "cq", "qq", "qq", "", "", "", "", "", ""};
 
 const char * const kTags[] = {"div", "div", "div", "div", "p", "span", "span", "span", "b", "q", "ul", "ol", "li", "table", "tbody", "tr", "td",
     "ruby", "rt", "br", "fieldset", "legend", "details", "details", "summary", "button", "object"};
@@ -79,7 +80,8 @@ const char * const kTexts[] = {"X", "XX XXX X", " ", "", "\n", "'", " XXXX ", "X
 // Documents with nothing in them that reaches from one element's content to another's, where generating one alone is what
 // happens to an edit (GLAY_ContextOptions::restyles_reported).
 const char * const kPlainClasses[] = {"bl", "bl", "in", "co", "no", "ib", "ro", "tb", "tg", "tr", "td", "tc", "rb", "rt", "fx", "gd", "od", "l", "r",
-    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "li", "li", "is", "h", "w", "p", "m", "f", "", "", "", "", "", ""};
+    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "li", "li", "is", "h", "w", "p", "m", "f", "cq", "cq", "qq", "qq", "fl", "fe", "ff",
+    "", "", "", "", "", ""};
 const char * const kPlainTags[] = {"div", "div", "div", "div", "div", "p", "span", "span", "b", "br", "ul", "li", "li", "table", "tbody", "tr", "td",
     "object"};
 bool g_plain = false;
@@ -486,6 +488,8 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
     const GLAY_Environment env = viewport(300, 400, 1);
     Made last = lay(inc, env);
+    // (A context keeps the styled tree's answers about query containers pointed at itself: the last one that laid out lives on.)
+    std::unique_ptr<Context> held;
     for (int step = 0; step < 20; step++) {
       const std::string before = written(p.el("body"));
       std::vector<Edit> edits;
@@ -509,8 +513,10 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       const GLAY_ContextStats was = glay_context_stats(inc.c);
       const Made got = lay(inc, env);
       const GLAY_ContextStats is = glay_context_stats(inc.c);
-      Context scratch(p, false);
+      std::unique_ptr<Context> fresh_one(new Context(p, false));
+      Context & scratch = *fresh_one;
       const Made want = lay(scratch, env);
+      held = std::move(fresh_one);
       ASSERT_TRUE(got == want) << "sequence " << seq << " step " << step << " " << (edits.empty() ? "" : kKindNames[edits[0].kind]) << ":\n"
                                << before << "\nbecame\n" << written(p.el("body")) << "\n" << apart(got, want);
       ASSERT_EQ(want.result, GLAY_OK) << want.said << "\n" << written(p.el("body"));
@@ -647,8 +653,13 @@ bool equals_scratch(Page & p, Context & inc, const GLAY_Change & change) {
   EXPECT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
   inc.refused.features.clear();
   const Made got = lay(inc, env);
-  Context scratch(p, false);
-  const Made want = lay(scratch, env);
+  Made want;
+  {
+    Context scratch(p, false);
+    want = lay(scratch, env);
+  }
+  // (The styled tree answers about query containers from the context that laid out last: not from one that is gone.)
+  lay(inc, env);
   EXPECT_EQ(got.result, GLAY_OK) << got.said;
   EXPECT_TRUE(got == want) << apart(got, want);
   return got == want;
@@ -715,8 +726,7 @@ TEST(Edits, ALineBesideAFloatFollowsTheTextPutIntoIt) {
 TEST(Edits, WhatReachesMakesEverything) {
   const struct {
     const char * body, * what;
-  } cases[] = {{"<b class=ri>X</b><div id=p>X</div>", "a run-in"}, {"<div class=fl><div id=p>X</div></div>", "a ::first-line"},
-      {"<div class=fe><div id=p>X</div></div>", "a ::first-letter"}, {"<div class=gr><div id=p>X</div></div>", "a marker group"}};
+  } cases[] = {{"<b class=ri>X</b><div id=p>X</div>", "a run-in"}, {"<div class=gr><div id=p>X</div></div>", "a marker group"}};
   for (const auto & k : cases) {
     Page p(k.body, kSheet);
     std::unique_ptr<Context> inc(promised_context(p));
@@ -728,11 +738,10 @@ TEST(Edits, WhatReachesMakesEverything) {
     EXPECT_GE(glay_context_stats(inc->c).box_builds, was.box_builds + 1) << k.what;
     EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds) << k.what;
   }
-  // Brought by the edit: found when the content has been generated, and all is made. A counter from outside it, and a
-  // ::first-line.
+  // Brought by the edit: found when the content has been generated, and all is made. A counter from outside it.
   const struct {
     const char * body, * cls;
-  } brought[] = {{"<div class=cr></div><div id=p>X</div><div>X</div>", "ci"}, {"<div id=p>X</div><div>X</div>", "fl"}};
+  } brought[] = {{"<div class=cr></div><div id=p>X</div><div>X</div>", "ci"}};
   for (const auto & k : brought) {
     Page p(k.body, kSheet);
     std::unique_ptr<Context> inc(promised_context(p));
@@ -744,6 +753,65 @@ TEST(Edits, WhatReachesMakesEverything) {
     ASSERT_TRUE(equals_scratch(p, *inc, {p.el("#p"), GLAY_CHANGE_CHILDREN})) << k.cls;
     EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds + 1) << k.cls;
   }
+}
+
+// A ::first-line, a ::first-letter, a query container and a box of the top layer elsewhere leave an edit generating its
+// own content alone; in the content of the element that has the pseudo-element, the content is that element's parent's.
+TEST(Edits, FirstLinesLettersAndContainersElsewhereDoNotMakeEverything) {
+  const struct {
+    const char * body, * what;
+  } cases[] = {{"<div class=fl>X</div><div id=p>X</div>", "a ::first-line elsewhere"},
+      {"<div class=fe>X</div><div id=p>X</div>", "a ::first-letter elsewhere"},
+      {"<div class=ff>X</div><div id=p>X</div>", "a floated ::first-letter elsewhere"},
+      {"<div><div class=fe id=p>X</div></div>", "its own ::first-letter"},
+      {"<div><div class=fl id=p>X</div></div>", "its own ::first-line"},
+      {"<div class=cq><div class=qq>X</div></div><div id=p>X</div>", "a container elsewhere"},
+      {"<div class=cq><div class=qq id=p>X</div></div>", "a container above"}};
+  for (const auto & k : cases) {
+    Page p(k.body, kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK) << k.what;
+    Node * target = gmark_tree_node_first_child(p.el("#p"));
+    for (const char * text : {"XX XX", "", "XXXX"}) {
+      ASSERT_EQ(gmark_tree_node_set_data(target, text, std::strlen(text)), GMARK_TREE_OK);
+      const GLAY_ContextStats was = glay_context_stats(inc->c);
+      ASSERT_TRUE(equals_scratch(p, *inc, {target, GLAY_CHANGE_TEXT})) << k.what;
+      EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds) << k.what;
+      EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1) << k.what;
+    }
+  }
+  // Brought by the edit.
+  for (const char * cls : {"fl", "fe", "ff"}) {
+    Page p("<div id=p>X</div><div>X</div>", kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+    Node * n = element(p, "div", cls);
+    insert(n, text_node(p, "XX"));
+    insert(p.el("#p"), n);
+    ASSERT_TRUE(equals_scratch(p, *inc, {p.el("#p"), GLAY_CHANGE_CHILDREN})) << cls;
+    ASSERT_EQ(gmark_tree_remove(n), GMARK_TREE_OK);
+    ASSERT_TRUE(equals_scratch(p, *inc, {p.el("#p"), GLAY_CHANGE_CHILDREN})) << cls;
+  }
+}
+
+TEST(Edits, ABoxOfTheTopLayerElsewhereDoesNotMakeEverything) {
+  TopLayer top{{{"d", true}}, {}, {}};
+  Page p("<div id=p>X</div><dialog id=d><div id=q>X</div></dialog>", kSheet, false, false, nullptr, nullptr, &top);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  for (const char * id : {"#p", "#q"}) {
+    Node * target = gmark_tree_node_first_child(p.el(id));
+    ASSERT_EQ(gmark_tree_node_set_data(target, "XX XX", 5), GMARK_TREE_OK);
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    ASSERT_TRUE(equals_scratch(p, *inc, {target, GLAY_CHANGE_TEXT})) << id;
+    EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds) << id;
+    EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1) << id;
+  }
+  // The body's content holds the dialog: all is made.
+  insert(p.el("body"), element(p, "div", "h"));
+  const GLAY_ContextStats was = glay_context_stats(inc->c);
+  ASSERT_TRUE(equals_scratch(p, *inc, {p.el("body"), GLAY_CHANGE_CHILDREN}));
+  EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds + 1);
 }
 
 // Counters, quotes and ::before that stay inside the content an edit is in, or that it does not touch, do not make all the

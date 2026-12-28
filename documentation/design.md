@@ -6160,16 +6160,28 @@ stays. A list item with an outside marker may be walked from: its marker box
 stays as it is, being made from counters its content does nothing to, and what
 the marker reads is not counted as the content's.
 
+**What stands elsewhere.** A `::first-line` or `::first-letter` takes the first
+formatted line or letter there is below its element, which a walk of one
+element's content inside it cannot tell: the content made is that of the nearest
+box above every such element over the edit. Those the edit is not in stay, and
+the line twins of the blocks made are made after them. A box of the top layer is
+made where its element is walked and goes into the initial containing block, so
+content that holds one of those elements is not made alone; content beside it or
+within it is. A query container needs nothing of its own: the styles made in a
+content are asked with the answers in force, their reads are added to the
+report, and the layout that follows compares what the containers answer with
+what was read, and makes all the boxes again where they differ, as after any
+layout (§10).
+
 All boxes are made, as without the promise, where the document holds anything
 else that reaches from one element's content to another's: a layout in pages, a
-refusal, a run-in, `::first-line` and `::first-letter`, the top layer, named
-flows, cross-references, questions asked of the view source, container queries
-that a box answers, a counter style definition or a second walk that only the
-new content needs; and where a scroll marker group, a formula or an alignment of
-the HTML rendering rules is round the content, the walk goes further up. That is
-asked before and again after the content is generated, so an edit that brings
-one in makes everything. `GLAY_ContextStats::list_builds` counts the contents
-generated alone.
+refusal, a run-in, a scroll marker, group or button, named flows,
+cross-references, questions asked of the view source, a counter style definition
+or a second walk that only the new content needs; and where a scroll marker
+group, a formula or an alignment of the HTML rendering rules is round the
+content, the walk goes further up. That is asked before and again after the
+content is generated, so an edit that brings one in makes everything.
+`GLAY_ContextStats::list_builds` counts the contents generated alone.
 
 `check_restyles` asks the style version of every element box after an edit and
 fails the layout on one that moved unreported; a `br`, a `wbr` or a text box

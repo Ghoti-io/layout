@@ -33,6 +33,7 @@
 #include "../core/box_internal.h"
 #include "flow_internal.h"
 #include "gen_internal.h"
+#include "gen_within.h"
 #include "inline_internal.h"
 #include "frameset_internal.h"
 #include "region.h"
@@ -168,8 +169,27 @@ bool glay__gen_lists_hold(const GLAY_Context * c, GLAY_Node node) {
 /* Whether the document holds anything that reaches from one element's content to another's, or back. Each is reason to
    make all the boxes; what an edit brings in is found by asking again when the content has been generated. */
 static bool reaches(const GLAY_Context * c) {
-  return c->paging || c->paged_boxes || c->parented || c->refusal_count || c->typo.count || c->twin_count || c->saw_runin ||
-      c->top_count || c->regions.on || c->regions.wanted || c->ref_count || c->asked_n || c->running || c->cq_boxes;
+  return c->paging || c->paged_boxes || c->parented || c->refusal_count || c->typo_scroll || c->saw_runin || c->regions.on ||
+      c->regions.wanted || c->ref_count || c->asked_n || c->running;
+}
+
+/* Whether the content of element `n` alone cannot be generated for what is above it or in the top layer: a ::first-line or
+   ::first-letter of its own or of an ancestor takes the first text there is, which the walk of `n` alone cannot tell; and a
+   box of the top layer is made where its element is walked but goes elsewhere. */
+static bool held_above(const GLAY_Context * c, GLAY_Node n) {
+  for (size_t i = 0; i < c->top_count; i++) {
+    for (GLAY_Node t = c->tree->parent(c->tree->user, c->top[i].node); t; t = c->tree->parent(c->tree->user, t)) {
+      if (t == n) {
+        return true;
+      }
+    }
+  }
+  for (; n; n = c->tree->parent(c->tree->user, n)) {
+    if (glay__gen_seen_get(&c->typo, n)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /* What box generation makes of element `n`, whose box is `box`, as a restyle of it asks. */
@@ -210,7 +230,7 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
       glay__inline_level(&c->inl, b) || glay__box_replaced(b) || glay__frameset_mode(glay_box_mode(b)) || glay__box_split_in(b) ||
       (glay__box_table(b)->part != GLAY_TABLE_BOX_NONE && glay__box_table(b)->part != GLAY_TABLE_BOX_CELL &&
           glay__box_table(b)->part != GLAY_TABLE_BOX_CAPTION) ||
-      glay__gen_details_of(c, n, &summary)) {
+      glay__gen_details_of(c, n, &summary) || held_above(c, n)) {
     return GLAY_OK;
   }
   if (!glay__box_untouched(b) && !glay__box_apart(b)) {
@@ -286,6 +306,10 @@ static void drop_content(GLAY_Context * c, GLAY_Box * box) {
     glay__inline_forget(&c->inl, b);
     if (b != box && glay_box_node(b) && glay__gen_map_get(&c->map, (GLAY_Node)glay_box_node(b)) == b) {
       glay__gen_map_delete(&c->map, (GLAY_Node)glay_box_node(b));
+    }
+    /* What it had of a ::first-line or ::first-letter the walk finds again. */
+    if (b != box && glay_box_node(b)) {
+      glay__gen_seen_delete(c->a, &c->typo, (GLAY_Node)glay_box_node(b));
     }
   }
   for (GLAY_Box * k = (GLAY_Box *)glay__mutable(glay_box_first_child(box)); k;
@@ -439,6 +463,7 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     }
     GLAY_CounterStand before, after;
     glay__counters_stand(c->counters, &before);
+    const size_t twins = c->twin_count;
     r = glay__gen_walk(c, n, box, &made, &flow, error);
     if (r == GLAY_OK) {
       r = glay__counters_finish(c->counters, glay__gen_counter_images, c, error);
@@ -455,6 +480,13 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     if (r == GLAY_OK) {
       r = glay__gen_check_boxes(c, box, true, error);
     }
+    /* The line twins of the blocks made here, once their originals are checked, as the whole generation makes them. */
+    for (size_t k = twins; k < c->twin_count && r == GLAY_OK; k++) {
+      c->within = glay__gen_within_of(c, c->twin_blocks[k]);
+      r = glay__gen_line_twins(c, c->twin_blocks[k], error);
+      c->within = NULL;
+    }
+    c->twin_count = twins;
     gmark_css_computed_free(made.style);
     if (r == GLAY_ERR_OOM || r == GLAY_ERR_LIMIT) {
       return r;

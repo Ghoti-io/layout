@@ -158,6 +158,31 @@ void glay__gen_seen_clear(const GLAY_Allocator * a, Seen * m) {
   memset(m, 0, sizeof *m);
 }
 
+/* Take `node` out, closing the gap it leaves in its chain. */
+void glay__gen_seen_delete(const GLAY_Allocator * a, Seen * m, GLAY_Node node) {
+  size_t i, j;
+  (void)a;
+  if (!m->cap) {
+    return;
+  }
+  for (i = map_hash(node, m->cap); m->slots[i].node != node; i = (i + 1) & (m->cap - 1)) {
+    if (!m->slots[i].node) {
+      return;
+    }
+  }
+  for (j = (i + 1) & (m->cap - 1); m->slots[j].node; j = (j + 1) & (m->cap - 1)) {
+    const size_t home = map_hash(m->slots[j].node, m->cap);
+    /* Moved back where its home is not after the gap. */
+    if (((j - home) & (m->cap - 1)) >= ((j - i) & (m->cap - 1))) {
+      m->slots[i] = m->slots[j];
+      i = j;
+    }
+  }
+  m->slots[i].node = NULL;
+  m->slots[i].bits = 0;
+  m->count--;
+}
+
 unsigned glay__gen_seen_get(const Seen * m, GLAY_Node node) {
   if (!m->cap) {
     return 0;
@@ -763,6 +788,7 @@ static void free_boxes(GLAY_Context * c) {
   glay__inline_kept_clear(&c->inl);
   c->refusal_count = 0;
   glay__gen_seen_clear(c->a, &c->typo);
+  c->typo_scroll = false;
   gmark_css_computed_free(c->fl_style);
   c->fl_style = NULL;
   glay__gen_table_clear(c);
@@ -1020,6 +1046,7 @@ void glay_context_destroy(GLAY_Context * c) {
   glay__gen_fragments_free(c->a, &c->marks[0]);
   glay__gen_fragments_free(c->a, &c->marks[1]);
   glay__gen_seen_clear(c->a, &c->typo);
+  c->typo_scroll = false;
   glay__lang_table_free(&c->langs);
   glay__inline_env_free(&c->inl);
   glay_refusal_check_destroy(c->check);
@@ -3865,8 +3892,11 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
     }
     into = w->root;
   }
-  if (scroll_pseudo(pseudo) && !glay__gen_seen_add(c->a, &c->typo, origin, 4)) {
-    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a scroll marker's element", NULL);
+  if (scroll_pseudo(pseudo)) {
+    c->typo_scroll = true;
+    if (!glay__gen_seen_add(c->a, &c->typo, origin, 4)) {
+      return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a scroll marker's element", NULL);
+    }
   }
   if (glay__pseudo_scroll_group(pseudo) && c->group_following) {
     return GLAY_OK; /* its counter properties take effect where it is, after its originating element (glay__gen_scroll_group_left()) */
