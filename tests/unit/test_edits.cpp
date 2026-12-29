@@ -564,9 +564,9 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
-// Seeds 79 and 84 have documents no fresh layout could be made of.
+// Seeds 79 and 84 have documents no fresh layout could be made of, and 143 an edit under a container query on a table cell.
 // Seed 184 has an edit after which the first tree of a layout, made with the markers the columns had before it, is the larger.
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 79u, 84u, 184u), ::testing::Bool(), ::testing::Bool()));
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 79u, 84u, 143u, 184u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
@@ -1283,9 +1283,7 @@ TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
     const GLAY_Change change{n, GLAY_CHANGE_STYLE};
     ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
     const Made got = lay(inc, env);
-    Context scratch(p, false);
-    const Made want = lay(scratch, env);
-   
+    Context scratc
 // Documents a fresh layout failed on: a table that begins past the end of its column, in a cell after a line, and a ruby
 // whose first base has nothing in it before one whose content has a box of its own.
 TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
@@ -1298,7 +1296,9 @@ TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
     EXPECT_EQ(made.result, GLAY_OK) << made.said << "\n" << body;
   }
 }
- EXPECT_TRUE(got == want) << cls << ": " << apart(got, want);
+h(p, false);
+    const Made want = lay(scratch, env);
+    EXPECT_TRUE(got == want) << cls << ": " << apart(got, want);
   }
 }
 

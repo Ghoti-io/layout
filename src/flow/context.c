@@ -642,6 +642,12 @@ static GLAY_Result cq_collect_one(GLAY_Context * c, const GLAY_Fragment * f, con
       return glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup could not read a computed container-type", "container-type");
     }
     types = info.types & CQ_TYPES;
+    /* A table and its internal boxes take no size containment (CSS Containment 2, 3.1), so their sizes follow their contents and they
+       answer no size query (CSS Conditional 5, 5.1), as in both pinned browsers: an answer would depend on what was answered before. */
+    const GLAY_TableBoxPart part = glay__box_table(b)->part;
+    if (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_CAPTION) {
+      types &= ~(uint32_t)(GMARK_CSS_CONTAINER_TYPE_SIZE | GMARK_CSS_CONTAINER_TYPE_INLINE_SIZE);
+    }
     if (types) {
       CQEntry e;
       cq_entry(f, b, env, types,

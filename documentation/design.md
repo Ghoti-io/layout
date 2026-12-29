@@ -5509,7 +5509,9 @@ inline-size one in its inline axis only. `scroll-state` gives no containment.
 through the styled tree's `containers` callback (`GLAY_ContainerSource`,
 `styled.h`). A size container's answer is the content box of its box, inside
 its border, padding and scrollbar gutters, which the block layout keeps on the
-fragment; an inline-size container answers its inline axis only, which is all
+fragment (a table, a cell and the other table boxes but a caption answer none:
+size containment has no effect on them, Containment 2 §3.1, so their sizes
+follow their contents); an inline-size container answers its inline axis only, which is all
 markup asks of it (6.1). The same content box answers the `cq*` units: markup
 takes a unit's container from the style and its length from the content box,
 so a query and a unit never disagree. A scroll-state container's answer is the

@@ -818,6 +818,22 @@ TEST(MediaTree, AMediaQueryOnAnAssumedMetricIsRefused) {
   EXPECT_EQ(layout(cx, viewport())[p.el("#k")].h, px(2));
 }
 
+// Size containment has no effect on a table or its internal boxes, so they answer no size query and no cq* unit; a caption does.
+TEST(ContainerSize, ATableAndItsPartsAnswerNoSizeQuery) {
+  Page p("<table><tr><td class=c><div class=k id=a>XXXXXXXXXXXXXXXXXXXXXXXXX</div></td></tr></table>"
+         "<table class=c style='width:300px'><tr><td><div class=k id=b>XXXXX</div></td></tr></table>"
+         "<table><tr class=c><td><div class=k id=d>XXXXX</div></td></tr></table>"
+         "<table><tbody class=c><tr><td><div class=k id=e>XXXXX</div></td></tr></tbody></table>"
+         "<table><caption class=c><div class=k id=f>XXXXX</div></caption><tr><td>XXXXXXXXXXXXXXXXXXXX</td></tr></table>",
+      "html{font:10px/10px Ahem}td{padding:0}.c{container-type:inline-size}.k{height:10px}@container (min-width:1px){.k{height:30px}}");
+  Context cx(p);
+  auto boxes = layout(cx, viewport());
+  for (const char * id : {"#a", "#b", "#d", "#e"}) {
+    EXPECT_EQ(boxes[p.el(id)].h, px(10)) << id;
+  }
+  EXPECT_EQ(boxes[p.el("#f")].h, px(30));
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
