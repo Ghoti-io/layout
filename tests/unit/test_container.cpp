@@ -29,6 +29,7 @@
 #include <cstddef>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 
 namespace {
@@ -245,7 +246,6 @@ TEST(ContainerSize, TheTreeIsToldWhenAnAnswerChanges) {
   auto boxes = layout(cx, viewport());
   EXPECT_EQ(boxes[p.el("#k")].h, px(9));
   EXPECT_EQ(spy.flags, "0212");
-  g_flag_spy = nullptr;
 }
 
 TEST(ContainerSize, AResizeIsAnsweredAtTheNextLayout) {
@@ -353,7 +353,6 @@ TEST(ContainerSize, ALengthOfAnAttributeFollowsItsContainer) {
   EXPECT_EQ(height[1] - height[0], px(60));
   EXPECT_EQ(height[2], height[0]);
   gmark_css_computed_free(spy.style);
-  g_length_spy = nullptr;
 }
 
 TEST(ContainerSize, TheLayoutsAgainAreBoundedByMaxRestarts) {
@@ -818,6 +817,41 @@ TEST(MediaTree, AMediaQueryOnAnAssumedMetricIsRefused) {
   EXPECT_EQ(layout(cx, viewport())[p.el("#k")].h, px(2));
 }
 
+
+namespace {
+// The computed style the tree answers for `node` now, as a hash.
+std::string style_now(const Page & p, GLAY_Node node) {
+  GMARK_CSS_Computed_Style * s = nullptr;
+  uint64_t version = 0;
+  GLAY_Error error{};
+  EXPECT_EQ(p.t()->style(p.t()->user, node, GLAY_PSEUDO_NONE, &s, &version, &error), GLAY_OK);
+  unsigned char hash[GMARK_CSS_COMPUTED_HASH_LENGTH] = {};
+  EXPECT_EQ(gmark_css_computed_hash(s, hash), GMARK_CSS_OK);
+  gmark_css_computed_free(s);
+  return std::string(reinterpret_cast<const char *>(hash), sizeof hash);
+}
+} // namespace
+
+// A destroyed context's source is dropped by the tree, so that a style asked for later is answered as before any layout and
+// not from freed memory. A context that was not the last to give the tree its source takes nothing with it.
+TEST(ContainerSize, ADestroyedContextLeavesNoAnswersInTheTree) {
+  const char * const markup = "<div id=c><div id=k></div></div>";
+  const char * const sheet = "#c{container-type:inline-size;width:300px} @container (width > 250px) { #k { height: 9px } }";
+  Page p(markup, sheet), never(markup, sheet);
+  const std::string unknown = style_now(never, never.el("#k"));
+  std::unique_ptr<Context> first(new Context(p)), second(new Context(p));
+  layout(*first, viewport());
+  layout(*second, viewport());
+  const std::string answered = style_now(p, p.el("#k"));
+  ASSERT_NE(answered, unknown);
+  first.reset();
+  EXPECT_EQ(style_now(p, p.el("#k")), answered);
+  second.reset();
+  EXPECT_EQ(style_now(p, p.el("#k")), unknown);
+  Context third(p);
+  EXPECT_EQ(layout(third, viewport())[p.el("#k")].h, px(9));
+}
+
 // Size containment has no effect on a table or its internal boxes, so they answer no size query and no cq* unit; a caption does.
 TEST(ContainerSize, ATableAndItsPartsAnswerNoSizeQuery) {
   Page p("<table><tr><td class=c><div class=k id=a>XXXXXXXXXXXXXXXXXXXXXXXXX</div></td></tr></table>"
@@ -838,4 +872,3 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
-

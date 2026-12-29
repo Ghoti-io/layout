@@ -488,8 +488,6 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
     const GLAY_Environment env = viewport(300, 400, 1);
     Made last = lay(inc, env);
-    // (A context keeps the styled tree's answers about query containers pointed at itself: the last one that laid out lives on.)
-    std::unique_ptr<Context> held;
     for (int step = 0; step < 20; step++) {
       const std::string before = written(p.el("body"));
       std::vector<Edit> edits;
@@ -513,10 +511,8 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       const GLAY_ContextStats was = glay_context_stats(inc.c);
       const Made got = lay(inc, env);
       const GLAY_ContextStats is = glay_context_stats(inc.c);
-      std::unique_ptr<Context> fresh_one(new Context(p, false));
-      Context & scratch = *fresh_one;
+      Context scratch(p, false);
       const Made want = lay(scratch, env);
-      held = std::move(fresh_one);
       ASSERT_TRUE(got == want) << "sequence " << seq << " step " << step << " " << (edits.empty() ? "" : kKindNames[edits[0].kind]) << ":\n"
                                << before << "\nbecame\n" << written(p.el("body")) << "\n" << apart(got, want);
       ASSERT_EQ(want.result, GLAY_OK) << want.said << "\n" << written(p.el("body"));
@@ -661,8 +657,6 @@ bool equals_scratch(Page & p, Context & inc, const GLAY_Change & change) {
     Context scratch(p, false);
     want = lay(scratch, env);
   }
-  // (The styled tree answers about query containers from the context that laid out last: not from one that is gone.)
-  lay(inc, env);
   EXPECT_EQ(got.result, GLAY_OK) << got.said;
   EXPECT_TRUE(got == want) << apart(got, want);
   return got == want;
@@ -1283,7 +1277,13 @@ TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
     const GLAY_Change change{n, GLAY_CHANGE_STYLE};
     ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
     const Made got = lay(inc, env);
-    Context scratc
+    Context scratch(p, false);
+    const Made want = lay(scratch, env);
+    EXPECT_TRUE(got == want) << cls << ": " << apart(got, want);
+  }
+}
+
+
 // Documents a fresh layout failed on: a table that begins past the end of its column, in a cell after a line, and a ruby
 // whose first base has nothing in it before one whose content has a box of its own.
 TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
@@ -1294,11 +1294,6 @@ TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
     Context cx(p, false);
     const Made made = lay(cx, viewport(300, 400, 1));
     EXPECT_EQ(made.result, GLAY_OK) << made.said << "\n" << body;
-  }
-}
-h(p, false);
-    const Made want = lay(scratch, env);
-    EXPECT_TRUE(got == want) << cls << ": " << apart(got, want);
   }
 }
 

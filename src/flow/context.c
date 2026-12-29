@@ -1044,6 +1044,11 @@ void glay_context_destroy(GLAY_Context * c) {
   if (!c) {
     return;
   }
+  if (c->cq) {
+    /* (The tree holds cq_source, which is freed with the context.) */
+    bool restyled = false;
+    (void)c->tree->containers(c->tree->user, &c->cq_source, GLAY_CONTAINERS_GONE, &restyled, NULL);
+  }
   glay__paint_kept_drop(&c->paint_kept);
   free_boxes(c);
   glay__gen_fragments_free(c->a, &c->fragments);

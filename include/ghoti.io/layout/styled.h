@@ -233,6 +233,7 @@ typedef struct GLAY_ContainerSource {
  *  @{ */
 #define GLAY_CONTAINERS_CHANGED 0x1u ///< The source answers differently from the last call: a style that read a container is stale.
 #define GLAY_CONTAINERS_RESTART 0x2u ///< Every style is about to be read again: the report of reads may start again.
+#define GLAY_CONTAINERS_GONE 0x4u    ///< `source` is about to be destroyed: a tree that holds it stops reading it.
 /** @} */
 
 /** @brief One line of the report of which element read which query container (markup's GMARK_CSS_Container_Read). */
@@ -485,6 +486,10 @@ typedef struct GLAY_StyledTree {
    * generates its boxes again. `*restyled` (false on entry) set true says that the tree's styles may have changed
    * otherwise than the changes reported to layout (the tree remade what it computes its styles with), so the boxes are
    * generated again.
+   *
+   * Destroying a layout context of a tree that has it calls it once more, with ::GLAY_CONTAINERS_GONE and that context's
+   * `source`, `error` NULL. A tree that holds that `source` (another context may have given it its own since) reads it no
+   * more: its containers answer as before the first layout, and no style computed with the old answers is kept.
    */
   GLAY_Result (*containers)(void * user, const GLAY_ContainerSource * source, uint32_t flags, bool * restyled,
       GLAY_Error * error);

@@ -86,6 +86,7 @@ struct GLAY_MarkupTree {
   uint64_t viewports; // how often cb_viewport() changed what the document's styles are computed for
   GLAY_ContainerSource source;
   bool bound;
+  bool source_gone; // the source was destroyed: what was computed without one is computed again with the next
   // Scroll state (markup_tree.h): for each element and pseudo-element a style asked about or layout reported, the
   // states it was answered and those of the last layout; a hash table of `marks_cap` (a power of two) slots.
   struct Mark * marks;
@@ -1867,11 +1868,19 @@ static GLAY_Result install(GLAY_MarkupTree * a, GMARK_CSSOM_Outcome * outcome, G
 
 static GLAY_Result cb_containers(void * user, const GLAY_ContainerSource * source, uint32_t flags, bool * restyled, GLAY_Error * error) {
   GLAY_MarkupTree * a = (GLAY_MarkupTree *)user;
-  if (!source || !restyled || (flags & ~(GLAY_CONTAINERS_CHANGED | GLAY_CONTAINERS_RESTART))) {
+  if (!source || !restyled || (flags & ~(GLAY_CONTAINERS_CHANGED | GLAY_CONTAINERS_RESTART | GLAY_CONTAINERS_GONE))) {
     return fail(error, GLAY_ERR_INVALID, "A containers call needs a source, an output and known flags", NULL);
   }
   if (source->size < offsetof(GLAY_ContainerSource, anchored_fallback) + sizeof source->anchored_fallback) {
     return fail(error, GLAY_ERR_INVALID, "The container source's size is below the struct's", "size");
+  }
+  if (flags & GLAY_CONTAINERS_GONE) {
+    if (a->bound && a->source.user == source->user) {
+      a->bound = false;
+      a->source_gone = true;
+      gmark_cssom_document_containers_changed(a->document);
+    }
+    return GLAY_OK;
   }
   if (gmark_cssom_document_conditions(a->document) != a->installed) {
     return fail(error, GLAY_ERR_INVALID,
@@ -1896,7 +1905,8 @@ static GLAY_Result cb_containers(void * user, const GLAY_ContainerSource * sourc
   }
   a->source = *source;
   a->bound = true;
-  if (flags & GLAY_CONTAINERS_CHANGED) {
+  if ((flags & GLAY_CONTAINERS_CHANGED) || a->source_gone) {
+    a->source_gone = false;
     gmark_cssom_document_containers_changed(a->document);
   }
   if (flags & GLAY_CONTAINERS_RESTART) {

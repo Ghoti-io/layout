@@ -5539,6 +5539,12 @@ not a scroll container"). `anchored(fallback)` is answered from the position
 option the container is laid out with ("Positioning", below). A style query reads computed styles, and needs nothing
 of layout.
 
+*A context that is destroyed.* The tree holds the last context's source, so
+destroying a context tells the tree (`GLAY_CONTAINERS_GONE`): if the source it
+holds is that one, it stops reading it, and what was computed from its answers
+is computed again, answered as before the first layout until another context
+lays out.
+
 *Laying out again.* The styles inside a container are computed before its box
 is laid out. So a layout lays the tree out, collects every query container's
 answer from the fragments, and asks the tree which styles read an answer that
