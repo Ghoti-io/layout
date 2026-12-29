@@ -255,9 +255,20 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
   return GLAY_OK;
 }
 
+/* Whether an element of the top layer was taken out of the document and still has its box, which is in the initial
+   containing block: no list holds it. */
+static bool top_gone(GLAY_Context * c) {
+  for (size_t i = 0; i < c->top_count; i++) {
+    if (!attached(c, c->top[i].node) && glay__gen_map_get(&c->map, c->top[i].node)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 GLAY_Result glay__gen_lists_plan(GLAY_Context * c, GLAY_Error * error) {
   size_t kept = 0;
-  if (reaches(c)) {
+  if (reaches(c) || top_gone(c)) {
     c->rebuild = true;
     return GLAY_OK;
   }

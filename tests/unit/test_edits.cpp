@@ -531,7 +531,9 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       // time makes the first one with as many scroll markers for columns as the last layout had, so those may be more than the
       // tree of the edited document has, by no more than the last tree's boxes.)
       const uint64_t builds = std::max<uint64_t>(is.box_builds - was.box_builds, 1);
-      ASSERT_LE(is.boxes - was.boxes, (builds + promised) * want.count + (builds - 1) * last.count);
+      // (And content generated with the answers a query container gave before is made again where they differ.)
+      ASSERT_LE(is.boxes - was.boxes,
+          (builds + promised) * want.count + (builds - 1 + is.container_passes - was.container_passes) * last.count);
       if (edits.size() == 1 && !(got == last)) {
         changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
       }
@@ -812,6 +814,16 @@ TEST(Edits, ABoxOfTheTopLayerElsewhereDoesNotMakeEverything) {
   const GLAY_ContextStats was = glay_context_stats(inc->c);
   ASSERT_TRUE(equals_scratch(p, *inc, {p.el("body"), GLAY_CHANGE_CHILDREN}));
   EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds + 1);
+}
+
+// Taken out of the document while the caller's list still has it, a box of the top layer goes.
+TEST(Edits, ABoxOfTheTopLayerTakenOutGoes) {
+  TopLayer gone{{{"d", true}}, {}, {}};
+  Page q("<div id=p><dialog id=d><div>X</div></dialog></div>", kSheet, false, false, nullptr, nullptr, &gone);
+  std::unique_ptr<Context> held(promised_context(q));
+  ASSERT_EQ(lay(*held, viewport(300, 400, 1)).result, GLAY_OK);
+  ASSERT_EQ(gmark_tree_remove(q.el("#d")), GMARK_TREE_OK);
+  ASSERT_TRUE(equals_scratch(q, *held, {q.el("#p"), GLAY_CHANGE_CHILDREN}));
 }
 
 // Counters, quotes and ::before that stay inside the content an edit is in, or that it does not touch, do not make all the
