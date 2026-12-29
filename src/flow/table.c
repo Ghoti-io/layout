@@ -123,6 +123,7 @@ typedef struct GridBreak {
   TableBreakData was;             /* the token's */
   GLAY_Unit left;                 /* how much of the fragmentainer is left from the table's block-start edge */
   uint8_t start;                  /* the space's `fragmentainer_start` */
+  bool past;                      /* it begins where the fragmentainer has ended, or past that */
   uint32_t first, end, cap;       /* the rows that are here, and how many `tracks` can hold */
   size_t cells_cap;
   GLAY_Unit body;                 /* where the rows go on: after the header that is repeated here */
@@ -2742,7 +2743,7 @@ static GLAY_Unit limit(const GridLocal * l, uint32_t y) {
 
 /* Whether something in the fragmentainer comes before row `y`, so that it may be moved. */
 static bool preceded(const GridLocal * l, uint32_t y) {
-  return y > l->brk.least || (!l->brk.from && l->brk.start == GLAY_FRAGMENTAINER_NOT_START);
+  return y > l->brk.least || l->brk.past || (!l->brk.from && l->brk.start == GLAY_FRAGMENTAINER_NOT_START);
 }
 
 /* What is left of row `y`'s height, of which part may be in earlier fragments: css-break-4, 5.1, "progress". */
@@ -3550,6 +3551,10 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
   b->from = from;
   b->start = space->fragmentainer_start;
   b->left = glay_unit_sub(space->fragmentainer.block_size, space->fragmentainer.block_offset, &l->clamped);
+  /* A table that begins where the fragmentainer has ended, or past that, has something before it, whatever its parent says of
+     its start and whether or not it goes on from another. */
+  b->past = glay_unit_cmp(space->fragmentainer.block_offset, glay_unit_zero()) > 0 &&
+      glay_unit_cmp(space->fragmentainer.block_offset, space->fragmentainer.block_size) >= 0;
   if (!from) {
     const GLAY_Unit all = glay_unit_add(glay_unit_add(l->start, l->block, &l->clamped),
         glay_unit_add(l->padding.block_end, l->border.block_end, &l->clamped), &l->clamped);
