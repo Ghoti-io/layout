@@ -8160,7 +8160,9 @@ drawn in it, as in Chromium.
 *What a row or a row group contains* by its position, its transform, its `z-index` or its stickiness is laid out by the table's
 wrapper where a break may divide the table, and is painted as the part's: in its group, at its place in the stacking order and
 through its chain. Where such a box goes on past the part's last fragment, as no block's can, it is still drawn through the
-part's first, as Chromium transforms it. A page that has no fragment of the part draws it without the part's transform.
+part's first, as Chromium transforms it. On a page that has no fragment of the part,
+`glay_context_paint_list_page()` takes the earlier page with the part's first into the one picture the pages are, and draws it through that; the list of one page
+alone, `glay_context_paint_list()`, draws it without the part's transform.
 
 **Flex containers** (`flex_break.c`). The algorithm of `flex.c` runs once, in no fragmentainer,
 with the container's whole size: "grid, flex, and table fragmentation align globally before

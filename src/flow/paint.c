@@ -3086,7 +3086,76 @@ done:
   return ok;
 }
 
-/* The pages that have something on page `index` (GLAY_PageReach), and that itself, as they lie in the one picture that the pages are. */
+/* Whether a fragment of `box` is `top` or below it. False too when memory runs out, which the result then says. */
+static bool has_fragment(Make * m, const GLAY_Fragment * top, const GLAY_Box * box) {
+  const GLAY_Fragment ** stack = NULL, ** s;
+  size_t depth = 0, cap = 0;
+  bool found = false;
+  PUSH(m, const GLAY_Fragment *, stack, depth, cap, s);
+  if (s) {
+    *s = top;
+  }
+  while (s && !found && depth) {
+    const GLAY_Fragment * f = stack[--depth];
+    found = glay_fragment_box(f) == box;
+    for (size_t k = 0; !found && s && k < glay_fragment_child_count(f); k++) {
+      PUSH(m, const GLAY_Fragment *, stack, depth, cap, s);
+      if (s) {
+        *s = glay_fragment_child(f, k);
+      }
+    }
+  }
+  m->a->free_fn(m->a->ctx, stack);
+  return found;
+}
+
+/* The earlier pages that page `index` borrows from: what a row or a row group contains (glay__fragment_child_within()) can be on a
+   page that the part itself has no fragment on, and is painted through the part's first, which is on one of these. Their places in
+   `pages` go to `*lenders`, which the caller frees. */
+static bool read_lenders(Make * m, const GLAY_LayoutResult * const * pages, size_t index, size_t ** lenders, size_t * count) {
+  const GLAY_Fragment ** stack = NULL, ** s;
+  size_t depth = 0, cap = 0, lender_cap = 0, * l;
+  const GLAY_Fragment * area = area_of(m, pages[index]);
+  if (!area) {
+    return true;
+  }
+  PUSH(m, const GLAY_Fragment *, stack, depth, cap, s);
+  if (s) {
+    *s = area;
+  }
+  while (s && depth && m->result == GLAY_OK) {
+    const GLAY_Fragment * f = stack[--depth];
+    for (size_t k = 0; s && k < glay_fragment_child_count(f); k++) {
+      const GLAY_Box * within = glay__fragment_child_within(f, k);
+      if (within && glay__box_table(within)->part != GLAY_TABLE_BOX_NONE && !has_fragment(m, area, within)) {
+        for (size_t i = 0; i < index && m->result == GLAY_OK; i++) {
+          if (!area_of(m, pages[i]) || !has_fragment(m, area_of(m, pages[i]), within)) {
+            continue;
+          }
+          size_t n = 0;
+          while (n < *count && (*lenders)[n] != i) {
+            n++;
+          }
+          if (n == *count) {
+            PUSH(m, size_t, *lenders, *count, lender_cap, l);
+            if (l) {
+              *l = i;
+            }
+          }
+          break;
+        }
+      }
+      PUSH(m, const GLAY_Fragment *, stack, depth, cap, s);
+      if (s) {
+        *s = glay_fragment_child(f, k);
+      }
+    }
+  }
+  m->a->free_fn(m->a->ctx, stack);
+  return m->result == GLAY_OK;
+}
+
+/* The pages that have something on page `index` (GLAY_PageReach), those it borrows from (read_lenders()), and that itself, as they lie in the one picture that the pages are. */
 static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_t count, size_t index) {
   const GLAY_Fragment * area = NULL;
   GLAY_LogicalRect here, there;
@@ -3098,6 +3167,11 @@ static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_
   if (count < 2 || !area) {
     return true;
   }
+  size_t * lenders = NULL, lender_count = 0;
+  if (!read_lenders(m, pages, index, &lenders, &lender_count)) {
+    m->a->free_fn(m->a->ctx, lenders);
+    return false;
+  }
   const GMARK_CSS_Flow * flow = glay_fragment_flow(area);
   const bool lines = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL, back = !lines && !glay__start_is_low(flow, 0);
 #define EXTENT(r) glay_unit_to_px(lines ? (r).size.block_size : (r).size.inline_size) /* (a page's logical sides are its physical ones) */
@@ -3105,6 +3179,7 @@ static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_
   if (!glay__fragment_content(glay_layout_result_fragment(pages[i]), &(r))) { \
     m->result = GLAY_ERR_INTERNAL; \
     glay__error_set(m->error, GLAY_ERR_INTERNAL, "A page has no page area", NULL); \
+    m->a->free_fn(m->a->ctx, lenders); \
     return false; \
   }
   for (size_t i = 0; i <= index; i++) {
@@ -3119,7 +3194,11 @@ static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_
       const GLAY_PageReach * reach = &glay_layout_result_outputs(pages[i])->page_reach;
       const GLAY_Fragment * on = area_of(m, pages[i]);
       CONTENT(i, there)
-      if (on && (i == index || (i < index ? at + reach->high > start + 1.0 / 32 : at + reach->low < end - 1.0 / 32))) {
+      size_t lends = 0;
+      while (lends < lender_count && lenders[lends] != i) {
+        lends++;
+      }
+      if (on && (i == index || lends < lender_count || (i < index ? at + reach->high > start + 1.0 / 32 : at + reach->low < end - 1.0 / 32))) {
         if (pass) {
           const double x = glay_unit_to_px(here.offset.inline_offset), y = glay_unit_to_px(here.offset.block_offset),
                        wider = glay_unit_to_px(here.size.inline_size) - glay_unit_to_px(there.size.inline_size);
@@ -3133,15 +3212,18 @@ static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_
       at += EXTENT(there);
     }
     if (!kept || (kept == 1 && area_of(m, pages[index]))) {
+      m->a->free_fn(m->a->ctx, lenders);
       return true; /* it is alone */
     }
     if (!pass && (!(m->sheets = (Sheet *)m->a->calloc_fn(m->a->ctx, kept, sizeof *m->sheets)) ||
                      !(m->list->others = (GLAY_Fragment **)m->a->calloc_fn(m->a->ctx, kept, sizeof *m->list->others)))) {
       m->result = GLAY_ERR_OOM;
       glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+      m->a->free_fn(m->a->ctx, lenders);
       return false;
     }
   }
+  m->a->free_fn(m->a->ctx, lenders);
 #undef CONTENT
 #undef EXTENT
   m->sheet_count = kept;

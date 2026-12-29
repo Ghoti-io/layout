@@ -2313,6 +2313,38 @@ TEST(Page, EffectsReachOtherPages) {
   }
 }
 
+// A box a table row contains is painted through the row's transform on a page that has no fragment of the row too, though nothing of the row's page
+// reaches it: the list has the row's page for the chain.
+TEST(Page, ABoxPastItsRowKeepsTheRowsTransform) {
+  for (const char * part : {"#r{transform:translate(1px)}", "#g{transform:translate(1px)}"}) {
+    Page p("<table style='border-spacing:0;width:100px'><tbody id=g><tr id=r><td style='padding:0'><div id=a></div><div id=p></div></td></tr></tbody></table>",
+        std::string("@page{size:300px 200px;margin:0}html,body{margin:0}#a,#p{background:red}#a{height:30px}#p{position:absolute;top:0;width:5px;height:450px}") + part);
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 3u) << all.error << part;
+    const GLAY_LayoutResult * pages[] = {all.pages[0].result, all.pages[1].result, all.pages[2].result};
+    for (size_t i = 0; i < 3; i++) {
+      GLAY_PaintList * list = nullptr;
+      size_t own = 0;
+      ASSERT_EQ(glay_context_paint_list_page(cx.c, pages, 3, i, &list, nullptr), GLAY_OK);
+      for (size_t n = 0; n < glay_paint_list_count(list); n++) {
+        const GLAY_PaintItem * it = glay_paint_list_item(list, n);
+        if (it->kind != GLAY_PAINT_DECORATIONS || it->page != i || glay_box_node(it->box) != p.el("#p")) {
+          continue;
+        }
+        bool transformed = false;
+        for (size_t at = it->node; at; at = glay_paint_list_node(list, at)->parent) {
+          transformed = transformed || glay_paint_list_node(list, at)->kind == GLAY_PAINT_NODE_TRANSFORM;
+        }
+        EXPECT_TRUE(transformed) << part << " page " << i + 1;
+        own++;
+      }
+      EXPECT_EQ(own, 1u) << part << " page " << i + 1;
+      glay_paint_list_destroy(list);
+    }
+  }
+}
+
 // What goes past a page is stopped by a clip along the pages, and by no other: a box that clips across them lets it go on.
 TEST(Page, AClipAcrossThePagesLetsContentPast) {
   struct Case {
