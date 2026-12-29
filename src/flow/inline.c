@@ -2026,6 +2026,7 @@ GLAY_Result glay__inline_leave(Build * b, size_t i, GLAY_Error * error) {
     if (wrap != SIZE_MAX) {
       b->anon[wrap].trim = (unsigned)GLAYINLINE_WHITE_SPACE_TRIM_DISCARD_AFTER;
       b->anon[wrap].se = b->count;
+      b->anon[wrap].closed = true;
     }
     b->info[b->count - 1].initial = true;
     b->elems[i].last = b->count - 1;
@@ -2250,6 +2251,7 @@ GLAY_Result glay__inline_collect_run(Build * b, const GLAY_Box * k, const GLAY_B
       }
       if (wrap != SIZE_MAX) {
         b->anon[wrap].se = b->count;
+        b->anon[wrap].closed = true;
       }
       /* On the first formatted line, its twin restyled for it (gen_line.c, line_twin()); on the others, itself. */
       b->atom_next += twin ? 2 : 1;
@@ -4043,6 +4045,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     }
     if (r == GLAY_OK && wrap != SIZE_MAX) {
       p->b.anon[wrap].se = p->b.count;
+      p->b.anon[wrap].closed = true;
       p->b.anon[wrap].first_line = true;
     }
   }

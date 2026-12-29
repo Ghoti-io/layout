@@ -645,6 +645,7 @@ typedef struct Build {
 typedef struct AnonBox {
   size_t parent_elem, parent_anon, in;
   size_t sf, se;
+  bool closed; /* all it holds is in it: it has its end, which is its start where it holds no span */
   const GMARK_CSS_Computed_Style * style;
   size_t tree, tree2; /* as Elem's */
   size_t parent_box;  /* the parent of its last piece made (boxes_make()) */

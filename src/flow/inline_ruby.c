@@ -1597,10 +1597,10 @@ GLAY_Result glay__inline_anon_put(Build * b, size_t parent_elem, size_t parent_a
     return r;
   }
   /* Made while another anonymous box of the same element is being filled (a ruby, or an atomic inline's box, in an
-     anonymous base): in that box. One being filled has no end yet. */
+     anonymous base): in that box. One being filled is not closed yet. */
   for (size_t * at = &b->anon_open; *at && parent_anon == SIZE_MAX;) {
     AnonBox * k = &b->anon[*at - 1];
-    if (k->se != k->sf) {
+    if (k->closed) {
       *at = k->open_before; /* filled: no longer one to look at */
       continue;
     }
@@ -1842,6 +1842,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
         }
         if (seg_anon != SIZE_MAX) {
           b->anon[seg_anon].se = b->count;
+          b->anon[seg_anon].closed = true;
         }
         bc_box = base->container;
         seg = s;
@@ -1919,6 +1920,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
       if (where[i].anon != SIZE_MAX) {
         b->anon[where[i].anon].sf = spans[2 * i];
         b->anon[where[i].anon].se = spans[2 * i + 1];
+        b->anon[where[i].anon].closed = true;
       }
       else if (base->kind == GLAY_RUBY_BASE_BOX && first_elem < b->ecount && b->elems[first_elem].box == base->first) {
         where[i].elem = first_elem;
@@ -1933,6 +1935,7 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
         }
         b->anon[k].sf = spans[2 * i];
         b->anon[k].se = spans[2 * i + 1];
+        b->anon[k].closed = true;
         where[i].anon = k;
       }
     }
@@ -1941,12 +1944,14 @@ GLAY_Result glay__inline_ruby_collect(Build * b, const GLAY_Box * ruby, const GL
     }
     if (seg_anon != SIZE_MAX) {
       b->anon[seg_anon].se = b->count;
+      b->anon[seg_anon].closed = true;
     }
     if (ruby && (r = glay__inline_leave(b, owner, error)) != GLAY_OK) {
       goto done;
     }
     if (ruby_anon != SIZE_MAX) {
       b->anon[ruby_anon].se = b->count;
+      b->anon[ruby_anon].closed = true;
     }
   }
   glay__inline_atom_pass(b);

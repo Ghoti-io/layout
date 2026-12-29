@@ -564,8 +564,9 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   std::printf("edits: %zu layouts compared with scratch, %zu after one edit that changed them\n", compared, all);
 }
 
+// Seed 84 has a document no fresh layout could be made of.
 // Seed 184 has an edit after which the first tree of a layout, made with the markers the columns had before it, is the larger.
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 184u), ::testing::Bool(), ::testing::Bool()));
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 84u, 184u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
@@ -1284,7 +1285,17 @@ TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
     const Made got = lay(inc, env);
     Context scratch(p, false);
     const Made want = lay(scratch, env);
-    EXPECT_TRUE(got == want) << cls << ": " << apart(got, want);
+    EXPECT_
+// Documents a fresh layout failed on: a ruby whose first base has nothing in it before one whose content has a box of its own.
+TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
+  for (const char * body : {"<ruby><span></span><div class=ba></div><div></div></ruby>"}) {
+    Page p(body, kSheet);
+    Context cx(p, false);
+    const Made made = lay(cx, viewport(300, 400, 1));
+    EXPECT_EQ(made.result, GLAY_OK) << made.said << "\n" << body;
+  }
+}
+TRUE(got == want) << cls << ": " << apart(got, want);
   }
 }
 
