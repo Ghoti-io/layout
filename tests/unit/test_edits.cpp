@@ -64,6 +64,7 @@ const char * const kSheet =
     ".di::details-content{display:inline} .dc::details-content{display:contents} button{appearance:none;font:inherit;padding:0}"
     ".be::before{content:'XX '} .af::after{content:'';display:block;height:3px}"
     ".rq::before{display:run-in;content:'R '} .rw::after{display:block;content:'W'} .bfc{overflow:hidden}"
+    ".bb{break-before:page} .av{break-inside:avoid}"
     ".l{float:left} .r{float:right} .ab{position:absolute} .fd{position:fixed;top:3px} .re{position:relative;top:1px}"
     ".mc{columns:2;column-gap:4px} .pr{white-space:pre} .lc{line-clamp:2} .sk{content-visibility:hidden} .vr{writing-mode:vertical-rl;height:50px}"
     ".sc{overflow:auto;height:40px} .gr{overflow:auto;height:40px;scroll-marker-group:after} .sm::scroll-marker{content:'X'} .mc::column::scroll-marker{content:'X'} .mc.sm{overflow:hidden;scroll-marker-group:before;height:20px}"
@@ -90,9 +91,14 @@ const char * const kPlainTags[] = {"div", "div", "div", "div", "div", "p", "span
 const char * const kRunInClasses[] = {"bl", "bl", "bl", "in", "co", "no", "ib", "ro", "ri", "ri", "ri", "ri", "rq", "rw", "af", "be", "bfc", "l", "ab", "li",
     "fl", "fe", "h", "w", "p", "m", "f", "", "", "", "", "", "", "", ""};
 
+// Pages: what counts, floats to a page or is named is left to the directed tests.
+const char * const kPagedClasses[] = {"bl", "bl", "bl", "in", "co", "no", "ib", "ro", "tb", "tr", "td", "rb", "rt", "fx", "gd", "l", "r", "ab", "re", "mc",
+    "pr", "sc", "bb", "av", "bfc", "h", "w", "p", "m", "f", "fl", "fe", "", "", "", "", "", "", "", ""};
+const char * const kPagedTags[] = {"div", "div", "div", "div", "div", "p", "span", "span", "b", "br", "table", "tbody", "tr", "td", "object"};
+
 // What the random documents are made of: everything; what does not reach from one element's content to another's; or
 // that and one thing that does, in the parts of a document that do not hold it.
-enum Mix { kFull, kPlain, kRunIn, kMixes };
+enum Mix { kFull, kPlain, kRunIn, kPaged, kMixes };
 Mix g_mix = kFull;
 bool g_plain = false; // every mix but kFull
 
@@ -105,6 +111,7 @@ template <size_t N> const char * one(std::mt19937 & rng, const char * const (&of
 const char * a_class(std::mt19937 & rng) {
   switch (g_mix) {
   case kRunIn: return one(rng, kRunInClasses);
+  case kPaged: return one(rng, kPagedClasses);
   case kPlain: return one(rng, kPlainClasses);
   default: return one(rng, kClasses);
   }
@@ -141,7 +148,7 @@ Node * element(Page & p, const char * tag, const std::string & cls) {
 
 // One of the kinds of element there are; half of the details are open.
 Node * any_element(std::mt19937 & rng, Page & p, const std::string & cls) {
-  const char * tag = g_plain ? one(rng, kPlainTags) : one(rng, kTags);
+  const char * tag = g_mix == kPaged ? one(rng, kPagedTags) : g_plain ? one(rng, kPlainTags) : one(rng, kTags);
   Node * n = element(p, tag, cls);
   if (std::string(tag) == "details" && rng() % 2) {
     EXPECT_EQ(gmark_tree_element_set_attribute(n, nullptr, nullptr, "open", "", 0), GMARK_TREE_OK);
@@ -211,7 +218,8 @@ void add_boxes(const GLAY_Box * top, Made * out, std::map<const GLAY_Box *, size
     }
     (*at)[b] = out->boxes.size();
     out->nodes.push_back(glay_box_node(b));
-    out->parents.push_back(glay_box_parent(b) ? at->at(glay_box_parent(b)) : 0);
+    const auto up = glay_box_parent(b) ? at->find(glay_box_parent(b)) : at->end(); // (a page's root has a parent that is not shown)
+    out->parents.push_back(up != at->end() ? up->second : 0);
     out->boxes.push_back(std::string("box ") + (glay_box_anonymous(b) ? "anonymous " : "") + (glay_box_mode(b)->name ? glay_box_mode(b)->name : "?") +
         " pseudo " + std::to_string(glay_box_pseudo(b)) + " children " + std::to_string(kids) + (glay_box_first_line_style(b) ? " first line" : "") +
         (text ? " \"" + std::string(text, length) + "\"" : ""));
@@ -230,20 +238,17 @@ std::string places(std::initializer_list<GLAY_Unit> units) {
   return s;
 }
 
-Made lay(const Context & cx, const GLAY_Environment & env) {
-  Made out;
-  GLAY_LayoutResult * res = nullptr;
+// What one result shows, added to `out`: the boxes where `at` does not have them, the fragments and the paint list.
+void add_result(const Context & cx, GLAY_LayoutResult * res, Made * into, std::map<const GLAY_Box *, size_t> * seen) {
+  Made & out = *into;
+  std::map<const GLAY_Box *, size_t> & at = *seen;
   GLAY_PaintList * list = nullptr;
   GLAY_Error e{};
-  out.result = glay_context_layout(cx.c, &env, &res, &e);
-  if (out.result != GLAY_OK) {
-    out.said = std::string(e.message ? e.message : "") + " " + (e.field ? e.field : "");
-    return out;
-  }
   const GLAY_Fragment * top = glay_layout_result_fragment(res);
-  std::map<const GLAY_Box *, size_t> at;
-  add_boxes(glay_fragment_box(top), &out, &at);
-  out.count = glay_box_tree_count(glay__box_tree(glay_fragment_box(top)));
+  if (!at.count(glay_fragment_box(top))) {
+    add_boxes(glay_fragment_box(top), &out, &at);
+    out.count = glay_box_tree_count(glay__box_tree(glay_fragment_box(top)));
+  }
   const auto name = [&](const GLAY_Box * b) {
     auto found = at.find(b);
     return found == at.end() ? std::string(b ? "a box not in the tree" : "none") : std::to_string(found->second) + " " + out.boxes[found->second];
@@ -272,7 +277,52 @@ Made lay(const Context & cx, const GLAY_Environment & env) {
         places({it->rect.x, it->rect.y, it->rect.width, it->rect.height}));
   }
   glay_paint_list_destroy(list);
-  glay_layout_result_unref(res);
+}
+
+bool g_paged = false; // lay() lays out in pages
+
+Made lay(const Context & cx, const GLAY_Environment & env) {
+  Made out;
+  std::map<const GLAY_Box *, size_t> at;
+  GLAY_Error e{};
+  if (!g_paged) {
+    GLAY_LayoutResult * res = nullptr;
+    out.result = glay_context_layout(cx.c, &env, &res, &e);
+    if (out.result != GLAY_OK) {
+      out.said = std::string(e.message ? e.message : "") + " " + (e.field ? e.field : "");
+      return out;
+    }
+    add_result(cx, res, &out, &at);
+    glay_layout_result_unref(res);
+  }
+  else {
+    std::vector<GLAY_Page> pages;
+    out.result = GLAY_OK;
+    while (out.result == GLAY_OK && pages.size() < 200) {
+      GLAY_PageInput in{};
+      GLAY_Page page{};
+      in.size = sizeof in;
+      page.size = sizeof page;
+      in.number = static_cast<uint32_t>(pages.size() + 1);
+      in.width = U(240);
+      in.height = U(90);
+      in.after = pages.empty() ? nullptr : pages.back().next;
+      out.result = glay_context_layout_page(cx.c, &in, &env, &page, &e);
+      if (out.result != GLAY_OK) {
+        out.said = std::string(e.message ? e.message : "") + " " + (e.field ? e.field : "");
+        break;
+      }
+      pages.push_back(page);
+      out.places.push_back("page " + std::to_string(in.number));
+      add_result(cx, page.result, &out, &at);
+      if (!page.next) {
+        break;
+      }
+    }
+    for (GLAY_Page & p : pages) {
+      glay_page_release(&p);
+    }
+  }
   std::vector<std::string> refused = cx.refused.features;
   std::sort(refused.begin(), refused.end());
   for (const std::string & feature : refused) {
@@ -473,11 +523,12 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   const unsigned seed = std::get<0>(GetParam());
   const bool promised = std::get<1>(GetParam()); // GLAY_ContextOptions::restyles_reported, checked
   g_mix = Mix(std::get<2>(GetParam()));
+  g_plain = g_mix != kFull;
+  g_paged = g_mix == kPaged;
   if (g_mix == kRunIn && !promised) {
-    // Nothing is kept without the promise, and a restyle in place among run-ins can differ from scratch (seed 43).
+    // Nothing is kept without the promise, and a restyle in place among run-ins differs from scratch (seed 43).
     GTEST_SKIP();
   }
-  g_plain = g_mix != kFull;
   size_t compared = 0, one_build = 0, lists = 0, changed[kKinds][kDepths] = {};
   // The population: edits that changed what is laid out, of each kind, and of the content at every depth. (Deep edits are rare: a series
   // that has not met enough of them goes on.)
@@ -548,9 +599,10 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       ASSERT_EQ(want.result, GLAY_OK) << want.said << "\n" << written(p.el("body"));
       const GLAY_ContextStats fresh = glay_context_stats(scratch.c);
       // (A reversed counter's value is known when the tree has been made once: until then there is no number to take a first letter from.)
-      ASSERT_LE(fresh.boxes, fresh.box_builds * want.count);
+      // (In pages the pages' own boxes are in trees of their own, which the count is not of.)
+      ASSERT_TRUE(g_paged || fresh.boxes <= fresh.box_builds * want.count);
       if (fresh.box_builds == 1) {
-        ASSERT_EQ(fresh.boxes, want.count);
+        ASSERT_TRUE(g_paged || fresh.boxes == want.count);
         one_build++;
       }
       // (A content generated alone and then found to reach further is generated twice. A layout that generates the tree a second
@@ -558,7 +610,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       // tree of the edited document has, by no more than the last tree's boxes.)
       const uint64_t builds = std::max<uint64_t>(is.box_builds - was.box_builds, 1);
       // (And content generated with the answers a query container gave before is made again where they differ.)
-      ASSERT_LE(is.boxes - was.boxes,
+      ASSERT_TRUE(g_paged || is.boxes - was.boxes <=
           (builds + promised) * want.count + (builds - 1 + is.container_passes - was.container_passes) * last.count);
       if (edits.size() == 1 && !(got == last)) {
         changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
@@ -577,6 +629,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   }
   g_plain = false;
   g_mix = kFull;
+  g_paged = false;
   // (A sequence among run-ins may end early, above.)
   EXPECT_GE(compared, std::get<2>(GetParam()) == kRunIn ? 500u : 600u);
   EXPECT_GE(one_build, 100u);
