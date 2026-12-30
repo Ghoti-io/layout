@@ -763,10 +763,13 @@ struct Held {
 };
 
 // Edits `p`'s content once as `change` says, lays out, and returns whether the result is a new context's.
-bool equals_scratch(Page & p, Context & inc, const GLAY_Change & change) {
+bool equals_scratch(Page & p, Context & inc, const GLAY_Change & change, const GLAY_Change * also = nullptr) {
   const GLAY_Environment env = viewport(300, 400, 1);
   p.sync();
   EXPECT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+  if (also) {
+    EXPECT_EQ(glay_context_changed(inc.c, also, 1, nullptr), GLAY_OK);
+  }
   inc.refused.features.clear();
   const Made got = lay(inc, env);
   Made want;
@@ -941,6 +944,39 @@ TEST(Edits, RenumberedItemsKeepTheirContent) {
     }
     ASSERT_EQ(gmark_tree_remove(li), GMARK_TREE_OK);
     ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << k.list << k.sheet;
+  }
+}
+
+// What keeps a renumbered item from being kept as it is: a letter taken from it, a change in it, and a run-in that has
+// come to wait for it.
+TEST(Edits, RenumberedItemsAreMadeAgainWhereKeepingIsNotEnough) {
+  const GLAY_Environment env = viewport(300, 400, 1);
+  const std::string items = "<li><div>AB</div></li><li><div>CD</div></li><li><div id=l>EF</div></li>";
+  for (const char * sheet : {"", "li::first-letter{font-size:30px}", "li div::first-letter{font-size:30px}"}) {
+    Page p("<ol id=u>" + items + "</ol>", std::string(kSheet) + sheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+    Node * u = p.el("#u");
+    Node * li = element(p, "li", "");
+    insert(li, text_node(p, "X"));
+    insert(u, li, gmark_tree_node_first_child(u));
+    Node * text = gmark_tree_node_first_child(p.el("#l"));
+    ASSERT_EQ(gmark_tree_node_set_data(text, "XXXXX", 5), GMARK_TREE_OK);
+    const GLAY_Change also{text, GLAY_CHANGE_TEXT};
+    ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN}, &also)) << sheet;
+  }
+  for (const char * list : {"ol", "ul"}) {
+    Page p(std::string("<") + list + " id=u>" + items + "</" + list + ">", kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+    Node * u = p.el("#u");
+    Node * run = element(p, "div", "ri");
+    insert(run, text_node(p, "R "));
+    insert(u, run, gmark_tree_node_first_child(u));
+    ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << list;
+    Node * li = element(p, "li", "");
+    insert(u, li, run);
+    ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << list;
   }
 }
 
