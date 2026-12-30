@@ -531,10 +531,6 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   g_mix = Mix(std::get<2>(GetParam()));
   g_plain = g_mix != kFull;
   g_paged = g_mix == kPaged;
-  if (g_mix == kRunIn && !promised) {
-    // Nothing is kept without the promise, and a restyle in place among run-ins differs from scratch (seed 43).
-    GTEST_SKIP();
-  }
   if (g_mix == kRefs && promised && seed == 8) {
     // A restyle beside cross-references differs from scratch here (sequence 23, step 13).
     GTEST_SKIP();
@@ -1724,6 +1720,27 @@ TEST(Edits, RunInsWaitingAtOnceEachReachTheirBox) {
       }
     }
     EXPECT_EQ(text, k.text) << k.body;
+  }
+}
+
+// An element's run-in ::before is in a box of a child's: a restyle of the element that takes it away reaches there.
+TEST(Edits, ARunInBeforeThatARestyleTakesAwayLeavesTheChild) {
+  for (bool promised : {false, true}) {
+    for (const char * body : {"<div id=p class=rq><div>X</div></div>", "<div id=p class=rq><div><div>X</div></div></div>"}) {
+      Page p(body, kSheet);
+      RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
+      const GLAY_Environment env = viewport(300, 400, 1);
+      ASSERT_EQ(lay(inc, env).result, GLAY_OK) << body;
+      Node * at = p.el("#p");
+      set_class(at, "w");
+      p.sync();
+      const GLAY_Change change{at, GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+      const Made got = lay(inc, env);
+      Context scratch(p, false);
+      const Made want = lay(scratch, env);
+      ASSERT_TRUE(got == want) << body << "\n" << apart(got, want);
+    }
   }
 }
 

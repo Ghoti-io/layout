@@ -130,9 +130,10 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
       }
     }
   }
-  /* (A multi-column container has an anonymous box in it too.) */
+  /* (A multi-column container has an anonymous box in it too. A child that a run-in sequence went into holds boxes
+     this element's styles decide: its ::before, when that is a run-in.) */
   for (const GLAY_Box * k = glay_box_first_child(box); k; k = glay_box_next_sibling(k)) {
-    if (glay_box_anonymous(k) || glay__inline_level(&c->inl, k)) {
+    if (glay_box_anonymous(k) || glay__inline_level(&c->inl, k) || glay__box_ran_in(k)) {
       *rebuild = true;
       return GLAY_OK;
     }

@@ -6191,7 +6191,9 @@ container it is a child of, into a later sibling or a box further in. Each box
 from the one that takes a sequence in up to that container is marked: its
 content holds what is not its element's, so it is not generated again alone and
 not kept, and the walk goes further up. A box met while a sequence waits is
-made, not put back, since the sequence may be going into it.
+made, not put back, since the sequence may be going into it. For the same reason
+a restyle of an element is not taken in place where a sequence ran into one of
+its child boxes: the element's styles decide what ran.
 
 **Kept boxes that count.** A kept box must leave the counters as a walk of it
 would. It does so where it does nothing to counters or quotes at all. Where it
