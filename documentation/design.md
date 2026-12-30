@@ -6241,7 +6241,9 @@ content, the walk goes further up. That is asked before and again after the
 content is generated, so an edit that brings one in makes everything.
 (A layout in pages makes everything because keeping boxes there has not been
 shown equal to a fresh layout: with boxes kept, random documents came out with
-fragments of other sizes than from scratch. With all made they match.)
+fragments of other sizes than from scratch. With all made they match. Named
+flows likewise: with boxes beside them kept, a random document came out with a
+region of another height than from scratch.)
 `GLAY_ContextStats::list_builds` counts the contents generated alone.
 
 `check_restyles` asks the style version of every element box after an edit and

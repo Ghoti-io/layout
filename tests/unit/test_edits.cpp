@@ -64,7 +64,7 @@ const char * const kSheet =
     ".di::details-content{display:inline} .dc::details-content{display:contents} button{appearance:none;font:inherit;padding:0}"
     ".be::before{content:'XX '} .af::after{content:'';display:block;height:3px}"
     ".rq::before{display:run-in;content:'R '} .rw::after{display:block;content:'W'} .bfc{overflow:hidden}"
-    ".bb{break-before:page} .av{break-inside:avoid}"
+    ".bb{break-before:page} .av{break-inside:avoid} .into{flow-into:x} .from{flow-from:x;width:90px;height:25px}"
     ".l{float:left} .r{float:right} .ab{position:absolute} .fd{position:fixed;top:3px} .re{position:relative;top:1px}"
     ".mc{columns:2;column-gap:4px} .pr{white-space:pre} .lc{line-clamp:2} .sk{content-visibility:hidden} .vr{writing-mode:vertical-rl;height:50px}"
     ".sc{overflow:auto;height:40px} .gr{overflow:auto;height:40px;scroll-marker-group:after} .sm::scroll-marker{content:'X'} .mc::column::scroll-marker{content:'X'} .mc.sm{overflow:hidden;scroll-marker-group:before;height:20px}"
@@ -96,9 +96,13 @@ const char * const kPagedClasses[] = {"bl", "bl", "bl", "in", "co", "no", "ib", 
     "pr", "sc", "bb", "av", "bfc", "h", "w", "p", "m", "f", "fl", "fe", "", "", "", "", "", "", "", ""};
 const char * const kPagedTags[] = {"div", "div", "div", "div", "div", "p", "span", "span", "b", "br", "table", "tbody", "tr", "td", "object"};
 
+// Named flows: a few elements go into the flow, and a few are its regions.
+const char * const kFlowClasses[] = {"bl", "bl", "bl", "bl", "bl", "bl", "in", "co", "no", "ib", "ro", "fx", "tb", "td", "l", "ab", "re", "mc", "li", "h", "w",
+    "p", "m", "f", "fl", "", "", "", "", "", "", "", "", "", "", "", "", "into", "from"};
+
 // What the random documents are made of: everything; what does not reach from one element's content to another's; or
 // that and one thing that does, in the parts of a document that do not hold it.
-enum Mix { kFull, kPlain, kRunIn, kPaged, kMixes };
+enum Mix { kFull, kPlain, kRunIn, kPaged, kFlows, kMixes };
 Mix g_mix = kFull;
 bool g_plain = false; // every mix but kFull
 
@@ -112,6 +116,7 @@ const char * a_class(std::mt19937 & rng) {
   switch (g_mix) {
   case kRunIn: return one(rng, kRunInClasses);
   case kPaged: return one(rng, kPagedClasses);
+  case kFlows: return one(rng, kFlowClasses);
   case kPlain: return one(rng, kPlainClasses);
   default: return one(rng, kClasses);
   }
@@ -560,6 +565,14 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     while (left > 0) {
       grow(rng, p, p.el("body"), int(kDepths) + 1, &left);
     }
+    if (g_mix == kFlows) {
+      // A region and something in its flow, at places where most of the document is beside them.
+      for (const char * cls : {"from", "into"}) {
+        Node * n = element(p, "div", cls);
+        insert(n, text_node(p, "XX XX"));
+        insert(p.el("body"), n, a_child(rng, p.el("body")));
+      }
+    }
     p.sync();
     RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
     const GLAY_Environment env = viewport(300, 400, 1);
@@ -599,10 +612,11 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       ASSERT_EQ(want.result, GLAY_OK) << want.said << "\n" << written(p.el("body"));
       const GLAY_ContextStats fresh = glay_context_stats(scratch.c);
       // (A reversed counter's value is known when the tree has been made once: until then there is no number to take a first letter from.)
-      // (In pages the pages' own boxes are in trees of their own, which the count is not of.)
-      ASSERT_TRUE(g_paged || fresh.boxes <= fresh.box_builds * want.count);
+      // (The pages' own boxes are in trees of their own, and so are a flow's fragment boxes: the count is not of them.)
+      const bool uncounted = g_paged || g_mix == kFlows;
+      ASSERT_TRUE(uncounted || fresh.boxes <= fresh.box_builds * want.count);
       if (fresh.box_builds == 1) {
-        ASSERT_TRUE(g_paged || fresh.boxes == want.count);
+        ASSERT_TRUE(uncounted || fresh.boxes == want.count);
         one_build++;
       }
       // (A content generated alone and then found to reach further is generated twice. A layout that generates the tree a second
@@ -610,7 +624,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       // tree of the edited document has, by no more than the last tree's boxes.)
       const uint64_t builds = std::max<uint64_t>(is.box_builds - was.box_builds, 1);
       // (And content generated with the answers a query container gave before is made again where they differ.)
-      ASSERT_TRUE(g_paged || is.boxes - was.boxes <=
+      ASSERT_TRUE(uncounted || is.boxes - was.boxes <=
           (builds + promised) * want.count + (builds - 1 + is.container_passes - was.container_passes) * last.count);
       if (edits.size() == 1 && !(got == last)) {
         changed[edits[0].kind][std::min(edits[0].depth, kDepths - 1)]++;
@@ -624,7 +638,8 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   // makes everything: counters, quotes, run-ins, ::first-line.)
   std::printf("lists: %zu\n", lists);
   EXPECT_TRUE(promised || lists == 0);
-  if (promised && g_plain) {
+  // (Pages and named flows make every box.)
+  if (promised && g_plain && !g_paged && std::get<2>(GetParam()) != kFlows) {
     EXPECT_GE(lists, 100u);
   }
   g_plain = false;
@@ -632,7 +647,8 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   g_paged = false;
   // (A sequence among run-ins may end early, above.)
   EXPECT_GE(compared, std::get<2>(GetParam()) == kRunIn ? 500u : 600u);
-  EXPECT_GE(one_build, 100u);
+  // (A flow with regions is walked for twice, so few of its layouts make one tree.)
+  EXPECT_GE(one_build, std::get<2>(GetParam()) == kFlows ? 0u : 100u);
   size_t all = 0;
   for (int kind = 0; kind < kKinds; kind++) {
     EXPECT_GE(of_kind(kind), kOfKind) << kKindNames[kind];
