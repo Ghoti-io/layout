@@ -302,31 +302,40 @@ Made lay(const Context & cx, const GLAY_Environment & env) {
     glay_layout_result_unref(res);
   }
   else {
-    std::vector<GLAY_Page> pages;
-    out.result = GLAY_OK;
-    while (out.result == GLAY_OK && pages.size() < 200) {
-      GLAY_PageInput in{};
-      GLAY_Page page{};
-      in.size = sizeof in;
-      page.size = sizeof page;
-      in.number = static_cast<uint32_t>(pages.size() + 1);
-      in.width = U(240);
-      in.height = U(90);
-      in.after = pages.empty() ? nullptr : pages.back().next;
-      out.result = glay_context_layout_page(cx.c, &in, &env, &page, &e);
-      if (out.result != GLAY_OK) {
-        out.said = std::string(e.message ? e.message : "") + " " + (e.field ? e.field : "");
+    // What only later pages know is used when the pages are laid out again (glay_context_pages_settled()), and what an
+    // earlier layout found is kept, so a layout is compared once it has settled, or at its sixth pass where it does not.
+    for (int pass = 0; pass < 6; pass++) {
+      std::vector<GLAY_Page> pages;
+      out = Made();
+      at.clear();
+      out.result = GLAY_OK;
+      while (out.result == GLAY_OK && pages.size() < 200) {
+        GLAY_PageInput in{};
+        GLAY_Page page{};
+        in.size = sizeof in;
+        page.size = sizeof page;
+        in.number = static_cast<uint32_t>(pages.size() + 1);
+        in.width = U(240);
+        in.height = U(90);
+        in.after = pages.empty() ? nullptr : pages.back().next;
+        out.result = glay_context_layout_page(cx.c, &in, &env, &page, &e);
+        if (out.result != GLAY_OK) {
+          out.said = std::string(e.message ? e.message : "") + " " + (e.field ? e.field : "");
+          break;
+        }
+        pages.push_back(page);
+        out.places.push_back("page " + std::to_string(in.number));
+        add_result(cx, page.result, &out, &at);
+        if (!page.next) {
+          break;
+        }
+      }
+      for (GLAY_Page & p : pages) {
+        glay_page_release(&p);
+      }
+      if (out.result != GLAY_OK || glay_context_pages_settled(cx.c)) {
         break;
       }
-      pages.push_back(page);
-      out.places.push_back("page " + std::to_string(in.number));
-      add_result(cx, page.result, &out, &at);
-      if (!page.next) {
-        break;
-      }
-    }
-    for (GLAY_Page & p : pages) {
-      glay_page_release(&p);
     }
   }
   std::vector<std::string> refused = cx.refused.features;
