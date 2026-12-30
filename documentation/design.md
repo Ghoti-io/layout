@@ -8905,6 +8905,23 @@ on a larger sheet says how much larger (`GLAY_PageInput::sheet_room`), and the p
 (`GLAY_PageSheet`). `bleed` is "the extent beyond the page box at which the page rendering is clipped", which the painter does; the page's
 background covers it. Neither pinned browser has the two descriptors.
 
+**Letting finished pages go.** A context keeps, on each box, the layout result it
+made last and the paragraph shaped for it, so that a layout after a change can
+reuse them. In pages most of that is of no further use. Under
+`GLAY_ContextOptions::release_pages` (off by default) `glay_context_layout_page()`
+drops it from the document's boxes and from that page's margin, footnote and float
+boxes before it returns; measure results go when the layout ends, as without the
+option. A page's result then lives as long as the caller holds it and no longer.
+Nothing is read from what was dropped: every query takes the results its caller
+passes. Pages are the same with the option and without it. So "page n of m" and a
+`target-counter()` of a later page cost what they cost without it: the caller lays
+all the pages again while `glay_context_pages_settled()` is false, and a caller
+that lets go of each result as it goes holds one page's at a time through every
+pass. What a page laid again after an edit costs is more, since nothing of the
+pages is left to reuse, and `GLAY_Page::stands` is reported as without the option.
+A caller that draws a box which pages divide still needs the fragments of all of
+that box's pages (`glay_fragment_index_create_pages()`), so it keeps those results.
+
 **Not built yet.**
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers
 repeat none until the slice ends.

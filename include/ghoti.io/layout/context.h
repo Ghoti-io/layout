@@ -333,6 +333,14 @@ typedef struct GLAY_ContextOptions {
    * saves. An element with no box has no version to compare. Read only when `size` reaches it.
    */
   bool check_restyles;
+  /**
+   * True: a finished page is let go. After glay_context_layout_page() the context holds no layout result and no shaped
+   * text of the page on any box, so that the memory of a long document does not grow with the results of its pages: what
+   * the caller releases (glay_page_release()) is then freed. Pages are the same as without it. A page laid out again, after
+   * a change or in a further pass (glay_context_pages_settled()), is computed anew, which costs time. Layouts that are
+   * not in pages are as without it. False (the default, and in a zeroed struct). Read only when `size` reaches it.
+   */
+  bool release_pages;
 } GLAY_ContextOptions;
 
 /**

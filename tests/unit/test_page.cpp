@@ -293,6 +293,67 @@ TEST(Page, TheLastPageLetsGoOfMeasureResults) {
   }
 }
 
+// Every fragment of a page, depth first: where it is in its parent, how large, and what it holds.
+void every_fragment(const GLAY_Fragment * f, std::string * out) {
+  const GLAY_LogicalSize s = glay_fragment_size(f);
+  *out += " " + std::to_string(glay_unit_to_raw(s.inline_size)) + "x" + std::to_string(glay_unit_to_raw(s.block_size));
+  size_t length = 0;
+  const GLAY_Box * b = glay_fragment_box(f);
+  if (const char * text = b ? glay_box_text(b, &length) : nullptr) {
+    *out += "'" + std::string(text, length) + "'";
+  }
+  for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+    const GLAY_LogicalOffset at = glay_fragment_child_offset(f, i);
+    *out += " @" + std::to_string(glay_unit_to_raw(at.inline_offset)) + "," + std::to_string(glay_unit_to_raw(at.block_offset)) + "(";
+    every_fragment(glay_fragment_child(f, i), out);
+    *out += ")";
+  }
+}
+
+std::string every(const Printed & all) {
+  std::string out;
+  for (const GLAY_Page & page : all.pages) {
+    out += "\npage:";
+    every_fragment(glay_layout_result_fragment(page.result), &out);
+  }
+  return out;
+}
+
+// A context told to let finished pages go lays the same pages, the first time and again: text that goes on, a grid and a
+// table that pages divide, a float, a fixed box, "page n of m" and a counter of a later page.
+TEST(Page, LettingFinishedPagesGoChangesNoPage) {
+  std::string body = "<div id=h>XX</div><p><a id=r href=#z></a>";
+  for (int i = 0; i < 60; i++) {
+    body += "XXXX XX XXXXXX ";
+  }
+  body += "</p><div class=g>";
+  for (int i = 0; i < 40; i++) {
+    body += "<div>XXX XX</div>";
+  }
+  body += "</div><div class=f>XX XX XX</div><table>";
+  for (int i = 0; i < 30; i++) {
+    body += "<tr><td>XX</td><td>XXXX XXXX</td></tr>";
+  }
+  body += "</table><p id=z>XX</p>";
+  Page p(body,
+      "body{margin:0;font:10px/10px Ahem}.g{display:grid;grid-template-columns:1fr 1fr}.f{float:left;width:40px}#h{position:fixed;top:0;right:0}"
+      "#r::after{content:target-counter(attr(href),page)}"
+      "@page{size:120px 100px;margin:10px;@bottom-center{content:counter(page) ' of ' counter(pages)}}",
+      false, true);
+  Context kept(p, false);
+  Context let_go(p, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, nullptr, false, true);
+  const Printed a = print(kept.c, 120, 100, 200);
+  const Printed b = print(let_go.c, 120, 100, 200);
+  ASSERT_EQ(a.error, "");
+  ASSERT_EQ(b.error, "");
+  ASSERT_GT(a.pages.size(), 4u);
+  EXPECT_EQ(b.passes, a.passes);
+  EXPECT_EQ(every(b), every(a));
+  const Printed again = print(let_go.c, 120, 100, 200);
+  ASSERT_EQ(again.error, "");
+  EXPECT_EQ(every(again), every(a));
+}
+
 // Its size, margins, padding and border, and what is over-constrained (CSS Paged Media 3, 7.1).
 TEST(Page, ItsBoxIsSizedByItsRules) {
   struct Case {

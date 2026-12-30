@@ -862,6 +862,13 @@ void glay__box_tree_drop_measures(GLAY_BoxTree * tree) {
   }
 }
 
+void glay__box_tree_drop_layouts(GLAY_BoxTree * tree) {
+  GLAY_Box * top = tree ? (GLAY_Box *)(uintptr_t)glay_box_tree_root(tree) : NULL;
+  for (GLAY_Box * b = top; b; b = next_in(top, b)) {
+    cache_clear_layouts(b->tree, b);
+  }
+}
+
 GLAY_Result glay__box_set_text(GLAY_Box * box, const char * utf8, size_t length, GLAY_Error * error) {
   const GLAY_Allocator * a = box->tree->allocator;
   char * copy = (char *)a->malloc_fn(a->ctx, length + 1);

@@ -311,6 +311,7 @@ struct GLAY_Context {
   GLAY_Node * restyled;
   size_t restyled_count, restyled_cap;
   bool restyles_reported, check_restyles; /* GLAY_ContextOptions, the two of the names */
+  bool release_pages;                     /* GLAY_ContextOptions::release_pages */
   bool edited;      /* an edit was told since the last layout's check of the promise (gen_list.c) */
   bool saw_runin;   /* the last generation met a run-in */
   GLAY_Node * listed; /* the elements an edit changed the text or the children of, to be generated alone (gen_list.c) */

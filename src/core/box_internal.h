@@ -176,6 +176,8 @@ void glay__box_cache_drop_up(GLAY_Box * box);
 
 /** Let go of the measure results kept on the boxes of `tree`; one asked for again is computed again. */
 void glay__box_tree_drop_measures(GLAY_BoxTree * tree);
+/** Let go of the layout results kept on the boxes of `tree`, the root's among them; one asked for again is computed again. */
+void glay__box_tree_drop_layouts(GLAY_BoxTree * tree);
 /* Replace a box's style in place (a style change that generates the same boxes). */
 void glay__box_set_style(GLAY_Box * box, const void * style, uint64_t style_version);
 

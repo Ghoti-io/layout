@@ -850,6 +850,21 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   return r;
 }
 
+/* Under GLAY_ContextOptions::release_pages, what the context keeps of page `number` for a layout after it: the results
+   and shaped paragraphs on the document's boxes, and on the boxes of the page's own trees. */
+static void page_let_go(GLAY_Context * c, uint32_t number) {
+  const GLAY_PageRecord * record = &c->page_records[number - 1];
+  glay__box_tree_drop_layouts(c->boxes);
+  glay__box_tree_drop_layouts(c->page_tree);
+  for (size_t i = 0; i < GLAY_PAGE_MARGIN_BOXES; i++) {
+    glay__box_tree_drop_layouts(record->boxes[i]);
+  }
+  glay__box_tree_drop_layouts(record->notes);
+  for (size_t i = 0; i < record->float_count; i++) {
+    glay__box_tree_drop_layouts(record->floats[i]);
+  }
+}
+
 /* ---- the entry ---- */
 
 GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInput * input, const GLAY_Environment * environment,
@@ -896,6 +911,9 @@ GLAY_Result glay_context_layout_page(GLAY_Context * context, const GLAY_PageInpu
   }
   if (!paging.next) {
     glay__context_forget_measures(context);
+  }
+  if (context->release_pages) {
+    page_let_go(context, input->number);
   }
   out->result = result;
   out->next = paging.next;

@@ -1023,6 +1023,8 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
                          options->restyles_reported;
   c->check_restyles = options->size >= offsetof(GLAY_ContextOptions, check_restyles) + sizeof(options->check_restyles) &&
                       options->check_restyles;
+  c->release_pages = options->size >= offsetof(GLAY_ContextOptions, release_pages) + sizeof(options->release_pages) &&
+                     options->release_pages;
   {
     const char * text = options->size >= offsetof(GLAY_ContextOptions, details_summary) + sizeof(options->details_summary) &&
                                 options->details_summary
