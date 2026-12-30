@@ -1649,3 +1649,52 @@ TEST(Replaced, TheAxisFrameSizingNames) {
     gmark_css_computed_free(style);
   }
 }
+
+// The lock in the other axis, in a vertical flow, and both with a device pixel ratio, where the environment's sizes are in CSS
+// pixels and the layout's in the device's.
+TEST(Replaced, ALockedWidthInEachFlowAndAtADevicePixelRatio) {
+  const char * flows[] = {"", "html{writing-mode:vertical-rl}"};
+  for (const char * flow : flows) {
+    for (const double ratio : {1.0, 2.0}) {
+      const AtRatio at(ratio);
+      RPage p("<div id=flow style='width:50%;height:50%'></div>"
+             "<div id=fixed style='position:fixed;right:0;top:0;height:10px;width:10px'></div>",
+          std::string("html,body{margin:0;width:100%;height:100%} ") + flow);
+      Context cx(p.p);
+      GLAY_Environment env = frame_viewport(400, 300);
+      env.device_pixel_ratio = ratio;
+      GLAY_Environment locked = env;
+      locked.lock_icb_width = true;
+      locked.icb_width = frame_viewport(200, 300).viewport_width;
+      EXPECT_FALSE(glay_environment_equal(&env, &locked));
+      GLAY_Environment wider = locked;
+      wider.icb_width = env.viewport_width;
+      EXPECT_FALSE(glay_environment_equal(&locked, &wider));
+      Laid l;
+      ASSERT_NO_FATAL_FAILURE(lay(l, cx, locked));
+      EXPECT_EQ(l.at(p.el("#flow")).w, px(static_cast<int>(100 * ratio))) << flow << ratio;
+      EXPECT_EQ(l.at(p.el("#flow")).h, px(static_cast<int>(150 * ratio))) << flow << ratio;
+      EXPECT_EQ(l.at(p.el("#fixed")).x, px(static_cast<int>(390 * ratio))) << flow << ratio;
+    }
+  }
+}
+
+// What is measured is in CSS px whatever the device pixel ratio, is the margins of the boxes of a root that holds them, and
+// is refused for what is no document's layout.
+TEST(Replaced, TheContentSizeAtADevicePixelRatioAndItsRefusals) {
+  const AtRatio at(2.0);
+  RPage p("<div style='height:50px;width:60px'></div>", "body{margin:0}");
+  Context cx(p.p);
+  GLAY_Environment env = frame_viewport(300, 150);
+  env.device_pixel_ratio = 2.0;
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
+  GLAY_Unit w{}, h{};
+  ASSERT_TRUE(glay_result_content_size(l.result, &env, &w, &h));
+  EXPECT_EQ(glay_unit_to_raw(w), px(300));
+  EXPECT_EQ(glay_unit_to_raw(h), px(50));
+  EXPECT_FALSE(glay_result_content_size(nullptr, &env, &w, &h));
+  EXPECT_FALSE(glay_result_content_size(l.result, nullptr, &w, &h));
+  EXPECT_FALSE(glay_result_content_size(l.result, &env, nullptr, &h));
+  EXPECT_FALSE(glay_result_content_size(l.result, &env, &w, nullptr));
+}
