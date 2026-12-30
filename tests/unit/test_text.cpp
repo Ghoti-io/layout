@@ -1569,6 +1569,107 @@ TEST(TextRules, TheInlineBoxOfAHangingMarkReachesOverIt) {
   }
 }
 
+// CSS Text 3, 8.2: where a mark that hangs stands. #s holds the mark alone, so its rectangle is the mark's.
+static std::string hanging(const char * style) {
+  return std::string("body{font:20px/20px Ahem} #d{width:200px} p{margin:0} #d{") + style + "}";
+}
+
+// `first` is the element's first formatted line and `last` its last: not those of each anonymous block box in it.
+TEST(HangingPunctuation, AnAnonymousBlockThatHasNeitherLineOfItsElementHangsNothing) {
+  const std::string opening = "<span id=s>(</span>ab", closing = "ab<span id=s>)</span>";
+  const std::string first = hanging("hanging-punctuation:first"), last = hanging("hanging-punctuation:last;text-align:right");
+  EXPECT_EQ(Measured("<div id=d>" + opening + "</div>", first).at("#s").x, px(-20));
+  EXPECT_EQ(Measured("<div id=d><p>x</p>" + opening + "</div>", first).at("#s").x, px(0));
+  // A block with no line in it comes before them all the same: the element then has no first formatted line (CSS Pseudo 4, 2.1.1).
+  EXPECT_EQ(Measured("<div id=d><p></p>" + opening + "</div>", first).at("#s").x, px(0));
+  EXPECT_EQ(Measured("<div id=d>" + opening + "<p>x</p></div>", first).at("#s").x, px(-20));
+  EXPECT_EQ(Measured("<div id=d>" + closing + "</div>", last).at("#s").x, px(200));
+  EXPECT_EQ(Measured("<div id=d>" + closing + "<p>x</p></div>", last).at("#s").x, px(180));
+  EXPECT_EQ(Measured("<div id=d>" + closing + "<p></p></div>", last).at("#s").x, px(180));
+  // Nor is a line before a block inside an inline box the element's last.
+  EXPECT_EQ(Measured("<div id=d><span>" + closing + "<p>x</p></span></div>", last).at("#s").x, px(180));
+  EXPECT_EQ(Measured("<div id=d><span><p>x</p></span>" + opening + "</div>", first).at("#s").x, px(0));
+  EXPECT_EQ(Measured("<div id=d><p>x</p>" + closing + "</div>", last).at("#s").x, px(200));
+  // A block that is itself a child has lines of its own to be first and last.
+  EXPECT_EQ(Measured("<div id=d><p>x</p><p>" + opening + "</p></div>", first).at("#s").x, px(-20));
+  EXPECT_EQ(Measured("<div id=d><p>" + closing + "</p><p>x</p></div>", last).at("#s").x, px(200));
+}
+
+// White space that collapses away, and what takes no room in the line, is not between a mark and the line's edge.
+TEST(HangingPunctuation, CollapsedSpaceAndBoxesOutOfFlowAreNotBetweenTheMarkAndTheEdge) {
+  const std::string first = hanging("hanging-punctuation:first"), last = hanging("hanging-punctuation:last;text-align:right");
+  const std::string out = "<b style='position:absolute'>y</b>", floated = "<b style='float:left;width:30px;height:20px'></b>";
+  EXPECT_EQ(Measured("<div id=d>\n  <span id=s>(</span>ab\n</div>", first).at("#s").x, px(-20));
+  EXPECT_EQ(Measured("<div id=d>ab<span id=s>)</span>\n  </div>", last).at("#s").x, px(200));
+  EXPECT_EQ(Measured("<div id=d>ab<span id=s>)</span> <br></div>", last).at("#s").x, px(200));
+  EXPECT_EQ(Measured("<div id=d>" + out + "<span id=s>(</span>ab</div>", first).at("#s").x, px(-20));
+  EXPECT_EQ(Measured("<div id=d>ab<span id=s>)</span>" + out + "</div>", last).at("#s").x, px(200));
+  EXPECT_EQ(Measured("<div id=d>ab<span id=s>)</span> " + out + "</div>", last).at("#s").x, px(200));
+  EXPECT_EQ(Measured("<div id=d>" + floated + "<span id=s>(</span>ab</div>", first).at("#s").x, px(10));
+  EXPECT_EQ(Measured("<div id=d>ab<span id=s>)</span>" + floated + "</div>", last).at("#s").x, px(200));
+  // An atomic box is content: the mark beside it is not at the edge.
+  EXPECT_EQ(Measured("<div id=d>ab<span id=s>)</span><b style='display:inline-block;width:20px'></b></div>", last).at("#s").x,
+      px(160));
+  // Padding between the mark and the edge holds it in; a margin does too.
+  EXPECT_EQ(Measured("<div id=d>ab<span><span id=s>)</span></span></div>", last + "#d>span{padding-right:5px}").at("#s").x,
+      px(175));
+  EXPECT_EQ(Measured("<div id=d>ab<span><span id=s>)</span></span></div>", last + "#d>span{margin-right:5px}").at("#s").x,
+      px(175));
+}
+
+// It hangs into the indent, and justification fills the line with what does not hang.
+TEST(HangingPunctuation, AgreesWithTheIndentAndJustification) {
+  EXPECT_EQ(Measured("<div id=d><span id=s>(</span>ab</div>", hanging("hanging-punctuation:first;text-indent:40px")).at("#s").x,
+      px(20));
+  const Measured m("<div id=d>XX <span id=t>XX</span><span id=s>.</span> XXXXXXXXXX</div>",
+      hanging("hanging-punctuation:force-end;text-align:justify"));
+  EXPECT_EQ(m.at("#t").x, px(160));
+  EXPECT_EQ(m.at("#s").x, px(200));
+}
+
+// css-text-3 8.2: what hangs without condition is in neither intrinsic size; what hangs conditionally is in the max-content
+// size and not in the min-content one.
+TEST(HangingPunctuation, IntrinsicSizes) {
+  const std::string body = "<div id=d>XXX. XX,</div>";
+  auto width = [&](const char * style, const char * size) {
+    return Measured(body, hanging(style) + "#d{width:" + size + "}").at("#d").w;
+  };
+  EXPECT_EQ(width("", "min-content"), px(80));
+  EXPECT_EQ(width("", "max-content"), px(160));
+  EXPECT_EQ(width("hanging-punctuation:force-end", "min-content"), px(60));
+  EXPECT_EQ(width("hanging-punctuation:force-end", "max-content"), px(140));
+  EXPECT_EQ(width("hanging-punctuation:allow-end", "min-content"), px(60));
+  EXPECT_EQ(width("hanging-punctuation:allow-end", "max-content"), px(160));
+  EXPECT_EQ(Measured(body, hanging("hanging-punctuation:allow-end") + "#d{width:min-content}").at("#d").h, px(40));
+}
+
+// What fits because its stop hangs is not text that overflows, and in a right-to-left line the start edge is the right one.
+TEST(HangingPunctuation, EllipsisAndRightToLeft) {
+  EXPECT_EQ(Measured("<div id=d>XXXXX<span id=s>.</span></div>",
+                hanging("hanging-punctuation:force-end;width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"))
+                .at("#s")
+                .x,
+      px(100));
+  const Measured m("<div id=d><span id=s>(</span>ab</div>",
+      hanging("hanging-punctuation:first;direction:rtl;unicode-bidi:bidi-override"));
+  EXPECT_EQ(m.at("#s").x, px(200));
+}
+
+// Where a mark stands is all that changes: the line's text, which a selection copies, is what it was.
+TEST(HangingPunctuation, TheTextOfTheLineIsUnchanged) {
+  auto text = [](const char * style) {
+    Measured m("<div id=d>(ab.)</div>", hanging(style));
+    const GLAY_Fragment * f = glay_layout_result_fragment(m.l.result);
+    GLAY_LineText line = {};
+    while (f && !glay_fragment_line_text(f, &line)) {
+      f = glay_fragment_child_count(f) ? glay_fragment_child(f, 0) : nullptr;
+    }
+    return std::string(line.text ? line.text : "", line.length);
+  };
+  EXPECT_EQ(text(""), "(ab.)");
+  EXPECT_EQ(text("hanging-punctuation:first last force-end"), "(ab.)");
+}
+
 // What applies to text and CSS sets per element is each inline box's own.
 TEST(TextRules, EachInlineBoxAndTheFirstLineHaveTheirOwn) {
   // 100px: "aaaaaaaa" is 160px and breaks only where a box's word-break or overflow-wrap say.

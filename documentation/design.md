@@ -2532,7 +2532,13 @@ registry lacks reads as its initial value:
   container's space advances with its letter- and word-spacing, or a length,
   saturated at layout's largest) and `hanging-punctuation`. A box whose values
   are its parent's takes its parent's; a `display: contents` element whose
-  values differ is a box of its own, as for white space.
+  values differ is a box of its own, as for white space. `first` and `last` of
+  `hanging-punctuation` are the first and last formatted lines of the block
+  container: an anonymous block box that comes after a sibling of the element
+  is told so (as for `text-indent`), and one that a sibling with a line, or a
+  block, follows is told that too, so that neither hangs a mark in the middle
+  of the element (CSS Text 3, 8.2; CSS Pseudo-Elements 4, 2.1.1). Neither
+  pinned browser hangs anything, so this follows the text.
 - `text-group-align`, a block container's and not inherited: the line boxes of
   its block formatting context, its descendants' included, are each padded by
   the shortest room left on any of them (before alignment; 0 where one

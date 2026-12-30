@@ -734,6 +734,20 @@ static bool later_block(const GLAY_InlineEnv * env, const GLAY_Box * box) {
   return k && k != box && same_context_block(env, box);
 }
 
+/* The other end, for `hanging-punctuation: last`: `box` is an anonymous block box with more of its element's lines after it, in
+   a later sibling. What makes no line box is passed over, as for the first (glay__inline_no_line_of()). */
+static bool earlier_block(const GLAY_InlineEnv * env, const GLAY_Box * box) {
+  const GLAY_Box * parent = glay_box_parent(box), * k = glay__inflow_next(box);
+  const GLAY_Mode * m = glay_box_mode(parent);
+  if (!m || m->step != glay__block_step || glay__box_flex_container(parent) || !same_context_block(env, box)) {
+    return false;
+  }
+  while (k && glay__inline_no_line_of(env, k)) {
+    k = glay__inflow_next(k);
+  }
+  return k != NULL;
+}
+
 bool glay__inline_indented(const GLAYINLINE_ParagraphOptions * po, bool first, bool after_break) {
   return ((first && (!po->first_line_is_later || po->indent_each_line)) || (po->indent_each_line && after_break)) != po->hanging_indent;
 }
@@ -4361,6 +4375,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     /* "The first line of an anonymous block box is only affected if it is the first child of its parent element" (CSS Text 3, 8.1).
        An anonymous flex or grid item is no such box: it is in no block container. */
     p->po.first_line_is_later = glay_box_anonymous(box) && glay_box_parent(box) && later_block(env, box);
+    p->po.last_line_is_earlier = glay_box_anonymous(box) && glay_box_parent(box) && earlier_block(env, box);
   }
   /* CSS Writing Modes 4, 2.2: the block container's `direction`, and its `unicode-bidi`, which on a block does something
      only as an override (round the text of each of its bidi paragraphs) or as `plaintext` (each bidi paragraph's
