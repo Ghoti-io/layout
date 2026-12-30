@@ -170,7 +170,7 @@ bool glay__gen_lists_hold(const GLAY_Context * c, GLAY_Node node) {
    make all the boxes; what an edit brings in is found by asking again when the content has been generated. */
 static bool reaches(const GLAY_Context * c) {
   return c->paging || c->paged_boxes || c->parented || c->refusal_count || c->typo_scroll || c->regions.on ||
-      c->regions.wanted || c->ref_count || c->asked_n || c->running;
+      c->regions.wanted || c->ref_count || c->ref_asked || c->asked_n || c->running;
 }
 
 /* Whether the content of element `n` alone cannot be generated for what is above it or in the top layer: a ::first-line or
@@ -625,6 +625,8 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
       gmark_css_computed_free(made.style);
       return r;
     }
+    /* (A cross-reference met here is one the boxes now hold: reaches() then has everything made.) */
+    glay__counters_refs(c->list_counters, glay__page_ref, c);
     made.list_item = false; /* (its counter and its marker are not made a second time) */
     c->counters = c->list_counters;
     glay__counters_reset(c->counters, c->tree, &c->langs);

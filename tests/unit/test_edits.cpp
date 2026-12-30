@@ -531,10 +531,6 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   g_mix = Mix(std::get<2>(GetParam()));
   g_plain = g_mix != kFull;
   g_paged = g_mix == kPaged;
-  if (g_mix == kRefs && promised && seed == 8) {
-    // A restyle beside cross-references differs from scratch here (sequence 23, step 13).
-    GTEST_SKIP();
-  }
   size_t compared = 0, one_build = 0, lists = 0, changed[kKinds][kDepths] = {};
   // The population: edits that changed what is laid out, of each kind, and of the content at every depth. (Deep edits are rare: a series
   // that has not met enough of them goes on.)
@@ -1740,6 +1736,32 @@ TEST(Edits, ARunInBeforeThatARestyleTakesAwayLeavesTheChild) {
       Context scratch(p, false);
       const Made want = lay(scratch, env);
       ASSERT_TRUE(got == want) << body << "\n" << apart(got, want);
+    }
+  }
+}
+
+// A cross-reference that leads nowhere is kept track of as one that leads somewhere is: the id it names may come.
+TEST(Edits, AReferenceThatLedNowhereFindsItsTarget) {
+  for (bool promised : {false, true}) {
+    for (bool inserted : {false, true}) {
+      Page p("<div class=tx></div><div id=p><div id=q><div>XX</div></div></div>", kSheet);
+      RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
+      const GLAY_Environment env = viewport(300, 400, 1);
+      ASSERT_EQ(lay(inc, env).result, GLAY_OK);
+      Node * at = p.el(inserted ? "#p" : "#q");
+      GLAY_Change change{at, inserted ? GLAY_CHANGE_CHILDREN : GLAY_CHANGE_STYLE};
+      Node * target = inserted ? element(p, "div", "") : at;
+      ASSERT_EQ(gmark_tree_element_set_attribute(target, nullptr, nullptr, "id", "t", 1), GMARK_TREE_OK);
+      if (inserted) {
+        insert(target, text_node(p, "XXXX"));
+        insert(at, target);
+      }
+      p.sync();
+      ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+      const Made got = lay(inc, env);
+      Context scratch(p, false);
+      const Made want = lay(scratch, env);
+      ASSERT_TRUE(got == want) << promised << inserted << "\n" << apart(got, want);
     }
   }
 }

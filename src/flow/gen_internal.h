@@ -276,6 +276,7 @@ struct GLAY_Context {
      not so (`refs_off`), and whether that was in the document's boxes. */
   GLAY_PageRef * refs;
   size_t ref_count, ref_cap;
+  bool ref_asked; /* the boxes hold a cross-reference, one that leads nowhere included */
   size_t * ref_at; /* a table by element of `ref_slots`, a power of 2: 1 + the index in `refs` */
   size_t ref_slots;
   bool refs_off, refs_told;

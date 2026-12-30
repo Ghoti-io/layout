@@ -140,6 +140,7 @@ void glay__page_refs_free(GLAY_Context * c) {
 }
 
 void glay__page_refs_begin(GLAY_Context * c) {
+  c->ref_asked = false;
   for (size_t i = 0; i < c->ref_count; i++) {
     c->refs[i].placed = false;
     for (Answer * a = c->refs[i].answers; a; a = a->next) {
@@ -482,6 +483,7 @@ static GLAY_Result reference(GLAY_Context * c, const GLAY_GenContent * g, const 
     return g->refuse(g->user, g->node, g->pseudo, "generated content: a cross-reference, with no link_target callback in the styled tree", "-", error);
   }
   glay__content_arguments(function, args, &args_count, 2);
+  c->ref_asked = true;
   if (!args_count || (!of_text && (args_count < 2 || args[1]->kind != GMARK_CSS_VAL_CUSTOM_IDENT))) {
     return glay__gen_fail(error, GLAY_ERR_INTERNAL, "markup gave a cross-reference without a link or a name", "content");
   }

@@ -6241,7 +6241,7 @@ layout (§10).
 All boxes are made, as without the promise, where the document holds anything
 else that reaches from one element's content to another's: a layout in pages, a
 refusal, a scroll marker, group or button, named flows,
-cross-references, questions asked of the view source, a counter style definition
+cross-references (one that leads nowhere too, since an id may come), questions asked of the view source, a counter style definition
 or a second walk that only the new content needs; and where a scroll marker
 group, a formula or an alignment of the HTML rendering rules is round the
 content, the walk goes further up. That is asked before and again after the

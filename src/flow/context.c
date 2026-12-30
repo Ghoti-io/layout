@@ -6440,7 +6440,8 @@ static GLAY_Result ensure_boxes(GLAY_Context * c, GLAY_Error * error) {
   }
   if (!c->rebuild && c->boxes) {
     /* (A fragment box has a style that is not its element's, and so has the marker of a column.) */
-    bool rebuild = (c->regions.own || c->column_states_count) && c->restyled_count;
+    /* (Which element a reference leads to, one that led nowhere too, has no version: an id may have moved.) */
+    bool rebuild = (c->regions.own || c->column_states_count || c->ref_asked) && c->restyled_count;
     bool more = false;
     for (size_t i = 0; i < c->restyled_count && !rebuild; i++) {
       const GLAY_Node n = c->restyled[i];
