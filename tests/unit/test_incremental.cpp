@@ -551,6 +551,37 @@ TEST(Incremental, AChangeThatReachesDescendants) {
   }
 }
 
+// Whether an anonymous block box holds its element's first or last formatted line, where `hanging-punctuation` hangs, is its
+// siblings': a restyle of one alone lays it out again. Each line here is one line with its mark hung and two without.
+TEST(Incremental, AHangingMarkReadsTheSiblingsOfItsAnonymousBlock) {
+  const char * sheet = "body{font:10px/10px Ahem} #d{width:20px;overflow-wrap:anywhere} p{margin:0}";
+  const std::pair<const char *, const char *> cases[] = {
+      {"<div id=d style='hanging-punctuation:last'>ab)<p id=q>y</p></div>", "last"},
+      {"<div id=d style='hanging-punctuation:first'><p id=q>y</p>(ab</div>", "first"}};
+  for (const auto & k : cases) {
+    g_measure.clear();
+    Page live(k.first, sheet), shadow(k.first, sheet);
+    RecycledContext cx(live);
+    GLAY_Environment env = viewport(800, 600, 1);
+    std::map<const void *, int> none;
+    std::vector<double> last = flatten(cx.c, env, none);
+    for (const char * style : {"display:none", "display:block"}) {
+      for (Page * p : {&live, &shadow}) {
+        ASSERT_EQ(gmark_tree_element_set_attribute(p->el("#q"), nullptr, nullptr, "style", style, std::strlen(style)),
+            GMARK_TREE_OK);
+        p->sync();
+      }
+      GLAY_Change change = {live.el("#q"), GLAY_CHANGE_STYLE};
+      ASSERT_EQ(glay_context_changed(cx.c, &change, 1, nullptr), GLAY_OK);
+      Context fresh(shadow);
+      const std::vector<double> got = flatten(cx.c, env, none);
+      EXPECT_EQ(got, flatten(fresh.c, env, none)) << k.second << " " << style;
+      EXPECT_NE(got, last) << k.second << " " << style;
+      last = got;
+    }
+  }
+}
+
 // A stretch height reads whether its containing block has a border or padding at each end, through an anonymous block box
 // too: a restyle that changes nothing else the child reads lays it out again.
 TEST(Incremental, AStretchHeightReadsItsContainingBlocksEdges) {
