@@ -6243,7 +6243,9 @@ content is generated, so an edit that brings one in makes everything.
 shown equal to a fresh layout: with boxes kept, random documents came out with
 fragments of other sizes than from scratch. With all made they match. Named
 flows likewise: with boxes beside them kept, a random document came out with a
-region of another height than from scratch.)
+region of another height than from scratch. Cross-references likewise: with
+boxes kept for a change of text that no reference shows, random documents came
+out with a reference showing other text than from scratch.)
 `GLAY_ContextStats::list_builds` counts the contents generated alone.
 
 `check_restyles` asks the style version of every element box after an edit and
