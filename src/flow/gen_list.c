@@ -218,6 +218,21 @@ static bool marker_stays(const GLAY_Context * c, const GLAY_Box * box) {
   return true;
 }
 
+/* Whether content that counts, under `box`, counts with counters made in it or by its element alone, in an element that
+   has a `counter-reset` (an ordered list), none of which is read after it: a walk that begins at the element gives it what the whole one does. */
+static bool rooted(const GLAY_Context * c, const GLAY_Box * box) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay__box_base_style(box);
+  const GMARK_CSS_Value * reset = style ? gmark_css_computed_root(style, c->props.counter_reset) : NULL;
+  return reset && !glay__is_keyword(reset, "none") && glay__box_contained(box) && !glay__box_wants_no_item(box) && !glay__box_exported(box) && !glay__box_item(box)->kind;
+}
+
+/* Whether a box of `part` in a table may be walked from: what is in a cell or a caption is a block container's, and what
+   is in a row group, its rows, is between no two parts that are outside it. */
+static bool walked_from(GLAY_TableBoxPart part) {
+  return part == GLAY_TABLE_BOX_NONE || part == GLAY_TABLE_BOX_CELL || part == GLAY_TABLE_BOX_CAPTION ||
+      part == GLAY_TABLE_BOX_ROW_GROUP || part == GLAY_TABLE_BOX_HEADER_GROUP || part == GLAY_TABLE_BOX_FOOTER_GROUP;
+}
+
 /* The box of element `n` where its content can be generated again alone: a block container in flow or out of it whose
    children are a block container's, with nothing above it that its content reads. NULL in `*box` where not. */
 static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLAY_Error * error) {
@@ -227,13 +242,12 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
   GLAY_Result r;
   *box = NULL;
   if (!b || n == c->tree->root(c->tree->user) || glay_box_anonymous(glay_box_parent(b)) || glay__box_flex_container(b) ||
-      glay__inline_level(&c->inl, b) || glay__box_replaced(b) || glay__frameset_mode(glay_box_mode(b)) || glay__box_split_in(b) ||
-      (glay__box_table(b)->part != GLAY_TABLE_BOX_NONE && glay__box_table(b)->part != GLAY_TABLE_BOX_CELL &&
-          glay__box_table(b)->part != GLAY_TABLE_BOX_CAPTION) ||
+      glay__inline_level(&c->inl, b) || glay__box_replaced(b) || glay__frameset_mode(glay_box_mode(b)) ||
+      !walked_from(glay__box_table(b)->part) ||
       glay__gen_details_of(c, n, &summary) || held_above(c, n)) {
     return GLAY_OK;
   }
-  if (!glay__box_untouched(b) && !glay__box_apart(b)) {
+  if (!glay__box_untouched(b) && !glay__box_apart(b) && !rooted(c, b)) {
     return GLAY_OK; /* what it does to counters or quotes is seen outside it, or comes from there */
   }
   /* (A scroll container further up keeps the ::scroll-marker of what is in it in a box beside it.) */
@@ -334,23 +348,55 @@ static void drop_content(GLAY_Context * c, GLAY_Box * box) {
 typedef struct Keeping {
   GLAY_Context * c;
   GLAY_Node parent;
-  const Seen * dirty; /* the nodes an edit was reported in or on, and all above them */
+  const Seen * dirty; /* the nodes an edit was reported in or on, and all above them (dirty_nodes()) */
   bool oom;
 } Keeping;
 
-/* A child element's own box is kept with all in it where no edit is in it and nothing in it reaches a counter or a
-   quote: a block box, a float or a positioned box, an atomic inline, and an inline box that no block has broken. */
+/* Whether the counters can be walked past a kept box that does something to them: its content does nothing to them, or
+   no counter but its own, so that its own properties walked again are all a walk would do here. */
+static bool counts_alone(const GLAY_Box * b) {
+  const GLAY_BoxItem * item = glay__box_item(b);
+  if (glay__box_table(b)->part != GLAY_TABLE_BOX_NONE || item->kind == 2) {
+    return false;
+  }
+  /* (A list item whose content does nothing; or another element whose content does something, with its own alone.) */
+  return item->kind ? glay__box_untouched(b) : !glay__box_untouched(b) && glay__box_contained(b);
+}
+
+/* The bits of a node in the set dirty_nodes() fills. */
+enum { DIRTY = 1, RESTYLED = 2 };
+
+/* Whether element `n` is a child of `parent`, or is in it under elements that have no box of their own round it (a
+   `display: contents` element, an inline box a block has broken), none of them reported restyled: an element between
+   them that was may have restyled all below it. */
+static bool directly_in(const Keeping * k, GLAY_Node n) {
+  const GLAY_StyledTree * t = k->c->tree;
+  for (n = t->parent(t->user, n); n && n != k->parent; n = t->parent(t->user, n)) {
+    /* (Only an inline box's parts, or nothing: a table part or a block between them makes what is round the box.) */
+    const GLAY_Box * between = glay__gen_map_get(&k->c->map, n);
+    if ((glay__gen_seen_get(k->dirty, n) & RESTYLED) || (between && !glay__inline_level(&k->c->inl, between))) {
+      return false;
+    }
+  }
+  return n != NULL;
+}
+
+/* A child element's own box is kept with all in it where no edit is in it and what it does to counters and quotes can be
+   walked past (counts_alone()): a block box, a float or a positioned box, an atomic inline, and an inline box that no block has broken. */
 static bool take_child(void * user, GLAY_Box * b) {
   Keeping * k = (Keeping *)user;
   GLAY_Context * c = k->c;
   const GLAY_Node n = (GLAY_Node)glay_box_node(b);
   const GLAY_TableBoxPart part = glay__box_table(b)->part;
   const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay_box_style(b);
-  if (k->oom || glay_box_anonymous(b) || !n || glay_box_pseudo(b) != GLAY_PSEUDO_NONE || !glay__box_quiet(b) ||
-      c->tree->kind(c->tree->user, n) != GLAY_NODE_ELEMENT || c->tree->parent(c->tree->user, n) != k->parent ||
+  if (k->oom || glay_box_anonymous(b) || !n || glay_box_pseudo(b) != GLAY_PSEUDO_NONE || (!glay__box_quiet(b) && !counts_alone(b)) ||
+      c->tree->kind(c->tree->user, n) != GLAY_NODE_ELEMENT || !directly_in(k, n) ||
+      /* (Where elements stand between, only a block in the flow is kept: an inline box in an inline box is made with it.) */
+      (c->tree->parent(c->tree->user, n) != k->parent && (glay__inline_level(&c->inl, b) || glay__box_out_of_flow(b))) ||
       glay__gen_map_get(&c->map, n) != b || glay__gen_seen_get(k->dirty, n) || glay__inline_part_flags(&c->inl, b) ||
-      glay__box_top(b) || glay__box_split_in(b) || glay__box_legend(b) || glay__box_math(b) ||
-      (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER) || (style && glay__gen_group_wanted(c, style)) ||
+      glay__box_top(b) || glay__box_legend(b) || glay__box_math(b) ||
+      (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER && part != GLAY_TABLE_BOX_ROW) ||
+      (style && glay__gen_group_wanted(c, style)) ||
       /* (Whether a run-in runs in is what follows it, which the walk asks as it meets the element.) */
       (style && glay__gen_display_has(gmark_css_computed_root(style, c->props.display), "run-in"))) {
     return false;
@@ -376,6 +422,72 @@ static void keep_children(Keeping * k, GLAY_Box * box) {
   }
 }
 
+/* Take a kept box that cannot be kept after all out of the way, so that the walk makes its element's afresh. */
+static void discard(GLAY_Context * c, GLAY_Box * box) {
+  for (size_t i = 0; i < c->aside_count; i++) {
+    const size_t at = (c->aside_met + i) % c->aside_count; /* (they are met in the order they were set aside) */
+    if (c->aside[at] == box) {
+      c->aside[at] = NULL;
+      break;
+    }
+  }
+  for (const GLAY_Box * b = box; b; b = glay__gen_next_in(b, box)) {
+    glay__inline_forget(&c->inl, b);
+    if (glay_box_node(b) && glay__gen_map_get(&c->map, (GLAY_Node)glay_box_node(b)) == b) {
+      glay__gen_map_delete(&c->map, (GLAY_Node)glay_box_node(b));
+    }
+    if (glay_box_node(b)) {
+      glay__gen_seen_delete(c->a, &c->typo, (GLAY_Node)glay_box_node(b));
+    }
+  }
+  glay__gen_free_styles(box);
+  glay__box_discard(box);
+}
+
+/* A counter in scope where kept box `top` now is: nothing in it is apart from what is outside any more. */
+static void counted_beside(const GLAY_Counters * counters, GLAY_Box * top) {
+  GLAY_CounterStand stand;
+  glay__counters_stand(counters, &stand);
+  if (!stand.none_in_scope) {
+    for (GLAY_Box * b = top; b; b = (GLAY_Box *)glay__mutable(glay__gen_next_in(b, top))) {
+      glay__box_set_reach(b, glay__box_quiet(b), glay__box_untouched(b), false);
+    }
+  }
+}
+
+GLAY_Result glay__gen_kept_counts(GLAY_Context * c, GLAY_Box * box, bool * stays, GLAY_Error * error) {
+  const GLAY_BoxItem * item = glay__box_item(box);
+  int64_t number = 0;
+  bool had;
+  *stays = true;
+  if (glay__box_quiet(box)) {
+    counted_beside(c->counters, box);
+    return GLAY_OK;
+  }
+  had = glay__counters_item(c->counters, &number);
+  if (!counts_alone(box) || (glay__box_wants_no_item(box) && had) ||
+      (item->kind && (had != item->before_had || number != item->before))) {
+    *stays = false; /* (a list item with another number, say) */
+    discard(c, box);
+    return GLAY_OK;
+  }
+  GLAY_CounterStand stand;
+  glay__counters_stand(c->counters, &stand);
+  GLAY_Result r = glay__counters_element(c->counters, &c->props, (const GMARK_CSS_Computed_Style *)glay__box_base_style(box),
+      item->kind != 0, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (item->kind) {
+    had = glay__counters_item(c->counters, &number);
+    c->kept_lost = c->kept_lost || had != item->after_had || number != item->after;
+  }
+  counted_beside(c->counters, box);
+  glay__counters_own(c->counters, stand.births, box, !glay__box_untouched(box));
+  glay__counters_close(c->counters);
+  return GLAY_OK;
+}
+
 static bool take_marker(void * user, GLAY_Box * b) {
   GLAY_Box ** marker = (GLAY_Box **)user;
   if (*marker || !glay__pseudo_marker(glay_box_pseudo(b))) {
@@ -389,10 +501,15 @@ static bool take_marker(void * user, GLAY_Box * b) {
 static bool dirty_nodes(GLAY_Context * c, Seen * dirty) {
   for (size_t i = 0; i < c->edited_count + c->restyled_were; i++) {
     for (GLAY_Node n = i < c->edited_count ? c->edited_at[i] : c->restyled[i - c->edited_count];
-         n && !glay__gen_seen_get(dirty, n); n = c->tree->parent(c->tree->user, n)) {
-      if (!glay__gen_seen_add(c->a, dirty, n, 1)) {
+         n && !(glay__gen_seen_get(dirty, n) & DIRTY); n = c->tree->parent(c->tree->user, n)) {
+      if (!glay__gen_seen_add(c->a, dirty, n, DIRTY)) {
         return false;
       }
+    }
+  }
+  for (size_t i = 0; i < c->restyled_were; i++) {
+    if (!glay__gen_seen_add(c->a, dirty, c->restyled[i], RESTYLED)) {
+      return false;
     }
   }
   return true;
@@ -413,7 +530,7 @@ static bool restyled_at(const GLAY_Context * c, GLAY_Node n) {
 /* Put the kept boxes still aside back under `box`, in no order, so that what takes the tree away finds them. */
 static void aside_return(GLAY_Context * c, GLAY_Box * box) {
   for (size_t i = 0; i < c->aside_count; i++) {
-    if (!glay_box_parent(c->aside[i])) {
+    if (c->aside[i] && !glay_box_parent(c->aside[i])) {
       glay__box_attach(box, c->aside[i]);
     }
   }
@@ -446,7 +563,10 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
       gmark_css_computed_free(made.style);
       return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping boxes", NULL);
     }
-    const bool apart = glay__box_apart(box), quiet = glay__box_quiet(box);
+    const bool apart = glay__box_apart(box), quiet = glay__box_quiet(box), was_rooted = rooted(c, box);
+    const bool contained = glay__box_contained(box), wants = glay__box_wants_no_item(box);
+    const GLAY_BoxItem item = *glay__box_item(box); /* (the walk here does not count the element as a list item) */
+    c->kept_lost = false;
     /* A list item's marker is what it was: the content does nothing to the counters it was made from. */
     GLAY_Box * marker = NULL;
     if (made.list_item) {
@@ -483,7 +603,8 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     /* What the whole generation could not say of itself: a style definition that only this content reads, or a value that
        only a second walk gives. */
     const bool unsaid = r == GLAY_OK &&
-        ((glay__counters_styles_read(c->counters, &now) && (!read || now != was)) || glay__counters_again(c->counters));
+        ((glay__counters_styles_read(c->counters, &now) && (!read || now != was)) || glay__counters_again(c->counters) ||
+            glay__counters_lost(c->counters) || c->kept_lost);
     c->counters = record;
     /* (One not met has no place: everything is made again, which takes it away.) */
     const bool lost = r == GLAY_OK && c->aside_met != c->aside_count;
@@ -504,7 +625,9 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     }
     /* What the new content does to counters is what the whole walk would give only where it does nothing, or where
        nothing from outside was in scope. */
-    if (r != GLAY_OK || unsaid || lost || reaches(c) || (!glay__box_untouched(box) && !(apart && glay__box_apart(box)))) {
+    const bool alone = r == GLAY_OK && glay__box_contained(box), absent = r == GLAY_OK && glay__box_wants_no_item(box);
+    if (r != GLAY_OK || unsaid || lost || reaches(c) ||
+        (!glay__box_untouched(box) && !(apart && glay__box_apart(box)) && !(was_rooted && alone && !absent))) {
       /* What a generation of everything finds is what the caller is told. */
       if (error) {
         memset(error, 0, sizeof *error);
@@ -516,11 +639,20 @@ static GLAY_Result lists_build(GLAY_Context * c, const Seen * dirty, GLAY_Error 
     /* (The element's own counter properties were not walked again as the whole walk walks them.) */
     const bool silent = before.touches == after.touches;
     glay__box_set_reach(box, quiet && silent, glay__box_untouched(box), apart && glay__box_apart(box));
+    glay__box_set_contained(box, contained && alone, wants || absent);
+    glay__box_set_item(box, &item);
     /* Content that counts where none did: nothing above it may be kept as it is, since its numbers are what comes
        before it. */
     for (GLAY_Box * a = (GLAY_Box *)glay__mutable(glay_box_parent(box)); !silent && a;
          a = (GLAY_Box *)glay__mutable(glay_box_parent(a))) {
-      glay__box_set_reach(a, false, glay__box_untouched(a), glay__box_apart(a));
+      glay__box_set_reach(a, false, false, glay__box_apart(a));
+    }
+    for (GLAY_Box * a = (GLAY_Box *)glay__mutable(glay_box_parent(box)); (contained && !alone) || (absent && !wants);) {
+      if (!a) {
+        break;
+      }
+      glay__box_set_contained(a, glay__box_contained(a) && alone, glay__box_wants_no_item(a) || absent);
+      a = (GLAY_Box *)glay__mutable(glay_box_parent(a));
     }
     glay__box_cache_drop_up(box);
     glay__box_renew_up(box);

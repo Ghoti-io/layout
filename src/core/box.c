@@ -108,6 +108,8 @@ struct GLAY_Box {
   bool position_tracked;
   GLAY_AncestorMemo memo;
   bool quiet, untouched, apart; /* glay__box_set_reach() */
+  bool contained, wants_no_item, exported; /* glay__box_set_contained(), glay__box_set_exported() */
+  GLAY_BoxItem item;                       /* glay__box_set_item() */
   bool freed; /* taken away (glay__box_drop_children()): its place waits for another box, chained by `next_sibling` */
 };
 
@@ -278,6 +280,18 @@ void glay__box_drop_children(GLAY_Box * box) {
   }
   box->first_child = box->last_child = NULL;
   tree->mutations++;
+}
+
+void glay__box_discard(GLAY_Box * box) {
+  GLAY_BoxTree * tree = box->tree;
+  glay__box_drop_children(box);
+  box_release(tree, box);
+  memset(box, 0, sizeof *box);
+  box->tree = tree;
+  box->freed = true;
+  box->next_sibling = tree->spare;
+  tree->spare = box;
+  tree->count--;
 }
 
 void glay__box_detach_children(GLAY_Box * parent, bool (*take)(void * user, GLAY_Box * child), void * user) {
@@ -606,6 +620,35 @@ void glay__box_set_reach(GLAY_Box * box, bool quiet, bool untouched, bool apart)
   box->quiet = quiet;
   box->untouched = untouched;
   box->apart = apart;
+}
+
+void glay__box_set_contained(GLAY_Box * box, bool contained, bool wants_no_item) {
+  box->contained = contained;
+  box->wants_no_item = wants_no_item;
+}
+
+bool glay__box_contained(const GLAY_Box * box) {
+  return box->contained;
+}
+
+bool glay__box_wants_no_item(const GLAY_Box * box) {
+  return box->wants_no_item;
+}
+
+void glay__box_set_exported(GLAY_Box * box) {
+  box->exported = true;
+}
+
+bool glay__box_exported(const GLAY_Box * box) {
+  return box->exported;
+}
+
+void glay__box_set_item(GLAY_Box * box, const GLAY_BoxItem * item) {
+  box->item = *item;
+}
+
+const GLAY_BoxItem * glay__box_item(const GLAY_Box * box) {
+  return &box->item;
 }
 
 bool glay__box_quiet(const GLAY_Box * box) {

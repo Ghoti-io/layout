@@ -2897,6 +2897,9 @@ GLAY_Result glay__gen_push(GLAY_Context * c, size_t count, const Frame * frame, 
   GLAY_CounterStand stand;
   glay__counters_stand(c->counters, &stand);
   c->frames[count].entered = stand.touches;
+  c->frames[count].births = stand.births;
+  c->frames[count].absent = stand.absent_items;
+  c->frames[count].quoted = stand.quotes;
   return GLAY_OK;
 }
 
@@ -4025,12 +4028,23 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
   if (f->pseudo == GLAY_PSEUDO_NONE) {
     glay__page_note_counts(c, f->node);
   }
+  GLAY_BoxItem item = {0};
+  if (f->list_item) {
+    item.kind = 1;
+    item.before_had = glay__counters_item(c->counters, &item.before);
+  }
   if (f->kind != FRAME_CONTENTS && (r = glay__counters_element(c->counters, &c->props, f->style, f->list_item,
            error)) != GLAY_OK) {
     return r;
   }
-  glay__counters_stand(c->counters, &c->frames[count - 1].inside);
-  c->frames[count - 1].inside_set = true;
+  if (f->list_item) {
+    item.after_had = glay__counters_item(c->counters, &item.after);
+  }
+  c->marker_custom = false;
+  /* (A table's part is entered at its slot, above the frame that has its element's box.) */
+  const size_t own = c->frames[count - 1].slot ? count - 2 : count - 1;
+  glay__counters_stand(c->counters, &c->frames[own].inside);
+  c->frames[own].inside_set = true;
   if (f->node == c->running_node && f->pseudo == GLAY_PSEUDO_NONE && c->running_note != GLAY_NOTE_NONE && c->running_note != GLAY_NOTE_FLOAT && !f->skips &&
       (r = glay__gen_marker(c, count - 1, NULL, GLAY_PSEUDO_FOOTNOTE_MARKER, f->style, error)) != GLAY_OK) {
     return r;
@@ -4065,6 +4079,13 @@ static GLAY_Result enter(GLAY_Context * c, size_t count, GLAY_Error * error) {
       /* The marker reads its number, and is no part of the content, which is what frame_alone() asks of. */
       c->frames[count - 1].inside.touches += after.touches - before.touches;
     }
+  }
+  if (c->frames[own].element && c->frames[own].kind != FRAME_CONTENTS) {
+    if (item.kind && (c->marker_custom || (item.before_had && item.before == INT64_MIN) ||
+                         (item.after_had && item.after == INT64_MIN))) {
+      item.kind = 2;
+    }
+    glay__box_set_item(c->frames[own].element, &item);
   }
   f = &c->frames[count - 1];
   if (c->runin_count && f->node == c->runin_target && f->pseudo == c->runin_target_pseudo && f->kind == FRAME_BLOCK &&
@@ -4366,6 +4387,11 @@ static void frame_alone(GLAY_Context * c, const Frame * f) {
   glay__counters_stand(c->counters, &now);
   glay__box_set_reach(f->element, now.touches == f->entered, now.touches == f->inside.touches,
       f->inside.none_in_scope && now.quotes == f->inside.quotes);
+  glay__box_set_contained(f->element, now.quotes == f->quoted && glay__counters_contained(c->counters, f->entered, f->births),
+      now.absent_items != f->absent);
+  if (!c->paging && !c->running_node) { /* (a page's counters go on after its boxes) */
+    glay__counters_own(c->counters, f->births, f->element, false);
+  }
 }
 
 /* Whether another run-in follows `n` among the children of frame `fi`'s element, past what a run-in sequence holds:
@@ -5079,10 +5105,17 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       Place place = glay__gen_place_of(c, fi);
       bool deferred = false;
       GLAY_Box * part_parent = NULL;
-      if (c->aside_count && count == 1 && np == GLAY_PSEUDO_NONE) {
+      if (c->aside_count && np == GLAY_PSEUDO_NONE) {
         /* A child whose box was kept (gen_list.c) goes back where the walk meets it, with all in it. */
         GLAY_Box * kept = glay__gen_map_get(&c->map, n);
-        if (kept && !glay_box_parent(kept)) {
+        bool stays = kept && !glay_box_parent(kept);
+        if (stays && (r = glay__gen_kept_counts(c, kept, &stays, error)) != GLAY_OK) {
+          goto fail;
+        }
+        if (kept && !stays) {
+          c->aside_met++; /* (made again) */
+        }
+        if (stays) {
           GLAY_Box * parent = NULL;
           memset(&made, 0, sizeof made);
           made.makes_box = true;
@@ -5091,19 +5124,16 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
           made.oof = glay__box_out_of_flow(kept);
           made.inline_level = glay__inline_level(&c->inl, kept);
           if ((r = glay__gen_table_item(c, fi, n, np, &made, &part_parent, error)) != GLAY_OK ||
-              (r = made.oof           ? oof_target(c, fi, &parent, error)
-                  : made.inline_level ? glay__gen_inline_target(c, fi, &parent, error)
-                                      : glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK) {
+              (!part_parent && (r = made.oof           ? oof_target(c, fi, &parent, error)
+                                    : made.inline_level ? glay__gen_inline_target(c, fi, &parent, error)
+                                                        : glay__gen_block_target(c, fi, &parent, error)) != GLAY_OK)) {
             goto fail;
           }
-          glay__box_attach(parent, kept);
-          GLAY_CounterStand stand;
-          glay__counters_stand(c->counters, &stand);
-          if (!stand.none_in_scope) {
-            /* A counter has come into scope before it: what was apart in it is so no more. */
-            for (GLAY_Box * b2 = kept; b2; b2 = (GLAY_Box *)glay__mutable(glay__gen_next_in(b2, kept))) {
-              glay__box_set_reach(b2, glay__box_quiet(b2), glay__box_untouched(b2), false);
-            }
+          glay__box_attach(part_parent ? part_parent : parent, kept); /* (a row goes where its table says) */
+          if (!part_parent && !made.oof && !made.inline_level) {
+            /* (Which inline box a block has broken it is in, if any: glay__gen_block_target() says, as for a new one.) */
+            glay__box_set_split_in(kept, c->split_host);
+            c->split_host = NULL;
           }
           c->aside_met++;
           WALK_NEXT(n, np);
@@ -5613,10 +5643,12 @@ static GLAY_Result root_scroll_mixed(GLAY_Context * c, GLAY_Node root, const GMA
   return r;
 }
 
-/* Whether a kept child (gen_list.c) is a block-level box in flow. */
-static bool kept_block(const GLAY_Context * c) {
+/* Whether a kept child (gen_list.c) of element `root` is a block-level box in flow. One kept from further in says nothing
+   of what `root`'s own content is: the look ahead finds it, as it would a new one. */
+static bool kept_block(const GLAY_Context * c, GLAY_Node root) {
   for (size_t i = 0; i < c->aside_count; i++) {
-    if (!glay__box_out_of_flow(c->aside[i]) && !glay__inline_level(&c->inl, c->aside[i])) {
+    if (!glay__box_out_of_flow(c->aside[i]) && !glay__inline_level(&c->inl, c->aside[i]) &&
+        c->tree->parent(c->tree->user, (GLAY_Node)glay_box_node(c->aside[i])) == root) {
       return true;
     }
   }
@@ -5657,7 +5689,7 @@ GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box
         ((root_made->math || root_made->math_table || root_made->math_cell) &&
             (r = glay__gen_math_box(c, root_made, root_box, &fr.box, error)) != GLAY_OK) ||
         (root_made->columns && (r = glay__gen_columns_box(c, root_box, &fr.box, error)) != GLAY_OK) ||
-        ((fr.mixed = fr.mixed || kept_block(c)), false) || /* (a kept block-level child needs no look ahead) */
+        ((fr.mixed = fr.mixed || (!tabular && kept_block(c, root))), false) || /* (a kept block-level child needs no look ahead) */
         (!fr.mixed && !fr.skips && !fr.flex && !tabular && fr.math != GEN_MATH_ROW && (r = prescan(c, &kids, fr.style, list_flow ? list_flow : &c->icb_flow, root_made->math, &fr.mixed, error)) != GLAY_OK) ||
         (!list_flow && !fr.skips && !fr.mixed && !tabular && (!c->embedded || glay__gen_scrolls_here(c, root, fr.style)) &&
             (r = root_scroll_mixed(c, root, fr.style, &fr.mixed, error)) != GLAY_OK) ||
@@ -5668,7 +5700,8 @@ GLAY_Result glay__gen_walk(GLAY_Context * c, GLAY_Node root, GLAY_Box * root_box
   }
   count = 1;
   if (tabular) {
-    c->frames[0].part = GLAY_TABLE_BOX_GRID;
+    /* (A row group's content generated alone, gen_list.c, is a walk from the group.) */
+    c->frames[0].part = root_made->part == GLAY_TABLE_BOX_WRAPPER ? GLAY_TABLE_BOX_GRID : root_made->part;
     if ((r = glay__gen_table_slot(c, count, error)) != GLAY_OK) {
       return r;
     }

@@ -322,6 +322,8 @@ struct GLAY_Context {
   GLAY_Box ** aside;             /* the boxes of the children kept while their parent's content is generated again */
   size_t aside_count, aside_cap, aside_met;
   size_t restyled_were;          /* how many of `restyled` this layout was told of */
+  bool marker_custom;            /* the marker just made has a `content` of its own */
+  bool kept_lost;                /* a kept box counted otherwise than it was looked at to */
   bool points_stale;             /* some boxes' places in the counters' record are of another walk (glay__box_point()) */
   bool restyle_all; /* every style may be another than it was for a reason that is no edit's: nothing to check */
   /* The top layer at the last generation (the tree's top_layer), by node (top_read()). */
@@ -602,6 +604,7 @@ typedef struct Frame {
   uint64_t entered;
   GLAY_CounterStand inside;
   bool inside_set;
+  uint64_t births, absent, quoted; /* and before its own counter properties */
 } Frame;
 
 /** What a box's children are, in the order its boxes are generated (CSS Display 3's box tree, over the flat tree): an
@@ -659,6 +662,8 @@ void glay__gen_seen_clear(const GLAY_Allocator * a, Seen * m);
 void glay__gen_seen_delete(const GLAY_Allocator * a, Seen * m, GLAY_Node node);
 /** GLAY_ContextOptions::check_restyles: ::GLAY_ERR_INVALID where an element box's style version moved unreported (gen_list.c). */
 GLAY_Result glay__gen_restyles_check(GLAY_Context * c, GLAY_Error * error);
+/** Walk the counters past kept box `box`, met where it goes; `*stays` false where it cannot stay, and it is freed. */
+GLAY_Result glay__gen_kept_counts(GLAY_Context * c, GLAY_Box * box, bool * stays, GLAY_Error * error);
 /** Keep that `node`'s text or child list changed; false where it cannot be kept, so that all boxes are to be made. */
 bool glay__gen_lists_add(GLAY_Context * c, GLAY_Node node, bool text);
 /** Make `listed` the elements whose boxes' content is to be generated again, or set `rebuild` where all boxes are. */

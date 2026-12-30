@@ -76,6 +76,25 @@ void glay__box_set_reach(GLAY_Box * box, bool quiet, bool untouched, bool apart)
 bool glay__box_quiet(const GLAY_Box * box);
 bool glay__box_untouched(const GLAY_Box * box);
 bool glay__box_apart(const GLAY_Box * box);
+/** And for a box whose content is not walked again (gen_list.c). `contained`: the element and all in it move and read no
+    counter but those made in them, and have no quotes. `wants_no_item`: that holds where no `list-item` counter is in
+    scope, one having been made for want of one. */
+void glay__box_set_contained(GLAY_Box * box, bool contained, bool wants_no_item);
+bool glay__box_contained(const GLAY_Box * box);
+bool glay__box_wants_no_item(const GLAY_Box * box);
+/** A counter the element's own properties made has been moved or read after it. */
+void glay__box_set_exported(GLAY_Box * box);
+bool glay__box_exported(const GLAY_Box * box);
+/** What the element of a list item did to the `list-item` counter. */
+typedef struct GLAY_BoxItem {
+  uint8_t kind;      ///< 0: no list item. 1: its marker is written from the number. 2: from more, or from a number not known.
+  bool before_had, after_had; ///< Whether a `list-item` counter was in scope before and after its own properties,
+  int64_t before, after;      ///< and its value.
+} GLAY_BoxItem;
+void glay__box_set_item(GLAY_Box * box, const GLAY_BoxItem * item);
+const GLAY_BoxItem * glay__box_item(const GLAY_Box * box);
+/** Free `box`, which has no parent (glay__box_detach_children()), and the boxes in it. */
+void glay__box_discard(GLAY_Box * box);
 /** Take out of `parent` each child that `take` answers true for, without freeing it: it has no parent until
     glay__box_attach() gives it one. */
 void glay__box_detach_children(GLAY_Box * parent, bool (*take)(void * user, GLAY_Box * child), void * user);

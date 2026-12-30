@@ -1260,8 +1260,20 @@ typedef struct GLAY_CounterStand {
   uint64_t touches;   ///< Counters made, changed or read, and quotes, since the reset.
   uint64_t quotes;    ///< The quotes among them.
   bool none_in_scope; ///< No counter is in scope here.
+  uint64_t births;    ///< Counters instantiated since the reset.
+  uint64_t absent_items; ///< `list-item` counters instantiated for want of one.
 } GLAY_CounterStand;
 void glay__counters_stand(const GLAY_Counters * c, GLAY_CounterStand * out);
+/** Whether every counter moved or read after touch `touches` was instantiated after the first `births`, and none was
+    looked for in vain (but for `list-item`, GLAY_CounterStand::absent_items). Quotes are not asked about. */
+bool glay__counters_contained(const GLAY_Counters * c, uint64_t touches, uint64_t births);
+/** Whether a counter whose value glay__counters_own() made unknown has been moved or read. */
+bool glay__counters_lost(const GLAY_Counters * c);
+/** Whether a `list-item` counter is in scope, and its value here: INT64_MIN where that is not known before the end. */
+bool glay__counters_item(const GLAY_Counters * c, int64_t * value);
+/** Before the element at hand closes: the counters its own properties made, after the first `births`, are `owner`'s, which
+    hears of a later read (glay__box_set_exported()); with `unknown`, their values are not to be relied on. */
+void glay__counters_own(GLAY_Counters * c, uint64_t births, GLAY_Box * owner, bool unknown);
 /** A walk of one element's content has begun, after a reset: the whole tree's has counters in scope there that this one
     has not, so none_in_scope is false throughout. */
 void glay__counters_outside(GLAY_Counters * c);

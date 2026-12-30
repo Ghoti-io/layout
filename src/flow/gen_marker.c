@@ -431,6 +431,7 @@ GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_
   g.box = b;
   g.applies = false;
   glay__gen_begin(c, &g, b, version);
+  c->marker_custom = !glay__is_keyword(gmark_css_computed_root(style, c->props.content), "normal");
   memset(&use, 0, sizeof use);
   use.c = c;
   use.node = g.node;

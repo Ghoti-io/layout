@@ -59,6 +59,7 @@ const char * const kSheet =
     ".fl::first-line{font-size:20px} .fe::first-letter{font-size:30px} .ff::first-letter{float:left;padding:1px}"
     ".cr{counter-reset:k 3} .rv{counter-reset:reversed(k)} .ci{counter-increment:k} .cn::before{content:counter(k,lower-roman) ' '}"
     ".cs::after{content:counters(k,'.')} .st{contain:style}"
+    ".lr{counter-reset:list-item} .ls{counter-reset:list-item 4} .rl{counter-reset:reversed(list-item)} .mk::marker{content:counters(list-item,'.') ' '}"
     "body{quotes:'X' 'XX' 'XXX' 'XXXX'} .qo::before{content:open-quote} .qc::after{content:close-quote}"
     ".di::details-content{display:inline} .dc::details-content{display:contents} button{appearance:none;font:inherit;padding:0}"
     ".be::before{content:'XX '} .af::after{content:'';display:block;height:3px}"
@@ -69,7 +70,7 @@ const char * const kSheet =
     ".h{height:7px} .w{width:60px} .p{padding:2px} .m{margin:5px 0} .f{font-size:20px}";
 
 const char * const kClasses[] = {"bl", "in", "co", "co", "no", "ib", "ro", "li", "is", "ri", "tb", "it", "tg", "th", "tr", "td", "td", "tc", "cl",
-    "rb", "kr", "rt", "ba", "fx", "fi", "gd", "lb", "od", "fl", "fe", "ff", "cr", "rv", "ci", "cn", "cs", "st", "qo", "qc", "be", "af", "di", "dc", "l", "r",
+    "rb", "kr", "rt", "ba", "fx", "fi", "gd", "lb", "od", "fl", "fe", "ff", "cr", "rv", "ci", "cn", "cs", "st", "lr", "lr", "ls", "rl", "mk", "qo", "qc", "be", "af", "di", "dc", "l", "r",
     "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "gr", "sm", "h", "w", "p", "m", "f", "cq", "cq", "qq", "qq", "", "", "", "", "", ""};
 
 const char * const kTags[] = {"div", "div", "div", "div", "p", "span", "span", "span", "b", "q", "ul", "ol", "li", "table", "tbody", "tr", "td",
@@ -80,7 +81,7 @@ const char * const kTexts[] = {"X", "XX XXX X", " ", "", "\n", "'", " XXXX ", "X
 // Documents with nothing in them that reaches from one element's content to another's, where generating one alone is what
 // happens to an edit (GLAY_ContextOptions::restyles_reported).
 const char * const kPlainClasses[] = {"bl", "bl", "in", "co", "no", "ib", "ro", "tb", "tg", "tr", "td", "tc", "rb", "rt", "fx", "gd", "od", "l", "r",
-    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "li", "li", "is", "h", "w", "p", "m", "f", "cq", "cq", "qq", "qq", "fl", "fe", "ff",
+    "ab", "fd", "re", "mc", "pr", "lc", "sk", "vr", "sc", "li", "li", "is", "lr", "lr", "ls", "rl", "mk", "h", "w", "p", "m", "f", "cq", "cq", "qq", "qq", "fl", "fe", "ff",
     "", "", "", "", "", ""};
 const char * const kPlainTags[] = {"div", "div", "div", "div", "div", "p", "span", "span", "b", "br", "ul", "li", "li", "table", "tbody", "tr", "td",
     "object"};
@@ -562,7 +563,9 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
 
 // Seeds 79 and 84 have documents no fresh layout could be made of, and 143 an edit under a container query on a table cell.
 // Seed 184 has an edit after which the first tree of a layout, made with the markers the columns had before it, is the larger.
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 79u, 84u, 143u, 184u), ::testing::Bool(), ::testing::Bool()));
+// Seeds 8, 9, 10, 32, 43, 49, 50, 88, 113 and 185 have edits beside boxes that count, or under inline boxes blocks have broken,
+// where a box may not be kept or walked from.
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 8u, 9u, 10u, 32u, 43u, 49u, 50u, 79u, 84u, 88u, 113u, 143u, 184u, 185u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
@@ -962,6 +965,191 @@ TEST(Edits, ALetterInAListItemGeneratesTheItemAlone) {
     Node * q = p.el("#q");
     insert(q, text_node(p, "XXX"));
     ASSERT_TRUE(equals_scratch(p, *inc, {q, GLAY_CHANGE_CHILDREN})) << body;
+  }
+}
+
+// An item appended to a list makes its own boxes: the items before it, whose numbers stay, are kept with all in them, and
+// so are the other lists of a body that is generated again. An item put first of a numbered list changes every number.
+TEST(Edits, AListItemPutInMakesItsOwnBoxes) {
+  const char * const lists[] = {"", "lr", "ls"};
+  for (const char * cls : lists) {
+    for (bool first : {false, true}) {
+      uint64_t boxes[2];
+      for (int size = 0; size < 2; size++) {
+        std::string items;
+        for (int i = 0; i < (size ? 40 : 4); i++) {
+          items += "<li>X</li>";
+        }
+        const std::string list = std::string("<ul class='") + cls + "'>" + items + "</ul>";
+        Page p(list + "<ul id=u class='" + cls + "'>" + items + "</ul>" + list + "<div>X</div>", kSheet);
+        std::unique_ptr<Context> inc(promised_context(p));
+        ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+        Node * u = p.el("#u");
+        for (int step = 0; step < 2; step++) {
+          Node * li = element(p, "li", "");
+          insert(li, text_node(p, "XX"));
+          insert(u, li, first ? gmark_tree_node_first_child(u) : nullptr);
+          const GLAY_ContextStats was = glay_context_stats(inc->c);
+          ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << cls << " " << first;
+          const GLAY_ContextStats is = glay_context_stats(inc->c);
+          EXPECT_EQ(is.box_builds, was.box_builds) << cls << " " << first;
+          boxes[size] = is.boxes - was.boxes;
+        }
+      }
+      if (!first) {
+        EXPECT_EQ(boxes[0], boxes[1]) << cls;
+      }
+      else {
+        EXPECT_GT(boxes[1], boxes[0]) << cls; // (every item has a number of its own to take)
+      }
+    }
+  }
+}
+
+// List items without a counter of their own are numbered by one that comes into their scope: they are not kept then.
+TEST(Edits, ACounterThatComesIntoScopeNumbersAKeptList) {
+  Page p("<div id=w><div><div class=\"li mk\">X</div><div class=\"li mk\">X</div></div><div id=b>X</div></div>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  Node * w = p.el("#w"), * reset = element(p, "div", "ls");
+  insert(w, reset, gmark_tree_node_first_child(w));
+  ASSERT_TRUE(equals_scratch(p, *inc, {w, GLAY_CHANGE_CHILDREN}));
+  ASSERT_EQ(gmark_tree_remove(reset), GMARK_TREE_OK);
+  p.sync();
+  ASSERT_TRUE(equals_scratch(p, *inc, {w, GLAY_CHANGE_CHILDREN}));
+}
+
+// A paragraph put into a body that has lists makes no item of them again, however long they are: with and without a
+// `counter-reset` of their own.
+TEST(Edits, ListsBesideAnEditAreKept) {
+  for (const char * cls : {"", "lr", "ls", "rl"}) {
+    uint64_t boxes[2];
+    for (int size = 0; size < 2; size++) {
+      std::string list = std::string("<ol class='") + cls + "'>";
+      for (int i = 0; i < (size ? 40 : 4); i++) {
+        list += "<li>X</li>";
+      }
+      list += "</ol>";
+      Page p(list + "<div id=p>X</div>" + list, kSheet);
+      std::unique_ptr<Context> inc(promised_context(p));
+      ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+      Node * n = element(p, "div", "");
+      insert(n, text_node(p, "XX"));
+      insert(p.el("body"), n, p.el("#p"));
+      const GLAY_ContextStats was = glay_context_stats(inc->c);
+      ASSERT_TRUE(equals_scratch(p, *inc, {p.el("body"), GLAY_CHANGE_CHILDREN})) << cls;
+      const GLAY_ContextStats is = glay_context_stats(inc->c);
+      EXPECT_EQ(is.box_builds, was.box_builds) << cls;
+      boxes[size] = is.boxes - was.boxes;
+    }
+    if (std::string(cls) != "rl") { // (a reversed counter's numbers are known at the end alone)
+      EXPECT_EQ(boxes[0], boxes[1]) << cls;
+    }
+  }
+}
+
+// What reads a list's counter after it, or a number it was not reset from, is not left with the old one.
+TEST(Edits, AListsCounterReadAfterItFollows) {
+  const struct {
+    const char * body, * what;
+  } cases[] = {{"<ol class=lr id=u><li>X</li></ol><div class=li>X</div>", "a stray item after the list"},
+      {"<div><ol class=lr id=u><li>X</li></ol><div class=li>X</div></div><div id=p></div>", "a stray item beside it"},
+      {"<ol class=lr id=u><li>X</li></ol><div class=mk>X</div><div class='li mk'>X</div>", "a marker of its own after it"},
+      {"<ol id=u><li>X</li></ol><ol><li>X</li></ol>", "lists with no reset"},
+      {"<div class=li>X</div><ol id=u><li>X</li></ol><ol><li>X</li></ol>", "a counter before them"},
+      {"<ol class=rl id=u><li>X</li></ol><ol class=rl><li>X</li></ol>", "reversed"},
+      {"<ol class=lr id=u><li class=mk>X<ol class=lr><li class=mk>X</li></ol></li></ol>", "nested"}};
+  for (const auto & k : cases) {
+    Page p(k.body, kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK) << k.what;
+    Node * u = p.el("#u"), * body = p.el("body");
+    for (int step = 0; step < 4; step++) {
+      Node * in = step < 2 ? u : body;
+      Node * n = element(p, step < 2 ? "li" : "div", step == 3 ? "li" : "");
+      insert(n, text_node(p, "XX"));
+      insert(in, n, step % 2 ? gmark_tree_node_first_child(in) : nullptr);
+      ASSERT_TRUE(equals_scratch(p, *inc, {in, GLAY_CHANGE_CHILDREN})) << k.what << " " << step;
+    }
+  }
+}
+
+// The blocks that break an inline box are kept as the inline box's parts are made again: a block put into one, or a
+// letter in one of them, makes no other block's boxes.
+TEST(Edits, BlocksThatBreakAnInlineBoxAreKept) {
+  for (const char * cls : {"", "re", "p"}) {
+    uint64_t appended[2], letter[2];
+    for (int size = 0; size < 2; size++) {
+      std::string body = std::string("<span id=a class='") + cls + "'>";
+      for (int i = 0; i < (size ? 40 : 4); i++) {
+        body += i == 1 ? "<div id=q>X <b>X</b></div>" : "<div>X <b>X</b></div>";
+      }
+      Page p(body + "</span>", kSheet);
+      std::unique_ptr<Context> inc(promised_context(p));
+      ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+      Node * a = p.el("#a"), * text = gmark_tree_node_first_child(p.el("#q"));
+      GLAY_ContextStats was = glay_context_stats(inc->c);
+      ASSERT_EQ(gmark_tree_node_set_data(text, "XX ", 3), GMARK_TREE_OK);
+      ASSERT_TRUE(equals_scratch(p, *inc, {text, GLAY_CHANGE_TEXT})) << cls;
+      GLAY_ContextStats is = glay_context_stats(inc->c);
+      EXPECT_EQ(is.box_builds, was.box_builds) << cls;
+      letter[size] = is.boxes - was.boxes;
+      Node * n = element(p, "div", "h");
+      insert(a, n);
+      was = is;
+      ASSERT_TRUE(equals_scratch(p, *inc, {a, GLAY_CHANGE_CHILDREN})) << cls;
+      is = glay_context_stats(inc->c);
+      EXPECT_EQ(is.box_builds, was.box_builds) << cls;
+      appended[size] = is.boxes - was.boxes;
+      // Taken out of the inline box, a block is in none; put back, it breaks it again.
+      Node * q = p.el("#q");
+      ASSERT_EQ(gmark_tree_remove(q), GMARK_TREE_OK);
+      insert(p.el("body"), q);
+      p.sync();
+      const GLAY_Change moved[] = {{a, GLAY_CHANGE_CHILDREN}, {p.el("body"), GLAY_CHANGE_CHILDREN}};
+      ASSERT_EQ(glay_context_changed(inc->c, moved, 2, nullptr), GLAY_OK);
+      Context scratch(p, false);
+      EXPECT_TRUE(lay(*inc, viewport(300, 400, 1)) == lay(scratch, viewport(300, 400, 1))) << cls;
+      // A restyle of the inline box reaches every block in it.
+      set_class(a, "f");
+      ASSERT_TRUE(equals_scratch(p, *inc, {a, GLAY_CHANGE_STYLE})) << cls;
+    }
+    // (The inline box has a part before each block: those are made again, and nothing of the block.)
+    EXPECT_EQ(letter[0], letter[1]) << cls;
+    EXPECT_LT(appended[1] - appended[0], 36u * 3) << cls;
+  }
+}
+
+// A row put into or taken out of a row group makes its own boxes: the other rows are kept with their cells.
+TEST(Edits, ARowPutIntoARowGroupMakesItsOwnBoxes) {
+  for (const char * group : {"tg", "th"}) {
+    for (bool first : {false, true}) {
+      uint64_t boxes[2];
+      for (int size = 0; size < 2; size++) {
+        std::string body = std::string("<div class=tb><div class='") + group + "' id=g>";
+        for (int i = 0; i < (size ? 40 : 4); i++) {
+          body += i == 1 ? "<div class=tr id=r><div class=td id=c rowspan=2>X</div><div class=td>XX</div></div>"
+                         : "<div class=tr><div class=td>X</div><div class=td>X</div></div>";
+        }
+        Page p(body + "</div></div><div>X</div>", kSheet);
+        std::unique_ptr<Context> inc(promised_context(p));
+        ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+        Node * g = p.el("#g");
+        for (const char * cls : {"tr", "td", "bl"}) { // (a row, a cell and a block that each take anonymous parts round them)
+          Node * row = element(p, "div", cls);
+          insert(row, text_node(p, "XXX"));
+          insert(g, row, first ? gmark_tree_node_first_child(g) : nullptr);
+          const GLAY_ContextStats was = glay_context_stats(inc->c);
+          ASSERT_TRUE(equals_scratch(p, *inc, {g, GLAY_CHANGE_CHILDREN})) << group << " " << cls << " " << first;
+          const GLAY_ContextStats is = glay_context_stats(inc->c);
+          EXPECT_EQ(is.box_builds, was.box_builds) << cls;
+          boxes[size] = is.boxes - was.boxes;
+        }
+        ASSERT_EQ(gmark_tree_remove(p.el("#r")), GMARK_TREE_OK);
+        ASSERT_TRUE(equals_scratch(p, *inc, {g, GLAY_CHANGE_CHILDREN}));
+      }
+      EXPECT_EQ(boxes[0], boxes[1]) << group << " " << first;
+    }
   }
 }
 

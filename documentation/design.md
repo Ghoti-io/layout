@@ -6170,23 +6170,45 @@ the walk that makes the whole tree makes it again from the box. The boxes
 outside stay, and those not above the box keep their layout results, each of
 which is taken again only where its constraint space admits it (§4).
 
-**Children kept.** A child element's box of a node no edit was reported in, whose
-content does nothing to counters or quotes, and which is a block box, a float, a
-positioned box, an atomic inline or an inline box that no block has broken (in
-the anonymous block boxes of mixed content too), is not walked again: it is taken out before the rest goes and put back
-where the walk meets its element, with its results. So a paragraph added to
-`body` makes its own boxes and no other paragraph's. No child is kept of an
-element reported restyled, or below one.
+**Children kept.** A child element's box of a node no edit was reported in,
+which is a block box, a float, a positioned box, an atomic inline or an inline
+box that no block has broken (in the anonymous block boxes of mixed content
+too), or a row of a row group that is walked from, is not walked again: it is
+taken out before the rest goes and put back where the walk meets its element,
+with its results. So a paragraph added to `body` makes its own boxes and no
+other paragraph's, and a row added to a `tbody` no other row's. The element may
+be in the box walked from through inline boxes and elements with no box, so that
+a block in the flow that has broken an inline box is kept while the inline box's
+parts are made again. No child is kept of an element reported restyled, or below
+one.
+
+**Kept boxes that count.** A kept box must leave the counters as a walk of it
+would. It does so where it does nothing to counters or quotes at all. Where it
+does, the walk runs the element's own counter properties and passes over its
+content, which is possible in two cases. In the first the content does nothing:
+a list item, whose marker is written from its number alone, is kept where the
+number before it is what it was (an item appended to a list makes no other item
+again; one put first of an ordered list changes every number, and they are all
+made again). In the second the content counts only with counters made in it or
+by its own element (a list beside an edit): what it would have left in the
+element's own counters is then unknown, and any read of one of them makes all
+the boxes again. Content with `counters()` in it is in neither case, since it
+reads whatever counters of the name are round it. A `list-item` counter made
+because none was in scope (a list without a `counter-reset`) counts as made in
+it, for as long as none is in scope where it is met.
 
 **What the content may not reach.** The walk notes on each element's box
 (`frame_alone()`) whether its content reaches a counter or a quote outside it:
 it does not where it touches none, or where no counter was in scope as it began
-and it has no quotes, so that all it reads and changes is made in it. The box
-walked from is the nearest of which that holds, both before and after; its
-content is counted with counters of its own, and the record of the whole walk
-stays. A list item with an outside marker may be walked from: its marker box
-stays as it is, being made from counters its content does nothing to, and what
-the marker reads is not counted as the content's.
+and it has no quotes, so that all it reads and changes is made in it. A box
+whose element has a `counter-reset` and whose content counts with that and its
+own alone (an ordered list with a `start`) is one too, unless one of them is
+read after it. The box walked from is the nearest of which that holds, both
+before and after, a row group of a table among them; its content is counted with
+counters of its own, and the record of the whole walk stays. A list item with an
+outside marker may be walked from: its marker box stays as it is, being made
+from counters its content does nothing to, and what the marker reads is not
+counted as the content's.
 
 **What stands elsewhere.** A `::first-line` or `::first-letter` takes the first
 formatted line or letter there is below its element, which a walk of one

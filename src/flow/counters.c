@@ -79,6 +79,9 @@ typedef struct Instance {
   bool implicit;  /* instantiated by counter-increment or counter-set finding none (4.4.2), not by counter-reset */
   size_t of;      /* it stands for this one, before it in the list, from that one's value after `of_ops` operations (glay__counters_again_from()); */
   size_t of_ops;  /* else SIZE_MAX */
+  int64_t now;    /* its value as the walk stands, where it is known then: not a reversed counter's without a starting value */
+  GLAY_Box * owner; /* the element whose own properties made it, once that element has ended (glay__counters_own()) */
+  bool unknown;   /* its value is not what a walk of the whole tree gives: content that counted was not walked again */
 } Instance;
 
 typedef struct Op {
@@ -87,6 +90,13 @@ typedef struct Op {
   bool set;     /* a set, or an increment */
   int64_t amount;
 } Op;
+
+/* A counter made, moved or read: which of the touches it was, and when the counter was born (0: the touch depends on
+   there being none). Kept with births rising, so that the least born since any touch is found by search. */
+typedef struct Low {
+  uint64_t at;
+  uint64_t born;
+} Low;
 
 typedef struct Scope {
   size_t inst;
@@ -132,6 +142,10 @@ struct GLAY_Counters {
   uint64_t touches;     /* counters made, changed or read, and quotes, since the reset (glay__counters_stand()) */
   uint64_t quotes;      /* and the quotes among them */
   bool outside;         /* some counter is in scope that this walk does not have (glay__counters_outside()) */
+  Low * low;
+  size_t low_count, low_cap;
+  uint64_t absent_items; /* `list-item` counters instantiated because none was in scope */
+  bool lost;             /* an unknown counter was read (glay__counters_lost()) */
   uint64_t births;      /* counters instantiated since the reset */
   bool pages;           /* `pages` is the number of pages: nothing changes it (glay__counters_seed()) */
   bool implied;         /* `page 1` is among the increments (glay__counters_page()) */
@@ -239,7 +253,8 @@ void glay__counters_destroy(GLAY_Counters * c) {
   c->a->free_fn(c->a->ctx, c->owned);
   c->a->free_fn(c->a->ctx, c->inst);
   c->a->free_fn(c->a->ctx, c->bounds);
-  c->a->free_fn(c->a->ctx, c->ops);
+  c->a->free_fn(c->a->ctx, c->low);
+    c->a->free_fn(c->a->ctx, c->ops);
   c->a->free_fn(c->a->ctx, c->scope);
   c->a->free_fn(c->a->ctx, c->snaps);
   c->a->free_fn(c->a->ctx, c->pieces);
@@ -262,6 +277,9 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   c->touches = c->quotes = 0;
   c->outside = false;
   c->births = 0;
+  c->low_count = 0;
+  c->absent_items = 0;
+  c->lost = false;
   c->bound_count = 0;
   c->note = c->notes = false;
   c->inst_count = c->op_count = c->scope_count = c->snap_count = c->piece_count = c->target_count = 0;
@@ -276,10 +294,58 @@ void glay__counters_reset(GLAY_Counters * c, const GLAY_StyledTree * tree, struc
   }
 }
 
+static size_t innermost(const GLAY_Counters * c, const char * name, size_t length);
+
 void glay__counters_stand(const GLAY_Counters * c, GLAY_CounterStand * out) {
   out->touches = c->touches;
   out->quotes = c->quotes;
   out->none_in_scope = !c->scope_count && !c->outside;
+  out->births = c->births;
+  out->absent_items = c->absent_items;
+}
+
+bool glay__counters_contained(const GLAY_Counters * c, uint64_t touches, uint64_t births) {
+  size_t first = 0, last = c->low_count; /* the first of the touches after `touches`: the least born of them */
+  while (first < last) {
+    const size_t mid = first + (last - first) / 2;
+    if (c->low[mid].at <= touches) {
+      first = mid + 1;
+    }
+    else {
+      last = mid;
+    }
+  }
+  return first == c->low_count || c->low[first].born > births;
+}
+
+bool glay__counters_lost(const GLAY_Counters * c) {
+  return c->lost;
+}
+
+bool glay__counters_item(const GLAY_Counters * c, int64_t * value) {
+  const size_t i = innermost(c, "list-item", 9);
+  *value = 0;
+  if (i == SIZE_MAX) {
+    return false;
+  }
+  const Instance * in = &c->inst[c->scope[i].inst];
+  if (in->unknown || (in->reversed && !in->has_initial)) {
+    *value = INT64_MIN; /* in scope, and no number to compare */
+  }
+  else {
+    *value = in->now;
+  }
+  return true;
+}
+
+void glay__counters_own(GLAY_Counters * c, uint64_t births, GLAY_Box * owner, bool unknown) {
+  for (size_t i = c->scope_count; i-- > 0 && c->scope[i].depth + 1 >= c->depth;) {
+    Instance * in = &c->inst[c->scope[i].inst];
+    if (c->scope[i].depth + 1 == c->depth && in->born > births) {
+      in->owner = owner;
+      in->unknown = in->unknown || unknown;
+    }
+  }
 }
 
 void glay__counters_outside(GLAY_Counters * c) {
@@ -477,6 +543,27 @@ GLAY_ContentFunction glay__content_function(const GMARK_CSS_Value * v) {
 
 /* ---- scopes ---- */
 
+/* One more touch, of a counter born at `born`. */
+static GLAY_Result touch(GLAY_Counters * c, uint64_t born, GLAY_Error * error) {
+  while (c->low_count && c->low[c->low_count - 1].born >= born) {
+    c->low_count--;
+  }
+  GROW(c, low, low_count, low_cap);
+  c->low[c->low_count].at = ++c->touches;
+  c->low[c->low_count++].born = born;
+  return GLAY_OK;
+}
+
+/* A touch of counter `inst`, whose value is moved or read. */
+static GLAY_Result reached(GLAY_Counters * c, size_t inst, GLAY_Error * error) {
+  const Instance * in = &c->inst[inst];
+  c->lost = c->lost || in->unknown;
+  if (in->owner) {
+    glay__box_set_exported(in->owner); /* what is in that element is read after it */
+  }
+  return touch(c, in->born, error);
+}
+
 /* The innermost counter of a name in scope, as an index into the scope stack; SIZE_MAX for none. */
 static size_t innermost(const GLAY_Counters * c, const char * name, size_t length) {
   for (size_t i = c->scope_count; i-- > 0;) {
@@ -526,13 +613,29 @@ static GLAY_Result instantiate(GLAY_Counters * c, const char * name, size_t leng
   c->inst[c->inst_count].implicit = false;
   c->inst[c->inst_count].of = SIZE_MAX;
   c->inst[c->inst_count].of_ops = 0;
+  c->inst[c->inst_count].now = c->inst[c->inst_count].initial;
+  c->inst[c->inst_count].owner = NULL;
+  c->inst[c->inst_count].unknown = false;
   c->scope[c->scope_count].inst = c->inst_count;
   c->scope[c->scope_count].depth = c->depth;
   c->scope[c->scope_count].closed = false;
   c->scope_count++;
-  c->touches++;
   *out = c->inst_count++;
-  return GLAY_OK;
+  return touch(c, c->births, error);
+}
+
+/* A counter of the name made because none is in scope. Content that does that for `list-item` (every list without a
+   `counter-reset`) is like itself wherever there is none; for any other name it is taken to depend on what is outside. */
+static GLAY_Result absent(GLAY_Counters * c, const char * name, size_t length, size_t * out, GLAY_Error * error) {
+  GLAY_Result r = instantiate(c, name, length, false, true, 0, out, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
+  if (length == 9 && memcmp(name, "list-item", 9) == 0) {
+    c->absent_items++;
+    return GLAY_OK;
+  }
+  return touch(c, 0, error);
 }
 
 /* The innermost counter of a name, instantiated with 0 when there is none (4.4.2: counter-increment, counter-set,
@@ -544,7 +647,7 @@ static GLAY_Result existing(GLAY_Counters * c, const char * name, size_t length,
     *out = c->scope[i].inst;
     return GLAY_OK;
   }
-  return instantiate(c, name, length, false, true, 0, out, error);
+  return absent(c, name, length, out, error);
 }
 
 /* Before `list-item` is moved, by an increment that is not zero or by a set: the one that is moved is the innermost that an
@@ -582,7 +685,7 @@ static GLAY_Result scoped(GLAY_Counters * c, const char * name, size_t length, b
     *out = c->scope[i].inst;
     return GLAY_OK;
   }
-  if ((r = instantiate(c, name, length, false, true, 0, out, error)) != GLAY_OK) {
+  if ((r = absent(c, name, length, out, error)) != GLAY_OK) {
     return r;
   }
   c->inst[*out].implicit = true;
@@ -601,10 +704,10 @@ static GLAY_Result op(GLAY_Counters * c, size_t inst, bool set, int64_t amount, 
   c->ops[c->op_count].seq = c->seq;
   c->ops[c->op_count].set = set;
   c->ops[c->op_count].amount = amount;
-  c->touches++;
+  c->inst[inst].now = counted(c->inst[inst].now, &c->ops[c->op_count]);
   c->op_count++;
   c->inst[inst].ops++;
-  return GLAY_OK;
+  return reached(c, inst, error);
 }
 
 /* One item of a counter property: a name (for counter-reset, possibly in `reversed()`) and an optional integer. */
@@ -837,9 +940,8 @@ static GLAY_Result snap(GLAY_Counters * c, size_t inst, GLAY_Error * error) {
   c->snaps[c->snap_count].inst = inst;
   c->snaps[c->snap_count].k = c->inst[inst].ops;
   c->snaps[c->snap_count].value = 0;
-  c->touches++;
   c->snap_count++;
-  return GLAY_OK;
+  return reached(c, inst, error);
 }
 
 /* The arguments of counter() and counters(), commas dropped: the name, the joining string (counters()), the style. */
@@ -1002,7 +1104,11 @@ static GLAY_Result counter_function(GLAY_Counters * c, const GLAY_FlowProps * pr
     return r;
   }
   if (plural) {
-    /* Every counter of the name in scope, outermost first. */
+    /* Every counter of the name in scope, outermost first. (One that comes into scope round this content later is read
+       here too, so no box with this in it counts with its own counters alone.) */
+    if ((r = touch(c, 0, error)) != GLAY_OK) {
+      return r;
+    }
     for (size_t i = 0; i < c->scope_count; i++) {
       const Instance * in = &c->inst[c->scope[i].inst];
       if (in->name_length == name->text.length && (in->name_length == 0 || memcmp(in->name, name->text.data, in->name_length) == 0) &&
@@ -1097,7 +1203,10 @@ static GLAY_Result quote(GLAY_Counters * c, const GLAY_FlowProps * props, const 
     GLAY_Error * error) {
   const GMARK_CSS_Value * quotes;
   uint64_t depth;
-  c->touches++;
+  GLAY_Result r = touch(c, UINT64_MAX, error);
+  if (r != GLAY_OK) {
+    return r;
+  }
   c->quotes++;
   if (open) {
     depth = c->quote_depth++;
