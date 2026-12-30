@@ -4498,6 +4498,15 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
       return GLAY_OK;
     }
   }
+  /* The boxes from the one that takes the sequence up to the one the run-ins are children of hold what is not their
+     element's (gen_list.c). */
+  {
+    const Frame * from = &c->frames[c->runin_frame];
+    const GLAY_Box * stop = from->element ? from->element : from->box;
+    for (GLAY_Box * b = c->frames[count - 1].box; b && b != stop; b = (GLAY_Box *)glay__mutable(glay_box_parent(b))) {
+      glay__box_set_ran_in(b);
+    }
+  }
   list = c->runin;
   styles = c->runin_text;
   before = c->runin_before;
@@ -4601,7 +4610,6 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
   c->runin_text[c->runin_count] = text_style;
   c->runin_before[c->runin_count] = before;
   c->runin_count++;
-  c->saw_runin = true;
   return GLAY_OK;
 }
 
@@ -6132,7 +6140,6 @@ static GLAY_Result build_boxes(GLAY_Context * c, bool regions, GLAY_Error * erro
   glay__page_uses_begin(c);
   c->box_builds++;
   c->cq_boxes = 0;
-  c->saw_runin = false;
   if ((r = glay_box_tree_create(c->a, &c->limits, &c->boxes, error)) != GLAY_OK) {
     return r;
   }

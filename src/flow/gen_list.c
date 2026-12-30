@@ -169,7 +169,7 @@ bool glay__gen_lists_hold(const GLAY_Context * c, GLAY_Node node) {
 /* Whether the document holds anything that reaches from one element's content to another's, or back. Each is reason to
    make all the boxes; what an edit brings in is found by asking again when the content has been generated. */
 static bool reaches(const GLAY_Context * c) {
-  return c->paging || c->paged_boxes || c->parented || c->refusal_count || c->typo_scroll || c->saw_runin || c->regions.on ||
+  return c->paging || c->paged_boxes || c->parented || c->refusal_count || c->typo_scroll || c->regions.on ||
       c->regions.wanted || c->ref_count || c->asked_n || c->running;
 }
 
@@ -242,7 +242,7 @@ static GLAY_Result list_root(GLAY_Context * c, GLAY_Node n, GLAY_Box ** box, GLA
   GLAY_Result r;
   *box = NULL;
   if (!b || n == c->tree->root(c->tree->user) || glay_box_anonymous(glay_box_parent(b)) || glay__box_flex_container(b) ||
-      glay__inline_level(&c->inl, b) || glay__box_replaced(b) || glay__frameset_mode(glay_box_mode(b)) ||
+      glay__inline_level(&c->inl, b) || glay__box_replaced(b) || glay__frameset_mode(glay_box_mode(b)) || glay__box_ran_in(b) ||
       !walked_from(glay__box_table(b)->part) ||
       glay__gen_details_of(c, n, &summary) || held_above(c, n)) {
     return GLAY_OK;
@@ -394,7 +394,7 @@ static bool take_child(void * user, GLAY_Box * b) {
       /* (Where elements stand between, only a block in the flow is kept: an inline box in an inline box is made with it.) */
       (c->tree->parent(c->tree->user, n) != k->parent && (glay__inline_level(&c->inl, b) || glay__box_out_of_flow(b))) ||
       glay__gen_map_get(&c->map, n) != b || glay__gen_seen_get(k->dirty, n) || glay__inline_part_flags(&c->inl, b) ||
-      glay__box_top(b) || glay__box_legend(b) || glay__box_math(b) ||
+      glay__box_top(b) || glay__box_legend(b) || glay__box_math(b) || glay__box_ran_in(b) ||
       (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER && part != GLAY_TABLE_BOX_ROW) ||
       (style && glay__gen_group_wanted(c, style)) ||
       /* (Whether a run-in runs in is what follows it, which the walk asks as it meets the element.) */
@@ -460,6 +460,11 @@ GLAY_Result glay__gen_kept_counts(GLAY_Context * c, GLAY_Box * box, bool * stays
   int64_t number = 0;
   bool had;
   *stays = true;
+  if (c->runin_count) {
+    *stays = false; /* a run-in sequence waits, which it may be for this box or hold it: the walk says, so it is made */
+    discard(c, box);
+    return GLAY_OK;
+  }
   if (glay__box_quiet(box)) {
     counted_beside(c->counters, box);
     return GLAY_OK;

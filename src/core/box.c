@@ -109,6 +109,7 @@ struct GLAY_Box {
   GLAY_AncestorMemo memo;
   bool quiet, untouched, apart; /* glay__box_set_reach() */
   bool contained, wants_no_item, exported; /* glay__box_set_contained(), glay__box_set_exported() */
+  bool ran_in; /* glay__box_set_ran_in() */
   GLAY_BoxItem item;                       /* glay__box_set_item() */
   bool freed; /* taken away (glay__box_drop_children()): its place waits for another box, chained by `next_sibling` */
 };
@@ -625,6 +626,14 @@ void glay__box_set_reach(GLAY_Box * box, bool quiet, bool untouched, bool apart)
 void glay__box_set_contained(GLAY_Box * box, bool contained, bool wants_no_item) {
   box->contained = contained;
   box->wants_no_item = wants_no_item;
+}
+
+void glay__box_set_ran_in(GLAY_Box * box) {
+  box->ran_in = true;
+}
+
+bool glay__box_ran_in(const GLAY_Box * box) {
+  return box->ran_in;
 }
 
 bool glay__box_contained(const GLAY_Box * box) {

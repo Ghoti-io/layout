@@ -6183,6 +6183,13 @@ a block in the flow that has broken an inline box is kept while the inline box's
 parts are made again. No child is kept of an element reported restyled, or below
 one.
 
+**Run-ins.** A run-in sequence moves only within the content of the block
+container it is a child of, into a later sibling or a box further in. Each box
+from the one that takes a sequence in up to that container is marked: its
+content holds what is not its element's, so it is not generated again alone and
+not kept, and the walk goes further up. A box met while a sequence waits is
+made, not put back, since the sequence may be going into it.
+
 **Kept boxes that count.** A kept box must leave the counters as a walk of it
 would. It does so where it does nothing to counters or quotes at all. Where it
 does, the walk runs the element's own counter properties and passes over its
@@ -6226,7 +6233,7 @@ layout (§10).
 
 All boxes are made, as without the promise, where the document holds anything
 else that reaches from one element's content to another's: a layout in pages, a
-refusal, a run-in, a scroll marker, group or button, named flows,
+refusal, a scroll marker, group or button, named flows,
 cross-references, questions asked of the view source, a counter style definition
 or a second walk that only the new content needs; and where a scroll marker
 group, a formula or an alignment of the HTML rendering rules is round the

@@ -80,6 +80,10 @@ bool glay__box_apart(const GLAY_Box * box);
     counter but those made in them, and have no quotes. `wants_no_item`: that holds where no `list-item` counter is in
     scope, one having been made for want of one. */
 void glay__box_set_contained(GLAY_Box * box, bool contained, bool wants_no_item);
+/** A run-in sequence from outside `box`'s element was generated in it, so it cannot be generated again, or kept, alone
+    (gen_list.c). */
+void glay__box_set_ran_in(GLAY_Box * box);
+bool glay__box_ran_in(const GLAY_Box * box);
 bool glay__box_contained(const GLAY_Box * box);
 bool glay__box_wants_no_item(const GLAY_Box * box);
 /** A counter the element's own properties made has been moved or read after it. */
