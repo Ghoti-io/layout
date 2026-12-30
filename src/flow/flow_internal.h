@@ -1513,6 +1513,7 @@ typedef struct GLAY_OofSolve {
   GMARK_CSS_Flow flow;     ///< The containing block's writing mode, which is the holder fragment's.
   GLAY_LogicalSize holder; ///< The holder fragment's size.
   GLAY_LogicalRect cb;     ///< The containing block's rectangle, in the holder.
+  const GLAY_LogicalSize * fixed_size; ///< Of the initial containing block, its fixed boxes' containing block's size where that is another; else NULL.
   GLAY_Edges round;        ///< Of a fieldset, what its padding box has round `cb` besides the room of its legend (GLAY_Oof::legend_room).
   const GLAY_Scrollport * scrollport;
   const GLAY_Environment * environment;

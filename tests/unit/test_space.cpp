@@ -379,7 +379,7 @@ TEST(Space, FieldNamesAndSizeFields) {
 }
 
 TEST(Environment, EqualByVersionAndEveryField) {
-  GLAY_Environment a{1, U(800), U(600), U(15), U(10), 0, nullptr, 0};
+  GLAY_Environment a{1, U(800), U(600), U(15), U(10), 0, nullptr, 0, U(0), U(0), false, false};
   GLAY_Environment b = a;
   EXPECT_TRUE(glay_environment_equal(&a, &b));
   b.viewport_width = U(801); // the caller forgot to bump the version: still a different input
@@ -471,8 +471,8 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
   GLAY_ExclusionSpace * ex2 = nullptr;
   ASSERT_EQ(glay_exclusions_create(nullptr, &one, 1, &ex1, nullptr), GLAY_OK);
   ASSERT_EQ(glay_exclusions_create(nullptr, &one, 1, &ex2, nullptr), GLAY_OK);
-  GLAY_Environment env1{1, U(800), U(600), U(0), U(0), 0, nullptr, 0};
-  GLAY_Environment env2{2, U(800), U(600), U(0), U(0), 0, nullptr, 0};
+  GLAY_Environment env1{1, U(800), U(600), U(0), U(0), 0, nullptr, 0, U(0), U(0), false, false};
+  GLAY_Environment env2{2, U(800), U(600), U(0), U(0), 0, nullptr, 0, U(0), U(0), false, false};
   // Any address will do for a box here: a point is compared by it and nothing reads it.
   GLAY_BreakPoint * point = nullptr;
   ASSERT_EQ(glay_break_point_create(nullptr, (const GLAY_Box *)(const void *)&one, GLAY_BREAK_BEFORE_CHILD, 1,

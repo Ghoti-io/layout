@@ -58,6 +58,7 @@ typedef struct ViewportLocal {
   bool inline_bar, block_bar;
   GLAY_Edges gutter;
   GLAY_LogicalSize icb;
+  GLAY_LogicalSize port;      /* the viewport less the gutters, which `icb` is but where the environment locks it (CSS Sizing 4) */
   GLAY_Scrollport scrollport; /* the viewport, or where a document is laid out in a rectangle that, as the root's spaces carry it (glay__block_orthogonal_available()) */
   GLAY_BreakPoint * best;       /* a better break than the one taken, or NULL */
   GLAY_LayoutResult * root_res; /* held until the answer is made */
@@ -284,16 +285,26 @@ static void viewport_icb(ViewportLocal * l, const GLAY_Environment * env) {
   GLAY_Unit zero = glay_unit_zero();
   bool horizontal = gmark_css_flow_axis(&l->flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
   glay__overflow_gutters(&l->ov, &l->flow, l->inline_bar, l->block_bar, &l->gutter);
-  l->icb.inline_size = horizontal ? glay__viewport_width(env) : glay__viewport_height(env);
-  l->icb.block_size = horizontal ? glay__viewport_height(env) : glay__viewport_width(env);
+  l->port.inline_size = horizontal ? glay__viewport_width(env) : glay__viewport_height(env);
+  l->port.block_size = horizontal ? glay__viewport_height(env) : glay__viewport_width(env);
   l->scrollport.inline_size.kind = GLAY_SIZE_DEFINITE;
-  l->scrollport.inline_size.value = l->icb.inline_size;
+  l->scrollport.inline_size.value = l->port.inline_size;
   l->scrollport.block_size.kind = GLAY_SIZE_DEFINITE;
-  l->scrollport.block_size.value = l->icb.block_size;
-  l->icb.inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->icb.inline_size, l->gutter.inline_start, &l->clamped),
-      l->gutter.inline_end, &l->clamped), zero);
-  l->icb.block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(l->icb.block_size, l->gutter.block_start, &l->clamped),
-      l->gutter.block_end, &l->clamped), zero);
+  l->scrollport.block_size.value = l->port.block_size;
+  l->icb = l->port;
+  if (env->lock_icb_width) {
+    *(horizontal ? &l->icb.inline_size : &l->icb.block_size) = glay__device(env->icb_width, glay__device_pixel_ratio(env));
+  }
+  if (env->lock_icb_height) {
+    *(horizontal ? &l->icb.block_size : &l->icb.inline_size) = glay__device(env->icb_height, glay__device_pixel_ratio(env));
+  }
+  GLAY_LogicalSize * const sizes[2] = {&l->port, &l->icb};
+  for (int i = 0; i < 2; i++) {
+    sizes[i]->inline_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(sizes[i]->inline_size, l->gutter.inline_start, &l->clamped),
+        l->gutter.inline_end, &l->clamped), zero);
+    sizes[i]->block_size = glay_unit_max_of(glay_unit_sub(glay_unit_sub(sizes[i]->block_size, l->gutter.block_start, &l->clamped),
+        l->gutter.block_end, &l->clamped), zero);
+  }
 }
 
 /* Ask for the root's layout in l->child_space: on a page, as one that begins at root_at in it. */
@@ -481,6 +492,12 @@ static GLAY_Result viewport_ask(const GLAY_ViewportData * vd, GLAY_ModeStep * st
   return GLAY_OK;
 }
 
+/* Grow `extent`, from the scroll origin, to the ends of `r`. */
+static void extend(GLAY_LogicalSize * extent, const GLAY_LogicalRect * r, bool * clamped) {
+  extent->inline_size = glay_unit_max_of(extent->inline_size, glay_unit_add(r->offset.inline_offset, r->size.inline_size, clamped));
+  extent->block_size = glay_unit_max_of(extent->block_size, glay_unit_add(r->offset.block_offset, r->size.block_size, clamped));
+}
+
 /* The initial containing block's boxes as an offset path in it names them: all its own rectangle. */
 static GLAY_Result viewport_frame(const GLAY_ViewportData * vd, ViewportLocal * l, GLAY_Error * error) {
   GLAY_LogicalRect icb;
@@ -549,6 +566,7 @@ static GLAY_Result viewport_solving(const GLAY_ViewportData * vd, ViewportLocal 
   s->holder = l->icb;
   s->cb.size = l->icb;
   s->scrollport = &l->scrollport;
+  s->fixed_size = !l->embedded && (env->lock_icb_width || env->lock_icb_height) ? &l->port : NULL;
   s->environment = env;
   s->absolute = s->fixed = true;
   s->scrolls = !l->embedded;
@@ -631,6 +649,7 @@ static GLAY_Result viewport_page(const GLAY_ViewportData * vd, GLAY_ModeStep * s
   const GLAY_BreakToken * t = glay_step_op(step) == GLAY_OP_RESUME ? glay_step_break_token(step) : NULL;
   l->icb.inline_size = space->available_inline.value;
   l->icb.block_size = space->available_block.value;
+  l->port = l->icb;
   l->scrollport.inline_size = space->available_inline;
   l->scrollport.block_size = space->available_block;
   *lay = root != NULL;
@@ -724,6 +743,7 @@ static GLAY_Result viewport_begin(const GLAY_ViewportData * vd, GLAY_ModeStep * 
     l->embedded = false;
     l->icb.inline_size = space->available_inline.value;
     l->icb.block_size = space->available_block.value;
+    l->port = l->icb;
     l->scrollport.inline_size = space->available_inline;
     l->scrollport.block_size = space->available_block;
   }
@@ -732,6 +752,7 @@ static GLAY_Result viewport_begin(const GLAY_ViewportData * vd, GLAY_ModeStep * 
        visible, with no scrollbars). */
     l->icb.inline_size = space->available_inline.value;
     l->icb.block_size = space->available_block.value;
+    l->port = l->icb;
     l->scrollport.inline_size = space->available_inline;
     l->scrollport.block_size = space->available_block;
   }
@@ -847,6 +868,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
   ViewportLocal * l = (ViewportLocal *)*local;
   const GLAY_Environment * env = space->environment;
   GLAY_LogicalRect area;
+  GLAY_LogicalSize content;
   GLAY_FragmentScroll sc;
   GLAY_Unit zero = glay_unit_zero();
   GLAY_Result r;
@@ -1026,7 +1048,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
   /* What the viewport scrolls over is the initial containing block itself where the root generates no box. */
   area.offset.inline_offset = zero;
   area.offset.block_offset = zero;
-  area.size = l->icb;
+  area.size = l->port;
+  memset(&content, 0, sizeof content);
   while (l->solving) {
     const GLAY_Fragment * rf;
     GLAY_LogicalOffset at;
@@ -1036,7 +1059,8 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     bool shows = glay_unit_cmp(l->ov.thickness, zero) > 0;
     area.offset.inline_offset = zero;
     area.offset.block_offset = zero;
-    area.size = l->icb;
+    area.size = l->port;
+    memset(&content, 0, sizeof content);
     if (l->next < l->set.count && ((r = viewport_settle(step, l, &waiting, error)) != GLAY_OK || waiting)) {
       return r;
     }
@@ -1063,9 +1087,10 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     for (size_t i = 0; i < glay__fragment_builder_child_count(l->builder); i++) {
       const GLAY_Fragment * f = glay__fragment_builder_child(l->builder, i, &at);
       if (!glay__fragment_builder_child_fixed(l->builder, i) &&
-          !glay__fragment_unreachable(f, at, &l->flow, l->icb, start, &l->clamped) &&
-          glay__fragment_contribution(f, at, &l->flow, l->icb, NULL, &contrib, &l->clamped)) {
+          !glay__fragment_unreachable(f, at, &l->flow, l->port, start, &l->clamped) &&
+          glay__fragment_contribution(f, at, &l->flow, l->port, NULL, &contrib, &l->clamped)) {
         glay__logical_rect_union(&area, &contrib, &l->clamped);
+        extend(&content, &contrib, &l->clamped);
       }
     }
     if (!l->positioned_root) {
@@ -1077,20 +1102,22 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
       margin.offset.inline_offset = zero;
       margin.offset.block_offset = zero;
       glay__logical_rect_union(&area, &margin, &l->clamped);
+      extend(&content, &margin, &l->clamped);
       if (glay__box_roots(root)) {
         /* (Its boxes' block-end margins are in the box round them.) */
         if ((r = viewport_inline_ends(l, props, rf, at, &margin, error)) != GLAY_OK) {
           return r;
         }
         glay__logical_rect_union(&area, &margin, &l->clamped);
+        extend(&content, &margin, &l->clamped);
       }
     }
     if (shows && glay__overflow_inline(&l->ov, &l->flow) == GLAY_OVERFLOW_AUTO && !l->inline_bar &&
-        glay_unit_cmp(glay_unit_add(area.offset.inline_offset, area.size.inline_size, &l->clamped), l->icb.inline_size) > 0) {
+        glay_unit_cmp(glay_unit_add(area.offset.inline_offset, area.size.inline_size, &l->clamped), l->port.inline_size) > 0) {
       l->inline_bar = again = true;
     }
     if (shows && glay__overflow_block(&l->ov, &l->flow) == GLAY_OVERFLOW_AUTO && !l->block_bar &&
-        glay_unit_cmp(glay_unit_add(area.offset.block_offset, area.size.block_size, &l->clamped), l->icb.block_size) > 0) {
+        glay_unit_cmp(glay_unit_add(area.offset.block_offset, area.size.block_size, &l->clamped), l->port.block_size) > 0) {
       l->block_bar = again = true;
     }
     if (again) {
@@ -1167,8 +1194,9 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
   sc.scroll_container = true;
   sc.scrollport.offset.inline_offset = zero;
   sc.scrollport.offset.block_offset = zero;
-  sc.scrollport.size = l->icb;
+  sc.scrollport.size = l->port;
   sc.clip = sc.scrollport;
+  sc.content_extent = content;
   sc.gutter_inline_start = l->gutter.inline_start;
   sc.gutter_inline_end = l->gutter.inline_end;
   sc.gutter_block_start = l->gutter.block_start;
@@ -1181,7 +1209,7 @@ GLAY_Result glay__viewport_step(const GLAY_Mode * mode, GLAY_ModeStep * step, GL
     GLAY_LayoutOutputs outputs;
     GLAY_Dependencies deps;
     memset(&outputs, 0, sizeof outputs);
-    if ((r = glay_fragment_builder_set_size(l->builder, l->icb, error)) != GLAY_OK ||
+    if ((r = glay_fragment_builder_set_size(l->builder, l->port, error)) != GLAY_OK ||
         (r = glay_fragment_builder_set_overflow(l->builder, area, error)) != GLAY_OK ||
         (glay_step_op(step) == GLAY_OP_RESUME && (r = glay_fragment_builder_set_part(l->builder, GLAY_FRAGMENT_CONTINUED, zero, error)) != GLAY_OK) ||
         (!l->embedded && !l->paged && (r = glay_fragment_builder_set_scroll(l->builder, &sc, error)) != GLAY_OK)) {

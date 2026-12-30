@@ -604,6 +604,9 @@ static void zero_auto(GLAY_Margin * margin) {
    2.1): only what is in the content box is below the legend. */
 static GLAY_LogicalRect containing(const GLAY_OofSolve * s, const GLAY_Oof * e) {
   GLAY_LogicalRect cb = e->inline_cb ? e->cb : s->cb;
+  if (s->fixed_size && !e->inline_cb && glay__box_position(s->props, e->box) == GLAY_POSITION_FIXED) {
+    cb.size = *s->fixed_size; /* (the viewport, where the initial containing block is locked to another size) */
+  }
   if (e->of_legend && !e->inline_cb) {
     const GLAY_Unit up = glay_unit_add(e->legend_room, s->round.block_start, s->clamped);
     cb.offset.inline_offset = glay_unit_sub(cb.offset.inline_offset, s->round.inline_start, s->clamped);

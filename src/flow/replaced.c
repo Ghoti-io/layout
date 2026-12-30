@@ -164,6 +164,47 @@ static const GMARK_CSS_Value * value_of(const GMARK_CSS_Computed_Style * style, 
   return style ? gmark_css_computed_root(style, id) : NULL;
 }
 
+/* The physical axis a `frame-sizing` value names, its logical keywords by the element's own writing mode. */
+static GLAY_FrameSizing frame_sizing_of(const GMARK_CSS_Value * v, const GMARK_CSS_Computed_Style * style) {
+  if (!v) {
+    return GLAY_FRAME_SIZING_NONE;
+  }
+  if (glay__is_keyword(v, "content-width")) {
+    return GLAY_FRAME_SIZING_WIDTH;
+  }
+  if (glay__is_keyword(v, "content-height")) {
+    return GLAY_FRAME_SIZING_HEIGHT;
+  }
+  const bool block = glay__is_keyword(v, "content-block-size");
+  if (!block && !glay__is_keyword(v, "content-inline-size")) {
+    return GLAY_FRAME_SIZING_NONE;
+  }
+  GMARK_CSS_Flow own = gmark_css_computed_flow(style);
+  return (gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL) != block ? GLAY_FRAME_SIZING_WIDTH : GLAY_FRAME_SIZING_HEIGHT;
+}
+
+GLAY_FrameSizing glay_frame_sizing(const GMARK_CSS_Registry * registry, const GMARK_CSS_Computed_Style * style) {
+  if (!registry || !style) {
+    return GLAY_FRAME_SIZING_NONE;
+  }
+  return frame_sizing_of(value_of(style, gmark_css_registry_find_property(registry, "frame-sizing", 12)), style);
+}
+
+bool glay_result_content_size(const GLAY_LayoutResult * result, const GLAY_Environment * environment, GLAY_Unit * width, GLAY_Unit * height) {
+  const GLAY_Fragment * f = result ? glay_layout_result_fragment(result) : NULL;
+  const GLAY_FragmentScroll * s = f ? glay_fragment_scroll(f) : NULL;
+  if (!s || !environment || !width || !height || glay_fragment_box(f) == NULL || glay_box_parent(glay_fragment_box(f))) {
+    return false;
+  }
+  const double ratio = glay__device_pixel_ratio(environment);
+  const bool horizontal = gmark_css_flow_axis(glay_fragment_flow(f), true) == GMARK_CSS_AXIS_HORIZONTAL;
+  const GLAY_Unit x = horizontal ? s->content_extent.inline_size : s->content_extent.block_size;
+  const GLAY_Unit y = horizontal ? s->content_extent.block_size : s->content_extent.inline_size;
+  *width = glay_unit_from_css_px(glay_unit_to_css_px(x, ratio), 1.0, NULL);
+  *height = glay_unit_from_css_px(glay_unit_to_css_px(y, ratio), 1.0, NULL);
+  return true;
+}
+
 /* The parts of a juxtaposed value (`from-image 2dppx snap`), its nested lists flattened, at most `max`: their number. */
 #define PARTS_MAX 8
 static size_t parts_of(const GMARK_CSS_Value * v, const GMARK_CSS_Value ** out, size_t n, size_t max) {
@@ -453,27 +494,12 @@ static GLAY_Result natural_of(const GLAY_FlowProps * props, const GLAY_BoxReplac
   if (c->has_frame_size && style && !rep->anonymous) {
     /* CSS Sizing 4, 4.4 `frame-sizing`: the internal layout intrinsic size in the axis it names, logical keywords by
        the element's own writing mode. */
-    const GMARK_CSS_Value * v = value_of(style, props->frame_sizing);
-    GMARK_CSS_Flow own = gmark_css_computed_flow(style);
-    bool horizontal_inline = gmark_css_flow_axis(&own, true) == GMARK_CSS_AXIS_HORIZONTAL;
-    int axis = -1; /* 0 width, 1 height */
-    if (glay__is_keyword(v, "content-width")) {
-      axis = 0;
-    }
-    else if (glay__is_keyword(v, "content-height")) {
-      axis = 1;
-    }
-    else if (glay__is_keyword(v, "content-inline-size")) {
-      axis = horizontal_inline ? 0 : 1;
-    }
-    else if (glay__is_keyword(v, "content-block-size")) {
-      axis = horizontal_inline ? 1 : 0;
-    }
-    if (axis == 0) {
+    const GLAY_FrameSizing axis = frame_sizing_of(value_of(style, props->frame_sizing), style);
+    if (axis == GLAY_FRAME_SIZING_WIDTH) {
       out->has_w = true;
       out->w = zoomed(c->frame_width, zoom, clamped);
     }
-    else if (axis == 1) {
+    else if (axis == GLAY_FRAME_SIZING_HEIGHT) {
       out->has_h = true;
       out->h = zoomed(c->frame_height, zoom, clamped);
     }

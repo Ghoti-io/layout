@@ -4139,13 +4139,27 @@ pixel to a whole number of device pixels, `GLAY_Environment`'s
 `device_pixel_ratio` of them to a CSS px (the nearer of the two around it, a
 tie to the larger; boxes are made again when the ratio changes);
 `frame-sizing` other than `auto` takes the document's internal size in the
-axis it names, its logical keywords by the element's own writing mode; and
+axis it names, its logical keywords by the element's own writing mode (the
+size is the caller's to measure, below); and
 `object-view-box` (CSS Images 5, 4), on an element with both a natural width
 and height, resolves its `inset()` (to which markup computes `xywh()` and
 `rect()`) against them and
 makes the view box's size the natural size and its ratio the natural ratio (a
 view box of no or negative size, which the draft leaves undefined, has no
 effect). Placing the contents in the view box is painting's (5).
+
+**A frame sized by its content** (CSS Sizing 4, "Responsively-sized iframes") is two layouts of two documents, which the caller
+drives. It lays the page out, lays the framed document out in the frame's content box, and, where `glay_frame_sizing()` names
+an axis and the document opted in (markup's `gmark_html_responsive_embedded_sizing()`), gives the frame
+`glay_result_content_size()` of that layout as its internal size, reports ::GLAY_CHANGE_REPLACED and lays the page out again.
+The framed document is then laid out in the new frame with its initial containing block locked, in that axis alone (CSSWG,
+2026-11-11), at what it was (`GLAY_Environment::icb_height`): percentages do not change, so the size does not run away;
+fixed boxes are of the frame, which the initial containing block's fragment has the size of, and viewport units are the cascade's, which the caller gives the frame's size. The measured
+size is how far the content reaches, not CSSOM View's "scrolling area", which is never smaller than the viewport: Chromium 159
+and the web-platform-tests measure it so. Chromium locks the block only while it measures, and paints percentages of the new
+frame; layout follows the text. Firefox 162 has no `frame-sizing`. When to measure (at `DOMContentLoaded`, at `load`, at
+`requestResize()`, and afresh after a navigation to another origin) is the caller's, which alone runs scripts and loads
+documents.
 
 A replaced element makes a replaced box: inline-level, an atomic inline, set in
 its line like any other (§12, "Atomic inlines"); block-level, a block-level box

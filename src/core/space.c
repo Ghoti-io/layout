@@ -151,6 +151,8 @@ bool glay_environment_equal(const GLAY_Environment * a, const GLAY_Environment *
       glay_unit_cmp(a->scrollbar_thickness, b->scrollbar_thickness) == 0 &&
       glay_unit_cmp(a->scrollbar_thin_thickness, b->scrollbar_thin_thickness) == 0 &&
       a->scrollbar_placement == b->scrollbar_placement && a->view == b->view &&
+      a->lock_icb_width == b->lock_icb_width && (!a->lock_icb_width || glay_unit_cmp(a->icb_width, b->icb_width) == 0) &&
+      a->lock_icb_height == b->lock_icb_height && (!a->lock_icb_height || glay_unit_cmp(a->icb_height, b->icb_height) == 0) &&
       glay__device_pixel_ratio(a) == glay__device_pixel_ratio(b);
 }
 

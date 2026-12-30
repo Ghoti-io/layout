@@ -205,6 +205,10 @@ typedef struct GLAY_FragmentScroll {
       `wrap-reverse`) has its scroll origin at that axis's end (CSS Overflow 3, 2.3): its scrolling area reaches toward
       the start side by what overflows there, and ends at the scrollport's end. Zero otherwise. */
   GLAY_Unit inline_start_reach;
+  /** Of an initial containing block's fragment, how far from the scroll origin what is in it reaches, in each axis: the
+      root's margin box and the scrollable overflow of what the block contains, fixed boxes apart, and not the block's own
+      size. glay_result_content_size() reads it. Zero for any other fragment. */
+  GLAY_LogicalSize content_extent;
 } GLAY_FragmentScroll;
 
 /**

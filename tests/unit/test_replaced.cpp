@@ -1548,3 +1548,104 @@ TEST(Replaced, AnAtomicInitialLetter) {
   EXPECT_EQ(l.at(p.el("#k")).w, px(20));
   EXPECT_EQ(l.at(p.el("#k")).h, px(10));
 }
+
+// ---- a frame sized by its content: what the framed document's layout measures, and the locked initial containing block ----
+
+namespace {
+
+GLAY_Environment frame_viewport(int width, int height) {
+  bool c = false;
+  GLAY_Environment env = viewport();
+  env.viewport_width = glay_unit_from_raw(static_cast<int64_t>(width) * 64, &c);
+  env.viewport_height = glay_unit_from_raw(static_cast<int64_t>(height) * 64, &c);
+  return env;
+}
+
+} // namespace
+
+// CSS Sizing 4, the internal layout intrinsic size, in a 300x150 frame: each case as Chromium 159 sized an `iframe` of it.
+TEST(Replaced, TheContentSizeOfAFramedDocument) {
+  const struct {
+    const char * body, * sheet;
+    int width, height; // -1: not asked
+  } cases[] = {
+      {"<div style='height:50px;width:60px'></div>", "", 300, 50},
+      {"", "", -1, 0},
+      {"<div style='height:400px'></div>", "html{display:none}", -1, 0},
+      {"<div style='height:50px'></div>", "html{margin:20px 0 30px}", -1, 100},
+      {"<div style='height:50px;margin-bottom:30px'></div>", "html{padding-bottom:30px;border-bottom:5px solid}", -1, 115},
+      {"<div style='height:50px'></div><div style='position:absolute;top:300px;height:40px;width:10px'></div>", "", -1, 340},
+      {"<div style='height:50px'></div><div style='position:fixed;top:500px;height:10px;width:10px'></div>", "", -1, 50},
+      {"<div style='height:50px'></div><div style='position:absolute;top:-300px;height:40px;width:10px'></div>", "", -1, 50},
+      {"<div style='height:50px'></div>", "html,body{height:100%}", -1, 150},
+      {"<div style='height:50px'></div>", "html{height:20px}", -1, 50},
+      {"<div style='height:10px'></div>", "html{width:200px;margin-left:50px}", 250, 10},
+      {"<div style='height:10px;width:500px'></div>", "", 500, 10},
+      {"<div style='height:10px;width:250px'></div>", "html{width:100px}", 250, -1},
+      {"<div style='height:10px;width:40px'></div>", "html{writing-mode:vertical-rl}", 40, -1},
+      {"<div style='height:10px'></div>", "html{direction:rtl;width:200px}", 200, 10},
+  };
+  for (const auto & k : cases) {
+    RPage p(k.body, std::string("body{margin:0} ") + k.sheet);
+    Context cx(p.p);
+    const GLAY_Environment env = frame_viewport(300, 150);
+    Laid l;
+    ASSERT_NO_FATAL_FAILURE(lay(l, cx, env));
+    GLAY_Unit w{}, h{};
+    ASSERT_TRUE(glay_result_content_size(l.result, &env, &w, &h)) << k.body << " " << k.sheet;
+    if (k.width >= 0) {
+      EXPECT_EQ(glay_unit_to_raw(w), px(k.width)) << k.body << " " << k.sheet;
+    }
+    if (k.height >= 0) {
+      EXPECT_EQ(glay_unit_to_raw(h), px(k.height)) << k.body << " " << k.sheet;
+    }
+  }
+}
+
+// The frame has been sized to its content, and the block is locked at what it was: percentages are of that, fixed boxes of
+// the frame. (Viewport units are the cascade's, which the caller gives the frame's size.)
+TEST(Replaced, ALockedInitialContainingBlock) {
+  RPage p("<div id=flow style='height:50%'></div><div id=abs style='position:absolute;top:0;height:50%;width:10px'></div>"
+         "<div id=fixed style='position:fixed;bottom:0;height:10px;width:10px'></div>",
+      "html,body{margin:0;height:100%}");
+  Context cx(p.p);
+  GLAY_Environment env = frame_viewport(300, 400);
+  Laid unlocked;
+  ASSERT_NO_FATAL_FAILURE(lay(unlocked, cx, env));
+  EXPECT_EQ(unlocked.at(p.el("#abs")).h, px(200));
+  GLAY_Environment locked = env;
+  locked.lock_icb_height = true;
+  locked.icb_height = frame_viewport(300, 150).viewport_height;
+  EXPECT_FALSE(glay_environment_equal(&env, &locked));
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx, locked));
+  EXPECT_EQ(l.at(p.el("#flow")).h, px(75));
+  EXPECT_EQ(l.at(p.el("#abs")).h, px(75));
+  EXPECT_EQ(l.at(p.el("#fixed")).y, px(390));
+  EXPECT_EQ(glay_unit_to_raw(glay_fragment_size(glay_layout_result_fragment(l.result)).block_size), px(400));
+  // The width is not locked: a wider frame is a wider block.
+  locked.viewport_width = frame_viewport(500, 400).viewport_width;
+  Laid wider;
+  ASSERT_NO_FATAL_FAILURE(lay(wider, cx, locked));
+  EXPECT_EQ(wider.at(p.el("#flow")).w, px(500));
+}
+
+TEST(Replaced, TheAxisFrameSizingNames) {
+  const struct {
+    const char * style;
+    GLAY_FrameSizing want;
+  } cases[] = {{"", GLAY_FRAME_SIZING_NONE}, {"frame-sizing:content-width", GLAY_FRAME_SIZING_WIDTH},
+      {"frame-sizing:content-height", GLAY_FRAME_SIZING_HEIGHT}, {"frame-sizing:content-inline-size", GLAY_FRAME_SIZING_WIDTH},
+      {"frame-sizing:content-block-size", GLAY_FRAME_SIZING_HEIGHT}, {"frame-sizing:content-inline-size;writing-mode:vertical-rl", GLAY_FRAME_SIZING_HEIGHT},
+      {"frame-sizing:content-block-size;writing-mode:vertical-rl", GLAY_FRAME_SIZING_WIDTH}};
+  for (const auto & k : cases) {
+    RPage p(std::string("<div id=d style='") + k.style + "'></div>", "");
+    GMARK_CSS_Computed_Style * style = nullptr;
+    const GLAY_StyledTree * tree = p.p.tree;
+    GLAY_Error error{};
+    uint64_t version = 0;
+    ASSERT_EQ(tree->style(tree->user, p.el("#d"), GLAY_PSEUDO_NONE, &style, &version, &error), GLAY_OK);
+    EXPECT_EQ(glay_frame_sizing(registry(), style), k.want) << k.style;
+    gmark_css_computed_free(style);
+  }
+}

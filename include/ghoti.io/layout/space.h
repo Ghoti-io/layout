@@ -388,6 +388,16 @@ typedef struct GLAY_Environment {
    * anything not finite and positive, for 1.
    */
   double device_pixel_ratio;
+  /**
+   * The initial containing block's width, in CSS px, where it is not the viewport's (CSS Sizing 4, "locked embedded ICB
+   * size"): of a document sized by its content in an `iframe`, the size it was first laid out at, in the axis
+   * `frame-sizing` names, so that sizing the frame to the content does not change what percentages of the block are of.
+   * Viewport units and fixed boxes are of the viewport all the same. Read when `lock_icb_width` is set.
+   */
+  GLAY_Unit icb_width;
+  GLAY_Unit icb_height; ///< The same for the height, read when `lock_icb_height` is set.
+  bool lock_icb_width;  ///< `icb_width` is set.
+  bool lock_icb_height; ///< `icb_height` is set.
 } GLAY_Environment;
 
 /** @brief Whether two environments are the same input (NULL equals only NULL). */

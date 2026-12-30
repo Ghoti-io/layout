@@ -388,6 +388,35 @@ GLAY_API void glay_context_destroy(GLAY_Context * context);
 GLAY_API GLAY_Result glay_context_changed(GLAY_Context * context, const GLAY_Change * changes, size_t count,
     GLAY_Error * error);
 
+/** @brief The axis of a frame's size that `frame-sizing` takes from the framed document (CSS Sizing 4, 4.4). */
+typedef enum GLAY_FrameSizing {
+  GLAY_FRAME_SIZING_NONE = 0, ///< `auto`: neither.
+  GLAY_FRAME_SIZING_WIDTH,    ///< `content-width`, or the logical keyword that is the width in the element's writing mode.
+  GLAY_FRAME_SIZING_HEIGHT    ///< `content-height`, likewise.
+} GLAY_FrameSizing;
+
+/**
+ * @brief Which axis the `frame-sizing` of `style`, computed with `registry`, names: what a caller locks of the framed
+ * document's initial containing block (::GLAY_Environment), and that it need not measure one for ::GLAY_FRAME_SIZING_NONE.
+ */
+GLAY_API GLAY_FrameSizing glay_frame_sizing(const GMARK_CSS_Registry * registry, const GMARK_CSS_Computed_Style * style);
+
+/**
+ * @brief The "internal layout intrinsic size" of a document laid out by glay_context_layout() in `environment` (CSS
+ * Sizing 4, "Responsively-sized iframes"), in CSS px: how far its content reaches from the scroll origin, that is, its
+ * root element's margin box and what overflows from it, not the initial containing block and not fixed boxes. It is what a
+ * caller gives the embedding element as ::GLAY_Replaced::frame_width and `frame_height`, where the document opted in
+ * (gmark_html_responsive_embedded_sizing()).
+ *
+ * As both Chromium and web-platform-tests have it, it is smaller than the viewport where the content is, which CSSOM View's
+ * "scrolling area" never is.
+ *
+ * @return false, with `*width` and `*height` untouched, for no result, a result of a layout in a rectangle or in pages, or
+ * a NULL argument.
+ */
+GLAY_API bool glay_result_content_size(const GLAY_LayoutResult * result, const GLAY_Environment * environment,
+    GLAY_Unit * width, GLAY_Unit * height);
+
 /**
  * @brief Lay the tree out in the initial containing block of `environment`.
  *
