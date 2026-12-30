@@ -298,6 +298,7 @@ struct GLAY_Context {
      these found; and page 1 of these, how old the document was, and the version of its style (page.c, "what the pages before told"). */
   GLAY_PlacedBoxes * page_told, * page_found;
   GLAY_LayoutResult * page_first;
+  bool pages_changed; /* a change was reported since page 1 was last begun */
   uint64_t page_made, page_styled;
   bool root_is_html;    /* the root is an HTML html element, in quirks mode (§3.6 fills it) */
   GLAY_Node body;       /* the document's body element, in quirks mode (§3.7 fills it); NULL for none */

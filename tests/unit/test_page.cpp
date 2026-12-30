@@ -354,6 +354,24 @@ TEST(Page, LettingFinishedPagesGoChangesNoPage) {
   EXPECT_EQ(every(again), every(a));
 }
 
+TEST(Page, PagesLaidAgainOnceSettledAreTheSamePages) {
+  /* A fixed box is repeated on every page and a positioned one is found by a later page than it begins on: both are told of in a
+     further pass, and what was told holds for every pass after it, as long as nothing has changed. */
+  Page p("<div id=a style='height:250px'>X</div><div id=f style='position:fixed;bottom:0'>X</div>"
+         "<div id=g style='position:absolute;top:20px;height:200px;width:10px'></div>",
+      "body{margin:0;font:10px/10px Ahem}@page{size:100px 100px;margin:0}");
+  Context cx(p);
+  const Printed first = print(cx.c, 100, 100);
+  ASSERT_EQ(first.error, "");
+  ASSERT_EQ(first.passes, 2);
+  const std::string want = placed(p, first);
+  for (int again = 0; again < 3; again++) {
+    const Printed next = print(cx.c, 100, 100);
+    EXPECT_EQ(next.passes, 1) << again;
+    EXPECT_EQ(placed(p, next), want) << again;
+  }
+}
+
 // Its size, margins, padding and border, and what is over-constrained (CSS Paged Media 3, 7.1).
 TEST(Page, ItsBoxIsSizedByItsRules) {
   struct Case {

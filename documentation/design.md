@@ -8870,7 +8870,8 @@ wait. A page has the names of the root's content, and a positioned box gives it 
 A box may turn out to begin on an earlier page than the one it is found on, which the caller has already. The context then remembers
 the box and its place (`GLAY_Context::page_found`), `glay_context_pages_settled()` is false, and the pages laid out next from page 1 are
 told of it as columns are in their second layout. A box in such a box may need one more. What was found is forgotten when the document, the
-first page's size or its style changes, and pages that were told of something are laid out again after any change.
+first page's size or its style changes, and pages that were told of something are laid out again after any change. With no change reported, what was
+told stays told, so that pages laid out again once they have settled are the same pages: a caller that draws in a second pass relies on it.
 
 *Fixed boxes* are "replicated on every page", each time "with respect to the page area" of that page, and never broken (CSS Positioned Layout 3,
 2.1). So each is laid out whole on each page, blank ones too, in that page's area; the token of a page lists them for the next, and they add no page.

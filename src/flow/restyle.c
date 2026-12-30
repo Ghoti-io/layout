@@ -403,6 +403,9 @@ GLAY_Result glay_context_changed(GLAY_Context * c, const GLAY_Change * changes, 
   }
   for (size_t i = 0; i < count; i++) {
     uint32_t why = changes[i].reasons;
+    if (why != GLAY_CHANGE_ENVIRONMENT) {
+      c->pages_changed = true;
+    }
     if (why != GLAY_CHANGE_ENVIRONMENT && c->boxes) {
       c->edited = true;
       glay__box_tree_set_outdated(c->boxes, true);

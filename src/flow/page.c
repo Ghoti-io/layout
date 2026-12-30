@@ -438,9 +438,11 @@ static GLAY_Result page_edges(GLAY_Context * c, GLAY_Paging * p, const GMARK_CSS
 /* Page 1 begins: it and those after it are told what the ones before them found, if they are the pages of the same document asked for alike. */
 static GLAY_Result pages_begin(GLAY_Context * c, const GLAY_ConstraintSpace * key, uint64_t version, GLAY_Error * error) {
   GLAY_Result r = GLAY_OK;
-  if (c->page_found && c->page_first && glay_layout_result_admits(c->page_first, key) && c->page_styled == version &&
+  /* With nothing found anew, what was told is still so, as long as no change was reported: pages laid out again once they have
+     settled are then the same pages. */
+  if ((c->page_found || !c->pages_changed) && c->page_first && glay_layout_result_admits(c->page_first, key) && c->page_styled == version &&
       glay__box_serial(glay_box_tree_root(c->boxes)) <= c->page_made) {
-    r = glay__placed_join(c->a, &c->page_told, c->page_found, NULL, error);
+    r = c->page_found ? glay__placed_join(c->a, &c->page_told, c->page_found, NULL, error) : GLAY_OK;
   }
   else {
     glay__placed_unref(c->page_told);
@@ -450,6 +452,7 @@ static GLAY_Result pages_begin(GLAY_Context * c, const GLAY_ConstraintSpace * ke
   glay_layout_result_unref(c->page_first);
   c->page_found = NULL;
   c->page_first = NULL;
+  c->pages_changed = false;
   return r;
 }
 
