@@ -324,6 +324,44 @@ GLAY_Result glay__gen_first_letter_generated(GLAY_Context * c, GLAY_Box * parent
   return GLAY_OK;
 }
 
+GLAY_Result glay__gen_marker_again(GLAY_Context * c, GLAY_Box * item, GLAY_Box * marker, GLAY_Error * error) {
+  const GMARK_CSS_Computed_Style * style = (const GMARK_CSS_Computed_Style *)glay__box_base_style(marker);
+  GLAY_GenContent g;
+  GLAY_PageUse use;
+  bool nonempty = false;
+  for (const GLAY_Box * b = marker; b; b = glay__gen_next_in(b, marker)) {
+    glay__inline_forget(&c->inl, b);
+  }
+  for (GLAY_Box * k = (GLAY_Box *)glay__mutable(glay_box_first_child(marker)); k; k = (GLAY_Box *)glay__mutable(glay_box_next_sibling(k))) {
+    glay__gen_free_styles(k);
+  }
+  glay__box_drop_children(marker);
+  memset(&g, 0, sizeof g);
+  g.node = glay_box_node(marker);
+  g.pseudo = glay_box_pseudo(marker);
+  g.originating = (const GMARK_CSS_Computed_Style *)glay__box_base_style(item);
+  g.refuse = glay__gen_content_refuse;
+  g.user = c;
+  g.style = style;
+  g.box = marker;
+  g.applies = false;
+  glay__gen_begin(c, &g, marker, glay_box_style_version(marker));
+  c->marker_custom = !glay__is_keyword(gmark_css_computed_root(style, c->props.content), "normal");
+  memset(&use, 0, sizeof use);
+  use.c = c;
+  use.node = g.node;
+  use.pseudo = g.pseudo;
+  use.place.box = marker;
+  use.place.at = glay__counters_now(c->counters) + 1;
+  use.place.around = glay_box_parent(item);
+  g.named = glay__page_use;
+  g.named_user = &use;
+  GLAY_Result r = glay__counters_pseudo(c->counters, &c->props, &g, &nonempty, error);
+  glay__box_cache_drop_up(marker);
+  glay__box_renew_up(marker);
+  return r;
+}
+
 GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * originating,
     GLAY_Error * error) {
   const Frame * f = &c->frames[fi];

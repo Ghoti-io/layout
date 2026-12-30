@@ -6196,8 +6196,10 @@ does, the walk runs the element's own counter properties and passes over its
 content, which is possible in two cases. In the first the content does nothing:
 a list item, whose marker is written from its number alone, is kept where the
 number before it is what it was (an item appended to a list makes no other item
-again; one put first of an ordered list changes every number, and they are all
-made again). In the second the content counts only with counters made in it or
+again). Where the number is another (an item put first of an ordered list changes
+every one) and the item does nothing to counters and has no marker but an
+outside one, the item is still kept and that marker is written again. A marker
+whose content is the sheet's own counter() is not such a one. In the second the content counts only with counters made in it or
 by its own element (a list beside an edit): what it would have left in the
 element's own counters is then unknown, and any read of one of them makes all
 the boxes again. Content with `counters()` in it is in neither case, since it

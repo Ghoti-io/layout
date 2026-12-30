@@ -455,6 +455,25 @@ static void counted_beside(const GLAY_Counters * counters, GLAY_Box * top) {
   }
 }
 
+/* Whether list item box `box`, whose number is another now, can be kept with its marker written again: its content
+   does nothing to counters, and the only marker it has of its own, if any, is an outside one, returned in `*marker`. */
+static bool renumbers(const GLAY_Context * c, const GLAY_Box * box, GLAY_Box ** marker) {
+  const GLAY_Node n = (GLAY_Node)glay_box_node(box);
+  *marker = NULL;
+  if (glay__box_item(box)->kind != 1 || !glay__box_untouched(box) || glay__gen_seen_get(&c->typo, n)) {
+    return false;
+  }
+  for (const GLAY_Box * b = box; b; b = glay__gen_next_in(b, box)) {
+    if (b != box && glay_box_node(b) == n && glay__pseudo_marker(glay_box_pseudo(b))) {
+      if (*marker || glay_box_parent(b) != box || glay_box_mode(b) != &c->marker_mode) {
+        return false;
+      }
+      *marker = (GLAY_Box *)glay__mutable(b);
+    }
+  }
+  return true;
+}
+
 GLAY_Result glay__gen_kept_counts(GLAY_Context * c, GLAY_Box * box, bool * stays, GLAY_Error * error) {
   const GLAY_BoxItem * item = glay__box_item(box);
   int64_t number = 0;
@@ -470,20 +489,35 @@ GLAY_Result glay__gen_kept_counts(GLAY_Context * c, GLAY_Box * box, bool * stays
     return GLAY_OK;
   }
   had = glay__counters_item(c->counters, &number);
-  if (!counts_alone(box) || (glay__box_wants_no_item(box) && had) ||
-      (item->kind && (had != item->before_had || number != item->before))) {
-    *stays = false; /* (a list item with another number, say) */
+  GLAY_Box * marker = NULL;
+  const bool renumber = item->kind && (had != item->before_had || number != item->before);
+  if (!counts_alone(box) || (glay__box_wants_no_item(box) && had) || (renumber && !renumbers(c, box, &marker))) {
+    *stays = false; /* (a list item with its number in its content, say) */
     discard(c, box);
     return GLAY_OK;
   }
   GLAY_CounterStand stand;
+  const int64_t before = number;
+  const bool was_had = had;
   glay__counters_stand(c->counters, &stand);
   GLAY_Result r = glay__counters_element(c->counters, &c->props, (const GMARK_CSS_Computed_Style *)glay__box_base_style(box),
       item->kind != 0, error);
   if (r != GLAY_OK) {
     return r;
   }
-  if (item->kind) {
+  if (renumber) {
+    GLAY_BoxItem now = *item;
+    now.before_had = was_had;
+    now.before = before;
+    had = glay__counters_item(c->counters, &number);
+    now.after_had = had;
+    now.after = number;
+    if (marker && (r = glay__gen_marker_again(c, box, marker, error)) != GLAY_OK) {
+      return r;
+    }
+    glay__box_set_item(box, &now);
+  }
+  else if (item->kind) {
     had = glay__counters_item(c->counters, &number);
     c->kept_lost = c->kept_lost || had != item->after_had || number != item->after;
   }

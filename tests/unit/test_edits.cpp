@@ -912,6 +912,38 @@ TEST(Edits, RunInsStayWhereAnEditDoesNotReach) {
   }
 }
 
+// An item put first in an ordered list, or taken out again, changes every number: the items are kept and their outside
+// markers written anew. Where content reads the number, inside the item or in a marker of the sheet's own, the item is
+// made again.
+TEST(Edits, RenumberedItemsKeepTheirContent) {
+  const GLAY_Environment env = viewport(300, 2000, 1);
+  const struct {
+    const char * list, * sheet;
+    bool kept;
+  } cases[] = {{"ol", "", true}, {"ol", "li::marker{content:'(' counter(list-item) ') '}", false},
+      {"ol", "li{list-style-position:inside}", false}, {"ol", "li div::before{content:counter(list-item)}", false}, {"ul", "", true}};
+  std::string items;
+  for (int i = 0; i < 20; i++) {
+    items += "<li><div>X</div><div>X</div><div>X</div><div>X</div></li>";
+  }
+  for (const auto & k : cases) {
+    Page p(std::string("<") + k.list + " id=u>" + items + "</" + k.list + ">", std::string(kSheet) + k.sheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+    Node * u = p.el("#u");
+    Node * li = element(p, "li", "");
+    insert(li, text_node(p, "X"));
+    insert(u, li, gmark_tree_node_first_child(u));
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << k.list << k.sheet;
+    if (k.kept) {
+      EXPECT_LT(glay_context_stats(inc->c).boxes - was.boxes, 80u) << k.list << k.sheet;
+    }
+    ASSERT_EQ(gmark_tree_remove(li), GMARK_TREE_OK);
+    ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << k.list << k.sheet;
+  }
+}
+
 // A ::first-line, a ::first-letter, a query container and a box of the top layer elsewhere leave an edit generating its
 // own content alone; in the content of the element that has the pseudo-element, the content is that element's parent's.
 TEST(Edits, FirstLinesLettersAndContainersElsewhereDoNotMakeEverything) {
@@ -1153,12 +1185,8 @@ TEST(Edits, AListItemPutInMakesItsOwnBoxes) {
           boxes[size] = is.boxes - was.boxes;
         }
       }
-      if (!first) {
-        EXPECT_EQ(boxes[0], boxes[1]) << cls;
-      }
-      else {
-        EXPECT_GT(boxes[1], boxes[0]) << cls; // (every item has a number of its own to take)
-      }
+      // (Put first, every item has a number of its own to take, and its marker is written again without new boxes.)
+      EXPECT_EQ(boxes[0], boxes[1]) << cls << " " << first;
     }
   }
 }

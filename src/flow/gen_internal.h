@@ -1048,6 +1048,9 @@ GLAY_Result glay__gen_first_letter_generated(GLAY_Context * c, GLAY_Box * parent
     - `outside`: a block container whose inline formatting context is its text, laid out and placed by its list item
       (block.c). It joins the list item's first line box when that is the list item's own (inline.c's hosted_marker()),
       making it when the list item has no other content, so the list item's inline formatting context is asked for. */
+/** The content of `marker`, the outside marker of list item box `item` that is kept (gen_list.c), written from the
+    counters as they now are, the item's own done. */
+GLAY_Result glay__gen_marker_again(GLAY_Context * c, GLAY_Box * item, GLAY_Box * marker, GLAY_Error * error);
 GLAY_Result glay__gen_marker(GLAY_Context * c, size_t fi, GLAY_Box * item, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * originating,
     GLAY_Error * error);
 
