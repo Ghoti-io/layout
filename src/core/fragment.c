@@ -2365,6 +2365,53 @@ GLAY_Result glay__fragment_place(const GLAY_Fragment * fragment, double x, doubl
   return r;
 }
 
+GLAY_Fragment * glay_fragment_edge_copy(const GLAY_Fragment * fragment) {
+  GLAY_Fragment * f;
+  GLAY_FragmentTable * table = NULL;
+  const bool rare = fragment && (fragment->has_scroll || fragment->has_fieldset);
+  if (!fragment) {
+    return NULL;
+  }
+  const GLAY_Allocator * a = fragment->allocator;
+  if (!(f = (GLAY_Fragment *)a->calloc_fn(a->ctx, 1, fragment_bytes(0, rare)))) {
+    return NULL;
+  }
+  if (fragment->table) {
+    if (!(table = (GLAY_FragmentTable *)a->calloc_fn(a->ctx, 1, sizeof *table))) {
+      a->free_fn(a->ctx, f);
+      return NULL;
+    }
+    table->column = fragment->table->column;
+    table->collapsed = fragment->table->collapsed;
+    table->empty_cell = fragment->table->empty_cell;
+    table->has_border = fragment->table->has_border;
+    memcpy(table->border, fragment->table->border, sizeof table->border);
+  }
+  gcu_atomic_size_store(&f->refs, 1);
+  f->allocator = a;
+  f->flow = fragment->flow;
+  f->size = fragment->size;
+  f->part = fragment->part;
+  f->consumed = fragment->consumed;
+  f->unrepeated = fragment->unrepeated;
+  f->has_padding = fragment->has_padding;
+  memcpy(f->padding, fragment->padding, sizeof f->padding);
+  f->has_content = fragment->has_content;
+  f->content = fragment->content;
+  f->table = table;
+  f->count = 1;
+  f->rare = &rare_none;
+  if (rare) {
+    FragmentRare * r = own_rare(f);
+    f->has_scroll = fragment->has_scroll;
+    f->has_fieldset = fragment->has_fieldset;
+    r->scroll = fragment->rare->scroll;
+    r->fieldset = fragment->rare->fieldset;
+    f->rare = r;
+  }
+  return f;
+}
+
 GLAY_Fragment * glay_fragment_ref(GLAY_Fragment * fragment) {
   if (fragment) {
     gcu_atomic_size_fetch_add(&fragment->refs, 1);

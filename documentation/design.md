@@ -263,7 +263,8 @@ fragment that only holds what overflows a box that has ended is marked, since
 nothing of the box is drawn in it. Each copy of a repeated box is counted by itself.
 Each page of a printed document is a layout of its own, and one page alone does not say
 how long a box is that it divides: `glay_fragment_index_create_pages()` reads all the
-pages as one layout.
+pages as one layout, and `glay_fragment_index_create_recorded()` a record of them beside
+the pages at hand ("Letting finished pages go").
 Nothing is kept for a box that was not divided, and a layout that divided nothing
 costs one walk. Inline boxes, divided between lines, are not in it.
 
@@ -8920,8 +8921,28 @@ all the pages again while `glay_context_pages_settled()` is false, and a caller
 that lets go of each result as it goes holds one page's at a time through every
 pass. What a page laid again after an edit costs is more, since nothing of the
 pages is left to reuse, and `GLAY_Page::stands` is reported as without the option.
-A caller that draws a box which pages divide still needs the fragments of all of
-that box's pages (`glay_fragment_index_create_pages()`), so it keeps those results.
+A caller that draws a box which pages divide needs more than the page's own
+fragments: how long the box is on all pages, what its first and last fragments
+are like, and which other pages have something on this one. It can keep every
+result, or lay the pages twice with a **page ledger** (`GLAY_PageLedger`,
+`fragment_index.h`).
+
+In the first pass each page is added to the ledger and released. For each
+fragment the ledger keeps its element, pseudo-element, size, part, break and the
+places of its children, and, of a fragment that may be the first or the last of a
+divided box, a copy without children (`glay_fragment_edge_copy()`); of each page,
+its page area, how far what is on it reaches, and the earlier pages that have a
+table part it draws through. In the second pass each page is laid out again, from
+the first, and compared with its record (`glay_page_ledger_check()`): a page that
+differs is refused, never painted from a record of another. To paint a page the
+caller gives it and every page `glay_page_ledger_needs()` names;
+`glay_context_paint_list_recorded()` and
+`glay_fragment_index_create_recorded()` answer as their counterparts over all the
+pages do, and refuse where a needed page was not given. Boxes of the first pass
+and of the second are matched by their place in the walk of the page, so a page's
+own boxes (its margin boxes), which each layout makes anew, do not matter. What
+the ledger holds grows with the number of fragments, at some tens of bytes each,
+and with the number of divided boxes, at two fragment copies each.
 
 **Not built yet.**
 Edges that `box-decoration-break: clone` repeats are repeated beside a slice too, where both pinned browsers

@@ -102,6 +102,65 @@ GLAY_API GLAY_Result glay_fragment_index_create(const GLAY_Allocator * allocator
 GLAY_API GLAY_Result glay_fragment_index_create_pages(const GLAY_Allocator * allocator, const GLAY_LayoutResult * const * results, size_t count,
     GLAY_FragmentIndex ** out, GLAY_Error * error);
 
+/**
+ * @name The pages of a document, without holding them
+ *
+ * A box that pages divide is drawn by all of its fragments, and what is on one page may reach onto another. A caller that does not keep
+ * every page at once lays the pages twice: in the first pass each page is added to a ledger and released; in the second each page is laid
+ * out again, the same way, compared with the ledger, and painted with the pages that glay_page_ledger_needs() names beside it
+ * (glay_context_paint_list_recorded(), glay_fragment_index_create_recorded()). The ledger keeps a record of each fragment, and a copy
+ * without children of those that are the first or the last of a box that may be divided (glay_fragment_edge_copy()).
+ * @{
+ */
+
+/** @brief What one pass over a document's pages found. */
+typedef struct GLAY_PageLedger GLAY_PageLedger;
+
+/** @brief An empty ledger. ::GLAY_OK, ::GLAY_ERR_INVALID (no `out`) or ::GLAY_ERR_OOM. */
+GLAY_API GLAY_Result glay_page_ledger_create(const GLAY_Allocator * allocator, GLAY_PageLedger ** out, GLAY_Error * error);
+
+/** @brief Free a ledger. NULL is allowed. */
+GLAY_API void glay_page_ledger_destroy(GLAY_PageLedger * ledger);
+
+/**
+ * @brief Record the next page. The pages of a document are added in order, from its first to its last, and the ledger keeps no
+ * reference to the result. Where the pages were not settled (glay_context_pages_settled()), start a new ledger for the next pass.
+ *
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a NULL argument; a result that is no page) or ::GLAY_ERR_OOM, after which the ledger is good
+ *   only for glay_page_ledger_destroy().
+ */
+GLAY_API GLAY_Result glay_page_ledger_add(GLAY_PageLedger * ledger, const GLAY_LayoutResult * result, GLAY_Error * error);
+
+/** @brief The pages recorded; 0 for NULL. */
+GLAY_API size_t glay_page_ledger_count(const GLAY_PageLedger * ledger);
+
+/**
+ * @brief Whether `result` is page `index` (from 0) as it was recorded: the same fragments of the same elements, of the same sizes, at the
+ * same places, divided the same way.
+ *
+ * @return ::GLAY_OK; ::GLAY_ERR_INVALID (a NULL argument, an index past the end, or a page that is not as recorded).
+ */
+GLAY_API GLAY_Result glay_page_ledger_check(const GLAY_PageLedger * ledger, size_t index, const GLAY_LayoutResult * result, GLAY_Error * error);
+
+/** @brief Whether page `index` cannot be painted without page `other`: its own, and each that has something on it or lends it something. */
+GLAY_API bool glay_page_ledger_needs(const GLAY_PageLedger * ledger, size_t index, size_t other);
+
+/**
+ * @brief glay_fragment_index_create_pages() of all the recorded pages, of which only some are at hand.
+ *
+ * It answers for the fragments of the pages given. Of a box with a fragment on one of them it lists every fragment; one on a page not
+ * given is the recorded copy where it is the box's first or last, and NULL where it is neither.
+ *
+ * @param pages As many as glay_page_ledger_count(): the result of each page at hand at its place, and NULL for the others. Each one given
+ *   has passed glay_page_ledger_check(). The recorded copies are the ledger's, so the index is good only while the ledger is.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID (a NULL argument; a page that is not as recorded; a first or last fragment that is on a page
+ *   not given and was not recorded) or ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_fragment_index_create_recorded(const GLAY_Allocator * allocator, const GLAY_PageLedger * ledger,
+    const GLAY_LayoutResult * const * pages, GLAY_FragmentIndex ** out, GLAY_Error * error);
+
+/** @} */
+
 /** @brief Free an index. NULL is allowed. */
 GLAY_API void glay_fragment_index_destroy(GLAY_FragmentIndex * index);
 

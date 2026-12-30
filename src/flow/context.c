@@ -7412,7 +7412,7 @@ GLAY_Result glay_context_paint_list(const GLAY_Context * context, const GLAY_Lay
         !context ? "context" : !result ? "result" : "out");
   }
   paint_env(context, &env);
-  return glay__paint_list_make(&env, &result, 1, 0, out, error);
+  return glay__paint_list_make(&env, &result, NULL, 1, 0, out, error);
 }
 
 GLAY_Result glay_context_paint_list_page(const GLAY_Context * context, const GLAY_LayoutResult * const * pages, size_t count, size_t index,
@@ -7432,7 +7432,22 @@ GLAY_Result glay_context_paint_list_page(const GLAY_Context * context, const GLA
     }
   }
   paint_env(context, &env);
-  return glay__paint_list_make(&env, pages, count, index, out, error);
+  return glay__paint_list_make(&env, pages, NULL, count, index, out, error);
+}
+
+GLAY_Result glay_context_paint_list_recorded(const GLAY_Context * context, const GLAY_PageLedger * ledger,
+    const GLAY_LayoutResult * const * pages, size_t index, GLAY_PaintList ** out, GLAY_Error * error) {
+  GLAY_PaintEnv env;
+  const size_t count = glay_page_ledger_count(ledger);
+  if (out) {
+    *out = NULL;
+  }
+  if (!context || !ledger || !pages || index >= count || !out || !pages[index]) {
+    return glay__gen_fail(error, GLAY_ERR_INVALID, "A recorded page's paint list needs a context, a ledger, its pages, which one it is and somewhere to go",
+        !context ? "context" : !ledger ? "ledger" : !pages ? "pages" : !out ? "out" : index >= count ? "index" : "pages");
+  }
+  paint_env(context, &env);
+  return glay__paint_list_make(&env, pages, ledger, count, index, out, error);
 }
 
 void glay__context_view(const GLAY_Context * c, GLAY_ContextView * out) {

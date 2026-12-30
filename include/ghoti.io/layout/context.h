@@ -338,7 +338,8 @@ typedef struct GLAY_ContextOptions {
    * text of the page on any box, so that the memory of a long document does not grow with the results of its pages: what
    * the caller releases (glay_page_release()) is then freed. Pages are the same as without it. A page laid out again, after
    * a change or in a further pass (glay_context_pages_settled()), is computed anew, which costs time. Layouts that are
-   * not in pages are as without it. False (the default, and in a zeroed struct). Read only when `size` reaches it.
+   * not in pages are as without it. A page ledger (fragment_index.h) is what a caller keeps of the pages it released, to draw them
+   * in a second pass. False (the default, and in a zeroed struct). Read only when `size` reaches it.
    */
   bool release_pages;
 } GLAY_ContextOptions;

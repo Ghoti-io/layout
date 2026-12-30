@@ -34,6 +34,7 @@
 #include "../core/fragment_internal.h"
 #include "../core/scale.h"
 #include "paint_internal.h"
+#include "page_ledger.h"
 
 #include <ghoti.io/layout/gaps.h>
 #include <ghoti.io/layout/paint.h>
@@ -251,6 +252,7 @@ typedef struct Make {
   size_t sheet_count, page;
   bool down; /* the pages follow each other downward, not sideways */
   const GLAY_LayoutResult * const * pages; /* those the list is made of: the one listed is `index` */
+  const GLAY_PageLedger * ledger; /* what stands for those of them that are NULL; NULL where all are given */
   size_t index;
   const GLAY_PageSheet * sheet; /* what the page listed is printed on */
   Ptrs slices, line_slices; /* the boxes the page itself has a further slice of (GLAY_PaintItem::again), and those it has one of a line of */
@@ -3155,28 +3157,61 @@ static bool read_lenders(Make * m, const GLAY_LayoutResult * const * pages, size
   return m->result == GLAY_OK;
 }
 
+/* What read_sheets() asks of page `i`, from its layout or, where it is not given, from the ledger. */
+static void page_lies(const Make * m, size_t i, GLAY_LedgerPage * out) {
+  const GLAY_LayoutResult * page = m->pages[i];
+  if (!page) {
+    *out = *glay__page_ledger_page(m->ledger, i);
+    return;
+  }
+  const GLAY_Fragment * area = area_of(m, page);
+  memset(out, 0, sizeof *out);
+  out->area = area != NULL;
+  if (area) {
+    out->flow = *glay_fragment_flow(area);
+  }
+  out->has_content = glay__fragment_content(glay_layout_result_fragment(page), &out->content);
+  out->reach = glay_layout_result_outputs(page)->page_reach;
+}
+
 /* The pages that have something on page `index` (GLAY_PageReach), those it borrows from (read_lenders()), and that itself, as they lie in the one picture that the pages are. */
 static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_t count, size_t index) {
-  const GLAY_Fragment * area = NULL;
+  GLAY_LedgerPage lies;
   GLAY_LogicalRect here, there;
   size_t kept = 0;
   double at = 0, start = 0, end = 0;
-  for (size_t i = 0; !area && i < count; i++) {
-    area = area_of(m, pages[i]);
+  memset(&lies, 0, sizeof lies);
+  for (size_t i = 0; !lies.area && i < count; i++) {
+    page_lies(m, i, &lies);
   }
-  if (count < 2 || !area) {
+  if (count < 2 || !lies.area) {
     return true;
   }
   size_t * lenders = NULL, lender_count = 0;
-  if (!read_lenders(m, pages, index, &lenders, &lender_count)) {
+  if (m->ledger) {
+    const GLAY_LedgerPage * on = glay__page_ledger_page(m->ledger, index);
+    if (on->lender_count && !(lenders = (size_t *)m->a->calloc_fn(m->a->ctx, on->lender_count, sizeof *lenders))) {
+      m->result = GLAY_ERR_OOM;
+      glay__error_set(m->error, GLAY_ERR_OOM, "Out of memory listing a layout's paint order", NULL);
+      return false;
+    }
+    if (on->lender_count) {
+      memcpy(lenders, on->lenders, on->lender_count * sizeof *lenders);
+    }
+    lender_count = on->lender_count;
+  }
+  else if (!read_lenders(m, pages, index, &lenders, &lender_count)) {
     m->a->free_fn(m->a->ctx, lenders);
     return false;
   }
-  const GMARK_CSS_Flow * flow = glay_fragment_flow(area);
+  const GMARK_CSS_Flow first = lies.flow;
+  const GMARK_CSS_Flow * flow = &first;
   const bool lines = gmark_css_flow_axis(flow, true) == GMARK_CSS_AXIS_HORIZONTAL, back = !lines && !glay__start_is_low(flow, 0);
 #define EXTENT(r) glay_unit_to_px(lines ? (r).size.block_size : (r).size.inline_size) /* (a page's logical sides are its physical ones) */
 #define CONTENT(i, r) \
-  if (!glay__fragment_content(glay_layout_result_fragment(pages[i]), &(r))) { \
+  page_lies(m, (i), &lies); \
+  (r) = lies.content; \
+  if (!lies.has_content) { \
     m->result = GLAY_ERR_INTERNAL; \
     glay__error_set(m->error, GLAY_ERR_INTERNAL, "A page has no page area", NULL); \
     m->a->free_fn(m->a->ctx, lenders); \
@@ -3191,17 +3226,23 @@ static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_
     at = 0;
     kept = 0;
     for (size_t i = 0; i < count; i++) {
-      const GLAY_PageReach * reach = &glay_layout_result_outputs(pages[i])->page_reach;
-      const GLAY_Fragment * on = area_of(m, pages[i]);
       CONTENT(i, there)
+      const GLAY_PageReach reach = lies.reach;
       size_t lends = 0;
       while (lends < lender_count && lenders[lends] != i) {
         lends++;
       }
-      if (on && (i == index || lends < lender_count || (i < index ? at + reach->high > start + 1.0 / 32 : at + reach->low < end - 1.0 / 32))) {
+      if (lies.area && (i == index || lends < lender_count || (i < index ? at + reach.high > start + 1.0 / 32 : at + reach.low < end - 1.0 / 32))) {
+        if (!pages[i]) {
+          m->result = GLAY_ERR_INVALID;
+          glay__error_set(m->error, GLAY_ERR_INVALID, "A page that has something on the one listed was not given", "pages");
+          m->a->free_fn(m->a->ctx, lenders);
+          return false;
+        }
         if (pass) {
           const double x = glay_unit_to_px(here.offset.inline_offset), y = glay_unit_to_px(here.offset.block_offset),
                        wider = glay_unit_to_px(here.size.inline_size) - glay_unit_to_px(there.size.inline_size);
+          const GLAY_Fragment * on = area_of(m, pages[i]);
           m->sheets[kept] = (Sheet){on, i, lines ? x : back ? x + wider - (at - start) : x + (at - start), lines ? y + (at - start) : y};
           if (i != index) {
             m->list->others[m->list->other_count++] = glay_fragment_ref((GLAY_Fragment *)glay__mutable(on));
@@ -3231,8 +3272,8 @@ static bool read_sheets(Make * m, const GLAY_LayoutResult * const * pages, size_
   return !area_of(m, pages[index]) || read_slices(m, area_of(m, pages[index]));
 }
 
-GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * const * pages, size_t count, size_t index, GLAY_PaintList ** out,
-    GLAY_Error * error) {
+GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * const * pages, const GLAY_PageLedger * ledger, size_t count,
+    size_t index, GLAY_PaintList ** out, GLAY_Error * error) {
   Make m;
   GLAY_Error found;
   size_t root;
@@ -3251,6 +3292,7 @@ GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutRe
   m.list->root = glay_fragment_ref((GLAY_Fragment *)glay__mutable(glay_layout_result_fragment(pages[index])));
   m.page = count > 1 ? index : 0;
   m.pages = pages;
+  m.ledger = ledger;
   m.index = index;
   m.sheet = &glay_layout_result_outputs(pages[index])->page_sheet;
   if (node_put(&m, GLAY_PAINT_NODE_ROOT, 0, NULL, &root) && read_document(&m) && read_sheets(&m, pages, count, index) && read_fragments(&m) &&

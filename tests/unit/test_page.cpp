@@ -354,6 +354,8 @@ TEST(Page, LettingFinishedPagesGoChangesNoPage) {
   EXPECT_EQ(every(again), every(a));
 }
 
+// A record of one pass, and a second pass whose pages are given only as they are needed: the index of the divided boxes and the paint lists
+// say what those of all the pages do, and a page that is not as recorded, or a needed one that is missing, is refused.
 TEST(Page, PagesLaidAgainOnceSettledAreTheSamePages) {
   /* A fixed box is repeated on every page and a positioned one is found by a later page than it begins on: both are told of in a
      further pass, and what was told holds for every pass after it, as long as nothing has changed. */
@@ -370,6 +372,108 @@ TEST(Page, PagesLaidAgainOnceSettledAreTheSamePages) {
     EXPECT_EQ(next.passes, 1) << again;
     EXPECT_EQ(placed(p, next), want) << again;
   }
+}
+
+TEST(Page, ARecordStandsForThePagesThatAreNotAtHand) {
+  std::string body = "<div id=a style='border:3px solid;background:silver'>";
+  for (int i = 0; i < 60; i++) {
+    body += "<p>XXXX <span id=s style='border:1px solid'>XXXXXX XX XXXX XX</span> XX</p>";
+  }
+  body += "</div><table><thead><tr><th>XX</th></tr></thead>";
+  for (int i = 0; i < 30; i++) {
+    body += "<tr><td>XX</td></tr>";
+  }
+  body += "</table>";
+  Page p(body, "body{margin:0;font:10px/10px Ahem}p{margin:0}@page{size:120px 100px;margin:10px;@bottom-center{content:counter(page)}}", false, true);
+  Context whole(p);
+  const Printed all = print(whole.c, 120, 100, 200);
+  ASSERT_EQ(all.error, "");
+  const size_t n = all.pages.size();
+  ASSERT_GT(n, 6u);
+  std::vector<const GLAY_LayoutResult *> every_result;
+  for (const GLAY_Page & page : all.pages) {
+    every_result.push_back(page.result);
+  }
+  GLAY_FragmentIndex * full = nullptr;
+  ASSERT_EQ(glay_fragment_index_create_pages(nullptr, every_result.data(), n, &full, nullptr), GLAY_OK);
+
+  GLAY_PageLedger * ledger = nullptr;
+  GLAY_Error e{};
+  ASSERT_EQ(glay_page_ledger_create(nullptr, &ledger, &e), GLAY_OK);
+  {
+    Context first(p, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, nullptr, false, true);
+    Printed one = print(first.c, 120, 100, 200);
+    ASSERT_EQ(one.error, "");
+    for (const GLAY_Page & page : one.pages) {
+      ASSERT_EQ(glay_page_ledger_add(ledger, page.result, &e), GLAY_OK) << said(e);
+    }
+  }
+  ASSERT_EQ(glay_page_ledger_count(ledger), n);
+  EXPECT_EQ(glay_page_ledger_check(ledger, 0, all.pages[1].result, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_page_ledger_check(ledger, n, all.pages[1].result, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_page_ledger_add(ledger, nullptr, &e), GLAY_ERR_INVALID);
+  size_t not_needed = 0;
+  for (size_t at = 0; at < n; at++) {
+    ASSERT_EQ(glay_page_ledger_check(ledger, at, all.pages[at].result, &e), GLAY_OK) << at << " " << said(e);
+    std::vector<const GLAY_LayoutResult *> given(n, nullptr);
+    for (size_t i = 0; i < n; i++) {
+      if (glay_page_ledger_needs(ledger, at, i)) {
+        given[i] = all.pages[i].result;
+      }
+      else {
+        not_needed++;
+      }
+    }
+    ASSERT_NE(given[at], nullptr);
+    GLAY_FragmentIndex * part = nullptr;
+    ASSERT_EQ(glay_fragment_index_create_recorded(nullptr, ledger, given.data(), &part, &e), GLAY_OK) << said(e);
+    std::vector<const GLAY_Fragment *> todo{glay_layout_result_fragment(all.pages[at].result)};
+    while (!todo.empty()) {
+      const GLAY_Fragment * f = todo.back();
+      todo.pop_back();
+      for (size_t i = 0; i < glay_fragment_child_count(f); i++) {
+        todo.push_back(glay_fragment_child(f, i));
+      }
+      GLAY_FragmentIndexEntry a, b;
+      if (!glay_fragment_index_find(full, f, &a)) {
+        continue;
+      }
+      ASSERT_TRUE(glay_fragment_index_find(part, f, &b));
+      EXPECT_EQ(b.index, a.index);
+      EXPECT_EQ(b.count, a.count);
+      EXPECT_EQ(b.start_broken, a.start_broken);
+      EXPECT_EQ(b.end_broken, a.end_broken);
+      EXPECT_EQ(b.past, a.past);
+      EXPECT_EQ(b.copy, a.copy);
+      EXPECT_EQ(glay_unit_cmp(b.before, a.before), 0);
+      EXPECT_EQ(glay_unit_cmp(b.whole, a.whole), 0);
+      EXPECT_EQ(glay_fragment_index_count(part, a.box), glay_fragment_index_count(full, a.box));
+    }
+    glay_fragment_index_destroy(part);
+    GLAY_PaintList * a = nullptr;
+    GLAY_PaintList * b = nullptr;
+    ASSERT_EQ(glay_context_paint_list_page(whole.c, every_result.data(), n, at, &a, &e), GLAY_OK) << said(e);
+    ASSERT_EQ(glay_context_paint_list_recorded(whole.c, ledger, given.data(), at, &b, &e), GLAY_OK) << said(e);
+    ASSERT_EQ(glay_paint_list_count(b), glay_paint_list_count(a)) << at;
+    for (size_t i = 0; i < glay_paint_list_count(a); i++) {
+      EXPECT_EQ(glay_paint_list_item(b, i)->kind, glay_paint_list_item(a, i)->kind);
+      EXPECT_EQ(glay_paint_list_item(b, i)->fragment, glay_paint_list_item(a, i)->fragment);
+    }
+    glay_paint_list_destroy(a);
+    glay_paint_list_destroy(b);
+  }
+  EXPECT_GT(not_needed, 0u) << "a long document, of which each page needs only some";
+  std::vector<const GLAY_LayoutResult *> none(n, nullptr);
+  GLAY_PaintList * list = nullptr;
+  EXPECT_EQ(glay_context_paint_list_recorded(whole.c, ledger, none.data(), 0, &list, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(list, nullptr);
+  EXPECT_EQ(glay_context_paint_list_recorded(whole.c, ledger, every_result.data(), n, &list, &e), GLAY_ERR_INVALID);
+  GLAY_FragmentIndex * x = nullptr;
+  every_result[1] = all.pages[0].result;
+  EXPECT_EQ(glay_fragment_index_create_recorded(nullptr, ledger, every_result.data(), &x, &e), GLAY_ERR_INVALID);
+  EXPECT_EQ(x, nullptr);
+  glay_fragment_index_destroy(full);
+  glay_page_ledger_destroy(ledger);
 }
 
 // Its size, margins, padding and border, and what is over-constrained (CSS Paged Media 3, 7.1).

@@ -49,7 +49,7 @@ typedef struct GLAY_PaintEnv {
 void glay__paint_kept_drop(struct GLAY_PaintKept ** kept);
 
 /** The paint order of page `index` of `pages`, layouts of `env`'s boxes; `count` 1 for a layout that is in no pages, or a page alone. */
-GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * const * pages, size_t count, size_t index, GLAY_PaintList ** out,
-    GLAY_Error * error);
+GLAY_Result glay__paint_list_make(const GLAY_PaintEnv * env, const GLAY_LayoutResult * const * pages, const GLAY_PageLedger * ledger,
+    size_t count, size_t index, GLAY_PaintList ** out, GLAY_Error * error);
 
 #endif // GHOTI_IO_GLAY_PAINT_INTERNAL_H

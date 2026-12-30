@@ -37,6 +37,7 @@
 
 #include <ghoti.io/layout/context.h>
 #include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/fragment_index.h>
 #include <ghoti.io/layout/macros.h>
 
 #ifdef __cplusplus
@@ -320,6 +321,16 @@ GLAY_API GLAY_Result glay_context_paint_list(const GLAY_Context * context, const
  */
 GLAY_API GLAY_Result glay_context_paint_list_page(const GLAY_Context * context, const GLAY_LayoutResult * const * pages, size_t count, size_t index,
     GLAY_PaintList ** out, GLAY_Error * error);
+
+/**
+ * @brief glay_context_paint_list_page() of a document whose pages are not all at hand (glay_page_ledger_create()).
+ *
+ * @param pages As many as glay_page_ledger_count(): the result of each page at hand at its place, and NULL for the others. Page `index`
+ *   and each that glay_page_ledger_needs() names for it are given, and each given one has passed glay_page_ledger_check().
+ * @return As glay_context_paint_list(); ::GLAY_ERR_INVALID too for an `index` past the end and for a needed page that was not given.
+ */
+GLAY_API GLAY_Result glay_context_paint_list_recorded(const GLAY_Context * context, const GLAY_PageLedger * ledger,
+    const GLAY_LayoutResult * const * pages, size_t index, GLAY_PaintList ** out, GLAY_Error * error);
 /** @brief How many items the list has. 0 for NULL. */
 GLAY_API size_t glay_paint_list_count(const GLAY_PaintList * list);
 /** @brief Item `index`, in paint order; NULL past the end. Valid while the list is. */

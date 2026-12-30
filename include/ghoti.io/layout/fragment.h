@@ -371,6 +371,17 @@ typedef struct GLAY_FragmentFieldset {
   GLAY_LogicalRect legend;
 } GLAY_FragmentFieldset;
 
+/**
+ * @brief A copy of `fragment` alone, for what a box that pages or columns divide takes from its first or last fragment after that
+ * fragment's page has been let go.
+ *
+ * It has the flow, the size, the part, the padding, the content box, the scroll record, the fieldset's legend, and of a table record the
+ * widths of the borders: no box, no children, no break token and nothing else. It holds on to nothing of the layout.
+ *
+ * @return The copy, the caller's to glay_fragment_unref(); NULL for NULL or out of memory.
+ */
+GLAY_API GLAY_Fragment * glay_fragment_edge_copy(const GLAY_Fragment * fragment);
+
 /** The rendered legend of the fieldset `fragment` is of; NULL for any other fragment, a fieldset without one included.
     Borrowed from the fragment. */
 GLAY_API const GLAY_FragmentFieldset * glay_fragment_fieldset(const GLAY_Fragment * fragment);
