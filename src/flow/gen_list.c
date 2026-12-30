@@ -455,17 +455,18 @@ static void counted_beside(const GLAY_Counters * counters, GLAY_Box * top) {
   }
 }
 
-/* Whether list item box `box`, whose number is another now, can be kept with its marker written again: its content
-   does nothing to counters, and the only marker it has of its own, if any, is an outside one, returned in `*marker`. */
+/* Whether list item box `box`, whose number is another now, can be kept with its marker written again, one that
+   counts_alone() allows, so its content does nothing to counters and its marker has no content of the sheet's: the only
+   marker it has of its own, if any, is an outside one, returned in `*marker`. */
 static bool renumbers(const GLAY_Context * c, const GLAY_Box * box, GLAY_Box ** marker) {
   const GLAY_Node n = (GLAY_Node)glay_box_node(box);
   *marker = NULL;
-  if (glay__box_item(box)->kind != 1 || !glay__box_untouched(box) || glay__gen_seen_get(&c->typo, n)) {
+  if (glay__gen_seen_get(&c->typo, n)) {
     return false;
   }
   for (const GLAY_Box * b = box; b; b = glay__gen_next_in(b, box)) {
     if (b != box && glay_box_node(b) == n && glay__pseudo_marker(glay_box_pseudo(b))) {
-      if (*marker || glay_box_parent(b) != box || glay_box_mode(b) != &c->marker_mode) {
+      if (glay_box_parent(b) != box || glay_box_mode(b) != &c->marker_mode) { /* (an element has one of its own) */
         return false;
       }
       *marker = (GLAY_Box *)glay__mutable(b);

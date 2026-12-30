@@ -673,8 +673,10 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
 // Seeds 8, 9, 10, 32, 43, 49, 50, 88, 113 and 185 have edits beside boxes that count, or under inline boxes blocks have broken,
 // where a box may not be kept or walked from.
 // Seeds 74, 121, 310 and 320 once failed in a layout of their own: a line clamp's ellipsis, a ruby annotation's atomic inline,
-// a run-in that scrolls, and a divided annotation.
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 8u, 9u, 10u, 32u, 43u, 49u, 50u, 74u, 79u, 84u, 88u, 113u, 121u, 143u, 184u, 185u, 310u, 320u), ::testing::Bool(), ::testing::Range(0, int(kMixes))));
+// a run-in that scrolls, and a divided annotation. Seeds 8, 17, 29, 30 and 44 have a cross-reference that an edit brings
+// to content generated alone, 12 a paged document that settles at a second pass, and 43 a restyle that takes a run-in
+// ::before away.
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 8u, 9u, 10u, 12u, 17u, 29u, 30u, 32u, 43u, 44u, 49u, 50u, 74u, 79u, 84u, 88u, 113u, 121u, 143u, 184u, 185u, 310u, 320u), ::testing::Bool(), ::testing::Range(0, int(kMixes))));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {
@@ -937,6 +939,9 @@ TEST(Edits, RenumberedItemsKeepTheirContent) {
     if (k.kept) {
       EXPECT_LT(glay_context_stats(inc->c).boxes - was.boxes, 80u) << k.list << k.sheet;
     }
+    else {
+      EXPECT_GE(glay_context_stats(inc->c).boxes - was.boxes, 80u) << k.list << k.sheet;
+    }
     ASSERT_EQ(gmark_tree_remove(li), GMARK_TREE_OK);
     ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << k.list << k.sheet;
   }
@@ -973,6 +978,37 @@ TEST(Edits, RenumberedItemsAreMadeAgainWhereKeepingIsNotEnough) {
     insert(u, li, run);
     ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << list;
   }
+}
+
+// An item with a ::first-line or ::first-letter of its own is made again when its number moves, and one that a run-in
+// sequence waits for is made rather than put back, which leaves the sequence where it waits and the list alone made.
+TEST(Edits, RenumberedOrWaitedForItemsAreMadeAgain) {
+  const GLAY_Environment env = viewport(300, 2000, 1);
+  std::string items;
+  for (int i = 0; i < 20; i++) {
+    items += "<li></li>";
+  }
+  for (const char * sheet : {"li::first-line{font-size:20px}", "li::first-letter{font-size:30px}"}) {
+    Page p("<ol id=u>" + items + "</ol>", std::string(kSheet) + sheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+    Node * u = p.el("#u");
+    insert(u, element(p, "li", ""), gmark_tree_node_first_child(u));
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN})) << sheet;
+    EXPECT_GE(glay_context_stats(inc->c).boxes - was.boxes, 20u) << sheet;
+  }
+  Page p("<ul id=u><li>XX</li></ul>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+  Node * u = p.el("#u");
+  Node * run = element(p, "b", "ri");
+  insert(run, text_node(p, "R "));
+  insert(u, run, gmark_tree_node_first_child(u));
+  const GLAY_ContextStats was = glay_context_stats(inc->c);
+  ASSERT_TRUE(equals_scratch(p, *inc, {u, GLAY_CHANGE_CHILDREN}));
+  EXPECT_EQ(glay_context_stats(inc->c).box_builds, was.box_builds);
+  EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1);
 }
 
 // A ::first-line, a ::first-letter, a query container and a box of the top layer elsewhere leave an edit generating its
