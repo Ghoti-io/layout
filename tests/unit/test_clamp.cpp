@@ -2071,3 +2071,13 @@ TEST(Clamp, TheEllipsisLineStaysBesideAFloatItFitsBeside) {
   EXPECT_DOUBLE_EQ(H(l.find(p.el("#a"))), 20);
   EXPECT_DOUBLE_EQ(top("#b"), 25);
 }
+
+// The ellipsis takes in the forced break after it; an out-of-flow box before that break is asked about in the ellipsis's
+// box, also after the paragraph was laid again with another cut.
+TEST(Clamp, AnOutOfFlowBoxBeforeTheForcedBreakTheEllipsisTookIn) {
+  Page p("<div class=lc><div class=pr>\n<span><div class=ab></div>\n</span></div>X</div>",
+      "html{font:10px/10px Ahem} .lc{line-clamp:2} .pr{white-space:pre} .ab{position:absolute}", false, true);
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+}

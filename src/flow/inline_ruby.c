@@ -1191,6 +1191,15 @@ static GLAY_Result set_columns(Holder * h, const RubyAnn * a, const size_t * at,
   return GLAY_OK;
 }
 
+/* The last box of annotation `a`'s content, which a NULL GLAY_RubyAnnotation::last leaves to run to the end. */
+static const GLAY_Box * annotation_last(const GLAY_RubyAnnotation * a) {
+  const GLAY_Box * b = a->last ? a->last : a->first;
+  while (!a->last && glay_box_next_sibling(b)) {
+    b = glay_box_next_sibling(b);
+  }
+  return b;
+}
+
 /* The text of the sibling boxes `first` to `last` and what is in them, in tree order, a nested ruby's annotations included,
    added to `text` (NULL: only counted) at `*length`: not what `display: none` leaves out, which has no box, nor an
    out-of-flow box's. `*nested` is set where some of it is a nested annotation's, or an atomic inline is there, and `*some`
@@ -1260,7 +1269,7 @@ static GLAY_Result ruby_same_text(const GLAY_InlineEnv * env, const GLAY_RubyPla
       }
     }
     if (a->first) {
-      ruby_text(env, a->first, a->last ? a->last : a->first, text[1], &length[1], nested, &some);
+      ruby_text(env, a->first, annotation_last(a), text[1], &length[1], nested, &some);
     }
     if (pass || !*nested || !some || length[0] != length[1]) {
       break;
@@ -1344,7 +1353,7 @@ static bool blank_within_level(const GLAY_InlineEnv * env, const GLAY_RubyPlan *
       a[1].segment != a->segment || a[1].level != a->level) {
     return false;
   }
-  ruby_text(env, a->first, a->last ? a->last : a->first, NULL, &length, &nested, &some);
+  ruby_text(env, a->first, annotation_last(a), NULL, &length, &nested, &some);
   return length && !nested && !some;
 }
 

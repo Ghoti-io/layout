@@ -565,7 +565,9 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
 // Seed 184 has an edit after which the first tree of a layout, made with the markers the columns had before it, is the larger.
 // Seeds 8, 9, 10, 32, 43, 49, 50, 88, 113 and 185 have edits beside boxes that count, or under inline boxes blocks have broken,
 // where a box may not be kept or walked from.
-INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 8u, 9u, 10u, 32u, 43u, 49u, 50u, 79u, 84u, 88u, 113u, 143u, 184u, 185u), ::testing::Bool(), ::testing::Bool()));
+// Seeds 74, 121, 310 and 320 once failed in a layout of their own: a line clamp's ellipsis, a ruby annotation's atomic inline,
+// a run-in that scrolls, and a divided annotation.
+INSTANTIATE_TEST_SUITE_P(Documents, RandomEdits, ::testing::Combine(::testing::Values(0u, 1u, 2u, 3u, 8u, 9u, 10u, 32u, 43u, 49u, 50u, 74u, 79u, 84u, 88u, 113u, 121u, 143u, 184u, 185u, 310u, 320u), ::testing::Bool(), ::testing::Bool()));
 
 // With the promise checked, a style that moved and was not reported fails the layout and names the element.
 TEST(Edits, AnUnreportedRestyleFailsTheCheckedPromise) {

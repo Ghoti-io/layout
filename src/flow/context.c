@@ -4438,6 +4438,28 @@ static GLAY_Result runin_follows(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_
   return r;
 }
 
+/* Mark frame `fi`'s box mixed where run-in element `n` (or its pseudo-element `np`) is a scroll container that puts a
+   block box beside itself. Asked quietly. */
+static GLAY_Result runin_boxes_block(GLAY_Context * c, size_t fi, GLAY_Node n, GLAY_Pseudo np, GLAY_Error * error) {
+  GMARK_CSS_Flow pf = glay__gen_box_flow(c, c->frames[c->frames[fi].block].box);
+  Place place = glay__gen_place_of(c, fi);
+  const bool was = c->quiet;
+  bool mixed = false;
+  Made m;
+  GLAY_Result r;
+  place.block = SIZE_MAX;
+  c->quiet = true;
+  if ((r = glay__gen_element(c, n, np, &pf, false, GLAY_FILL_NONE, &place, &m, error)) == GLAY_OK) {
+    if (glay__gen_scroll_container_made(c, n, np, &m)) {
+      r = glay__gen_scroll_boxes_block(c, n, np, m.style, &pf, &place, &mixed, error);
+    }
+    gmark_css_computed_free(m.style);
+  }
+  c->quiet = was;
+  c->frames[fi].mixed = c->frames[fi].mixed || mixed;
+  return r;
+}
+
 /* Generate the run-in sequence waiting for the block box of frame `count - 1` (CSS Display 3, 5): "inserted as direct
    children of the block box's first inline formatting context ... before that box's contents". When the box's content
    starts with another such block box, that one's first inline formatting context is the first, and the sequence waits
@@ -4490,6 +4512,13 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
     k--;
   }
   r = GLAY_OK;
+  /* A run-in that is a scroll container has block boxes beside it (its marker group and buttons), which the box then
+     holds among the run-ins' inline content: asked first, so that they are wrapped from the start. */
+  for (size_t i = 0; i < k && r == GLAY_OK && !c->frames[count - 1].mixed; i++) {
+    if (!styles[i]) {
+      r = runin_boxes_block(c, count - 1, list[i], before[i], error);
+    }
+  }
   for (size_t i = 0; i < k && r == GLAY_OK; i++) {
     size_t at = count;
     if (styles[i]) {

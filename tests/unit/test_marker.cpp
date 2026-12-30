@@ -910,6 +910,18 @@ TEST(RunIn, ItsContentIsInlinified) {
   EXPECT_EQ(l.at(p.el("#k")), R(20, 0, 20, 20));
 }
 
+// A run-in that is a scroll container brings block boxes (its marker group) into the block it goes into, beside its
+// inline-level box.
+TEST(RunIn, AScrollContainerRunInWithAMarkerGroup) {
+  MPage p("<button id=r>AB</button><div id=b>CD</div>",
+      "button{appearance:none;font:inherit;padding:0;border:0}#r{display:run-in;overflow:auto;height:40px;scroll-marker-group:after}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_TRUE(l.has(p.el("#r"), GLAY_PSEUDO_NONE));
+  EXPECT_TRUE(l.has(p.el("#b"), GLAY_PSEUDO_NONE));
+}
+
 // A restyle that makes or unmakes a run-in rebuilds: where it goes is a box generation decision.
 TEST(RunIn, RestyleRebuilds) {
   MPage p("<span id=r>AB</span><div id=b>CD</div>");

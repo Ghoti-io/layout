@@ -2878,3 +2878,22 @@ TEST(Ruby, AnAnnotationOfWhiteSpaceInItsLevelKeepsItsSpace) {
   EXPECT_EQ(l.at(p.el("#t")), R(30, 0, 20, 10));
   EXPECT_EQ(l.at(p.el("#z")), R(50, 10, 20, 20));
 }
+
+// An annotation whose text is an atomic inline alone does not repeat an empty base's text: it is shown, also where a
+// collapsed segment break comes before it.
+TEST(Ruby, AnAtomicInlineAloneAfterASegmentBreakIsShown) {
+  Page p("<div><rt>\n<b id=b>XX</b></rt></div>", std::string(kPlain) + " b{display:inline-block}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+  EXPECT_EQ(l.at(p.el("#b")).w, px(20));
+}
+
+// An empty box at the end of a box of an annotation stays in it where the annotation is divided over lines.
+TEST(Ruby, AnEmptyBoxEndingABoxOfADividedAnnotationLaysOut) {
+  Page p("<ul style=display:ruby>XX XX<rt><q><span></span></q><div>\nXXXXXXXXXXXXXXXXXXXXXXXX</div></rt></ul>",
+      std::string(kBase) + " body{width:200px;quotes:'X' 'XX'} ul{margin:0;padding:0} span::after{content:close-quote}", false, true);
+  Context cx(p, false);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(l, cx));
+}

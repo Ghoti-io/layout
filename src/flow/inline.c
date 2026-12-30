@@ -3705,6 +3705,7 @@ static GLAY_Result boxes_make(Para * p, bool * clamped, GLAY_Error * error) {
       x->parent = 0;
       x->start = b->info[m].start;
       x->end = mbe = b->info[m].end + b->mark->spaces;
+      b->mark_end = mbe; /* kept: `mark` is its maker's, which may be gone when the boxes are asked about */
       x->direction = gmark_css_flow_used_direction(&f) == GMARK_CSS_DIRECTION_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR;
       x->style = h->spans[m].style;
       b->tree_elem[h->box_count] = SIZE_MAX;

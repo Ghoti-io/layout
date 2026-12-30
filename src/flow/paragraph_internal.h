@@ -624,6 +624,7 @@ typedef struct Build {
   size_t mark_span;               /* its span once it is put there; SIZE_MAX not yet */
   size_t mark_split;              /* the first half of the span it split, SIZE_MAX none (mark_finish()) */
   size_t mark_box;                /* its inline box's index among layout-inline's (boxes_make()) */
+  size_t mark_end;                /* where that box ends: past the white space and forced break it took in (boxes_make()) */
   size_t space_split;             /* the first half of the span split where Mark::spaces end, SIZE_MAX none */
   Contents * contents;            /* the `display: contents` elements, in the order they begin */
   size_t ccount, ccap;
