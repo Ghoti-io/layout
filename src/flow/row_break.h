@@ -80,6 +80,11 @@ typedef struct GLAY_RowKind {
   size_t (*row_in)(const void * picture, size_t item, size_t flow);                  /* which row of one it is */
   size_t (*swept)(const void * picture, size_t index);                               /* the `index`th item in that order */
   GLAY_Unit (*between)(const void * picture);                                       /* the gap between items of a flow */
+  /* A picture that may let its items' layouts go while a token keeps it; NULL: it keeps them. After `let_go` an item that is
+     not `held` has no `facts().result`, and `take` gives it one, laid in `space()` again; false: that is not the same layout. */
+  void (*let_go)(void * picture);
+  bool (*held)(const void * picture, size_t item);
+  bool (*take)(void * picture, size_t item, GLAY_LayoutResult * result);
 } GLAY_RowKind;
 
 /* The picture of a container, for the width it was made in: immutable but for the count. */
@@ -185,6 +190,7 @@ struct GLAY_FlexBreak {
   bool single;                  /* GLAY_RowKind::single() */
   Stage stage;
   bool asked;
+  bool loading; /* an item's layout that the picture let go is (flex_break.c, load()) */
   GLAY_ConstraintSpace space;   /* alive until the item's answer comes back */
   GLAY_Unit room;               /* how much of the fragmentainer there is, from the content edge */
   GLAY_Unit above;              /* and how much of it is before that edge */

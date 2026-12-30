@@ -39,7 +39,9 @@ typedef struct GridItem {
   GLAY_Unit margin[4]; /* logical: inline start, inline end, block start, block end */
   GLAY_Unit offset_inline, offset_block, area_inline, area_block;
   GLAY_Baselines baselines;
-  GLAY_LayoutResult * result;
+  GLAY_LayoutResult * result;  /* NULL after glay__grid_let_go(), which keeps the next two of it: */
+  GLAY_Unit high;              /* its block size, */
+  bool overfull;               /* and glay__row_item_overfull() */
   bool want[2];                /* it lies in a track of the axis that is sized by its items */
   GLAY_FlexAlign self[2];      /* its `justify-self` and `align-self`, `auto` being the container's `*-items` */
   bool stretch[2];             /* that value stretches an automatic size */

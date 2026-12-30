@@ -1261,6 +1261,44 @@ static GLAY_Result answer(GLAY_ModeStep * step, BlockLocal * l, GLAY_LayoutResul
   return GLAY_OK;
 }
 
+/* Where the picture let item `item` go (GLAY_ContextOptions::release_pages), it is laid out again, as the picture laid it, before
+   the walk reads its layout: `*asked` when it has to be asked. */
+static GLAY_Result load(GLAY_ModeStep * step, BlockLocal * l, const void * in, size_t item, bool * asked, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  const GLAY_RowKind * kind = b->record->kind;
+  if (!kind->held || kind->held(b->record->picture, item)) {
+    return GLAY_OK;
+  }
+  if (b->loading) {
+    GLAY_LayoutResult * res = (GLAY_LayoutResult *)glay__mutable(glay_step_child_layout(step));
+    b->loading = false;
+    if (!res) {
+      return glay__block_fail(error, GLAY_ERR_INTERNAL, "An item of a container that breaks answered with no layout", NULL);
+    }
+    glay__block_flex_absorb(l, glay_layout_result_deps(res));
+    if (!kind->take(b->record->picture, item, res)) {
+      return glay__block_fail(error, GLAY_ERR_INTERNAL, "An item of a grid laid again for its page is not as it was", NULL);
+    }
+    return GLAY_OK;
+  }
+  kind->space(step, l, in, b->record->picture, item, &b->space);
+  glay_step_layout(step, facts_of(b, item).box, &b->space);
+  b->loading = true;
+  *asked = true;
+  return GLAY_OK;
+}
+
+/* The items that begin in the current row. */
+static GLAY_Result row_load(GLAY_ModeStep * step, BlockLocal * l, const void * in, bool * asked, GLAY_Error * error) {
+  GLAY_FlexBreak * b = l->flex_break;
+  const FlowAt * at = &b->flows[b->flow];
+  GLAY_Result r = GLAY_OK;
+  for (size_t i = 0, n = row_items(b, at->flow, at->row, false); r == GLAY_OK && !*asked && i < n; i++) {
+    r = load(step, l, in, row_item(b, at->flow, at->row, false, i), asked, error);
+  }
+  return r;
+}
+
 /* Those that go on from the fragment before, which are first among the token's children after what overflows. */
 static GLAY_Result spans_on(GLAY_ModeStep * step, BlockLocal * l, const void * in, bool * asked, GLAY_Error * error) {
   GLAY_FlexBreak * b = l->flex_break;
@@ -1278,6 +1316,12 @@ static GLAY_Result spans_on(GLAY_ModeStep * step, BlockLocal * l, const void * i
     k.is = facts_of(b, k.item);
     if (!spans(&k)) {
       break;
+    }
+    if (!b->asked) {
+      if ((r = load(step, l, in, k.item, asked, error)) != GLAY_OK || *asked) {
+        return r;
+      }
+      k.is = facts_of(b, k.item);
     }
     if (glay_break_token_before(t)) {
       row_at(b, 0, at->row, &start, &end);
@@ -2153,6 +2197,9 @@ static GLAY_Result overflowing(GLAY_ModeStep * step, BlockLocal * l, const void 
     RowItem k;
     memset(&k, 0, sizeof k);
     k.item = child_item(l, b->child);
+    if (!b->asked && ((r = load(step, l, in, k.item, asked, error)) != GLAY_OK || *asked)) {
+      return r;
+    }
     k.is = facts_of(b, k.item);
     k.from = glay_break_token_before(t) ? NULL : t;
     if (!glay__block_break_divides(l, k.is.box, &feature, &at_step)) {
@@ -2306,6 +2353,11 @@ static GLAY_Result finish(GLAY_ModeStep * step, BlockLocal * l, GLAY_Error * err
   for (size_t i = 0; b->record->kind->moves && i < b->placed_count; i++) {
     glay__box_forget_earlier(facts_of(b, b->placed[i].item).box);
   }
+  /* The token keeps the picture for the pages to come. Where pages are let go, it keeps no item's layout with it: this page's are in
+     its fragments, and an item of a later one is laid out again there (load()). */
+  if (l->data->props->release_pages && l->brk.pages && b->later_count && b->record->kind->let_go) {
+    b->record->kind->let_go(b->record->picture);
+  }
   l->pos = b->end;
   l->brk.stopped = b->later_count != 0;
   if (l->brk.stopped) {
@@ -2437,6 +2489,9 @@ GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Ro
       }
       break;
     case NEXT_ROW:
+      if ((r = row_load(step, l, in, asked, error)) != GLAY_OK || *asked) {
+        break;
+      }
       if ((r = row_begin(step, l, error)) == GLAY_OK && l->brk.push) {
         return GLAY_OK;
       }
@@ -2660,7 +2715,7 @@ static GLAY_Result flex_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
 }
 
 static const GLAY_RowKind kFlexRows = {false, flex_run, flex_free, flex_single, flex_fixed, flex_count, flex_flows, flex_rows, flex_items, flex_item, flex_row, flex_facts,
-    flex_space, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+    flex_space, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 
 GLAY_Result glay__flex_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_FlexInput * in, bool * asked, GLAY_Error * error) {
   return glay__rows_break(step, l, &kFlexRows, in, asked, error);

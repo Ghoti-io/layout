@@ -112,6 +112,19 @@ static void grid_row(const void * picture, size_t flow, size_t row, GLAY_Unit * 
   glay__grid_row(grid_of(picture), row, false, start, end);
 }
 
+/* An item that was let go is as high as it was laid (grid.h, glay__grid_let_go()). */
+static void grid_let_go(void * picture) {
+  glay__grid_let_go(((GridPicture *)picture)->grid);
+}
+
+static bool grid_held(const void * picture, size_t item) {
+  return glay__grid_item_held(grid_of(picture), item);
+}
+
+static bool grid_take(void * picture, size_t item, GLAY_LayoutResult * result) {
+  return glay__grid_item_take(((GridPicture *)picture)->grid, item, result);
+}
+
 static void grid_facts(const void * picture, bool fixed, size_t item, GLAY_RowFacts * out) {
   const GridPicture * p = (const GridPicture *)picture;
   const GLAY_ConstraintSpace * space = glay__grid_item_space(p->grid, item);
@@ -122,14 +135,14 @@ static void grid_facts(const void * picture, bool fixed, size_t item, GLAY_RowFa
   out->box = is.box;
   out->result = (GLAY_LayoutResult *)glay__mutable(is.result);
   out->start = is.block_offset;
-  out->end = glay_unit_add(is.block_offset, glay_fragment_size_in(glay_layout_result_fragment(is.result), &space->flow).block_size, NULL);
+  out->end = glay_unit_add(is.block_offset, glay__grid_item_high(p->grid, item), NULL);
   out->above = is.margin[2];
   out->below = is.margin[3];
   out->row = glay__grid_item_rows(p->grid, item, &out->rows);
   out->shares = glay__grid_item_shares(p->grid, item) && !(p->apart && p->apart[item]);
   out->keeps = glay__grid_row(p->grid, out->row, p->definite, &start, &end) && out->rows == 1 && !out->shares;
   out->stretches = space->fixed_block.kind == GLAY_SIZE_DEFINITE && space->flex_block == GLAY_FLEX_BLOCK_NONE && !glay__box_replaced(is.box);
-  out->gives = out->stretches && out->keeps && !glay__table_wrapper(is.box) && !glay__row_item_overfull(out->result);
+  out->gives = out->stretches && out->keeps && !glay__table_wrapper(is.box) && !glay__grid_item_overfull(p->grid, item);
   out->spaced = glay_unit_cmp(is.block_offset, start) > 0;
 }
 
@@ -182,7 +195,7 @@ static void lane_facts(const void * picture, bool fixed, size_t item, GLAY_RowFa
   out->box = is.box;
   out->result = (GLAY_LayoutResult *)glay__mutable(is.result);
   out->start = is.block_offset;
-  out->end = glay_unit_add(is.block_offset, glay_fragment_size_in(glay_layout_result_fragment(is.result), &space->flow).block_size, NULL);
+  out->end = glay_unit_add(is.block_offset, glay__grid_item_high(p->grid, item), NULL);
   out->above = is.margin[2];
   out->below = is.margin[3];
   out->rows = 1;
@@ -392,10 +405,11 @@ static bool grid_shared(const void * picture) {
 }
 
 static const GLAY_RowKind kGridRows = {true, grid_run, grid_free, grid_single, grid_fixed, grid_count, grid_flows, grid_rows, grid_items, grid_item, grid_row,
-    grid_facts, grid_space, grid_lines, grid_shared, NULL, NULL, NULL, NULL, NULL};
+    grid_facts, grid_space, grid_lines, grid_shared, NULL, NULL, NULL, NULL, NULL, grid_let_go, grid_held, grid_take};
 
 static const GLAY_RowKind kLaneColumns = {false, grid_run, grid_free, lane_single, grid_fixed, grid_count, lane_flows, lane_rows, lane_items, lane_item,
-    lane_row, lane_facts, grid_space, NULL, NULL, lane_across, lane_crosses, lane_row_in, lane_swept, lane_between};
+    lane_row, lane_facts, grid_space, NULL, NULL, lane_across, lane_crosses, lane_row_in, lane_swept, lane_between,
+    grid_let_go, grid_held, grid_take};
 
 /* Which of the two a container is is known from its picture, which is made before the walk. A token's record says it again. */
 static const GLAY_RowKind * grid_kind(const GLAY_Box * box, const GLAY_FlowProps * props) {

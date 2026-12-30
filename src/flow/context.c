@@ -1025,6 +1025,7 @@ GLAY_Result glay_context_create(const GLAY_ContextOptions * options, GLAY_Contex
                       options->check_restyles;
   c->release_pages = options->size >= offsetof(GLAY_ContextOptions, release_pages) + sizeof(options->release_pages) &&
                      options->release_pages;
+  c->props.release_pages = c->release_pages;
   {
     const char * text = options->size >= offsetof(GLAY_ContextOptions, details_summary) + sizeof(options->details_summary) &&
                                 options->details_summary

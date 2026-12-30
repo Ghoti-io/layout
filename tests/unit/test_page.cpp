@@ -4328,3 +4328,103 @@ TEST(Page, ThePaintListsOfPagesFollowTheDocumentThatIsLaidOutAgain) {
   Printed anew = print(fresh.c);
   EXPECT_EQ(after, painted(p, fresh, anew));
 }
+
+// A grid in pages that are let go keeps no item's layout from one page to the next, and lays each again for its page: the same
+// fragments, over items divided across pages, items over several rows, subgrids, baselines, auto and percentage tracks and
+// block sizes, orthogonal items, footnotes, and grid lanes.
+TEST(Page, AGridInPagesLaidItemByItemAgainIsTheSameGrid) {
+  const std::string words = "XXXX XX XXXXXX XXX XX XXXX XXXXX XX XXX XXXXXXX XX XXXX ";
+  const struct {
+    const char * name;
+    std::string sheet;
+    std::string body;
+  } cases[] = {
+      {"divided items in auto rows", ".g{display:grid;grid-template-columns:auto 40px 30%}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 40; i++) {
+              s += "<div>" + (i % 5 == 2 ? words + words + words : words.substr(0, 10 + i % 7 * 5)) + "</div>";
+            }
+            return s;
+          }()},
+      {"items over several rows", ".g{display:grid;grid-template-columns:1fr 1fr 1fr;grid-auto-flow:dense}.s{grid-row:span 4}.t{grid-row:span 2;height:45px}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 40; i++) {
+              s += i % 6 == 1 ? "<div class=s>" + words + words + "</div>" : i % 6 == 4 ? "<div class=t>XX</div>" : "<div>" + words.substr(0, 12 + i % 4 * 6) + "</div>";
+            }
+            return s;
+          }()},
+      {"subgrids", ".g{display:grid;grid-template-columns:30px 1fr 1fr}.u{display:grid;grid-row:span 3;grid-column:span 2;grid-template-rows:subgrid;grid-template-columns:subgrid}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 12; i++) {
+              s += "<div class=u><div>XX</div><div>" + words.substr(0, 20 + i % 3 * 10) + "</div><div>X</div><div>" + words + "</div><div>XX</div><div>XX</div></div><div>XX</div><div>XXX XX</div><div>X</div>";
+            }
+            return s;
+          }()},
+      {"baselines", ".g{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:baseline}.b{font-size:20px;line-height:24px}.l{align-self:last baseline}.p{padding-top:7px}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 45; i++) {
+              s += std::string("<div class=") + (i % 3 == 0 ? "b" : i % 3 == 1 ? "l" : "p") + ">" + words.substr(0, 6 + i % 9 * 4) + "</div>";
+            }
+            return s;
+          }()},
+      {"percentages", ".g{display:grid;grid-template-columns:25% auto;grid-auto-rows:minmax(30px,auto)}.h{height:100%;background:silver}.i{height:50%}.m{margin:5% 0 3% 2%}.e{align-self:end;padding-top:4%}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 30; i++) {
+              s += i % 3 == 0 ? "<div><div class=h>XX</div></div>" : i % 3 == 1 ? "<div class=m>" + words + "<div class=i>X</div></div>" : "<div class=e>XXX</div>";
+            }
+            return s;
+          }()},
+      {"orthogonal, ratio, footnotes, nested",
+          ".g{display:grid;grid-template-columns:1fr 1fr}.o{writing-mode:vertical-rl}.r{aspect-ratio:2;background:silver}.n{display:grid;grid-template-columns:1fr 1fr}.f{float:footnote}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 36; i++) {
+              s += i % 6 == 0   ? "<div class=o>XX XXX</div>"
+                  : i % 6 == 1 ? "<div class=r></div>"
+                  : i % 6 == 2 ? "<div class=n><div>XX XX</div><div>" + words + "</div><div>X</div></div>"
+                  : i % 12 == 3 ? "<div>XX<span class=f>XXX</span> XX</div>"
+                               : "<div style='position:relative'>" + words.substr(0, 25) + "<div style='position:absolute;top:0;right:0'>X</div></div>";
+            }
+            return s;
+          }()},
+      {"rows broken by force and avoided", ".g{display:grid;grid-template-columns:1fr 1fr;row-gap:6px}.k{break-before:page}.v{break-inside:avoid}.a{break-after:avoid}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 40; i++) {
+              s += std::string("<div class='") + (i == 17 ? "k" : i % 5 == 3 ? "v" : i % 7 == 4 ? "a" : "") + "'>" + words.substr(0, 15 + i % 5 * 8) + "</div>";
+            }
+            return s;
+          }()},
+      {"grid lanes", ".g{display:grid-lanes;grid-template-columns:1fr 1fr 1fr;gap:4px}.w{grid-column:span 2}",
+          [&] {
+            std::string s;
+            for (int i = 0; i < 40; i++) {
+              s += std::string("<div") + (i % 9 == 5 ? " class=w" : "") + ">" + words.substr(0, 8 + i % 8 * 6) + "</div>";
+            }
+            return s;
+          }()},
+  };
+  for (const auto & c : cases) {
+    SCOPED_TRACE(c.name);
+    Page p("<div class=g>" + c.body + "</div><p>XX</p>", "body{margin:0;font:10px/10px Ahem}@page{size:160px 100px;margin:5px}" + c.sheet, false, true);
+    Context kept(p, false);
+    Context let_go(p, false, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, nullptr, false, true);
+    const Printed a = print(kept.c, 160, 100, 200);
+    const Printed b = print(let_go.c, 160, 100, 200);
+    ASSERT_EQ(a.error, "");
+    ASSERT_EQ(b.error, "");
+    ASSERT_GT(a.pages.size(), 3u);
+    EXPECT_EQ(b.passes, a.passes);
+    EXPECT_EQ(every(b), every(a));
+    // Its items were laid more often: they were let go.
+    EXPECT_GT(glay_context_stats(let_go.c).layouts, glay_context_stats(kept.c).layouts);
+    const Printed again = print(let_go.c, 160, 100, 200);
+    ASSERT_EQ(again.error, "");
+    EXPECT_EQ(every(again), every(a));
+  }
+}

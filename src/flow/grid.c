@@ -29,6 +29,7 @@
 
 #include "../core/scale.h"
 #include "grid_internal.h"
+#include "row_break.h"
 #include "wrap_flow.h"
 
 #include <stdlib.h>
@@ -4347,6 +4348,58 @@ size_t glay__grid_lanes_lane(const GLAY_Grid * g, size_t index, size_t * span, b
   *span = g->areas[index].end[x] - g->areas[index].start[x];
   *grows = g->items[index].grows;
   return g->areas[index].start[x];
+}
+
+/* ---- what a break may let go and lay again (grid_break.c) ---- */
+
+static GLAY_Unit laid_high(const GLAY_Grid * g, size_t index, const GLAY_LayoutResult * result) {
+  return glay_fragment_size_in(glay_layout_result_fragment(result), &g->laid[index].flow).block_size;
+}
+
+/* Whether laying item `index` out in the space kept for it says all that its layout was: not where that space names what a later
+   page has its own of. */
+static bool lays_again(const GLAY_Grid * g, size_t index) {
+  const GLAY_ConstraintSpace * s;
+  if (!g->laid) {
+    return false;
+  }
+  s = &g->laid[index];
+  return !s->exclusions && !s->wrap && !s->placed && !s->stop_at && (!s->subgrid || s->subgrid == g->items[index].told);
+}
+
+void glay__grid_let_go(GLAY_Grid * g) {
+  for (size_t i = 0, n = glay__grid_count(g); i < n; i++) {
+    GridItem * it = &g->items[i];
+    if (it->result && lays_again(g, i)) {
+      it->high = laid_high(g, i, it->result);
+      it->overfull = glay__row_item_overfull(it->result);
+      glay_layout_result_unref(it->result);
+      it->result = NULL;
+    }
+  }
+}
+
+bool glay__grid_item_held(const GLAY_Grid * g, size_t index) {
+  return g->items[index].result != NULL;
+}
+
+bool glay__grid_item_take(GLAY_Grid * g, size_t index, GLAY_LayoutResult * result) {
+  GridItem * it = &g->items[index];
+  if (glay_unit_cmp(laid_high(g, index, result), it->high) != 0 || glay__row_item_overfull(result) != it->overfull) {
+    return false;
+  }
+  it->result = glay_layout_result_ref(result);
+  return true;
+}
+
+GLAY_Unit glay__grid_item_high(const GLAY_Grid * g, size_t index) {
+  const GridItem * it = &g->items[index];
+  return it->result ? laid_high(g, index, it->result) : it->high;
+}
+
+bool glay__grid_item_overfull(const GLAY_Grid * g, size_t index) {
+  const GridItem * it = &g->items[index];
+  return it->result ? glay__row_item_overfull(it->result) : it->overfull;
 }
 
 /* ---- gaps (CSS Gap Decorations 1) ---- */

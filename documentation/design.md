@@ -8937,6 +8937,14 @@ all the pages again while `glay_context_pages_settled()` is false, and a caller
 that lets go of each result as it goes holds one page's at a time through every
 pass. What a page laid again after an edit costs is more, since nothing of the
 pages is left to reuse, and `GLAY_Page::stands` is reported as without the option.
+
+A grid container that goes on over pages has a break token that keeps its picture:
+where each item is, how large, and what a break may do to it. With the option the
+items' layouts are not kept with it, or a grid over the whole document would hold
+every paragraph of it while the first page is drawn. Each item is laid out again,
+in the constraint space the picture kept for it, when the walk reaches its page,
+and a layout of another size is refused as an internal error. A flex container's
+picture keeps its items' layouts.
 A caller that draws a box which pages divide needs more than the page's own
 fragments: how long the box is on all pages, what its first and last fragments
 are like, and which other pages have something on this one. It can keep every

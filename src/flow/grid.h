@@ -325,6 +325,16 @@ bool glay__grid_rows_shared(const GLAY_Grid * state);
 void glay__grid_row_lines(const GLAY_Grid * state, size_t row, int64_t * above, int64_t * below);
 /** Whether the item is a subgrid of the rows, which it breaks with this grid. */
 bool glay__grid_item_shares(const GLAY_Grid * state, size_t index);
+
+/** Let go of every item's layout that laying it out again, in the space kept for it, gives back: what stays of it is its
+    offsets, margins, baselines, block size and whether it is overfull. glay__grid_item() then has no `result` for it. */
+void glay__grid_let_go(GLAY_Grid * state);
+bool glay__grid_item_held(const GLAY_Grid * state, size_t index);
+/** Take `result`, a layout of an item that was let go (a reference of its own); false where it is not the same size. */
+bool glay__grid_item_take(GLAY_Grid * state, size_t index, GLAY_LayoutResult * result);
+/** The item's block size as it was laid, and glay__row_item_overfull() of that layout. */
+GLAY_Unit glay__grid_item_high(const GLAY_Grid * state, size_t index);
+bool glay__grid_item_overfull(const GLAY_Grid * state, size_t index);
 /** Whether the box's rows are a parent grid's, if it is in one. */
 bool glay__grid_subgrid_rows(const GLAY_FlowProps * props, const GLAY_Box * box);
 /** For a break in the grid (grid_break.c): how many rows it has (none where it is refused). */

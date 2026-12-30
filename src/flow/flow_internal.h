@@ -58,6 +58,7 @@ typedef struct GLAY_ShapeProps {
 
 /** The properties the flow code reads, looked up once in the context's registry. Sides are physical, by ::GMARK_CSS_Side. */
 typedef struct GLAY_FlowProps {
+  bool release_pages; /**< GLAY_ContextOptions::release_pages: a grid in pages keeps no item's layout from one to the next. */
   GLAY_ShapeProps shape;
   GMARK_CSS_Property_Id display;
   GMARK_CSS_Property_Id break_before, break_after, break_inside, page, margin_break, box_decoration_break, orphans, widows;
