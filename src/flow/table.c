@@ -2880,7 +2880,7 @@ static GLAY_Result ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step
     /* The break is between two rows: for a cell that spans over it the fragmentainer ends there too (css-break-4, 5.3). */
     sp->fragmentainer.block_size = glay_unit_add(sp->fragmentainer.block_offset, glay_unit_sub(bottom, top, &l->clamped), &l->clamped);
   }
-  sp->fragmentainer_start = !t && preceded(l, at->row) ? GLAY_FRAGMENTAINER_NOT_START : GLAY_FRAGMENTAINER_AFTER_EDGES;
+  sp->fragmentainer_start = !preceded(l, at->row) ? GLAY_FRAGMENTAINER_FIXED : t ? GLAY_FRAGMENTAINER_AFTER_EDGES : GLAY_FRAGMENTAINER_NOT_START;
   sp->stop_at = b->back;
   if (t) {
     glay_step_resume(step, box, sp, t);

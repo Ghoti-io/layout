@@ -1724,6 +1724,36 @@ TEST(Edits, AParagraphOfNoHeightFollowsTheFloatItIsBeside) {
 }
 
 
+// The elements and text of `source` added to `at` as they are written, whatever HTML's parser would make of them.
+void fill(Page & p, Node * at, const std::string & source) {
+  for (size_t i = 0; i < source.size();) {
+    if (source[i] != '<') {
+      size_t end = source.find('<', i);
+      end = end == std::string::npos ? source.size() : end;
+      insert(at, text_node(p, source.substr(i, end - i)));
+      i = end;
+      continue;
+    }
+    const size_t end = source.find('>', i);
+    const std::string tag = source.substr(i + 1, end - i - 1);
+    i = end + 1;
+    if (tag[0] == '/') {
+      at = gmark_tree_node_parent(at);
+      continue;
+    }
+    std::string classes;
+    const size_t from = tag.find("class=");
+    if (from != std::string::npos) {
+      classes = tag.substr(from + 6);
+      classes = classes[0] == '\'' ? classes.substr(1, classes.size() - 2) : classes;
+    }
+    Node * n = element(p, tag.substr(0, tag.find(' ')).c_str(), classes);
+    insert(at, n);
+    at = n;
+  }
+  p.sync();
+}
+
 // Documents a fresh layout failed on: a table that begins past the end of its column, in a cell after a line, and a ruby
 // whose first base has nothing in it before one whose content has a box of its own.
 TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
@@ -1735,6 +1765,21 @@ TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
     const Made made = lay(cx, viewport(300, 400, 1));
     EXPECT_EQ(made.result, GLAY_OK) << made.said << "\n" << body;
   }
+}
+
+// Documents whose layout in pages once failed: a cell that nothing precedes was pushed on.
+TEST(Edits, DocumentsALayoutInPagesOnceRefused) {
+  g_paged = true;
+  for (const char * body : {"<div class=mc><table><div></div><div class=bb></div></table></div>",
+           "<table><p class=mc><td><div class=rt></div><div></div>'</td>X<tbody><div></div></tbody><td class='r mc'><td></td></td></p></table>",
+           "<table><div class=mc><tbody><span class=gd><table></table><object><tr class=bb></tr></object></span></tbody></div></table>"}) {
+    Page p("", kSheet);
+    fill(p, p.el("body"), body);
+    Context cx(p, false);
+    const Made made = lay(cx, viewport(300, 400, 1));
+    EXPECT_EQ(made.result, GLAY_OK) << made.said << "\n" << body;
+  }
+  g_paged = false;
 }
 
 // A run-in waiting for a block box leaves those met on the way to it, and in it, to wait for theirs: in a box that is
