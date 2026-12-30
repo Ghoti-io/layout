@@ -3622,6 +3622,7 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
 static GLAY_Result following_block(GLAY_Context * c, size_t fi, GLAY_Node s, GLAY_Pseudo sp, GLAY_Node * out, GLAY_Pseudo * outp,
     GLAY_Error * error);
 static GLAY_Result runin_into_generated(GLAY_Context * c, size_t count, GLAY_Box * b, GLAY_Error * error);
+static void runin_join(GLAY_Context * c, size_t fi);
 
 static GLAY_Result generated(GLAY_Context * c, size_t count, GLAY_Pseudo pseudo, GLAY_Error * error) {
   return glay__gen_generated_for(c, count, c->frames[count - 1].node, c->frames[count - 1].style, pseudo, false, error);
@@ -3755,9 +3756,7 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
       if (c->runin_count && (c->runin_target != target || c->runin_target_pseudo != tp)) {
         return glay__gen_fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
       }
-      if (!c->runin_count) {
-        c->runin_frame = fi;
-      }
+      runin_join(c, fi);
       c->runin_target = target;
       c->runin_target_pseudo = tp;
       return runin_keep(c, origin, NULL, pseudo, error);
@@ -4502,7 +4501,7 @@ static GLAY_Result runin_emit(GLAY_Context * c, size_t count, GLAY_Error * error
   /* The boxes from the one that takes the sequence up to the one the run-ins are children of hold what is not their
      element's (gen_list.c). */
   {
-    const Frame * from = &c->frames[c->runin_frame];
+    const Frame * from = &c->frames[c->runin_top];
     const GLAY_Box * stop = from->element ? from->element : from->box;
     for (GLAY_Box * b = c->frames[count - 1].box; b && b != stop; b = (GLAY_Box *)glay__mutable(glay_box_parent(b))) {
       glay__box_set_ran_in(b);
@@ -4614,6 +4613,74 @@ static GLAY_Result runin_keep(GLAY_Context * c, GLAY_Node n, const GMARK_CSS_Com
   return GLAY_OK;
 }
 
+/* A run-in of frame `fi`'s joins the sequence, which begins here where none waits. One that waits from a frame round
+   this one is for the same block box, which this frame's element is round: the white space after its last run-in is
+   then not between two (runin_emit()). */
+static void runin_join(GLAY_Context * c, size_t fi) {
+  if (!c->runin_count) {
+    c->runin_top = fi;
+  }
+  else if (c->runin_frame != fi) {
+    while (c->runin_count && c->runin_text[c->runin_count - 1]) {
+      c->runin_count--;
+    }
+  }
+  c->runin_frame = fi;
+}
+
+/* The walk is about to go into element `n`, or pseudo-element `np`, whose frame `fr` is to be: a sequence that waits
+   for another box, which is a sibling of this element's, is set aside until it is left, so that the run-ins in it wait
+   for boxes of their own. */
+static GLAY_Result runin_aside(GLAY_Context * c, Frame * fr, GLAY_Node n, GLAY_Pseudo np, GLAY_Error * error) {
+  GenPending * p;
+  fr->waiting = NULL;
+  if (!c->runin_count || (n == c->runin_target && np == c->runin_target_pseudo)) {
+    return GLAY_OK;
+  }
+  if (!(p = (GenPending *)c->a->calloc_fn(c->a->ctx, 1, sizeof *p))) {
+    return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping a run-in sequence", NULL);
+  }
+  p->runin = c->runin;
+  p->runin_text = c->runin_text;
+  p->runin_before = c->runin_before;
+  p->runin_count = c->runin_count;
+  p->runin_cap = c->runin_cap;
+  p->runin_frame = c->runin_frame;
+  p->runin_top = c->runin_top;
+  p->runin_target = c->runin_target;
+  p->runin_target_pseudo = c->runin_target_pseudo;
+  c->runin = NULL;
+  c->runin_text = NULL;
+  c->runin_before = NULL;
+  c->runin_count = c->runin_cap = 0;
+  c->runin_target = NULL;
+  c->runin_target_pseudo = GLAY_PSEUDO_NONE;
+  fr->waiting = p;
+  return GLAY_OK;
+}
+
+/* Take up again what runin_aside() set aside for `fr`, whose element has been left. */
+static void runin_back(GLAY_Context * c, Frame * fr) {
+  GenPending * p = fr->waiting;
+  if (!p) {
+    return;
+  }
+  c->a->free_fn(c->a->ctx, c->runin);
+  c->a->free_fn(c->a->ctx, (void *)c->runin_text);
+  c->a->free_fn(c->a->ctx, c->runin_before);
+  c->runin = p->runin;
+  c->runin_text = p->runin_text;
+  c->runin_before = p->runin_before;
+  c->runin_count = p->runin_count;
+  c->runin_cap = p->runin_cap;
+  c->runin_frame = p->runin_frame;
+  c->runin_top = p->runin_top;
+  c->runin_target = p->runin_target;
+  c->runin_target_pseudo = p->runin_target_pseudo;
+  c->a->free_fn(c->a->ctx, p);
+  fr->waiting = NULL;
+}
+
 /* A run-in element `n` of block frame `fi`: whether it waits for the block box after it, and if so it is kept. */
 static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * deferred, GLAY_Error * error) {
   GLAY_Node target = NULL, next = NULL;
@@ -4631,15 +4698,15 @@ static GLAY_Result runin_defer(GLAY_Context * c, size_t fi, GLAY_Node n, bool * 
   if ((r = following_block(c, fi, next, np, &target, &tp, error)) != GLAY_OK || !target) {
     return r;
   }
-  if (c->runin_count && (c->runin_target != target || c->runin_target_pseudo != tp || c->runin_frame != fi)) {
+  if (c->runin_count && (c->runin_target != target || c->runin_target_pseudo != tp)) {
     return glay__gen_fail(error, GLAY_ERR_INTERNAL, "A run-in sequence waits for a block box another one does not", "run-in");
   }
+  runin_join(c, fi);
   if ((r = runin_keep(c, n, NULL, GLAY_PSEUDO_NONE, error)) != GLAY_OK) {
     return r;
   }
   c->runin_target = target;
   c->runin_target_pseudo = tp;
-  c->runin_frame = fi;
   *deferred = true;
   return GLAY_OK;
 }
@@ -4665,7 +4732,7 @@ static GLAY_Result kids_enter(GLAY_Context * c, size_t count, GLAY_Node * n, GLA
 /* Exchange what the context keeps between two items and `p`. */
 static void pending_swap(GLAY_Context * c, GenPending * p) {
   const GenPending was = {c->leads, c->lead_count, c->lead_cap, c->lead_box, c->spaces, c->space_count, c->space_cap, c->runin, c->runin_text,
-      c->runin_before, c->runin_count, c->runin_cap, c->runin_frame, c->runin_target, c->runin_target_pseudo, false, NULL, NULL};
+      c->runin_before, c->runin_count, c->runin_cap, c->runin_frame, c->runin_top, c->runin_target, c->runin_target_pseudo, false, NULL, NULL};
   c->leads = p->leads;
   c->lead_count = p->lead_count;
   c->lead_cap = p->lead_cap;
@@ -4679,6 +4746,7 @@ static void pending_swap(GLAY_Context * c, GenPending * p) {
   c->runin_count = p->runin_count;
   c->runin_cap = p->runin_cap;
   c->runin_frame = p->runin_frame;
+  c->runin_top = p->runin_top;
   c->runin_target = p->runin_target;
   c->runin_target_pseudo = p->runin_target_pseudo;
   *p = was;
@@ -4818,6 +4886,7 @@ static GLAY_Result flow_push(GLAY_Context * c, size_t * count, size_t flow, GLAY
   fr.flow_was_at = w->at;
   fr.aside_last = last;
   fr.fl_saved = NULL;
+  fr.waiting = NULL;
   memset(fr.marker, 0, sizeof fr.marker);
   if (!(p = (GenPending *)c->a->calloc_fn(c->a->ctx, 1, sizeof *p))) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory walking a named flow", NULL);
@@ -5095,6 +5164,7 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
       }
       glay__gen_fl_resume(c, f->fl_saved);
       f->fl_saved = NULL;
+      runin_back(c, f);
       n = f->node;
       left = f->pseudo;
       if (f->fragment_more) {
@@ -5417,7 +5487,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         fr.kind = FRAME_CONTENTS;
         fr.contents = made.style;
         fr.style = made.style;
-        if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
+        if ((r = runin_aside(c, &fr, n, np, error)) != GLAY_OK || (r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
+          runin_back(c, &fr);
           gmark_css_computed_free(made.style);
           goto fail;
         }
@@ -5609,7 +5680,8 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         fr.skips = fr.skips || glay__gen_math_line(b);
       }
       fr.skips = fr.skips || glay__gen_math_empty(&made);
-      if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
+      if ((r = runin_aside(c, &fr, n, np, error)) != GLAY_OK || (r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
+        runin_back(c, &fr);
         glay__gen_fl_resume(c, fr.fl_saved);
         goto fail;
       }
@@ -5663,6 +5735,7 @@ fail:
       flow_leave(c, count - 1);
     }
     gmark_css_computed_free(c->frames[--count].contents);
+    runin_back(c, &c->frames[count]);
     glay__gen_fl_resume(c, c->frames[count].fl_saved);
     c->frames[count].fl_saved = NULL;
     glay__gen_fl_cancel(c);

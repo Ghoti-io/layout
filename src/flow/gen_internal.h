@@ -345,7 +345,8 @@ struct GLAY_Context {
   const GMARK_CSS_Computed_Style ** runin_text; /* for each: NULL for a run-in, the style of white space between two */
   GLAY_Pseudo * runin_before;                   /* for each: the run-in is that element's ::before, or its slot's; NONE */
   size_t runin_count, runin_cap;
-  size_t runin_frame; /* the frame whose children they are */
+  size_t runin_frame; /* the frame whose children the last of them are */
+  size_t runin_top;   /* and that of the first, which is round it */
   GLAY_Node runin_target, runin_emitting;
   GLAY_Pseudo runin_target_pseudo; /* the block box's: its node's own, or a details' ::details-content */
 
@@ -516,7 +517,7 @@ typedef struct GenPending {
   GLAY_Node * runin;
   const GMARK_CSS_Computed_Style ** runin_text;
   GLAY_Pseudo * runin_before;
-  size_t runin_count, runin_cap, runin_frame;
+  size_t runin_count, runin_cap, runin_frame, runin_top;
   GLAY_Node runin_target;
   GLAY_Pseudo runin_target_pseudo;
   /* Where the flow is of fragment boxes: what the context is `within` outside it, and the counters to go back to. */
@@ -596,6 +597,7 @@ typedef struct Frame {
   size_t flow_was_at;   /* and GLAY_NamedFlow::at before it */
   bool aside_last;      /* a FRAME_FLOW's or FRAME_UNSEEN's: it stands for all the children of the frame under it; else for one */
   GenPending * pending; /* a FRAME_FLOW's: what was set aside */
+  GenPending * waiting; /* a run-in sequence waiting for a box this element is not, set aside while the walk is in it */
   uint64_t fragment;    /* a fragment box's: its number */
   bool fragment_more;   /* and there is one after it */
   bool own_content;     /* a FRAME_FLOWED's: of the element's own flow, so its ::before and ::after are in it */

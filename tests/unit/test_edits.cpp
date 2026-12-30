@@ -589,7 +589,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
     RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, promised);
     const GLAY_Environment env = viewport(300, 400, 1);
     Made last = lay(inc, env);
-    for (int step = 0; step < 20 && (g_mix != kRunIn || last.result == GLAY_OK); step++) {
+    for (int step = 0; step < 20; step++) {
       const std::string before = written(p.el("body"));
       std::vector<Edit> edits;
       std::vector<GLAY_Change> changes;
@@ -614,11 +614,6 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
       const GLAY_ContextStats is = glay_context_stats(inc.c);
       Context scratch(p, false);
       const Made want = lay(scratch, env);
-      // (Some documents with run-ins cannot be laid out from scratch: the run-ins of one sequence are found to wait for
-      // different boxes. Such a sequence of edits ends there.)
-      if (g_mix == kRunIn && want.result == GLAY_ERR_INTERNAL && want.said.find("A run-in sequence waits") == 0) {
-        break;
-      }
       ASSERT_TRUE(got == want) << "sequence " << seq << " step " << step << " " << (edits.empty() ? "" : kKindNames[edits[0].kind]) << ":\n"
                                << before << "\nbecame\n" << written(p.el("body")) << "\n" << apart(got, want);
       ASSERT_EQ(want.result, GLAY_OK) << want.said << "\n" << written(p.el("body"));
@@ -657,8 +652,7 @@ TEST_P(RandomEdits, EqualScratchAtEveryDepth) {
   g_plain = false;
   g_mix = kFull;
   g_paged = false;
-  // (A sequence among run-ins may end early, above.)
-  EXPECT_GE(compared, std::get<2>(GetParam()) == kRunIn ? 500u : 600u);
+  EXPECT_GE(compared, 600u);
   // (A flow with regions is walked for twice, so few of its layouts make one tree.)
   EXPECT_GE(one_build, std::get<2>(GetParam()) == kFlows ? 0u : 100u);
   size_t all = 0;
@@ -1703,6 +1697,33 @@ TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
     Context cx(p, false);
     const Made made = lay(cx, viewport(300, 400, 1));
     EXPECT_EQ(made.result, GLAY_OK) << made.said << "\n" << body;
+  }
+}
+
+// A run-in waiting for a block box leaves those met on the way to it, and in it, to wait for theirs: in a box that is
+// no sibling of what it waits for, a sequence of its own; in the box it waits for, the same one.
+TEST(Edits, RunInsWaitingAtOnceEachReachTheirBox) {
+  const struct {
+    const char * body, * text;
+  } cases[] = {{"<b class=ri>R </b><div><b class=ri>S </b><div>X</div></div>", "R S X"},
+      {"<b class=ri>R </b> <div> <b class=ri>S </b> <div>X</div></div>", "R S X"},
+      {"<b class=ri>R </b><div><div class=rq><div>X</div></div></div>", "R R X"},
+      {"<b class=ri>R </b><div class=ab><b class=ri>S </b><div>X</div></div><div>Y</div>", "S XR Y"},
+      {"<b class=ri>R </b><div class=ab><div class=rq><div>X</div></div></div><div>Y</div>", "R XR Y"},
+      {"<b class=ri>R </b><div class=l><b class=ri>S </b></div><div>Y</div>", "S R Y"}};
+  for (const auto & k : cases) {
+    Page p(k.body, kSheet);
+    Context cx(p, false);
+    const Made made = lay(cx, viewport(300, 400, 1));
+    ASSERT_EQ(made.result, GLAY_OK) << made.said << "\n" << k.body;
+    std::string text;
+    for (const std::string & box : made.boxes) {
+      const size_t from = box.find('"');
+      if (from != std::string::npos) {
+        text += box.substr(from + 1, box.rfind('"') - from - 1);
+      }
+    }
+    EXPECT_EQ(text, k.text) << k.body;
   }
 }
 

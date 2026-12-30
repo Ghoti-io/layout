@@ -3243,7 +3243,10 @@ context": the run-ins and the white space between them are generated at the
 start of that box's content, after its marker and before its `::before`, and
 when its content starts with a block box, at the start of that box's, down to
 the first box that holds inline content ("This re-parenting recurses if
-possible"). A block box's `::before` and `::after` are siblings of its
+possible"). A sequence may still wait while the walk meets another, inside an
+element between it and its block box: the first is set aside until the walk
+leaves that element, unless the second goes into the same box, in which case the
+two are one sequence, in document order. A block box's `::before` and `::after` are siblings of its
 children's boxes, so a block `::before` is the first such box (the sequence
 goes into it, before its generated content), and a run-in that is the last
 child (or a run-in `::before` with no children after it) goes into its parent's
