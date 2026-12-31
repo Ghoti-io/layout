@@ -24571,3 +24571,6 @@ marker-symbol-inside	c	y	chromium	css-counter-styles-3 #simple-symbolic: the dra
 html-align-tables	n32	x	chromium	css-fonts-4 #font-synthesis-weight: synthetic bold's advance is the user agent's, and Firefox's widens a `th`'s character where Chromium's does not
 html-align-tables	n32	width	chromium	css-fonts-4 #font-synthesis-weight: synthetic bold's advance is the user agent's, and Firefox's widens a `th`'s character where Chromium's does not
 font-size-64ths	a	width	firefox	css-fonts-4 #font-size-prop: the text rounds no size; Chromium adds a 64th when it measures the floored size's advances, and the width of 100 ems at 12px is taken
+element-rects-inline	o	rects	firefox	cssom-view-1 §extension-to-the-element-interface (getClientRects): "Replace each anonymous block box with its child box(es)"; Chromium lists the anonymous block box round d, not d
+element-rects-inline	p	rects	firefox	cssom-view-1 §extension-to-the-element-interface (getClientRects): "Replace each anonymous block box with its child box(es)"; Chromium lists the anonymous block box round d, not d
+element-rects-table	t	rects	firefox	cssom-view-1 §extension-to-the-element-interface (getClientRects): a table includes "both the table box and the caption box, if any, but not the anonymous container box"; Chromium lists the container alone
