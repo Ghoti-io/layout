@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The client rectangles of a table with captions</title>
+<meta name="spec" content="cssom-view-1 #dom-element-getclientrects">
+<meta name="assert" content="A table's client rectangles are its table box's and its caption's box, not the wrapper box's">
+<meta name="fragments" content="t c b r d u">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/1 Ahem; }
+table { border-spacing: 0; margin: 10px; }
+td { padding: 0; }
+#c { height: 30px; margin-bottom: 4px; }
+</style>
+<table id="t"><caption id="c">XX</caption><tbody id="b"><tr id="r"><td id="d">XXXXXX</td></tr></tbody></table>
+<table id="u"><tr><td>XXX</td></tr></table>

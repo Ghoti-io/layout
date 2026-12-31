@@ -808,6 +808,17 @@ viewport's scrolling area. A marquee's scroll values are not measured: what it
 scrolls over is its animation's, which each browser makes by padding its
 content.
 
+**Elements' rectangles.** `glay_context_element_rects()` (`element_rects.h`) gives
+what CSSOM View's `getClientRects()` lists, for every element of a result at
+once, so that a caller drawing one page can say where on it an element is. The
+corpus's printed rectangles, and the client rectangles of its unscrolled cases,
+are that call's answers. A table is its table box and its caption's (the text,
+and Firefox; Chromium gives the wrapper's one rectangle). Chromium 159 also
+splits an inline box that nothing decorates into the rectangles of its
+contents; the call gives one a line, as the text and Firefox do. A repeated
+table header's boxes are listed, marked as repeats, because they are drawn and
+a link in one must work. Every scroll container is at its initial position.
+
 A case can also name elements whose **first and last baselines** are recorded
 (`<meta name="baseline" content="ID">`). Neither browser exposes a baseline, so
 the driver puts the element, at its measured size, into a flex row beside a

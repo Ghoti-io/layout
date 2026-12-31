@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The client rectangles of inline boxes: an image in one, blocks that split one, and boxes that move or make none</title>
+<meta name="spec" content="cssom-view-1 #dom-element-getclientrects; css2 §9.2.1.1">
+<meta name="assert" content="An inline box has a rectangle for each line, not grown by an image on it; a block that splits inline boxes is a rectangle of each; display none and contents have none; relative offsets and transforms are applied; visibility hidden keeps them">
+<meta name="fragments" content="a i o p d c n r m t s h q z">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/1 Ahem; width: 200px; }
+a, span { background: #eee; }
+img { width: 40px; height: 60px; }
+#d { height: 10px; width: 50px; margin-left: 20px; }
+#c { display: contents; }
+#n { display: none; }
+#r { position: relative; left: 8px; top: 6px; }
+#t { display: inline-block; transform: translate(10px, 4px) scale(2); transform-origin: 0 0; }
+#s { padding: 2px 4px; border: 2px solid; }
+#h { visibility: hidden; }
+</style>
+<div><a id="a" href="#d">XX <img id="i" src="/images/png-40x20.png"> XXXXX XX</a></div>
+<div><span id="o">XX <span id="p">XXX<div id="d"></div>XXXX</span> X</span></div>
+<div><span id="c">X<span id="n">XX</span></span> <span id="r">XX <span id="s">XXXXXX XXXXX</span></span></div>
+<div><span id="m"><span id="t">XX</span></span></div>
+<div><span id="h">XX</span> <span id="q"></span>X<br id="z">X</div>

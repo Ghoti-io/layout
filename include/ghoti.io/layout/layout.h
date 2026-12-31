@@ -38,6 +38,7 @@
 #include <ghoti.io/layout/error.h>
 #include <ghoti.io/layout/font_metrics.h>
 #include <ghoti.io/layout/fragment.h>
+#include <ghoti.io/layout/element_rects.h>
 #include <ghoti.io/layout/fragment_index.h>
 #include <ghoti.io/layout/frameset.h>
 #include <ghoti.io/layout/gaps.h>

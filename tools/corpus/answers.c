@@ -2046,10 +2046,42 @@ static void print_baselines(const Declared * declared, const Placements * placed
   fprintf(g_out, "]");
 }
 
+/* An element's rectangles as the library's call lists them (element_rects.h), each with `prefix` in front; `first` is cleared by the first
+   one written. A table's repeated header is drawn and so is read off a printed page, and is no client rectangle. */
+static void print_rects(const GLAY_ElementRects * rects, const GMARK_Tree_Node * e, size_t page, bool * first) {
+  size_t count = 0;
+  const GLAY_ElementRect * r = glay_element_rects_of(rects, (GLAY_Node)e, &count);
+  for (size_t k = 0; k < count; k++) {
+    if (!page && r[k].part == GLAY_FRAGMENT_REPEATED) {
+      continue;
+    }
+    fprintf(g_out, "%s[", *first ? "" : ", ");
+    if (page) {
+      fprintf(g_out, "%zu, ", page);
+    }
+    fprintf(g_out, "%lld, %lld, %lld, %lld]", (long long)glay_unit_to_raw(r[k].x), (long long)glay_unit_to_raw(r[k].y),
+        (long long)glay_unit_to_raw(r[k].width), (long long)glay_unit_to_raw(r[k].height));
+    *first = false;
+  }
+}
+
+static GLAY_ElementRects * element_rects(const GLAY_Context * context, const GLAY_LayoutResult * result, const char * file) {
+  GLAY_ElementRects * rects = NULL;
+  GLAY_Error error;
+  memset(&error, 0, sizeof error);
+  if (glay_context_element_rects(context, result, NULL, &rects, &error) != GLAY_OK) {
+    die(file, error.message);
+  }
+  return rects;
+}
+
 /* The `fragments` member of an answer: [id, [[x, y, width, height], ...]] for each declared element, its client rectangles
-   in order, as getClientRects() lists them. A table without a caption is one box to CSSOM View, though layout has its grid in its
+   in order, as getClientRects() lists them. The library's call answers it, but where the case scrolls: the call has every scroll
+   container at its initial position. A table without a caption is one box to CSSOM View, though layout has its grid in its
    wrapper. */
-static void print_fragments(const Declared * declared, const Placements * placed) {
+static void print_fragments(const GLAY_Context * context, const GLAY_LayoutResult * result, const Declared * declared,
+    const Placements * placed) {
+  GLAY_ElementRects * rects = declared->fragment_count && !declared->scroll_count ? element_rects(context, result, "fragments") : NULL;
   fprintf(g_out, "\"fragments\": [");
   for (size_t i = 0; i < declared->fragment_count; i++) {
     GMARK_Tree_Attribute id;
@@ -2060,7 +2092,10 @@ static void print_fragments(const Declared * declared, const Placements * placed
     fprintf(g_out, "%s[", i ? ", " : "");
     json_string(id.value, id.value_length);
     fprintf(g_out, ", [");
-    for (size_t k = 0; k < placed->count; k++) {
+    if (rects) {
+      print_rects(rects, declared->fragments[i], 0, &first);
+    }
+    for (size_t k = 0; !rects && k < placed->count; k++) {
       const Placed * p = &placed->items[k];
       bool grid = false;
       for (size_t j = k; j-- > 0 && !grid && placed->items[j].node == p->node;) {
@@ -2075,6 +2110,7 @@ static void print_fragments(const Declared * declared, const Placements * placed
     fprintf(g_out, "]]");
   }
   fprintf(g_out, "]");
+  glay_element_rects_destroy(rects);
 }
 
 /* The `pages` member of an answer: each page's box as the element `(pages)`, and each declared element's rectangles, all with the page's
@@ -2132,6 +2168,10 @@ static void print_pages(GLAY_Context * context, const GLAY_Environment * env, De
     }
     fprintf(g_out, "]]");
   }
+  GLAY_ElementRects ** rects = (GLAY_ElementRects **)xrealloc(NULL, sizeof *rects * (count + 1));
+  for (size_t i = 0; i < count; i++) {
+    rects[i] = element_rects(context, pages[i].result, file);
+  }
   for (size_t k = 0; k < declared->paged_count; k++) {
     GMARK_Tree_Attribute id;
     bool first = true;
@@ -2142,16 +2182,14 @@ static void print_pages(GLAY_Context * context, const GLAY_Environment * env, De
     json_string(id.value, id.value_length);
     fprintf(g_out, ", [");
     for (size_t i = 0; i < count; i++) {
-      for (size_t n = 0; n < placed[i].count; n++) {
-        const Placed * p = &placed[i].items[n];
-        if (counts_toward(&placed[i], p, declared->paged[k])) {
-          fprintf(g_out, "%s[%zu, %lld, %lld, %lld, %lld]", first ? "" : ", ", i + 1, (long long)p->x, (long long)p->y, (long long)p->w, (long long)p->h);
-          first = false;
-        }
-      }
+      print_rects(rects[i], declared->paged[k], i + 1, &first);
     }
     fprintf(g_out, "]]");
   }
+  for (size_t i = 0; i < count; i++) {
+    glay_element_rects_destroy(rects[i]);
+  }
+  free(rects);
   fprintf(g_out, "]");
   for (size_t i = 0; i < count; i++) {
     glay_page_release(&pages[i]);
@@ -2658,7 +2696,7 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
   fprintf(g_out, ", ");
   print_baselines(declared, &placed);
   fprintf(g_out, ", ");
-  print_fragments(declared, &placed);
+  print_fragments(context, result, declared, &placed);
   free(placed.items);
 }
 

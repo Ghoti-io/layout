@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Inline boxes across a page break, and in a repeated table header</title>
+<meta name="spec" content="css-page-3 #page-model; css-break-3 #repeated-headers">
+<meta name="assert" content="An inline box has on each page a rectangle for each of its lines there; what is in a table header is on each page the header is repeated on">
+<meta name="page" content="s o h v">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@page { size: 400px 300px; margin: 20px 30px 40px 10px; }
+body { margin: 0; font: 20px/20px Ahem; widows: 1; orphans: 1; }
+#a { height: 200px; }
+#p { width: 100px; }
+table { border-spacing: 0; }
+thead { break-inside: avoid; }
+td, th { padding: 0; text-align: left; font-weight: normal; }
+td { height: 100px; }
+tr { break-inside: avoid; }
+</style>
+<div id="a"></div><div id="p">XX <span id="s">XX XXXX XXXX XXXX XXXX <span id="o">XX</span></span></div>
+<table><thead><tr><th><span id="h">XXX</span></th></tr></thead><tbody><tr><td><span id="v">X</span></td></tr><tr><td></td></tr><tr><td></td></tr><tr><td></td></tr></tbody></table>
