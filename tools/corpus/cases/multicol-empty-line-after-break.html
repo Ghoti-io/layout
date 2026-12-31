@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A column may break before a line that has only an empty inline box with edges, after a forced break</title>
+<meta name="spec" content="css-break-3 #break-between">
+<meta name="assert" content="A column may break before a line that has only an empty inline box with edges, after a forced break">
+<meta name="fragments" content="m1 b1 s1 m2 b2 s2 m3 b3 s3">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/20px Ahem; }
+.m { columns: 2; column-gap: 0; column-fill: auto; width: 200px; height: 40px; margin-bottom: 30px; orphans: 1; widows: 1; }
+</style>
+<div class="m" id="m1">AA<br><span id="b1">BB</span><br><span id="s1" style="border: 1px solid"></span></div>
+<div class="m" id="m2">AA<br><span id="b2">BB</span><br><span id="s2" style="padding: 0 2px"></span></div>
+<div class="m" id="m3">AA<br><span id="b3">BB</span><br><span id="s3" style="margin: 0 2px"></span></div>

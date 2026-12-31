@@ -185,7 +185,7 @@ GLAY_Result glay__inline_breaking_begin(LineBreaking * k, GLAY_LineBreaks * io, 
     io->from = from = &k->moved;
   }
   if (from) {
-    if (from->byte > p->b.length || (from->byte == p->b.length && from->byte && !from->clear) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear && !from->shown)) {
+    if (from->byte > p->b.length || (from->byte == p->b.length && from->byte && !from->clear && !from->after_break) || from->met < from->floats || (from->byte == 0 && !from->met && !from->clear && !from->shown)) {
       return glay__inline_fail(error, GLAY_ERR_INVALID, "The break token is of another text", NULL);
     }
     if (room->floats) {
@@ -261,10 +261,6 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
         continue;
       }
       counted = true;
-      /* A line with none of the text, after the line that has its end (an empty inline box with edges after a forced
-         break), goes where that line goes: nothing could go on from between the two. */
-      const bool tail = n && l->start >= ps[i]->b.length;
-      n -= tail;
       if (!grow(k, n + 1, error)) {
         return GLAY_ERR_OOM;
       }
@@ -272,7 +268,7 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
           !glay_unit_from_measure(glay__inline_line_thickness(flow, ps[i]->fit && ps[i]->fit[li] ? &ps[i]->fit[li]->layout.lines[0] : l), &high, clamped)) {
         return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a line a place that is not a number", "layout-inline");
       }
-      if (!n && !tail) {
+      if (!n) {
         k->first = glay_unit_add(top, gap, clamped);
         k->gap = room->floats && !room->letter && glay_unit_cmp(gap, glay_unit_zero()) > 0;
       }
@@ -284,7 +280,7 @@ static GLAY_Result measure(LineBreaking * k, const Laid * laid, const GMARK_CSS_
         if (r != GLAY_OK) {
           return r;
         }
-        if (!glay_unit_from_measure(k->parted ? cut : 0, &k->cuts[n], clamped) || (!tail && !glay_unit_from_measure(k->starts ? head : 0, &k->heads[n], clamped))) {
+        if (!glay_unit_from_measure(k->parted ? cut : 0, &k->cuts[n], clamped) || !glay_unit_from_measure(k->starts ? head : 0, &k->heads[n], clamped)) {
           return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline gave a trim that is not a number", "layout-inline");
         }
       }
@@ -614,7 +610,10 @@ GLAY_Result glay__inline_breaking_end(LineBreaking * k, const Laid * laid, const
     lines--;
     last--;
   }
-  if (lines != k->stop.exact || (lay->next_byte >= p->b.length && !ended) || lay->next_byte <= room->from) {
+  /* The text's end is where lines go on from where one after the forced break that ends it has none of the text (an empty
+     inline box with edges). */
+  if (lines != k->stop.exact || (lay->next_byte >= p->b.length && !ended && !(last && lay->lines[last - 1].last)) ||
+      lay->next_byte <= room->from) {
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "layout-inline did not end a flow where it was told to", "layout-inline");
   }
   run = glay__inline_hyphen_run(lay);

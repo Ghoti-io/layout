@@ -308,8 +308,9 @@ static GLAYINLINE_Result room_event(void * ctx, const GLAYINLINE_FlowEvent * eve
       s->fits_end = event->top;
     }
     s->began = event->end;
-    /* (One that ends the text ends the flow, which may add an empty line after a last break.) */
-    s->stopped = answer->stop = event->end < s->length && glay__inline_stops(s, n, event->top);
+    /* (One that ends the text ends the flow, which may add an empty line after a last break; a flow told to end after that
+       line adds none, and the empty one is left for the flow that goes on.) */
+    s->stopped = answer->stop = (event->end < s->length || s->exact) && glay__inline_stops(s, n, event->top);
   }
   return GLAYINLINE_OK;
 }
