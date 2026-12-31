@@ -817,7 +817,12 @@ and Firefox; Chromium gives the wrapper's one rectangle). Chromium 159 also
 splits an inline box that nothing decorates into the rectangles of its
 contents; the call gives one a line, as the text and Firefox do. A repeated
 table header's boxes are listed, marked as repeats, because they are drawn and
-a link in one must work. Every scroll container is at its initial position.
+a link in one must work. Every scroll container is at its initial position. A
+`br` has no box: its rectangle is the run the line has of its break, of no
+width, as high as the content area of the box it is in. The browsers differ
+where its own style could count (margins, `position: relative`, a transform,
+`float`) and where a line is higher than its text: layout takes Chromium's
+rectangle, which none of those changes.
 
 A case can also name elements whose **first and last baselines** are recorded
 (`<meta name="baseline" content="ID">`). Neither browser exposes a baseline, so

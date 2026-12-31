@@ -2620,6 +2620,20 @@ static void print_measure(const GLAY_Context * context, const GMARK_CSS_Registry
             }
             any = true;
           }
+          const char * name = gmark_tree_element_local_name(n);
+          if (!any && name && strcmp(name, "br") == 0 && !declared->scroll_count) {
+            /* A forced break has no box: its bounding rectangle is the one the library's call gives it. */
+            GLAY_ElementRects * rects = element_rects(context, result, "boxes");
+            size_t count = 0;
+            const GLAY_ElementRect * r = glay_element_rects_of(rects, (GLAY_Node)n, &count);
+            if (count) {
+              x0 = glay_unit_to_raw(r[0].x);
+              y0 = glay_unit_to_raw(r[0].y);
+              x1 = x0 + glay_unit_to_raw(r[0].width);
+              y1 = y0 + glay_unit_to_raw(r[0].height);
+            }
+            glay_element_rects_destroy(rects);
+          }
           fprintf(g_out, "%s[", first ? "" : ", ");
           json_string(id.value, id.value_length);
           fprintf(g_out, ", %lld, %lld, %lld, %lld]", (long long)x0, (long long)y0, (long long)(x1 - x0), (long long)(y1 - y0));

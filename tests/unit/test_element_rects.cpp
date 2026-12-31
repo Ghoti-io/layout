@@ -99,6 +99,36 @@ TEST(ElementRects, AnElementWithNoBoxHasNone) {
   EXPECT_EQ(glay_element_rects_of(t.x, t.p.el("#c"), nullptr), nullptr);
 }
 
+TEST(ElementRects, ABreakHasARectangleOfNoWidthWhereItsLineBreaks) {
+  const struct {
+    const char * body;
+    const char * at;
+  } cases[] = {
+      {"XX<br id=a>YY", "40,0+0x20"},
+      {"XX<br><br id=a>Y", "0,20+0x20"},
+      {"<br id=a>Y", "0,0+0x20"},
+      {"XX <br id=a>YY", "40,0+0x20"},                                                         // the space before it is gone
+      {"<div style='white-space:pre'>XX   <br id=a></div>", "100,0+0x20"},                     // a kept one is not
+      {"<div dir=rtl>XX<br id=a>YY</div>", "440,0+0x20"},
+      {"<div style='text-align:center'><br id=a></div>", "240,0+0x20"},
+      {"<div style='writing-mode:vertical-rl;width:100px'>XX<br id=a></div>", "80,40+20x0"},
+      {"<div style='writing-mode:vertical-lr;width:100px'>XX<br id=a></div>", "0,40+20x0"},
+      {"<div style='writing-mode:sideways-lr;width:100px;height:100px'>XX<br id=a></div>", "0,60+20x0"},
+      {"XX<br id=a style='margin:5px;padding:4px;border:3px solid;position:relative;left:7px;transform:translate(3px,3px)'>", "40,0+0x20"},
+      {"XX<br id=a style='font-size:40px;line-height:50px'>", "40,0+0x20"},                    // its own font has no part
+      {"<div style='line-height:40px'>XX<br id=a></div>", "40,10+0x20"},                       // the content area, not the line
+      {"XX<span style='position:relative;left:7px;top:3px'>X<br id=a></span>", "67,3+0x20"},  // moved with what it is in
+      {"<span style='display:inline-block;transform:translate(7px,3px)'>XX<br id=a></span>", "47,3+0x20"},
+      {"<div style='display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden'>X<br>Y<br id=a>Z</div>", "20,20+0x20u"},
+      {"XX<br id=a style='display:none'>", ""},
+      {"XX<wbr id=a>YY", ""},
+  };
+  for (const auto & c : cases) {
+    const Rects t(c.body);
+    EXPECT_EQ(t.at("#a"), c.at) << c.body;
+  }
+}
+
 TEST(ElementRects, RelativeOffsetsAndTransformsAreApplied) {
   const Rects t("<div id=r><div id=i></div></div><div id=t><div id=u></div></div>",
       "#r{position:relative;left:8px;top:6px;height:10px} #i{width:5px;height:5px} "

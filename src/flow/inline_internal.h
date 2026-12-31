@@ -812,6 +812,7 @@ typedef struct GLAY_InlineRunView {
   double x, y, width, height; ///< rectangle, fragment's physical px
   double dx, dy;             ///< `position: relative`'s displacement, physical px
   double origin_x, origin_y; ///< subtract from a glyph's coordinates for the fragment's
+  double central;            ///< in a column, what `x` is short of a rectangle centered on the central baseline
   uint8_t symbol;            ///< SpanMeta::symbol
   bool symbol_outside;
   double symbol_ascent;

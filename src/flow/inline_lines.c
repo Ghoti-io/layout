@@ -376,6 +376,10 @@ bool glay__inline_run_view(const GLAY_Fragment * fragment, size_t j, GLAY_Inline
     out->kind = GLAY_INLINE_SPAN_OTHER;
   }
   run_rect(flow, l, run, &out->x, &out->y, &out->width, &out->height);
+  if (glay__inline_vertical_flow(flow) && glay__inline_central_flow(flow) && !run->combined) {
+    /* run_rect() centers on the pen, which is on the alphabetic baseline. */
+    out->central = (glay__inline_over_right(flow) ? 1 : -1) * ref->h->layout.dominant_baseline_height;
+  }
   displacement(ref->run_moved, flow, j, &out->dx, &out->dy);
   /* Where the run's own origin is: a row's line box begins at its top, a column's at its left. */
   text_origin(fragment, ref, l, &out->origin_x, &out->origin_y);
@@ -1326,6 +1330,14 @@ GLAY_Result glay__inline_move_runs(const Build * b, const GLAY_Box * stop, LineR
     GLAY_Result r;
     if (!box && h->meta && l->runs[j].span < h->meta_count && h->meta[l->runs[j].span].kind == GLAY_INLINE_SPAN_LEADER) {
       box = h->meta[l->runs[j].span].box; /* a leader's copies are text of its box's, moved with it */
+    }
+    else if (box && h->meta && l->runs[j].span < h->meta_count && h->meta[l->runs[j].span].kind == GLAY_INLINE_SPAN_OTHER) {
+      /* A forced line break's box has the style of the box it is in, whose offset would count twice from the break's own. */
+      size_t length = 0;
+      const char * text = glay_box_text(box, &length);
+      if (text && length == 1 && text[0] == '\n') {
+        box = glay_box_parent(box);
+      }
     }
     if (!box) {
       continue;

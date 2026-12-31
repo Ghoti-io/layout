@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The client rectangle of a line break element</title>
+<meta name="spec" content="cssom-view-1 #dom-element-getclientrects; html #phrasing-content-3">
+<meta name="assert" content="A br has one rectangle of no width where its line breaks, on the content area of the box it is in">
+<meta name="fragments" content="a b c d e f g h i j k l m n o">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+body { margin: 0; font: 20px/1 Ahem; width: 200px; }
+table { border-spacing: 0; }
+td { padding: 0; }
+.p { padding-left: 9px; }
+.r { position: relative; left: 7px; top: 3px; }
+</style>
+<div>XX<br id="a">YY<br><br id="b">X <br id="c"></div>
+<div><br id="d">X</div>
+<div dir="rtl">XX<br id="e">YY</div>
+<div style="text-align: center">XX<br id="f">Y</div>
+<div style="text-align: right">XX<br id="g">Y</div>
+<div style="white-space: pre">XX   <br id="h"></div>
+<div style="writing-mode: vertical-rl; width: 100px">XX<br id="i">Y</div>
+<div>XX<br id="j" style="visibility: hidden; vertical-align: top">Y</div>
+<div><span class="p"><br id="k"></span>Y <span class="r">X<br id="l"></span></div>
+<div><span style="display: inline-block; width: 30px; height: 30px"></span><br id="m"></div>
+<table><tr><td>X<br id="n"></td></tr><br id="o"><tr><td>Y</td></tr></table>

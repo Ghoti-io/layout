@@ -27,6 +27,7 @@
 #include "../core/box_internal.h"
 #include "../core/error_internal.h"
 #include "flow_internal.h"
+#include "inline_internal.h"
 #include <ghoti.io/layout/element_rects.h>
 #include <ghoti.io/layout/paint.h>
 #include <ghoti.io/math/math.h>
@@ -153,10 +154,11 @@ static int64_t outward(double px, bool up) {
   return !(raw > -2147483648.0) ? INT32_MIN : !(raw < 2147483647.0) ? INT32_MAX : (int64_t)raw;
 }
 
-/* The rectangle round the box `width` by `height` (1/64 px) at the origin of what `m` maps; false where a corner is not in front of the
+/* The rectangle round the box `width` by `height` at `x`, `y` (1/64 px) in what `m` maps; false where a corner is not in front of the
    viewer. */
-static bool map_box(const Matrix * m, int64_t width, int64_t height, int64_t out[4]) {
-  const double xs[2] = {0, (double)width * GLAY_UNIT_LEAST_PX}, ys[2] = {0, (double)height * GLAY_UNIT_LEAST_PX};
+static bool map_box(const Matrix * m, int64_t left, int64_t top, int64_t width, int64_t height, int64_t out[4]) {
+  const double xs[2] = {(double)left * GLAY_UNIT_LEAST_PX, (double)(left + width) * GLAY_UNIT_LEAST_PX};
+  const double ys[2] = {(double)top * GLAY_UNIT_LEAST_PX, (double)(top + height) * GLAY_UNIT_LEAST_PX};
   double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   for (int i = 0; i < 4; i++) {
     const double x = xs[i & 1], y = ys[i >> 1];
@@ -341,6 +343,42 @@ static GLAY_Result rects_of(Walk * w, const GLAY_Fragment * k, const GLAY_Fragme
   return GLAY_OK;
 }
 
+static int64_t nearest(double px) {
+  const double raw = gmath_round(px * GLAY_UNIT_PER_PX);
+  return !(raw > -2147483648.0) ? INT32_MIN : !(raw < 2147483647.0) ? INT32_MAX : (int64_t)raw;
+}
+
+/* The `br` elements of the line `fr` is. One is a forced break of no box (context.c, forced_break()), and the run its line has of it is
+   its rectangle: no width along the line, and across it the content area of the box it is in, as both pinned browsers give it. */
+static GLAY_Result line_breaks(Walk * w, const Frame * fr) {
+  GLAY_InlineLineView line;
+  if (glay_fragment_box(fr->f) || !glay__inline_line_view(fr->f, &line)) {
+    return GLAY_OK;
+  }
+  for (size_t i = 0; i < line.line->run_count; i++) {
+    GLAY_InlineRunView run;
+    size_t length = 0;
+    if (!glay__inline_run_view(fr->f, i, &run) || run.kind != GLAY_INLINE_SPAN_OTHER || !run.box) {
+      continue;
+    }
+    const char * text = glay_box_text(run.box, &length);
+    if (!text || length != 1 || text[0] != '\n' || glay_box_pseudo(run.box) != GLAY_PSEUDO_NONE || !element_node(w, glay_box_node(run.box))) {
+      continue;
+    }
+    const int64_t x = nearest(run.x + run.central + run.dx), y = nearest(run.y + run.dy), width = nearest(run.width), height = nearest(run.height);
+    int64_t at[4] = {held(fr->x + x), held(fr->y + y), width, height};
+    if (fr->matrix && !map_box(&w->matrices[fr->matrix - 1], x, y, width, height, at)) {
+      continue;
+    }
+    const GLAY_Result r = add_rect(w, glay_box_node(run.box), at, fr->repeated ? GLAY_FRAGMENT_REPEATED : glay_fragment_part(fr->f),
+        fr->undrawn || line.suppressed, false);
+    if (r != GLAY_OK) {
+      return r;
+    }
+  }
+  return GLAY_OK;
+}
+
 /* What moves boxes from where layout placed them: the sticky shifts of the page and of each scroll container, unscrolled, and then those
    of the boxes that follow an anchor, which the paint list is the account of. */
 static GLAY_Result shifts(Walk * w, const GLAY_Context * context, const GLAY_LayoutResult * result, GLAY_Error * error) {
@@ -387,6 +425,10 @@ static GLAY_Result walk(Walk * w, const GLAY_Fragment * root) {
       if (added != GLAY_OK) {
         return added;
       }
+    }
+    const GLAY_Result broken = line_breaks(w, &fr);
+    if (broken != GLAY_OK) {
+      return broken;
     }
     const GMARK_CSS_Flow * flow = glay_fragment_flow(fr.f);
     const GLAY_LogicalSize own = glay_fragment_size(fr.f);
@@ -436,7 +478,7 @@ static GLAY_Result walk(Walk * w, const GLAY_Fragment * root) {
         }
         w->matrices[w->matrix_count] = flatten(m);
         next.matrix = ++w->matrix_count;
-        seen = map_box(&w->matrices[w->matrix_count - 1], at[2], at[3], at);
+        seen = map_box(&w->matrices[w->matrix_count - 1], 0, 0, at[2], at[3], at);
       }
       const GLAY_Box * b = glay_fragment_box(k);
       if (b && glay_box_node(b)) {

@@ -62,8 +62,10 @@ typedef struct GLAY_ElementRects GLAY_ElementRects;
  *   or regions one in each. A page's result has that page's only.
  * - A block that splits an inline box (CSS 2, 9.2.1.1) is one of the rectangles of the inline element too.
  * - A table has its table box's and then its captions' boxes; each caption has its own too. The table wrapper box is no element's.
- * - Pseudo-elements, anonymous boxes and text have none of their own. An element with no box (`display: none`, `contents`) has none, and
- *   nor has a `br`, which layout gives no box (both pinned browsers give it a rectangle of no width).
+ * - Pseudo-elements, anonymous boxes and text have none of their own. An element with no box (`display: none`, `contents`) has none.
+ * - A `br` that is a forced line break has one of no width along its line (of no height in vertical text), where the line breaks, as
+ *   high as the content area of the inline box it is in (of its own font under the line height quirks), as Chromium gives it. Its own
+ *   margins, borders, padding, offsets and transform do not move it. In a MathML row, where it is no break, it has none.
  * - Under a transform a rectangle is the smallest that holds the transformed border box, rounded outward to 1/64 px. Each transformed box
  *   is flattened into its parent. A box with a corner at or behind the viewer of a perspective has no rectangle.
  * - Relative and anchor positioning are applied. Every scroll container, the viewport included, is at its initial scroll position, and
