@@ -381,6 +381,22 @@ static bool directly_in(const Keeping * k, GLAY_Node n) {
   return n != NULL;
 }
 
+/* Whether box `b` stands for an element that `style` makes a part of a table and that is not one: a form control or a
+   fieldset, which is a block or, in a ruby or a run-in, an atomic inline, by where it is (and no style version says which). */
+static bool level_by_place(const GLAY_Context * c, const GLAY_Box * b, const GMARK_CSS_Computed_Style * style) {
+  static const char * const parts[] = {"table-row-group", "table-header-group", "table-footer-group", "table-row",
+      "table-column-group", "table-column", "table-cell", "table-caption"};
+  const GMARK_CSS_Value * v = gmark_css_computed_root(style, c->props.display);
+  if (glay__box_table(b)->part == GLAY_TABLE_BOX_NONE) {
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+      if (glay__gen_display_has(v, parts[i])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /* A child element's own box is kept with all in it where no edit is in it and what it does to counters and quotes can be
    walked past (counts_alone()): a block box, a float or a positioned box, an atomic inline, and an inline box that no block has broken. */
 static bool take_child(void * user, GLAY_Box * b) {
@@ -394,7 +410,7 @@ static bool take_child(void * user, GLAY_Box * b) {
       /* (Where elements stand between, only a block in the flow is kept: an inline box in an inline box is made with it.) */
       (c->tree->parent(c->tree->user, n) != k->parent && (glay__inline_level(&c->inl, b) || glay__box_out_of_flow(b))) ||
       glay__gen_map_get(&c->map, n) != b || glay__gen_seen_get(k->dirty, n) || glay__inline_part_flags(&c->inl, b) ||
-      glay__box_top(b) || glay__box_legend(b) || glay__box_math(b) || glay__box_ran_in(b) ||
+      glay__box_top(b) || glay__box_legend(b) || glay__box_math(b) || glay__box_ran_in(b) || level_by_place(c, b, style) ||
       (part != GLAY_TABLE_BOX_NONE && part != GLAY_TABLE_BOX_WRAPPER && part != GLAY_TABLE_BOX_ROW) ||
       (style && glay__gen_group_wanted(c, style)) ||
       /* (Whether a run-in runs in is what follows it, which the walk asks as it meets the element.) */

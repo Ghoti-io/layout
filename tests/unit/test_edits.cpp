@@ -1832,7 +1832,9 @@ TEST(Edits, ARunInBeforeThatARestyleTakesAwayLeavesTheChild) {
   }
 }
 
-// A reversed() counter's starting value counts what the following siblings of its element do to it.
+// What a box that could be kept depends on beyond itself: a reversed() counter's starting value counts what the following
+// siblings of its element do to it, and a fieldset whose display is a part of a table is a block or an atomic inline by
+// where it is, with one style.
 TEST(Edits, BoxesThatDependOnWhatIsAroundThemAreMadeAgain) {
   const GLAY_Environment env = viewport(300, 400, 1);
   {
@@ -1842,6 +1844,17 @@ TEST(Edits, BoxesThatDependOnWhatIsAroundThemAreMadeAgain) {
     Node * a = p.el("#a");
     set_class(a, "ib");
     ASSERT_TRUE(equals_scratch(p, *inc, {a, GLAY_CHANGE_STYLE}));
+  }
+  Page p("<rt id=r></rt><div id=d><fieldset id=f class=tc></fieldset></div>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+  Node * body = p.el("body"), * r = p.el("#r"), * d = p.el("#d"), * f = p.el("#f");
+  for (Node * to : {r, d, body, r, body}) {
+    Node * from = gmark_tree_node_parent(f);
+    ASSERT_EQ(gmark_tree_remove(f), GMARK_TREE_OK);
+    insert(to, f);
+    const GLAY_Change also{to, GLAY_CHANGE_CHILDREN};
+    ASSERT_TRUE(equals_scratch(p, *inc, {from, GLAY_CHANGE_CHILDREN}, &also));
   }
 }
 

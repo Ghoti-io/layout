@@ -6184,7 +6184,8 @@ other paragraph's, and a row added to a `tbody` no other row's. The element may
 be in the box walked from through inline boxes and elements with no box, so that
 a block in the flow that has broken an inline box is kept while the inline box's
 parts are made again. No child is kept of an element reported restyled, or below
-one.
+one, nor a form control or fieldset whose `display` is a part of a table, which
+is a block or, in a ruby or a run-in, an atomic inline, with the same style.
 
 **Run-ins.** A run-in sequence moves only within the content of the block
 container it is a child of, into a later sibling or a box further in. Each box
