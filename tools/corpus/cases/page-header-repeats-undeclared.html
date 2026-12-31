@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A table header and footer that say nothing of breaks are repeated in print</title>
+<meta name="spec" content="css-tables-3 #repeated-headers">
+<meta name="assert" content="Printed, a thead and a tfoot with no break-inside of their own are on every page of the table">
+<meta name="page" content="s h v f">
+<link rel="stylesheet" href="/fonts/ahem.css">
+<style>
+@page { size: 400px 300px; margin: 20px 30px 40px 10px; }
+body { margin: 0; font: 20px/20px Ahem; widows: 1; orphans: 1; }
+#a { height: 80px; }
+table { border-spacing: 0; }
+td, th { padding: 0; text-align: left; font-weight: normal; }
+td { height: 90px; }
+tr { break-inside: avoid; }
+</style>
+<div id="a"></div>
+<table><thead><tr><th><span id="h">XXX</span></th></tr></thead><tbody><tr><td><span id="v">X</span></td></tr><tr><td><span id="s">XX</span></td></tr><tr><td></td></tr><tr><td></td></tr></tbody><tfoot><tr><th><span id="f">XXXX</span></th></tr></tfoot></table>

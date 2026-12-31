@@ -2115,6 +2115,20 @@ static void print_fragments(const GLAY_Context * context, const GLAY_LayoutResul
 
 /* The `pages` member of an answer: each page's box as the element `(pages)`, and each declared element's rectangles, all with the page's
    number first. Empty for a case that does not print. The first layout on pages that fails ends it, and is the case's refusal. */
+/* Evaluate the document's media queries in the medium `medium`, in the environment `env` otherwise. */
+static void set_medium(GLAY_MarkupTree * adapter, const GMARK_CSS_Environment * env, GMARK_CSS_Medium medium, const char * file) {
+  static GMARK_CSS_Media_Environment media; /* the adapter keeps a pointer to it */
+  GMARK_CSS_Conditions_Options options = gmark_css_conditions_options_default();
+  GLAY_Error error;
+  media = gmark_css_media_environment_default(env);
+  media.medium = medium;
+  options.media = &media;
+  memset(&error, 0, sizeof error);
+  if (glay_markup_tree_set_conditions(adapter, &options, NULL, &error) != GLAY_OK) {
+    die(file, error.message);
+  }
+}
+
 static void print_pages(GLAY_Context * context, const GLAY_Environment * env, Declared * declared, const char * file) {
   GLAY_Page * pages = NULL;
   Placements * placed = NULL;
@@ -2918,7 +2932,18 @@ static void answer(const char * dir, const char * file, GLAY_Unit vw, GLAY_Unit 
           if (declared.paged_count && declared.restyle_count) {
             die(path, "a case that restyles cannot be printed too");
           }
-          print_pages(context, &env, &declared, path);
+          if (declared.paged_count) {
+            /* A browser prints in the medium `print`, where the user agent's sheet keeps a table's header and footer
+               unbroken (CSS Tables 3), which is what repeats one that says nothing. */
+            set_medium(adapter, &cenv, GMARK_CSS_MEDIUM_PRINT, path);
+            env.version++;
+            print_pages(context, &env, &declared, path);
+            set_medium(adapter, &cenv, GMARK_CSS_MEDIUM_SCREEN, path);
+            env.version++;
+          }
+          else {
+            print_pages(context, &env, &declared, path);
+          }
         }
         if (phase) {
           fprintf(g_out, "}");
