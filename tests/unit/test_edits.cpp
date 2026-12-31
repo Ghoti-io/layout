@@ -1884,6 +1884,38 @@ TEST(Edits, AReferenceThatLedNowhereFindsItsTarget) {
   }
 }
 
+// A restyle that changes nothing, of an element beside what breaks or what a named flow is shown in: the ancestors are laid out
+// again, and must not take from the boxes beside the element what they made for another place (a break forced by a row or an
+// item, which is not one where nothing precedes it; a result made in a region that has no end).
+TEST(Edits, ARestyleBesideABreakOrAFlowKeepsNoResultOfAnotherPlace) {
+  const struct {
+    bool paged;
+    const char * body, * restyled;
+  } cases[] = {
+      {true, "X<table class=gd><td class=bb></td></table><div></div>", "body > div"},
+      {true, "<br></br><div></div><span class=l><td class=fx><div class=bb></div></td></span>", "body > div"},
+      {false, "<div class=into>X</div><ul><li class=into><ul class=h>XX XX XX XX XX XX</ul></li></ul><div class=from></div>", "body > ul"},
+      {false, "<div class=into>X</div><div class=from></div><ul class=into><div><p class=h><span><tbody><div class='w h'></div>"
+              "<td class='f in'></td></tbody></span></p></div></ul>", "ul > div"},
+  };
+  for (const auto & c : cases) {
+    g_paged = c.paged;
+    Page p("", kSheet);
+    fill(p, p.el("body"), c.body);
+    p.sync();
+    RecycledContext inc(p, false);
+    const GLAY_Environment env = viewport(300, 400, 1);
+    ASSERT_EQ(lay(inc, env).result, GLAY_OK);
+    const GLAY_Change change{p.el(c.restyled), GLAY_CHANGE_STYLE};
+    ASSERT_EQ(glay_context_changed(inc.c, &change, 1, nullptr), GLAY_OK);
+    const Made got = lay(inc, env);
+    Context scratch(p, false);
+    const Made want = lay(scratch, env);
+    EXPECT_TRUE(got == want) << c.body << "\n" << apart(got, want);
+  }
+  g_paged = false;
+}
+
 // The paint list of a document with so many boxes that the list of them is moved while a box's entries are put in it. (The
 // allocator of a RecycledContext overwrites what is freed, so that a read of the old list shows.)
 TEST(Edits, ThePaintListReadsNoBoxThatHasMoved) {

@@ -2444,8 +2444,12 @@ static GLAY_Result picture(GLAY_ModeStep * step, BlockLocal * l, const GLAY_RowK
   r->content_inline = l->content_inline;
   r->box = l->box;
   b->record = r;
-  for (size_t i = 0, n = kind->count(made); i < n && !r->forces; i++) {
-    r->forces = asks_inside(l, facts_of(b, i).box);
+  for (size_t i = 0, n = kind->count(made); i < n && !(r->forces && r->forced_at_start); i++) {
+    const GLAY_Box * item = facts_of(b, i).box;
+    const GMARK_CSS_Computed_Style * style = glay_box_anonymous(item) ? NULL : glay__block_style_of(item);
+    r->forces = r->forces || asks_inside(l, item);
+    r->forced_at_start = r->forced_at_start || r->forces || glay__break_wish(l->data->props, style, false).force ||
+        glay__break_wish(l->data->props, style, true).force;
   }
   return GLAY_OK;
 }
@@ -2463,6 +2467,7 @@ GLAY_Result glay__rows_break(GLAY_ModeStep * step, BlockLocal * l, const GLAY_Ro
       return r;
     }
   }
+  l->brk.exact = l->brk.exact || b->record->forced_at_start;
   while (r == GLAY_OK && !*asked) {
     switch (b->stage) {
     case OVERFLOWING:

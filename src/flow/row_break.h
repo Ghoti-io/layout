@@ -96,6 +96,9 @@ typedef struct RowRecord {
   const GLAY_Box * box; /* whose: a container goes on in another box of the same element where its contents have other styles (region_tree.h) */
   GLAY_Unit content_inline;
   bool forces; /* something in an item asks for a break (asks_inside()) */
+  /* The same, or an item itself forces one. A forced break is not taken where the container is at the start of its
+     fragmentainer and is taken further down, so what the container makes then holds for its own place alone. */
+  bool forced_at_start;
 } RowRecord;
 
 RowRecord * glay__row_record_ref(RowRecord * record);

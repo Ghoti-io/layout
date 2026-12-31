@@ -592,7 +592,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_FRAGMENTAINER:
         if (deps->loose & ROOM_BIT) {
-          if (!room_left(deps, space)) {
+          if (!room_left(deps, space) || key->fragmentainer.endless != space->fragmentainer.endless) {
             return false;
           }
           break;
