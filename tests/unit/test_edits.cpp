@@ -1767,14 +1767,16 @@ TEST(Edits, DocumentsAFreshLayoutOnceRefused) {
   }
 }
 
-// Documents whose layout in pages once failed: a cell that nothing precedes was pushed on, and a break was made before
-// an empty line after the one that holds the end of the text.
+// Documents whose layout in pages once failed: a cell that nothing precedes was pushed on, a break was made before
+// an empty line after the one that holds the end of the text, and a float after a line with a forced break in it was laid
+// out in two ways by turns, without end.
 TEST(Edits, DocumentsALayoutInPagesOnceRefused) {
   g_paged = true;
   for (const char * body : {"<div class=mc><table><div></div><div class=bb></div></table></div>",
            "<table><p class=mc><td><div class=rt></div><div></div>'</td>X<tbody><div></div></tbody><td class='r mc'><td></td></td></p></table>",
            "<table><div class=mc><tbody><span class=gd><table></table><object><tr class=bb></tr></object></span></tbody></div></table>",
-           "<table class=rt></table><div class=f><span class=rt></span><p class=w>XX X</p></div><tr class='r mc'><br></br><span class=p></span></tr>"}) {
+           "<table class=rt></table><div class=f><span class=rt></span><p class=w>XX X</p></div><tr class='r mc'><br></br><span class=p></span></tr>",
+           "<div class=bfc>X<p class='r h'>X<div class=bb></div></p></div>"}) {
     Page p("", kSheet);
     fill(p, p.el("body"), body);
     Context cx(p, false);

@@ -3190,6 +3190,13 @@ stopped:
         cut = l->brk.parted;
         l->brk.parted.point = NULL; /* (it is the next pass's) */
       }
+      else if (l->floats.text_again && !again) {
+        /* The break this pass was told to stop at is the next one's too: a pass without it would ask for the floats as the
+           pass before this one did, and so on without end. */
+        cut = l->brk.parted;
+        l->brk.parted.point = NULL;
+      }
+      const size_t rounds = l->floats.rounds;
       BlockFloats kept;
       memset(&kept, 0, sizeof kept);
       if (l->floats.text_again) {
@@ -3236,7 +3243,7 @@ stopped:
       l->floats.text = kept.text;
       l->floats.held = kept.held;
       l->floats.count = kept.count;
-      l->floats.rounds = kept.text ? kept.rounds + 1 : 0;
+      l->floats.rounds = kept.text ? kept.rounds + 1 : (parted ? rounds : 0);
       l->inline_bar = inline_bar;
       l->block_bar = block_bar;
       l->bars_known = bars_known;
