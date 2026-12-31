@@ -1832,6 +1832,19 @@ TEST(Edits, ARunInBeforeThatARestyleTakesAwayLeavesTheChild) {
   }
 }
 
+// A reversed() counter's starting value counts what the following siblings of its element do to it.
+TEST(Edits, BoxesThatDependOnWhatIsAroundThemAreMadeAgain) {
+  const GLAY_Environment env = viewport(300, 400, 1);
+  {
+    Page p("<div class=rl><div class=is><li></li></div></div><div id=a class=li></div>", kSheet);
+    std::unique_ptr<Context> inc(promised_context(p));
+    ASSERT_EQ(lay(*inc, env).result, GLAY_OK);
+    Node * a = p.el("#a");
+    set_class(a, "ib");
+    ASSERT_TRUE(equals_scratch(p, *inc, {a, GLAY_CHANGE_STYLE}));
+  }
+}
+
 // A cross-reference that leads nowhere is kept track of as one that leads somewhere is: the id it names may come.
 TEST(Edits, AReferenceThatLedNowhereFindsItsTarget) {
   for (bool promised : {false, true}) {

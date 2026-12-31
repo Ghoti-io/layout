@@ -4389,7 +4389,9 @@ static void frame_alone(GLAY_Context * c, const Frame * f) {
   glay__counters_stand(c->counters, &now);
   glay__box_set_reach(f->element, now.touches == f->entered, now.touches == f->inside.touches,
       f->inside.none_in_scope && now.quotes == f->inside.quotes);
-  glay__box_set_contained(f->element, now.quotes == f->quoted && glay__counters_contained(c->counters, f->entered, f->births),
+  /* (The starting value of a reversed() counter of the element's own counts what its following siblings do to it too.) */
+  glay__box_set_contained(f->element, now.quotes == f->quoted && glay__counters_contained(c->counters, f->entered, f->births) &&
+          !glay__counters_reaches_on(c->counters, f->births),
       now.absent_items != f->absent);
   if (!c->paging && !c->running_node) { /* (a page's counters go on after its boxes) */
     glay__counters_own(c->counters, f->births, f->element, false);

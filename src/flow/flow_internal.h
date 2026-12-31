@@ -1268,6 +1268,10 @@ void glay__counters_stand(const GLAY_Counters * c, GLAY_CounterStand * out);
 /** Whether every counter moved or read after touch `touches` was instantiated after the first `births`, and none was
     looked for in vain (but for `list-item`, GLAY_CounterStand::absent_items). Quotes are not asked about. */
 bool glay__counters_contained(const GLAY_Counters * c, uint64_t touches, uint64_t births);
+/* Whether an element just walked, whose counters are those born after `births`, has a reversed() counter without a
+   starting value: it is in scope in the element's following siblings, and its value counts what they do to it. */
+bool glay__counters_reaches_on(const GLAY_Counters * c, uint64_t births);
+
 /** Whether a counter whose value glay__counters_own() made unknown has been moved or read. */
 bool glay__counters_lost(const GLAY_Counters * c);
 /** Whether a `list-item` counter is in scope, and its value here: INT64_MIN where that is not known before the end. */

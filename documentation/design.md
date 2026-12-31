@@ -6212,6 +6212,10 @@ reads whatever counters of the name are round it. A `list-item` counter made
 because none was in scope (a list without a `counter-reset`) counts as made in
 it, for as long as none is in scope where it is met.
 
+A `reversed()` counter without a starting value takes one that counts what is
+done to it in its element's following siblings too, so an element with such a
+counter of its own is not one whose content counts with its own alone.
+
 **What the content may not reach.** The walk notes on each element's box
 (`frame_alone()`) whether its content reaches a counter or a quote outside it:
 it does not where it touches none, or where no counter was in scope as it began

@@ -348,6 +348,16 @@ void glay__counters_own(GLAY_Counters * c, uint64_t births, GLAY_Box * owner, bo
   }
 }
 
+bool glay__counters_reaches_on(const GLAY_Counters * c, uint64_t births) {
+  for (size_t i = c->scope_count; i-- > 0 && c->scope[i].depth + 1 >= c->depth;) {
+    const Instance * in = &c->inst[c->scope[i].inst];
+    if (c->scope[i].depth + 1 == c->depth && in->born > births && in->reversed && !in->has_initial) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void glay__counters_outside(GLAY_Counters * c) {
   c->outside = true;
 }
