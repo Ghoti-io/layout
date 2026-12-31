@@ -1884,6 +1884,21 @@ TEST(Edits, AReferenceThatLedNowhereFindsItsTarget) {
   }
 }
 
+// The paint list of a document with so many boxes that the list of them is moved while a box's entries are put in it. (The
+// allocator of a RecycledContext overwrites what is freed, so that a read of the old list shows.)
+TEST(Edits, ThePaintListReadsNoBoxThatHasMoved) {
+  Page p("", kSheet);
+  fill(p, p.el("body"),
+      R"(<div class='from'></div><div><span> <tbody>X<b><ul><tbody class='ib'><div><table class='bl'></table><tr></tr><b class='re tb'><div>X</div><tr></tr></b></div></tbody></ul>X</b></tbody></span><span><tbody class='into re'><div class='fx'><span class='ab'><b><div class='fx'><br></br>'</div>X</b></span>X</div></tbody><span><div><div></div></div>X<br></br><div><br class='ab'></br><div class='re li'></div><td></td></div>X</span><p>'</p></span></div><div class='in'><div><div class='tb'><div><div></div></div>X<span class='bl'><b></b><b></b></span><br></br></div><object></object></div></div><div class='into'>X</div><div class='td'><li class=' from'></li></div>)");
+  p.sync();
+  RecycledContext recycled_memory(p, false);
+  Context fresh(p, false);
+  const GLAY_Environment env = viewport(300, 400, 1);
+  const Made got = lay(recycled_memory, env), want = lay(fresh, env);
+  ASSERT_EQ(want.result, GLAY_OK) << want.said;
+  EXPECT_TRUE(got == want) << apart(got, want);
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

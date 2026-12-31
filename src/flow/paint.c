@@ -2285,13 +2285,13 @@ static bool captioned_grid(const GLAY_Box * box) {
    frames, where it has a space to draw one in. */
 static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t carrier, size_t order, size_t i) {
   const GLAY_FragmentFrameset * g = glay_fragment_frameset(m->frags[i].f);
-  const BoxInfo * b = &m->boxes[m->frags[i].box];
-  const GLAY_TableBoxPart part = glay__box_table(b->box)->part;
+  const BoxInfo b = m->boxes[m->frags[i].box]; /* (a copy: putting an entry may move the boxes) */
+  const GLAY_TableBoxPart part = glay__box_table(b.box)->part;
   const bool layer = part >= GLAY_TABLE_BOX_ROW_GROUP && part <= GLAY_TABLE_BOX_COLUMN && part != GLAY_TABLE_BOX_CELL;
   /* (A table's background and borders are its grid's, which is in the wrapper.) */
-  if ((b->styled && part == GLAY_TABLE_BOX_WRAPPER && glay_box_first_child(b->box) && captioned_grid(glay_box_first_child(b->box)) &&
+  if ((b.styled && part == GLAY_TABLE_BOX_WRAPPER && glay_box_first_child(b.box) && captioned_grid(glay_box_first_child(b.box)) &&
           !own_entry(m, unit, phase, ENTRY_TABLE_OUTLINE, carrier, order, i)) ||
-      (b->styled && part != GLAY_TABLE_BOX_WRAPPER &&
+      (b.styled && part != GLAY_TABLE_BOX_WRAPPER &&
           !own_entry(m, unit, phase, layer ? ENTRY_TABLE_PART : ENTRY_DECORATIONS, carrier, order, i)) ||
       !gap_entry(m, unit, phase, carrier, order, i)) {
     return false;
@@ -2300,7 +2300,7 @@ static bool under_entries(Make * m, size_t unit, GLAY_PaintPhase phase, size_t c
      browsers but for Firefox where the table is a stacking context). */
   const GLAY_FragmentTable * t = glay_fragment_table(m->frags[i].f);
   if (t && t->border_count) {
-    const size_t wrapper = info_of(m, b->scope, glay_box_parent(b->box));
+    const size_t wrapper = info_of(m, b.scope, glay_box_parent(b.box));
     if (!own_entry(m, unit, GLAY_PAINT_PHASE_BLOCKS, ENTRY_TABLE, i, order, i)) {
       return false;
     }
@@ -2337,41 +2337,41 @@ static bool box_entries(Make * m, size_t i) {
     return true;
   }
   size_t above = info_above(m, self); /* (it may move the boxes) */
-  const BoxInfo * b = &m->boxes[self];
-  size_t host = above != NONE ? m->boxes[above].owner : b->owner;
+  const BoxInfo b = m->boxes[self]; /* (a copy: putting an entry may move the boxes) */
+  size_t host = above != NONE ? m->boxes[above].owner : b.owner;
   bool in_line = parent->line;
   if (own_fragment(m, i)) {
     if (!under_entries(m, self, GLAY_PAINT_PHASE_ROOT, i, self, i)) {
       return false;
     }
-    if (b->replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
+    if (b.replaced && !own_entry(m, self, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i)) {
       return false;
     }
-    if (b->unit != UNIT_ATOMIC || (!b->floats && !in_line && !b->item)) {
+    if (b.unit != UNIT_ATOMIC || (!b.floats && !in_line && !b.item)) {
       return true;
     }
     /* (Items go by their order in all of the container, which where they lie in its fragments may not be.) */
-    const size_t carrier = b->floats ? i : b->item && parent->box != NONE ? m->boxes[parent->box].first_frag - 1 : f->parent;
+    const size_t carrier = b.floats ? i : b.item && parent->box != NONE ? m->boxes[parent->box].first_frag - 1 : f->parent;
     const size_t piece = piece_of(m, self, i, f->x + f->width / 2, f->y + f->height / 2);
-    if (piece == NONE || !entry(m, host, b->floats ? GLAY_PAINT_PHASE_FLOATS : GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, carrier, self, i, self, f->node,
+    if (piece == NONE || !entry(m, host, b.floats ? GLAY_PAINT_PHASE_FLOATS : GLAY_PAINT_PHASE_CONTENT, ENTRY_UNIT, carrier, self, i, self, f->node,
                              f->x, f->y, f->width, f->height)) {
       return false;
     }
     m->entries[m->entry_count - 1].child = piece;
     return true;
   }
-  size_t unit = b->owner;
+  size_t unit = b.owner;
   if (in_line) {
     /* In its line, in tree order with the text round it. */
     if (!under_entries(m, unit, GLAY_PAINT_PHASE_CONTENT, f->parent, self, i)) {
       return false;
     }
-    return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, f->parent, self, i);
+    return !b.replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, f->parent, self, i);
   }
-  if (!under_entries(m, unit, part_of(m, b->box, unit) ? GLAY_PAINT_PHASE_ROOT : GLAY_PAINT_PHASE_BLOCKS, i, self, i)) {
+  if (!under_entries(m, unit, part_of(m, b.box, unit) ? GLAY_PAINT_PHASE_ROOT : GLAY_PAINT_PHASE_BLOCKS, i, self, i)) {
     return false;
   }
-  return !b->replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i);
+  return !b.replaced || own_entry(m, unit, GLAY_PAINT_PHASE_CONTENT, ENTRY_CONTENT, i, self, i);
 }
 
 /* A line's text entries (glay__inline_text_runs()). */
