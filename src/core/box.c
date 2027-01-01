@@ -33,6 +33,7 @@
 #include <ghoti.io/cutil/atomic.h>
 
 #include "box_internal.h"
+#include "fragment_internal.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -138,6 +139,7 @@ struct GLAY_BoxTree {
   GLAY_AnchoredMemo anchored; /* glay__box_anchored_memo() */
   bool outdated;       /* glay__box_tree_set_outdated() */
   GLAY_Box * spare;    /* the free places, chained by `next_sibling` */
+  struct GLAY_ResultKey * keys[GLAY_KEY_SLOTS]; /* glay__box_key_slot(): one reference each, or NULL */
 };
 
 /* A number no box of the process had before: 64 bits do not come round. */
@@ -348,7 +350,15 @@ void glay_box_tree_destroy(GLAY_BoxTree * tree) {
     tree->allocator->free_fn(tree->allocator->ctx, c);
     c = next;
   }
+  for (size_t i = 0; i < GLAY_KEY_SLOTS; i++) {
+    glay__result_key_unref(tree->keys[i]);
+  }
   tree->allocator->free_fn(tree->allocator->ctx, tree);
+}
+
+struct GLAY_ResultKey ** glay__box_key_slot(const GLAY_Box * box, const GLAY_Allocator * allocator, uint64_t hash) {
+  GLAY_BoxTree * tree = box ? box->tree : NULL;
+  return tree && tree->allocator == allocator ? &tree->keys[hash % GLAY_KEY_SLOTS] : NULL;
 }
 
 static GLAY_Result append_box(GLAY_BoxTree * tree, GLAY_Box * parent, const GLAY_BoxInit * init, bool linked, GLAY_Box ** out,
@@ -739,6 +749,7 @@ void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result) {
   if (!b->tree->caching) {
     return;
   }
+  glay__layout_result_share_key(result, box);
   glay_layout_result_ref(result);
   if (b->cached) {
     cache_demote(b);
@@ -772,6 +783,7 @@ void glay__box_resumed_store(const GLAY_Box * box, GLAY_LayoutResult * result, c
     return; /* (with no room for the list the box is laid out again when that is asked) */
   }
   memcpy(&from, &token, sizeof from);
+  glay__layout_result_share_key(result, box);
   glay_layout_result_unref(b->resumed[GLAY_RESUMED_SLOTS - 1].result);
   glay_break_token_unref(b->resumed[GLAY_RESUMED_SLOTS - 1].token);
   memmove(b->resumed + 1, b->resumed, (GLAY_RESUMED_SLOTS - 1) * sizeof *b->resumed);
@@ -798,6 +810,7 @@ void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result) 
   }
   /* The oldest goes: a box is typically measured for one space while its containing block's size is found and laid out
      for another, and a second slot keeps a measure for an orthogonal child's own flow beside its parent's. */
+  glay__measure_result_share_key(result, box);
   glay_measure_result_ref(result);
   glay_measure_result_unref(b->measured[GLAY_MEASURE_SLOTS - 1]);
   for (size_t k = GLAY_MEASURE_SLOTS - 1; k > 0; k--) {

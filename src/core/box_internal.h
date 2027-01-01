@@ -57,6 +57,15 @@ typedef struct GLAY_BoxCounts {
   uint64_t boxes;        /* boxes added to the tree */
 } GLAY_BoxCounts;
 
+/* What a layout or a measure result was made for, counted: most boxes of a long document are asked in one of few spaces, so
+   results that have the same hold one (fragment.c). The tree keeps the latest of each of GLAY_KEY_SLOTS hashes. */
+#define GLAY_KEY_SLOTS 256
+struct GLAY_ResultKey;
+/* The tree of `box`'s place for a key of that hash, where the tree's allocator is `allocator`; NULL where it is not, or
+   without the memory for the places. */
+struct GLAY_ResultKey ** glay__box_key_slot(const GLAY_Box * box, const GLAY_Allocator * allocator, uint64_t hash);
+void glay__result_key_unref(struct GLAY_ResultKey * key);
+
 /* How many measure results a box keeps. */
 #define GLAY_MEASURE_SLOTS 2
 /* How many layout results a box keeps besides its last one. A container lays an item out again at each size its stretch or

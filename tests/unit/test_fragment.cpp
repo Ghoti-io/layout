@@ -17,6 +17,12 @@
 
 extern "C" { // read as C elsewhere
 #include "../../src/core/fragment_internal.h"
+
+extern "C" { // (box_internal.h has a flexible array member, which C++ has none of)
+void glay__box_cache_store(const GLAY_Box * box, GLAY_LayoutResult * result);
+void glay__box_measure_store(const GLAY_Box * box, GLAY_MeasureResult * result);
+void glay__box_tree_set_caching(GLAY_BoxTree * tree, bool caching);
+}
 }
 #include "../small_stack.h"
 
@@ -510,6 +516,62 @@ TEST(LayoutResult, KeepsWhatAMathBoxSaysOfItself) {
   glay_fragment_unref(f);
 }
 
+// Results the tree keeps that were made for one space hold one copy of it: a long document has many boxes asked alike. A
+// space that differs, in the space or in its environment, keeps its own.
+TEST(LayoutResult, ResultsForOneSpaceHoldOneCopyOfIt) {
+  Counter & c = Fresh();
+  static const GLAY_Mode mode = {"none", nullptr, nullptr, nullptr};
+  GLAY_BoxTree * tree = nullptr;
+  ASSERT_EQ(glay_box_tree_create(&kCounting, nullptr, &tree, nullptr), GLAY_OK);
+  glay__box_tree_set_caching(tree, true);
+  GLAY_Box * box[6] = {};
+  for (int i = 0; i < 6; i++) {
+    GLAY_BoxInit init{};
+    static const int styles[6] = {};
+    init.node = &styles[i];
+    init.style = &styles[i];
+    init.mode = &mode;
+    ASSERT_EQ(glay_box_tree_append(tree, i ? box[0] : nullptr, &init, &box[i], nullptr), GLAY_OK);
+  }
+  GLAY_Environment env{};
+  env.viewport_width = U(800);
+  GLAY_Environment other = env;
+  other.viewport_width = U(600);
+  GLAY_ConstraintSpace space;
+  glay_space_init(&space);
+  space.available_inline = {GLAY_SIZE_DEFINITE, U(100)};
+  space.environment = &env;
+  GLAY_ConstraintSpace wider = space, elsewhere = space;
+  wider.available_inline = {GLAY_SIZE_DEFINITE, U(101)};
+  elsewhere.environment = &other;
+  const GLAY_ConstraintSpace * spaces[4] = {&space, &space, &wider, &elsewhere};
+  GLAY_Dependencies deps;
+  glay_deps_init(&deps);
+  GLAY_Fragment * f = Leaf(&kCounting, 1, 1);
+  GLAY_LayoutResult * r[4] = {};
+  GLAY_MeasureResult * m[4] = {};
+  for (int i = 0; i < 4; i++) {
+    ASSERT_EQ(glay_layout_result_create(&kCounting, f, nullptr, &deps, spaces[i], &r[i], nullptr), GLAY_OK);
+    ASSERT_EQ(glay_measure_result_create(&kCounting, U(1), U(2), false, &deps, spaces[i], &m[i], nullptr), GLAY_OK);
+    glay__box_cache_store(box[1 + i], r[i]);
+    glay__box_measure_store(box[1 + i], m[i]);
+  }
+  EXPECT_EQ(glay_layout_result_key(r[0]), glay_layout_result_key(r[1]));
+  EXPECT_EQ(glay_measure_result_key(m[0]), glay_measure_result_key(m[1]));
+  EXPECT_EQ(glay_layout_result_key(r[0]), glay_measure_result_key(m[0]));
+  EXPECT_NE(glay_layout_result_key(r[0]), glay_layout_result_key(r[2]));
+  EXPECT_NE(glay_layout_result_key(r[0]), glay_layout_result_key(r[3]));
+  EXPECT_EQ(Raw(glay_layout_result_key(r[2])->available_inline.value), Raw(U(101)));
+  EXPECT_EQ(Raw(glay_layout_result_key(r[3])->environment->viewport_width), Raw(U(600)));
+  for (int i = 0; i < 4; i++) {
+    glay_layout_result_unref(r[i]);
+    glay_measure_result_unref(m[i]);
+  }
+  glay_fragment_unref(f);
+  glay_box_tree_destroy(tree);
+  EXPECT_EQ(c.live, 0);
+}
+
 // A result keeps the best break it was given, and refuses a shortage of nothing.
 TEST(LayoutResult, KeepsWhatItSaysOfBreaks) {
   Counter & c = Fresh();
@@ -805,8 +867,8 @@ TEST(LayoutResult, KeepsTheOutputsAndOwnsItsKey) {
     glay_fragment_unref(f);
     glay_exclusions_unref(floats);
     glay_exclusions_unref(incoming);
-    // Live now: the fragment, both exclusion spaces and the result, each held by the result alone.
-    EXPECT_EQ(c.live, 2 + 2 * one_space);
+    // Live now: the fragment, both exclusion spaces, the result and its key, each held by the result alone.
+    EXPECT_EQ(c.live, 3 + 2 * one_space);
     oof[0].box = Box(3);
     env.viewport_width = U(1);
     const GLAY_LayoutOutputs * o = glay_layout_result_outputs(r);
@@ -949,7 +1011,7 @@ TEST(LayoutResult, KeepsItsRefusalsAndRefusesBadOnes) {
 
 TEST(LayoutResult, EveryAllocationRefusedInTurnLeaksNothing) {
   Counter & c = Fresh();
-  for (int64_t n = 0; n < 2; n++) {
+  for (int64_t n = 0; n < 3; n++) { // the result, then its key, then neither refused
     Fresh();
     GLAY_Fragment * f = Leaf(&kCounting, 1, 1);
     c.calls = 0;
@@ -959,7 +1021,7 @@ TEST(LayoutResult, EveryAllocationRefusedInTurnLeaksNothing) {
     glay_deps_init(&d);
     GLAY_LayoutResult * r = nullptr;
     GLAY_Result st = glay_layout_result_create(&kCounting, f, nullptr, &d, &key, &r, nullptr);
-    if (n == 0) {
+    if (n < 2) {
       EXPECT_EQ(st, GLAY_ERR_OOM);
     }
     else {
@@ -969,7 +1031,7 @@ TEST(LayoutResult, EveryAllocationRefusedInTurnLeaksNothing) {
     GLAY_MeasureResult * m = nullptr;
     c.calls = 0;
     st = glay_measure_result_create(&kCounting, U(1), U(2), false, &d, &key, &m, nullptr);
-    if (n == 0) {
+    if (n < 2) {
       EXPECT_EQ(st, GLAY_ERR_OOM);
     }
     else {

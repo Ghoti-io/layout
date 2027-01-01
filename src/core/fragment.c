@@ -45,6 +45,7 @@
 
 #include <ghoti.io/math/basic.h>
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2650,8 +2651,11 @@ GLAY_Unit glay_fragment_consumed_block_size(const GLAY_Fragment * fragment) {
 
 /* ---- results ---- */
 
-/** The space a result was made for, owned by the result: its exclusions referenced, its environment copied. */
-typedef struct Key {
+/** The space a result was made for: its exclusions referenced, its environment copied. Never written once made. Results made
+    for the same space hold one (where it refers to nothing counted). */
+typedef struct GLAY_ResultKey {
+  GCU_Atomic_Size refs;
+  const GLAY_Allocator * allocator;
   GLAY_ConstraintSpace space;
   GLAY_Environment environment;
 } Key;
@@ -2669,25 +2673,97 @@ static GLAY_Result check_key(const GLAY_Dependencies * deps, const GLAY_Constrai
   return glay_deps_check(deps, key, error);
 }
 
-static void key_take(Key * k, const GLAY_ConstraintSpace * key) {
-  k->space = *key;
-  k->space.exclusions = glay_exclusions_ref(key->exclusions);
-  k->space.wrap = glay__wrap_ref(key->wrap);
-  k->space.subgrid = glay__subgrid_ref(key->subgrid);
-  k->space.stop_at = glay_break_point_ref(key->stop_at);
-  k->space.placed = glay__placed_ref(key->placed);
-  if (key->environment) {
-    k->environment = *key->environment;
-    k->space.environment = &k->environment;
+void glay__result_key_unref(Key * k) {
+  if (!k || gcu_atomic_size_fetch_sub(&k->refs, 1) != 1) {
+    return;
   }
-}
-
-static void key_drop(Key * k) {
   glay_exclusions_unref(k->space.exclusions);
   glay__wrap_unref(k->space.wrap);
   glay__subgrid_unref(k->space.subgrid);
   glay_break_point_unref(k->space.stop_at);
   glay__placed_unref(k->space.placed);
+  k->allocator->free_fn(k->allocator->ctx, k);
+}
+
+static uint64_t key_mix(uint64_t h, const void * bytes, size_t length) {
+  const unsigned char * b = (const unsigned char *)bytes;
+  size_t i = 0;
+  for (; i + 8 <= length; i += 8) {
+    uint64_t word;
+    memcpy(&word, b + i, sizeof word);
+    h = (h ^ word) * UINT64_C(0x100000001b3);
+    h ^= h >> 29;
+  }
+  for (; i < length; i++) {
+    h = (h ^ b[i]) * UINT64_C(0x100000001b3);
+  }
+  return h;
+}
+
+/* The two spaces byte for byte, but for where each has its environment, and the environments likewise. (Bytes that differ
+   only in padding make two keys where one would have done.) */
+static bool key_holds(const Key * k, const GLAY_ConstraintSpace * space) {
+  const size_t at = offsetof(GLAY_ConstraintSpace, environment), after = at + sizeof space->environment;
+  return memcmp(&k->space, space, at) == 0 &&
+         memcmp((const char *)&k->space + after, (const char *)space + after, sizeof *space - after) == 0 &&
+         !k->space.environment == !space->environment &&
+         (!space->environment || memcmp(&k->environment, space->environment, sizeof k->environment) == 0);
+}
+
+/* Whether the tree of `box` may hold a key for `space`, and if so its place: not one that holds something counted, which
+   would then be held for as long as the tree is. */
+static Key ** key_slot(const GLAY_Allocator * allocator, const GLAY_Box * box, const GLAY_ConstraintSpace * space) {
+  const size_t at = offsetof(GLAY_ConstraintSpace, environment), after = at + sizeof space->environment;
+  uint64_t h;
+  if (space->exclusions || space->wrap || space->subgrid || space->stop_at || space->placed) {
+    return NULL;
+  }
+  h = key_mix(UINT64_C(0xcbf29ce484222325), space, at);
+  h = key_mix(h, (const char *)space + after, sizeof *space - after);
+  if (space->environment) {
+    h = key_mix(h, space->environment, sizeof *space->environment);
+  }
+  return glay__box_key_slot(box, allocator, h ^ (h >> 32));
+}
+
+/* A key of its own for `space`; NULL without memory. */
+static Key * key_new(const GLAY_Allocator * allocator, const GLAY_ConstraintSpace * space) {
+  Key * k = (Key *)allocator->calloc_fn(allocator->ctx, 1, sizeof *k);
+  if (!k) {
+    return NULL;
+  }
+  gcu_atomic_size_init(&k->refs, 1);
+  k->allocator = allocator;
+  memcpy(&k->space, space, sizeof k->space);
+  k->space.exclusions = glay_exclusions_ref(space->exclusions);
+  k->space.wrap = glay__wrap_ref(space->wrap);
+  k->space.subgrid = glay__subgrid_ref(space->subgrid);
+  k->space.stop_at = glay_break_point_ref(space->stop_at);
+  k->space.placed = glay__placed_ref(space->placed);
+  if (space->environment) {
+    memcpy(&k->environment, space->environment, sizeof k->environment);
+    k->space.environment = &k->environment;
+  }
+  return k;
+}
+
+/* Give `*held` the key that the tree of `box` has for the same space, or give the tree this one. Where nothing has read the
+   key yet: the one let go may be freed. */
+static void key_share(Key ** held, const GLAY_Box * box) {
+  Key ** slot = key_slot((*held)->allocator, box, &(*held)->space);
+  if (!slot) {
+    return;
+  }
+  if (*slot && *slot != *held && key_holds(*slot, &(*held)->space)) {
+    gcu_atomic_size_fetch_add(&(*slot)->refs, 1);
+    glay__result_key_unref(*held);
+    *held = *slot;
+  }
+  else if (*slot != *held) {
+    glay__result_key_unref(*slot);
+    gcu_atomic_size_fetch_add(&(*held)->refs, 1);
+    *slot = *held;
+  }
 }
 
 struct GLAY_LayoutResult {
@@ -2696,7 +2772,8 @@ struct GLAY_LayoutResult {
   GLAY_Fragment * fragment;
   GLAY_LayoutOutputs outputs;
   GLAY_Dependencies deps;
-  Key key;
+  Key * key;
+  bool key_shared; /* glay__layout_result_share_key() was asked */
   GLAY_Diagnostic * diagnostics; /* NULL: none */
   size_t diagnostic_count;
   GLAY_OutOfFlow out_of_flow[];
@@ -2794,7 +2871,12 @@ GLAY_Result glay_layout_result_create(const GLAY_Allocator * allocator, GLAY_Fra
   }
   r->outputs.refusal_count = m;
   r->deps = *deps;
-  key_take(&r->key, key);
+  r->key = key_new(allocator, key);
+  if (!r->key) {
+    glay_layout_result_unref(r);
+    fail(error, GLAY_ERR_OOM, "Out of memory making a layout result", NULL);
+    return GLAY_ERR_OOM;
+  }
   *out = r;
   return GLAY_OK;
 }
@@ -2817,7 +2899,7 @@ void glay_layout_result_unref(GLAY_LayoutResult * result) {
   for (size_t i = 0; i < result->outputs.out_of_flow_count; i++) {
     glay__ahead_unref(result->out_of_flow[i].ahead);
   }
-  key_drop(&result->key);
+  glay__result_key_unref(result->key);
   result->allocator->free_fn(result->allocator->ctx, result->diagnostics);
   result->allocator->free_fn(result->allocator->ctx, result);
 }
@@ -2858,7 +2940,7 @@ const GLAY_Fragment * glay_layout_result_fragment(const GLAY_LayoutResult * resu
 }
 
 double glay_layout_result_device_pixel_ratio(const GLAY_LayoutResult * result) {
-  return glay__device_pixel_ratio(result->key.space.environment);
+  return glay__device_pixel_ratio(result->key->space.environment);
 }
 
 const GLAY_LayoutOutputs * glay_layout_result_outputs(const GLAY_LayoutResult * result) {
@@ -2870,11 +2952,11 @@ const GLAY_Dependencies * glay_layout_result_deps(const GLAY_LayoutResult * resu
 }
 
 const GLAY_ConstraintSpace * glay_layout_result_key(const GLAY_LayoutResult * result) {
-  return &result->key.space;
+  return &result->key->space;
 }
 
 bool glay_layout_result_admits(const GLAY_LayoutResult * result, const GLAY_ConstraintSpace * space) {
-  return glay_deps_admits(&result->deps, &result->key.space, space);
+  return glay_deps_admits(&result->deps, &result->key->space, space);
 }
 
 struct GLAY_MeasureResult {
@@ -2884,7 +2966,8 @@ struct GLAY_MeasureResult {
   GLAY_Unit max_content;
   bool clamped;
   GLAY_Dependencies deps;
-  Key key;
+  Key * key;
+  bool key_shared;      /* glay__measure_result_share_key() was asked */
   GLAY_SubgridAsks * asks; /* what a subgrid's items ask of the parent's tracks */
   GLAY_Unit table_automatic; /* a table's preferred size under `width: auto` */
   GLAY_Unit table_captions;  /* and the widest min-content contribution of its captions */
@@ -2917,9 +3000,28 @@ GLAY_Result glay_measure_result_create(const GLAY_Allocator * allocator, GLAY_Un
   r->max_content = max_content;
   r->clamped = clamped;
   r->deps = *deps;
-  key_take(&r->key, key);
+  r->key = key_new(allocator, key);
+  if (!r->key) {
+    allocator->free_fn(allocator->ctx, r);
+    fail(error, GLAY_ERR_OOM, "Out of memory making a measure result", NULL);
+    return GLAY_ERR_OOM;
+  }
   *out = r;
   return GLAY_OK;
+}
+
+void glay__measure_result_share_key(GLAY_MeasureResult * result, const GLAY_Box * box) {
+  if (!result->key_shared) {
+    result->key_shared = true;
+    key_share(&result->key, box);
+  }
+}
+
+void glay__layout_result_share_key(GLAY_LayoutResult * result, const GLAY_Box * box) {
+  if (!result->key_shared) {
+    result->key_shared = true;
+    key_share(&result->key, box);
+  }
 }
 
 void glay__measure_result_set_asks(GLAY_MeasureResult * result, GLAY_SubgridAsks * asks) {
@@ -2974,7 +3076,7 @@ void glay_measure_result_unref(GLAY_MeasureResult * result) {
   if (!result || gcu_atomic_size_fetch_sub(&result->refs, 1) != 1) {
     return;
   }
-  key_drop(&result->key);
+  glay__result_key_unref(result->key);
   glay__subgrid_asks_unref(result->asks);
   result->allocator->free_fn(result->allocator->ctx, result);
 }
@@ -2996,11 +3098,11 @@ const GLAY_Dependencies * glay_measure_result_deps(const GLAY_MeasureResult * re
 }
 
 const GLAY_ConstraintSpace * glay_measure_result_key(const GLAY_MeasureResult * result) {
-  return &result->key.space;
+  return &result->key->space;
 }
 
 bool glay_measure_result_admits(const GLAY_MeasureResult * result, const GLAY_ConstraintSpace * space) {
-  return glay_deps_admits(&result->deps, &result->key.space, space);
+  return glay_deps_admits(&result->deps, &result->key->space, space);
 }
 
 GLAY_Unit glay_fit_content(GLAY_Unit min_content, GLAY_Unit max_content, GLAY_Size available) {

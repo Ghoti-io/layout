@@ -106,6 +106,10 @@ struct GLAY_SubgridAsks * glay__fragment_asks(const GLAY_Fragment * fragment);
 struct GLAY_SubgridRows;
 void glay__fragment_builder_set_rows(GLAY_FragmentBuilder * builder, struct GLAY_SubgridRows * rows);
 const struct GLAY_SubgridRows * glay__fragment_rows(const GLAY_Fragment * fragment);
+/* Before anything has read the key of `result` to keep: give it the key that the tree of `box` has for the same space, or
+   give the tree its own. Once for a result; further calls do nothing. */
+void glay__layout_result_share_key(GLAY_LayoutResult * result, const GLAY_Box * box);
+void glay__measure_result_share_key(GLAY_MeasureResult * result, const GLAY_Box * box);
 void glay__measure_result_set_asks(GLAY_MeasureResult * result, struct GLAY_SubgridAsks * asks);
 struct GLAY_SubgridAsks * glay__measure_result_asks(const GLAY_MeasureResult * result);
 
