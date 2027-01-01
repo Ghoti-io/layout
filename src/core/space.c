@@ -34,6 +34,7 @@
 #include <ghoti.io/layout/space.h>
 #include <ghoti.io/math/basic.h>
 
+#include "../flow/break_internal.h"
 #include "../flow/exclusion.h"
 #include "../flow/placed.h"
 #include "../flow/subgrid.h"
@@ -397,13 +398,12 @@ void glay_deps_whole_lines(GLAY_Dependencies * deps) {
 }
 
 /* The questions a loose report asks, of `space`. */
-/* How `f` stands to pages: 0 outside any, 1 in a fragmentainer in one, 2 a page itself. A box that reaches no break is still not
-   the same box in all three: a scroll container is monolithic outside pages and breaks in them (design.md section 16). */
-static int in_pages(const GLAY_Fragmentainer * f) {
-  if (f->kind == GLAY_FRAGMENTATION_PAGE) {
-    return 2;
-  }
-  return f->kind != GLAY_FRAGMENTATION_NONE && (f->enclosing & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE));
+/* Whether `a` and `b` stand to pages alike: a page, a fragmentainer in one, or neither. A box that reaches no break is still not
+   the same box in all three: on a page what no break divides is sliced, and in one or in its columns a scroll container breaks
+   (design.md section 16). */
+static bool same_in_pages(const GLAY_Fragmentainer * a, const GLAY_Fragmentainer * b) {
+  return glay__fragmentainer_paged(a) == glay__fragmentainer_paged(b) &&
+      (a->kind == GLAY_FRAGMENTATION_PAGE) == (b->kind == GLAY_FRAGMENTATION_PAGE);
 }
 
 static bool room_left(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * space) {
@@ -602,7 +602,7 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
       case GLAY_FIELD_FRAGMENTAINER:
         if (deps->loose & ROOM_BIT) {
           if (!room_left(deps, space) || key->fragmentainer.endless != space->fragmentainer.endless ||
-              in_pages(&key->fragmentainer) != in_pages(&space->fragmentainer)) {
+              !same_in_pages(&key->fragmentainer, &space->fragmentainer)) {
             return false;
           }
           break;

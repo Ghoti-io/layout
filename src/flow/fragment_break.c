@@ -145,11 +145,11 @@ static bool cuts_or_scrolls(const GLAY_FlowProps * props, const GLAY_Box * box, 
   return glay__overflow_scrolls(props, style);
 }
 
-bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box) {
+bool glay__break_never(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, const GLAY_Fragmentainer * f, const GLAY_Box * box) {
   const GMARK_CSS_Computed_Style * style = glay_box_anonymous(box) ? NULL : glay__block_style_of(box);
   GLAY_Containment contain;
   if (glay__box_replaced(box) || glay__box_html(box)->control || glay__box_legend(box) || glay__frameset_whole(glay_box_mode(box)) ||
-      (style && !pages && cuts_or_scrolls(props, box, style))) {
+      (style && !glay__fragmentainer_paged(f) && cuts_or_scrolls(props, box, style))) {
     return true; /* (a rendered legend is in its fieldset's border; a frameset is monolithic, as in Chromium) */
   }
   if (style) {
@@ -174,7 +174,7 @@ static bool formula(const GLAY_Box * box) {
   return data && data->math && glay__math_breaks(data->inl, box);
 }
 
-static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box) {
+static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, const GLAY_Fragmentainer * f, const GLAY_Box * box) {
   const GLAY_Mode * mode = glay_box_mode(box);
   const GLAY_BlockModeData * data;
   if (glay__region_content(box)) {
@@ -183,7 +183,7 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
   if (glay__box_table(box)->part == GLAY_TABLE_BOX_GRID) {
     return BREAKS; /* (where its wrapper does, which has the same style) */
   }
-  if (glay__break_never(props, in, pages, box)) {
+  if (glay__break_never(props, in, f, box)) {
     return WHOLE;
   }
   if (!mode || (mode->step != glay__block_step && !glay__table_wrapper(box))) {
@@ -197,7 +197,7 @@ static Kind kind_in(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, boo
 }
 
 static Kind kind_of(const BlockLocal * l, const GLAY_Box * box) {
-  return kind_in(l->data->props, &l->flow, l->brk.paged, box);
+  return kind_in(l->data->props, &l->flow, &l->brk.within, box);
 }
 
 static bool breaks(const BlockLocal * l, const GLAY_Box * box) {
@@ -278,7 +278,7 @@ static void column_around(GLAY_BreakWish * w) {
   w->avoid |= w->avoid & own ? GLAY_BREAK_COLUMN_AROUND : 0;
 }
 
-GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box, bool after) {
+GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, const GLAY_Fragmentainer * f, const GLAY_Box * box, bool after) {
   GLAY_BreakWish all = {0, 0, 0};
   /* How many multi-column containers are around `b` in `box`: a break between columns is one of the innermost's. What spans its columns is in
      none, and where `box` does, or is in such a box, it is a break between those around. */
@@ -313,7 +313,7 @@ GLAY_BreakWish glay__break_wish_at(const GLAY_FlowProps * props, const GMARK_CSS
     else if (part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) {
       next = end_part(props, b, after);
     }
-    else if (!formula(b) && kind_in(props, in, pages, b) == BREAKS) {
+    else if (!formula(b) && kind_in(props, in, f, b) == BREAKS) {
       next = part == GLAY_TABLE_BOX_WRAPPER ? end_part(props, b, after) : glay__block_break_grid(b) ? NULL /* (its rows are known once it is laid out) */
           : glay__box_flex_container(b) ? glay__flex_end_box(props, b, after, NULL)
                                                                        : end_child(b, after);
@@ -520,7 +520,7 @@ static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, co
     const bool own = b == box;
     /* A break between columns is the inner container's. What is positioned breaks in the flow of its containing block. */
     const bool closed = formula(b) || (glay__multicol_flow(b) && f->kind == GLAY_FRAGMENTATION_COLUMN && glay__multicol_on(l->data->props, glay__block_style_of(b))) ||
-        (!own && (glay__box_floats(b) || glay__box_out_of_flow(b) || glay__break_never(l->data->props, &l->flow, l->brk.paged, b)));
+        (!own && (glay__box_floats(b) || glay__box_out_of_flow(b) || glay__break_never(l->data->props, &l->flow, &l->brk.within, b)));
     if (!own && !glay_box_anonymous(b) && !glay__box_floats(b) && !glay__box_out_of_flow(b)) {
       for (int after = 0; after < 2; after++) {
         GLAY_BreakWish w = glay__break_wish(l->data->props, glay__block_style_of(b), after != 0);
@@ -548,11 +548,11 @@ static bool forced_within(const BlockLocal * l, const GLAY_Fragmentainer * f, co
    thrown away for one; a box is in one such chain of each end, so all of them together are read once. Where values name
    different sides, that of the latest in the flow counts. */
 static GLAY_BreakWish wish_between(const BlockLocal * l, const GLAY_Box * before, const GLAY_Box * after) {
-  GLAY_BreakWish all = glay__break_wish_at(l->data->props, &l->flow, l->brk.pages, before, true);
+  GLAY_BreakWish all = glay__break_wish_at(l->data->props, &l->flow, &l->brk.within, before, true);
   if (l->brk.end_taken && before == l->brk.before) {
     memset(&all, 0, sizeof all);
   }
-  const GLAY_BreakWish w = glay__break_wish_at(l->data->props, &l->flow, l->brk.pages, after, false);
+  const GLAY_BreakWish w = glay__break_wish_at(l->data->props, &l->flow, &l->brk.within, after, false);
   all.force |= w.force;
   all.avoid |= w.avoid;
   all.side = w.side ? w.side : all.side;
@@ -660,7 +660,7 @@ GLAY_Result glay__block_break_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_E
   b->start = b->on ? glay_step_space(step)->fragmentainer_start : GLAY_FRAGMENTAINER_NOT_START;
   b->pages = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE;
   b->region = glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_REGION;
-  b->paged = b->pages || (glay_step_space(step)->fragmentainer.enclosing & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE));
+  b->within = glay_step_space(step)->fragmentainer; /* (what of it is the content's alone, glay__block_break_room() makes it) */
   b->cap = b->took = GLAY_BREAK_APPEAL_PERFECT;
   if (b->on && !glay_box_anonymous(l->box)) {
     b->inside = glay__break_inside(l->data->props, glay__block_style_of(l->box));
@@ -1394,7 +1394,7 @@ static bool forced_above(BlockLocal * l, const GLAY_Fragmentainer * f, GLAY_Brea
   if (!b->before || b->end_taken) {
     return false;
   }
-  *w = glay__break_wish_at(l->data->props, &l->flow, b->pages, b->before, true);
+  *w = glay__break_wish_at(l->data->props, &l->flow, &b->within, b->before, true);
   w->force |= b->end_wish.force;
   w->side = w->side ? w->side : b->end_wish.side;
   return glay__break_wish_here(f, w);
@@ -1437,7 +1437,7 @@ static bool cut_at_end(const BlockLocal * l, const GLAY_Box * box) {
 void glay__block_break_float_kind(const BlockLocal * l, GLAY_InlineFloat * fl) {
   fl->breaks = l->brk.on && breaks(l, fl->box);
   fl->cut = cut_at_end(l, fl->box);
-  fl->forces = fl->breaks && glay__break_forces(l->data->props, &l->flow, l->brk.pages, fl->box);
+  fl->forces = fl->breaks && glay__break_forces(l->data->props, &l->flow, &l->brk.within, fl->box);
 }
 
 GLAY_Unit glay__block_break_shown(const BlockLocal * l) {
@@ -2264,9 +2264,9 @@ void glay__block_break_floats(BlockLocal * l, GLAY_InlineFloats * floats) {
   floats->end = glay_unit_add(floats->content.offset.block_offset, io->room, &l->clamped);
 }
 
-bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, bool pages, const GLAY_Box * box) {
+bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in, const GLAY_Fragmentainer * f, const GLAY_Box * box) {
   const GLAY_Box * k = glay_box_first_child(box);
-  if (pages && names_page(props, box)) {
+  if (f && f->kind == GLAY_FRAGMENTATION_PAGE && names_page(props, box)) {
     return true; /* (or may be: whether two names that meet differ is not asked) */
   }
   while (k) {
@@ -2275,7 +2275,7 @@ bool glay__break_forces(const GLAY_FlowProps * props, const GMARK_CSS_Flow * in,
     if (glay__break_wish(props, style, false).force || glay__break_wish(props, style, true).force) {
       return true;
     }
-    if (glay_box_first_child(k) && ((part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) || (!formula(k) && kind_in(props, in, pages, k) != WHOLE))) {
+    if (glay_box_first_child(k) && ((part >= GLAY_TABLE_BOX_GRID && part <= GLAY_TABLE_BOX_ROW) || (!formula(k) && kind_in(props, in, f, k) != WHOLE))) {
       k = glay_box_first_child(k);
       continue;
     }

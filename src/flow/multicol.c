@@ -117,7 +117,7 @@ static bool split_in_fixed(const GLAY_FlowProps * props, const GLAY_Box * box) {
 static bool lets_span(const GLAY_FlowProps * props, const GLAY_Box * box) {
   const GMARK_CSS_Flow flow = gmark_css_computed_flow(glay__block_style_of(box));
   bool absolute, fixed;
-  if (!glay__block_shares_context(box) || !holds_blocks(box) || glay__break_never(props, &flow, false, box) || split_in_fixed(props, box)) {
+  if (!glay__block_shares_context(box) || !holds_blocks(box) || glay__break_never(props, &flow, NULL, box) || split_in_fixed(props, box)) {
     return false;
   }
   glay__oof_contains(props, box, false, &absolute, &fixed);
@@ -587,7 +587,7 @@ static GLAY_Result reach_of(BlockLocal * l, const GLAY_Fragment * f, bool positi
         (glay__box_floats(box) || (glay_fragment_part(at.f) == GLAY_FRAGMENT_CONTINUED && glay_box_parent(box) && glay__block_break_grid(glay_box_parent(box)))));
     lowest = glay_unit_cmp(low, reach) > 0 ? with : lowest || (with && glay_unit_cmp(low, reach) == 0); /* (a box around it is as low) */
     reach = glay_unit_max_of(reach, low);
-    if (!own || !glay_fragment_child_count(k) || glay__break_never(props, &l->flow, false, box)) {
+    if (!own || !glay_fragment_child_count(k) || glay__break_never(props, &l->flow, &l->brk.within, box)) {
       continue;
     }
     const GLAY_FragmentScroll * scroll = glay_fragment_scroll(k);
@@ -773,6 +773,13 @@ static GLAY_BreakWish wish_outside(GLAY_BreakWish w) {
 static uint8_t enclosing(const GLAY_Fragmentainer * outer, GLAY_FragmentationKind own) {
   const bool columns = own == GLAY_FRAGMENTATION_COLUMN && outer->kind == GLAY_FRAGMENTATION_COLUMN;
   return (uint8_t)((outer->enclosing & ~GLAY_BREAK_COLUMN_AROUND) | GLAY_FRAGMENTATION_BIT(outer->kind) | (columns ? GLAY_BREAK_COLUMN_AROUND : 0));
+}
+
+/* Whether a break is forced in what flows through the columns, or the regions, of the container. */
+static bool forced_in_columns(const BlockLocal * l, bool columns) {
+  const GLAY_FragmentationKind own = columns ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION;
+  const GLAY_Fragmentainer inner = {.kind = own, .enclosing = enclosing(&l->brk.within, own)};
+  return glay__break_forces(l->data->props, &l->flow, &inner, l->column_flow);
 }
 
 /* What a break that ends the last column forces of the contexts around the container, a page say; 0: nothing. */
@@ -1736,7 +1743,7 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol
     m->finding = true;
   }
   else if (!m->kept && (!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
-      (m->from || m->lines != UINT32_MAX || glay__break_forces(props, &l->flow, false, l->column_flow))) {
+      (m->from || m->lines != UINT32_MAX || forced_in_columns(l, columns))) {
     /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */
     m->finding = true;
   }

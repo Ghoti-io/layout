@@ -107,7 +107,7 @@ static GLAY_Result parts_place(BlockLocal * l, GLAY_Error * error) {
     if ((glay_unit_cmp(top, glay_unit_zero()) < 0 && l->brk.from) || (goes_on && glay_unit_cmp(top, l->size.block_size) >= 0)) {
       continue;
     }
-    if (!l->brk.within.endless && glay_unit_cmp(end, room) > 0 && !glay__break_never(l->data->props, &l->flow, l->brk.pages, it->box) &&
+    if (!l->brk.within.endless && glay_unit_cmp(end, room) > 0 && !glay__break_never(l->data->props, &l->flow, &l->brk.within, it->box) &&
         (r = glay__block_refusal_add(l->allocator, l, it->box, "an in-flow exclusion that a break divides", "7.Z9", error)) != GLAY_OK) {
       break;
     }

@@ -2539,7 +2539,7 @@ static GLAY_BreakWish wish_before(const GLAY_FlowProps * props, GLAY_ModeStep * 
   for (int i = 0; i < 4; i++) {
     const bool group = i == 0 || i == 2;
     if (at[i]) {
-      const GLAY_BreakWish w = !group ? glay__break_wish_at(props, &l->columns.flow, pages, at[i], i < 2)
+      const GLAY_BreakWish w = !group ? glay__break_wish_at(props, &l->columns.flow, &glay_step_space(step)->fragmentainer, at[i], i < 2)
           : glay__break_wish(props, glay_box_anonymous(at[i]) ? NULL : glay__block_style_of(at[i]), i < 2);
       all.force |= w.force;
       all.avoid |= w.avoid;
@@ -2766,7 +2766,7 @@ static GLAY_Unit cell_top(const GridLocal * l, size_t cell) {
 
 /* Whether a cell is laid out whole wherever its row breaks. */
 static bool cell_whole(const GLAY_FlowProps * props, GLAY_ModeStep * step, const GridLocal * l, size_t cell) {
-  return glay__break_never(props, &l->columns.flow, glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE, l->columns.boxes.cells[cell]);
+  return glay__break_never(props, &l->columns.flow, &glay_step_space(step)->fragmentainer, l->columns.boxes.cells[cell]);
 }
 
 /* Whether what no break divides is sliced, so that all of it is seen: on pages (design.md, section 16, "Slices"). */
@@ -3082,7 +3082,7 @@ static bool cell_fits(const GLAY_FlowProps * props, GLAY_ModeStep * step, GridLo
   const uint32_t y = l->columns.grid.areas[cell].row;
   return y >= l->brk.first && !cell_from(l, cell) && !off_grid(l, cell, l->record->whole.held[cell]) && (l->columns.grid.areas[cell].rows == 1 || y >= l->brk.grown) &&
       glay_unit_cmp(glay_unit_add(cell_top(l, cell), reach_of(props, step, l, l->record->whole.held[cell], cell), &l->clamped), limit(l, y)) <= 0 &&
-      !(l->forces && glay__break_forces(props, &l->columns.flow, glay_step_space(step)->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE,
+      !(l->forces && glay__break_forces(props, &l->columns.flow, &glay_step_space(step)->fragmentainer,
           l->columns.boxes.cells[cell]));
 }
 
@@ -3566,7 +3566,7 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
         b->rise = glay_unit_min_of(b->rise, rise_of(props, step, l, l->held[i], i, t->start));
       }
     }
-    l->forces = glay__break_forces(props, &l->columns.flow, space->fragmentainer.kind == GLAY_FRAGMENTATION_PAGE, glay_step_box(step));
+    l->forces = glay__break_forces(props, &l->columns.flow, &space->fragmentainer, glay_step_box(step));
     if (!l->forces && glay_unit_cmp(b->reach, b->left) <= 0 && !space->stop_at && !before_here(step, l, b->rise)) {
       const uint32_t least = may_repeat(props, step, l, true) ? l->groups[0].rows : 0; /* (whatever its size) */
       uint32_t spanned = 0; /* the row after the last that a cell which avoids breaks spans */

@@ -144,7 +144,8 @@ static GMARK_CSS_Page_Side side_of(const GLAY_Context * c, const GLAY_Box * root
   bool first;
   *recto = right ? GMARK_CSS_PAGE_SIDE_RIGHT : GMARK_CSS_PAGE_SIDE_LEFT;
   if (root) {
-    wish = glay__break_wish_at(&c->props, &c->icb_flow, true, root, false);
+    const GLAY_Fragmentainer page = {.kind = GLAY_FRAGMENTATION_PAGE};
+    wish = glay__break_wish_at(&c->props, &c->icb_flow, &page, root, false);
   }
   first = !(wish.force & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE)) ? right
       : wish.side == GLAY_BREAK_SIDE_LEFT ? false

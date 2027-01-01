@@ -218,14 +218,14 @@ static void item_space(GLAY_ModeStep * step, BlockLocal * l, const void * in, co
 static bool asks_inside(const BlockLocal * l, const GLAY_Box * box) {
   const GLAY_FlowProps * props = l->data->props;
   const GLAY_Box * k = box;
-  if (glay__break_forces(props, &l->flow, l->brk.pages, box)) {
+  if (glay__break_forces(props, &l->flow, &l->brk.within, box)) {
     return true;
   }
   while (k) {
     const GLAY_Box * child = glay_box_first_child(k);
     if (child && glay__box_flex_container(k) && (glay__block_break_grid(k) || !glay__flex_end_box(props, k, false, NULL))) {
       for (const GLAY_Box * it = child; it; it = glay_box_next_sibling(it)) {
-        if (glay__break_wish_at(props, &l->flow, l->brk.pages, it, false).avoid || glay__break_wish_at(props, &l->flow, l->brk.pages, it, true).avoid) {
+        if (glay__break_wish_at(props, &l->flow, &l->brk.within, it, false).avoid || glay__break_wish_at(props, &l->flow, &l->brk.within, it, true).avoid) {
           return true;
         }
       }
@@ -724,7 +724,7 @@ static GLAY_BreakWish wish_in(BlockLocal * l, size_t flow, size_t row, bool uppe
       if (is.out) {
         continue;
       }
-      w = glay__break_wish_at(l->data->props, &l->flow, l->brk.pages, is.box, side == 0);
+      w = glay__break_wish_at(l->data->props, &l->flow, &l->brk.within, is.box, side == 0);
       wish_add(&all, &w);
     }
   }

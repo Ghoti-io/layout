@@ -993,14 +993,14 @@ GLAY_Result glay__positioned_part(void * user, GLAY_ModeStep * step, const GLAY_
     }
   }
   /* (A break that is forced in it is one where the column has no end too.) */
-  const bool unending = b->within.endless && !glay__break_forces(l->data->props, &l->flow, b->pages, e->box);
+  const bool unending = b->within.endless && !glay__break_forces(l->data->props, &l->flow, &b->within, e->box);
   /* (Where only the box that clips has none, what begins above the column begins in the one before.) */
   const bool above = b->uncut && !glay_step_space(step)->fragmentainer.endless && glay_unit_cmp(top, zero) < 0;
   if ((unending || b->within.discards) && !e->from && !earlier && !above) {
     if (parted) {
       parted_breaks(l, e, res);
     }
-    else if (glay__break_never(l->data->props, &l->flow, b->pages, e->box)) {
+    else if (glay__break_never(l->data->props, &l->flow, &b->within, e->box)) {
       b->tallest = glay_unit_max_of(b->tallest, rect->size.block_size); /* no column is less high (both browsers) */
     }
     else if (!b->within.discards && glay__block_break_divides(l, e->box, &feature, &at_step)) {

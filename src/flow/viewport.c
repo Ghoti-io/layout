@@ -664,7 +664,7 @@ static GLAY_Result viewport_page(const GLAY_ViewportData * vd, GLAY_ModeStep * s
     return GLAY_OK;
   }
   l->from = t ? glay_break_token_child(t, 0) : NULL;
-  l->whole = glay__break_never(vd->props, &l->flow, true, root);
+  l->whole = glay__break_never(vd->props, &l->flow, &space->fragmentainer, root);
   if (l->whole && l->from) {
     l->shown = glay_break_token_consumed_block_size(l->from);
   }

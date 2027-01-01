@@ -383,7 +383,7 @@ static GLAY_Result grid_run(GLAY_ModeStep * step, BlockLocal * l, const void * i
   for (size_t i = 0; i < count; i++) {
     GLAY_FlexPlaced is;
     glay__grid_item(p->grid, i, &is);
-    if (!glay__grid_item_shares(p->grid, i) || !glay__break_forces(l->data->props, &l->flow, l->brk.pages, is.box)) {
+    if (!glay__grid_item_shares(p->grid, i) || !glay__break_forces(l->data->props, &l->flow, &l->brk.within, is.box)) {
       continue;
     }
     if (!p->apart && !(p->apart = (bool *)a->calloc_fn(a->ctx, count, sizeof *p->apart))) {

@@ -2589,6 +2589,49 @@ TEST(Page, AHiddenBoxInTheColumnsOfAPageIsDivided) {
   EXPECT_EQ(placed(p, all), "a 1:0,0+150x60 1:150,0+150x60 | m 1:0,0+300x60");
 }
 
+// So is one that is a table cell, a float or a positioned box, whoever asks whether it is divided: filling the columns, balancing them,
+// and at a break forced in it. Both pinned browsers divide a float and a positioned box so. A cell at the very top of a column Chromium
+// keeps whole, which one px lower it does not, and Firefox divides no table in columns: a cell here is as any box (design.md, section 16).
+TEST(Page, ACellAFloatOrAPositionedBoxThatCutsItsContentOffIsDividedInTheColumnsOfAPage) {
+  const std::string kids = "<div style='height:60px'></div><div style='height:60px'></div>";
+  const std::string forced = "<div style='height:20px'></div><div style='height:20px;break-before:column'></div>";
+  struct Case {
+    const char * what;
+    std::string open, close;
+  };
+  const Case cases[] = {
+      {"a cell", "<table><tr><td id=a style='overflow:hidden'>", "</td></tr></table>"},
+      {"a float", "<div id=a style='float:left;width:150px;overflow:hidden'>", "</div>"},
+      {"a positioned box", "<div style='position:relative;height:120px'><div id=a style='position:absolute;top:0;width:150px;overflow:hidden'>", "</div></div>"},
+  };
+  for (const Case & k : cases) {
+    struct Way {
+      const char * columns;
+      const std::string & content;
+      const char * want;
+    };
+    for (const Way & w : {Way{"height:100px;column-fill:auto", kids, "a 1:0,0+150x100 1:150,0+150x20"}, Way{"", kids, "a 1:0,0+150x60 1:150,0+150x60"},
+             Way{"height:100px;column-fill:auto", forced, "a 1:0,0+150x100 1:150,0+150x20"}}) {
+      Page p("<div style='columns:2;column-gap:0;" + std::string(w.columns) + "'>" + k.open + w.content + k.close + "</div>",
+          "@page{size:300px 200px;margin:0}html,body{margin:0}table{border-spacing:0;width:150px}td{padding:0;vertical-align:top}");
+      Context cx(p);
+      Printed all = print(cx.c);
+      ASSERT_EQ(all.pages.size(), 1u) << all.error << k.what << w.columns;
+      EXPECT_EQ(placed(p, all), w.want) << k.what << " " << w.columns << " " << w.content;
+    }
+  }
+}
+
+// One that is positioned from the initial containing block is divided between pages as any is.
+TEST(Page, APositionedBoxOfTheInitialContainingBlockThatCutsItsContentOffIsDividedBetweenPages) {
+  Page p("<div id=a style='position:absolute;top:150px;width:50px;overflow:hidden'><div style='height:40px'></div><div style='height:40px'></div></div>",
+      "@page{size:300px 200px;margin:0}html,body{margin:0}");
+  Context cx(p);
+  Printed all = print(cx.c);
+  ASSERT_EQ(all.pages.size(), 2u) << all.error;
+  EXPECT_EQ(placed(p, all), "a 1:0,150+50x50 2:0,0+50x30");
+}
+
 // A repeated header with no room for the first row of the body goes with it to the next page, unless a caption is above the table on
 // this one: then both pinned browsers leave the header under the caption.
 TEST(Page, AHeaderUnderACaptionStaysWithoutItsRows) {

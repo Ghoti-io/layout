@@ -478,10 +478,10 @@ static size_t lines_stay(const GLAY_FlowProps * props, const GLAY_Box * box, siz
 
 /* The last place in `f`, a fragment of the flow that begins at `from` and ends where its region does, where a break of `kind` could be instead,
    for what comes after the region: one that nothing avoids, or else the best; NULL: there is none. */
-static GLAY_Result last_point(const GLAY_FlowProps * props, const GLAY_Allocator * a, GLAY_FragmentationKind kind, const GLAY_Fragment * f,
+static GLAY_Result last_point(const GLAY_FlowProps * props, const GLAY_Allocator * a, const GLAY_Fragmentainer * in, const GLAY_Fragment * f,
     const GLAY_BreakToken * from, GLAY_BreakPoint ** out, GLAY_Error * error) {
   const GMARK_CSS_Flow * flow = glay_fragment_flow(f);
-  const uint8_t bit = GLAY_FRAGMENTATION_BIT(kind);
+  const uint8_t bit = GLAY_FRAGMENTATION_BIT(in->kind);
   Level * levels = NULL;
   Look * looks = NULL;
   size_t count = 0, cap = 0;
@@ -496,7 +496,7 @@ static GLAY_Result last_point(const GLAY_FlowProps * props, const GLAY_Allocator
     if (enter) {
       const GLAY_Box * box = glay_fragment_box(next.f);
       enter = false;
-      if (!is_block(box) || (count && glay__break_never(props, flow, false, box))) {
+      if (!is_block(box) || (count && glay__break_never(props, flow, in, box))) {
         continue;
       }
       next.avoid = next.avoid || (count && !glay_box_anonymous(box) && (glay__break_inside(props, glay__block_style_of(box)) & bit));
@@ -539,7 +539,7 @@ static GLAY_Result last_point(const GLAY_FlowProps * props, const GLAY_Allocator
         at->inside = false;
         if (levels[count - 1].index) {
           found = (Level){box, GLAY_BREAK_BEFORE_CHILD, levels[count - 1].index};
-          here = (glay__break_wish_at(props, flow, false, was, true).avoid | glay__break_wish_at(props, flow, false, k, false).avoid) & bit
+          here = (glay__break_wish_at(props, flow, in, was, true).avoid | glay__break_wish_at(props, flow, in, k, false).avoid) & bit
               ? GLAY_BREAK_APPEAL_AVOIDED : here;
         }
       }
@@ -710,7 +710,7 @@ void glay__region_part_begin(GLAY_RegionPart * p, const GLAY_ConstraintSpace * s
 
 GLAY_Result glay__region_part_last(const GLAY_RegionPart * p, const GLAY_FlowProps * props, const GLAY_Allocator * a, const GLAY_LayoutResult * res,
     GLAY_BreakPoint ** out, GLAY_Error * error) {
-  return last_point(props, a, p->space.fragmentainer.kind, glay_layout_result_fragment(res), p->from, out, error);
+  return last_point(props, a, &p->space.fragmentainer, glay_layout_result_fragment(res), p->from, out, error);
 }
 
 void glay__region_part_free(GLAY_RegionPart * p) {
