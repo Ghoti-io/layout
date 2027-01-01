@@ -688,11 +688,12 @@ TEST(Deps, WhatHoldsABoxIsReadWithWhatPrecedesIt) {
   EXPECT_FALSE(glay_deps_admits(&d, &key, &s));
 }
 
-// An answer that reached no break holds wherever as much room is left, in a fragmentainer of any kind and in none.
+// An answer that reached no break holds wherever as much room is left, in a fragmentainer of any kind that stands to pages
+// as the one it was made in does.
 TEST(Deps, ARoomHoldsWhereverThatMuchIsLeft) {
   GLAY_ConstraintSpace key;
   glay_space_init(&key);
-  key.fragmentainer = In(GLAY_FRAGMENTATION_PAGE, 300, 100);
+  key.fragmentainer = In(GLAY_FRAGMENTATION_COLUMN, 300, 100);
   GLAY_Dependencies d;
   glay_deps_init(&d);
   glay_deps_room(&d, U(80));
@@ -702,8 +703,7 @@ TEST(Deps, ARoomHoldsWhereverThatMuchIsLeft) {
   EXPECT_EQ(Raw(d.room), Raw(U(120)));
   EXPECT_EQ(glay_deps_check(&d, &key, nullptr), GLAY_OK);
   GLAY_ConstraintSpace s = key;
-  s.fragmentainer = In(GLAY_FRAGMENTATION_COLUMN, 130, 10);
-  s.fragmentainer.enclosing = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  s.fragmentainer = In(GLAY_FRAGMENTATION_REGION, 130, 10);
   s.fragmentainer.spanners = true;
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s)); // exactly 120
   s.fragmentainer.block_offset = glay_unit_add(U(10), glay_unit_from_raw(1, nullptr), nullptr);
@@ -712,6 +712,20 @@ TEST(Deps, ARoomHoldsWhereverThatMuchIsLeft) {
   EXPECT_TRUE(glay_deps_admits(&d, &key, &s));
   // One laid out in no fragmentainer goes into one it fits.
   EXPECT_TRUE(glay_deps_admits(&d, &s, &key));
+  // A page, a fragmentainer in a page and one outside pages are three places: what is in a box that scrolls breaks in
+  // the first two alone, and in columns of a page as it does not in the page's own flow (a table's cells).
+  GLAY_ConstraintSpace places[3] = {key, key, key};
+  places[1].fragmentainer.enclosing = GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE);
+  places[2].fragmentainer = In(GLAY_FRAGMENTATION_PAGE, 300, 100);
+  for (int from = 0; from < 3; from++) {
+    for (int to = 0; to < 3; to++) {
+      EXPECT_EQ(glay_deps_admits(&d, &places[from], &places[to]), from == to) << from << " " << to;
+    }
+    GLAY_ConstraintSpace none = key;
+    none.fragmentainer = GLAY_Fragmentainer{};
+    EXPECT_EQ(glay_deps_admits(&d, &places[from], &none), from == 0) << from;
+    EXPECT_EQ(glay_deps_admits(&d, &none, &places[from]), from == 0) << from;
+  }
   // A report that needs more than its own space has is a defect.
   key.fragmentainer.block_offset = U(181);
   GLAY_Error e{};

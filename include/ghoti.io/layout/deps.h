@@ -98,7 +98,8 @@ GLAY_API GLAY_Result glay_deps_range(GLAY_Dependencies * deps, GLAY_SpaceField f
 
 /**
  * @brief Record that the answer reached no break and holds wherever `needed` is left of the fragmentainer from the box's
- * block start: in a fragmentainer of any kind and size with that much left, and outside any.
+ * block start: in a fragmentainer of any size with that much left that stands to pages as the key's does (a page, one
+ * inside a page, or neither, no fragmentainer at all being neither) and that has an end if the key's has one.
  *
  * It is for an answer that read nothing else of ::GLAY_ConstraintSpace::fragmentainer. One that did (a forced break or a
  * box spanning the columns in it, whose effect the context's kind decides) records the field exactly, and an exact read

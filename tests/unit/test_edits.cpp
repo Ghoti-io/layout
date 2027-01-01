@@ -1888,12 +1888,15 @@ TEST(Edits, AReferenceThatLedNowhereFindsItsTarget) {
 
 // A restyle that changes nothing, of an element beside what breaks or what a named flow is shown in: the ancestors are laid out
 // again, and must not take from the boxes beside the element what they made for another place (a break forced by a row or an
-// item, which is not one where nothing precedes it; a result made in a region that has no end).
+// item, which is not one where nothing precedes it; a result made in a region that has no end, or in a page).
 TEST(Edits, ARestyleBesideABreakOrAFlowKeepsNoResultOfAnotherPlace) {
   const struct {
     bool paged;
     const char * body, * restyled;
   } cases[] = {
+      // (A scroll container breaks in a page and not in a table's cell measured outside one: what balanced columns made
+      // of it in the page is not what they make of it for the measure.)
+      {true, "<tbody><div><div class='w'></div></div><div class=mc><div class=sc></div><tbody class=bb></tbody></div></tbody>", "div.w"},
       {true, "X<table class=gd><td class=bb></td></table><div></div>", "body > div"},
       {true, "<br></br><div></div><span class=l><td class=fx><div class=bb></div></td></span>", "body > div"},
       {false, "<div class=into>X</div><ul><li class=into><ul class=h>XX XX XX XX XX XX</ul></li></ul><div class=from></div>", "body > ul"},

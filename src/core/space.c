@@ -397,6 +397,15 @@ void glay_deps_whole_lines(GLAY_Dependencies * deps) {
 }
 
 /* The questions a loose report asks, of `space`. */
+/* How `f` stands to pages: 0 outside any, 1 in a fragmentainer in one, 2 a page itself. A box that reaches no break is still not
+   the same box in all three: a scroll container is monolithic outside pages and breaks in them (design.md section 16). */
+static int in_pages(const GLAY_Fragmentainer * f) {
+  if (f->kind == GLAY_FRAGMENTATION_PAGE) {
+    return 2;
+  }
+  return f->kind != GLAY_FRAGMENTATION_NONE && (f->enclosing & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE));
+}
+
 static bool room_left(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * space) {
   const GLAY_Fragmentainer * f = &space->fragmentainer;
   return f->kind == GLAY_FRAGMENTATION_NONE ||
@@ -592,7 +601,8 @@ bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace
         break;
       case GLAY_FIELD_FRAGMENTAINER:
         if (deps->loose & ROOM_BIT) {
-          if (!room_left(deps, space) || key->fragmentainer.endless != space->fragmentainer.endless) {
+          if (!room_left(deps, space) || key->fragmentainer.endless != space->fragmentainer.endless ||
+              in_pages(&key->fragmentainer) != in_pages(&space->fragmentainer)) {
             return false;
           }
           break;

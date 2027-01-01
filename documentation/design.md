@@ -190,9 +190,12 @@ resize that stays inside the reported intervals is a cache hit.
 
 Three fields can be recorded by the one question an answer asked of them, because
 nearly every box asks no more. `glay_deps_room()` says that the answer reached
-no break and holds wherever that much room is left in a fragmentainer, or
-outside any: without it an edit on the first page would lay out every later one
-again. `glay_deps_clear_band()` says that no float reached the box's block
+no break and holds wherever that much room is left in a fragmentainer that
+stands to pages as its own did (a page, one inside a page, or neither, which
+takes in no fragmentainer at all): without it an edit on the first page would
+lay out every later one again. The three are apart because a box can be another
+one in each though nothing breaks: a scroll container is monolithic outside
+pages and breaks in them (§16), and what balanced columns make of it differs. `glay_deps_clear_band()` says that no float reached the box's block
 positions, so that it holds wherever none does. `glay_deps_whole_lines()` says
 the like of a line grid (§12): the answer holds wherever the box is as far from
 the line before it. An exact read of the same field, in the box or in what it
