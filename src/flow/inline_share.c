@@ -25,7 +25,7 @@
  * each shaping of it is the same glyphs. While a layout runs, the holders made are kept, found again by a hash of their text
  * and spans, up to a bound past which the oldest is let go; one asked for with the same
  * text, spans, inline boxes and options takes the paragraph of one of them, holds its holder, and keeps everything else
- * of its own. What is shared is not changed afterwards. Nothing is shared that could differ without the comparison seeing
+ * of its own but the spans, the strut and the boxes, which are alike. What is shared is not changed afterwards. Nothing is shared that could differ without the comparison seeing
  * it: inline objects, annotations and a paragraph measured in another's units are left alone, and a pointer that is not
  * followed must be the same pointer. They are all let go when the layout ends, so nothing outlives what it borrows.
  *
@@ -162,6 +162,11 @@ bool glay__inline_shaped_take(GLAY_InlineEnv * env, Holder * h, size_t spans, co
     if (k == spans) {
       gcu_atomic_size_fetch_add(&o->refs, 1);
       h->lender = o;
+      h->a->free_fn(h->a->ctx, h->spans);
+      h->a->free_fn(h->a->ctx, h->boxes);
+      h->spans = o->spans;
+      h->strut = o->strut;
+      h->boxes = o->boxes;
       h->paragraph = o->paragraph;
       h->shaped_at = i;
       return true;

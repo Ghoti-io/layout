@@ -259,6 +259,33 @@ TEST(Memory, ParagraphsAlikeShareTheirLines) {
   EXPECT_LT(alike * 2, others);
 }
 
+// A paragraph that takes another's shaping takes its spans, its strut and its inline boxes too, which are alike: it holds
+// none of its own, only what says which of its boxes is which.
+TEST(Memory, ParagraphsAlikeKeepNoStylesOfTheirOwn) {
+  auto held = [](int count) {
+    std::string body = "<main>";
+    for (int i = 0; i < count; i++) {
+      body += "<p><b>aa</b> <i>bb</i> cc</p>";
+    }
+    const Page p(body + "</main>", "body{font:8px/10px Ahem}p{margin:0;width:64px}b,i{padding:0 1px}");
+    Held h;
+    size_t bytes = 0;
+    {
+      const Context cx(p, true, GLAY_DOCUMENT_NO_QUIRKS, glay_test_fonts(true), nullptr, false, 0, &h.a);
+      GLAY_LayoutResult * res = nullptr;
+      const GLAY_Environment env = viewport(800, 600);
+      EXPECT_EQ(glay_context_layout(cx.c, &env, &res, nullptr), GLAY_OK);
+      bytes = h.bytes;
+      glay_layout_result_unref(res);
+    }
+    EXPECT_EQ(h.bytes, 0u);
+    return bytes;
+  };
+  const size_t each = (held(80) - held(40)) / 40;
+  printf("held by each further paragraph alike: %zu\n", each);
+  EXPECT_LT(each, 10000u);
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

@@ -796,7 +796,7 @@ static GLAY_Result letter_lines(Para * p, const Elem * e, double one_line, bool 
   }
   memset(&pl, 0, sizeof pl);
   pl.size = L->size;
-  pl.tabs = &p->h->strut;
+  pl.tabs = p->h->strut;
   pl.edges = L->auto_inline;
   pl.block = (const GMARK_CSS_Computed_Style *)glay_box_style(b->root_box);
   memset(&ie, 0, sizeof ie);
@@ -1542,7 +1542,7 @@ GLAY_Result glay__inline_letter_only_make(Para * p, double width, GLAY_Error * e
     oh->deco_spans = h->deco_spans;
     oh->ruby_of = h->ruby_of;
     oh->ruby_of_count = h->ruby_of_count;
-    oh->strut = h->strut;
+    oh->strut = h->strut; /* (the base's, which is held) */
     oh->base = h;
     gcu_atomic_size_fetch_add(&h->refs, 1);
     if (!(oh->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count, sizeof *oh->spans))) {
@@ -1609,7 +1609,7 @@ static GLAY_Result letter_cut_hold(const GLAY_Allocator * a, Para * w, size_t k,
   oh->deco_spans = h->deco_spans;
   oh->ruby_of = h->ruby_of;
   oh->ruby_of_count = h->ruby_of_count;
-  oh->strut = h->strut;
+  oh->strut = h->strut; /* (the base's, which is held) */
   oh->base = h;
   gcu_atomic_size_fetch_add(&h->refs, 1);
   if (!(oh->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, w->b.count, sizeof *oh->spans))) {
@@ -1655,7 +1655,7 @@ GLAY_Result glay__inline_letter_mark(Relay * x, Para * o, Para * lp, bool twin, 
     return glay__inline_fail(error, GLAY_ERR_INTERNAL, "A multi-line initial letter's lines were not laid out", NULL);
   }
   wl = &w->h->layout.lines[j];
-  if ((r = glay__inline_ellipsis_text(x->env, glay__inline_box_style(x->box), o->po.white_space_collapse, o->h->strut.content_language, &text, &length, error)) !=
+  if ((r = glay__inline_ellipsis_text(x->env, glay__inline_box_style(x->box), o->po.white_space_collapse, o->h->strut->content_language, &text, &length, error)) !=
           GLAY_OK ||
       !text) {
     return r;

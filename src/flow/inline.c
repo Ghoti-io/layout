@@ -1608,8 +1608,10 @@ void glay__inline_holder_release(void * p) {
   }
   h->a->free_fn(h->a->ctx, h->leaders);
   h->a->free_fn(h->a->ctx, h->text);
-  h->a->free_fn(h->a->ctx, h->spans);
-  h->a->free_fn(h->a->ctx, h->boxes);
+  if (!h->lender) {
+    h->a->free_fn(h->a->ctx, h->spans);
+    h->a->free_fn(h->a->ctx, h->boxes);
+  }
   h->a->free_fn(h->a->ctx, (void *)h->box_of);
   h->a->free_fn(h->a->ctx, h->objects);
   glay__text_store_free(&h->store);
@@ -4095,7 +4097,9 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     objects += p->b.info[i].marker != NULL || p->b.info[i].initial || p->b.info[i].ruby_empty || p->b.info[i].leader;
   }
   objects += atom_count;
-  h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->spans);
+  /* The strut's style is that of one more span, after the rest: a paragraph that shares another's (inline_share.c) lets all
+     of them go at once. */
+  h->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, (p->b.count ? p->b.count : 1) + 1, sizeof *h->spans);
   h->objects = (GLAYINLINE_InlineObject *)a->calloc_fn(a->ctx, objects ? objects : 1, sizeof *h->objects);
   h->span_boxes = (const GLAY_Box **)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->span_boxes);
   h->meta = (SpanMeta *)a->calloc_fn(a->ctx, p->b.count ? p->b.count : 1, sizeof *h->meta);
@@ -4110,9 +4114,10 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     r = glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory building a paragraph", NULL);
     goto done;
   }
+  h->strut = &h->spans[p->b.count ? p->b.count : 1].style;
   /* The root inline box's style, the strut's; an initial letter is sized against it. */
-  if ((r = glay__inline_text_style(env, ls, &h->strut, clamped, error)) != GLAY_OK ||
-      (r = glay__inline_text_props(env, ls, glay__inline_lang(env, box), &h->strut, &h->store, error)) != GLAY_OK) {
+  if ((r = glay__inline_text_style(env, ls, h->strut, clamped, error)) != GLAY_OK ||
+      (r = glay__inline_text_props(env, ls, glay__inline_lang(env, box), h->strut, &h->store, error)) != GLAY_OK) {
     goto done;
   }
   if (p->b.first) {
@@ -4121,16 +4126,16 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       goto done;
     }
     if (fe) {
-      h->first_ascent = glay__inline_line_side(fe, h->strut.size, env->grid, true);
+      h->first_ascent = glay__inline_line_side(fe, h->strut->size, env->grid, true);
       h->first_wrapped = p->b.anon_count && p->b.anon[0].first_line;
-      h->first_descent = glay__inline_line_side(fe, h->strut.size, env->grid, false);
+      h->first_descent = glay__inline_line_side(fe, h->strut->size, env->grid, false);
     }
   }
-  letter_sized(p, &h->strut);
+  letter_sized(p, h->strut);
   if (p->b.letter.on && letter_size == 0) {
     /* The text is the paragraph's own (collect() put the letter's object in it), which the letter's span reads. */
     p->b.text = h->text;
-    r = p->b.letter.atomic ? glay__inline_atomic_letter_make(p, ls, &h->strut, clamped, error) : glay__inline_initial_make(p, ls, &h->strut, clamped, error);
+    r = p->b.letter.atomic ? glay__inline_atomic_letter_make(p, ls, h->strut, clamped, error) : glay__inline_initial_make(p, ls, h->strut, clamped, error);
     p->b.text = NULL;
     if (r != GLAY_OK) {
       goto done;
@@ -4206,7 +4211,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
       /* `line-padding` is the innermost inline box's (CSS Text 4, #line-padding), and `line-fit-edge` an inline box's
          "and so for the spans in one", the root inline box's being leading (CSS Inline 3, 4.1). */
       {
-        const GLAYINLINE_TextStyle * from = owner == SIZE_MAX ? &h->strut : NULL;
+        const GLAYINLINE_TextStyle * from = owner == SIZE_MAX ? h->strut : NULL;
         GLAYINLINE_TextStyle * of = &ts[0];
         const GMARK_CSS_Computed_Style * os = owner == SIZE_MAX ? p->b.root_style : p->b.elems[owner].style;
         of->line_padding = from ? from->line_padding : glay__text_line_padding(&env->t, os);
@@ -4409,7 +4414,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     /* (An initial letter's own is no line of the block's: a box in it aligned to its line's `top` would move with the step.) */
     goto done;
   }
-  p->po.strut_style = &h->strut;
+  p->po.strut_style = h->strut;
   p->po.font_provider = env->fonts.provider;
   if (env->has_fonts) {
     p->po.presentation_provider.ctx = env;
@@ -4452,7 +4457,7 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
   for (size_t k = 0; k < h->box_count; k++) {
     if (p->b.tree_contents[k] != SIZE_MAX) {
       GLAYINLINE_InlineBox * x = &h->boxes[k];
-      x->style = x->parent ? h->boxes[x->parent - 1].style : h->strut;
+      x->style = x->parent ? h->boxes[x->parent - 1].style : *h->strut;
       x->direction = x->parent ? h->boxes[x->parent - 1].direction : (p->po.direction == GFNT_BIDI_RTL ? GFNT_BIDI_RTL : GFNT_BIDI_LTR);
       x->style.alignment = GLAYINLINE_ALIGNMENT_BASELINE;
       x->style.baseline_shift = GLAYINLINE_BASELINE_SHIFT_NONE;
@@ -4514,10 +4519,14 @@ static GLAY_Result paragraph_make(GLAY_InlineEnv * env, const GLAY_Box * box, co
     /* A paragraph of no characters still has one span; the root's style sets it. */
     GLAYINLINE_TextSpan none;
     memset(&none, 0, sizeof none);
-    none.style = h->strut;
+    none.style = *h->strut;
     /* A paragraph alike that has been shaped is used again (inline_share.c). */
     const bool shares = p->b.count && h->text_length && !env->presentation_failed && !env->sa_failed;
-    if (!shares || !glay__inline_shaped_take(env, h, p->b.count, &p->po)) {
+    if (shares && glay__inline_shaped_take(env, h, p->b.count, &p->po)) {
+      p->po.boxes = h->boxes;
+      p->po.strut_style = h->strut;
+    }
+    else {
       if ((lr = glayinline_paragraph_create(h->text, p->b.length, p->b.count ? h->spans : &none, p->b.count ? p->b.count : 1, &p->po, a,
               &h->paragraph, &ie)) != GLAYINLINE_OK) {
         r = glay__inline_to_glay(lr, &ie, error);
@@ -4874,7 +4883,7 @@ static GLAY_Result trim_first(const Trim * tr, const Laid * laid, const Holder *
   }
   letter = letter ? letter : fp->fit && fp->fit[0] ? fp->fit[0] : fp->h;
   memset(&ie, 0, sizeof ie);
-  lr = glayinline_text_box_trim(&letter->layout, &letter->strut, tr->over, tr->under, out, &under, &ie);
+  lr = glayinline_text_box_trim(&letter->layout, letter->strut, tr->over, tr->under, out, &under, &ie);
   return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
 }
 
@@ -4890,7 +4899,7 @@ GLAY_Result glay__inline_trim_line(const Trim * tr, const Para * p, size_t li, d
     one.line_count = 1;
   }
   memset(&ie, 0, sizeof ie);
-  lr = glayinline_text_box_trim(&one, &h->strut, tr->over, tr->under, over, under, &ie);
+  lr = glayinline_text_box_trim(&one, h->strut, tr->over, tr->under, over, under, &ie);
   return lr == GLAYINLINE_OK ? GLAY_OK : glay__inline_to_glay(lr, &ie, error);
 }
 
@@ -5008,7 +5017,7 @@ GLAY_Result glay__inline_layout(GLAY_InlineEnv * env, const GLAY_Box * box, cons
     if ((r = glay__inline_floats_begin(&lf, floats, &p, flow, a, clamped, error)) != GLAY_OK) {
       goto done;
     }
-    if (floats->snap.kind && (r = glay__line_grid_line(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), &p.h->strut, flow, &floats->snap,
+    if (floats->snap.kind && (r = glay__line_grid_line(env, (const GMARK_CSS_Computed_Style *)glay_box_style(box), p.h->strut, flow, &floats->snap,
                                   clamped, error)) != GLAY_OK) {
       goto done;
     }

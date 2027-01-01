@@ -247,7 +247,7 @@ GLAY_Result glay__inline_lay_alone(const GLAY_Allocator * a, GLAYINLINE_TextStyl
 static GLAY_Result mark_lay(const GLAY_Allocator * a, const Para * o, GFNT_BidiDirection dir, const char * text, size_t length, bool zero,
     GLAYINLINE_Paragraph ** para, GLAYINLINE_Layout * layout, double * advance, GLAY_Error * error) {
   GLAYINLINE_ParagraphOptions po = o->po;
-  GLAYINLINE_TextStyle strut = o->h->strut;
+  GLAYINLINE_TextStyle strut = *o->h->strut;
   if (zero) {
     strut.line_height.kind = GLAYINLINE_LINE_HEIGHT_LENGTH; /* "This inline is assigned line-height: 0" */
     strut.line_height.value = 0;
@@ -446,7 +446,7 @@ GLAY_Result glay__inline_ellipsis_make(Relay * x, Para * o, Para * f, bool * twi
   bool hold;
   Mark mark;
   GLAY_Result r;
-  if ((r = glay__inline_ellipsis_text(env, glay__inline_box_style(x->box), o->po.white_space_collapse, o->h->strut.content_language, &text, &length, error)) !=
+  if ((r = glay__inline_ellipsis_text(env, glay__inline_box_style(x->box), o->po.white_space_collapse, o->h->strut->content_language, &text, &length, error)) !=
           GLAY_OK ||
       (!text && o->po.text_wrap_style != GLAYINLINE_TEXT_WRAP_BALANCE)) {
     return r;
@@ -843,7 +843,7 @@ static GLAY_Result overflow_mark_make(const GLAY_InlineEnv * env, const Para * o
   }
   gcu_atomic_size_init(&m->refs, 1);
   m->a = a;
-  if ((r = mark_text(env, v, o->po.white_space_collapse, o->h->strut.content_language, &m->text, &m->length, error)) != GLAY_OK ||
+  if ((r = mark_text(env, v, o->po.white_space_collapse, o->h->strut->content_language, &m->text, &m->length, error)) != GLAY_OK ||
       !m->text) {
     glay__inline_overflow_mark_release(m);
     return r;

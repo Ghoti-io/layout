@@ -657,7 +657,7 @@ GLAY_Result glay__inline_export_axis(const GLAY_Allocator * a, const GMARK_CSS_F
     return GLAY_OK;
   }
   if (*memo_of != h) {
-    GLAY_Result r = glay__inline_baseline_height(a, &h->strut, glay__inline_writing_mode(flow), glay__inline_text_orientation_of(flow),
+    GLAY_Result r = glay__inline_baseline_height(a, h->strut, glay__inline_writing_mode(flow), glay__inline_text_orientation_of(flow),
         wanted, memo, error);
     if (r != GLAY_OK) {
       return r;

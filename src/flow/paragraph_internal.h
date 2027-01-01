@@ -147,7 +147,7 @@ typedef struct Holder {
   GLAYINLINE_TextSpan * spans;
   GLAYINLINE_InlineObject * objects;
   GLAY_TextStore store; /* what the span styles' text properties point to (features, locations, annotations) */
-  GLAYINLINE_TextStyle strut;
+  GLAYINLINE_TextStyle * strut; /* the root inline box's: in the block of `spans`, after them, or the lender's or base's */
   GLAYINLINE_InlineBox * boxes; /* the paragraph's inline boxes (Build::tree), in the options; NULL none */
   size_t box_count;
   const GLAY_Box ** box_of; /* the element's box each of `boxes` is, NULL for one that is no element's; NULL with no `boxes` (glay__inline_box_shift()) */
@@ -179,7 +179,7 @@ typedef struct Holder {
      decorations and span data this one's point into; this one owns only its paragraph, layout and spans. NULL: none. */
   struct Holder * base;
   /* Not NULL: `paragraph` is this holder's, shaped from input alike (inline_share.c); it is held, and only it frees the
-     paragraph. */
+     paragraph. `spans`, `strut` and `boxes` are its too: they set text as this one's would, so this one keeps none. */
   struct Holder * lender;
   bool again; /* another layout of the paragraph of `base`, whose all but the layout is (inline_break.c) */
   /* For each of the paragraph's annotations (GLAYINLINE_ParagraphOptions::annotations), the index of its ruby

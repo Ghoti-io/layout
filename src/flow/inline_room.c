@@ -529,7 +529,7 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
     fh->span_box_count = h->span_box_count;
     fh->base = h->base ? h->base : h;
     gcu_atomic_size_fetch_add(&fh->base->refs, 1);
-    if (!(fh->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count, sizeof *fh->spans))) {
+    if (!(fh->spans = (GLAYINLINE_TextSpan *)a->calloc_fn(a->ctx, p->b.count + 1, sizeof *fh->spans))) {
       glay__inline_holder_release(fh);
       return glay__inline_fail(error, GLAY_ERR_OOM, "Out of memory laying a line again at its text-fit factor", NULL);
     }
@@ -541,9 +541,10 @@ static GLAY_Result fit_line(Para * p, size_t li, const GLAYINLINE_Line * l, Room
         if (fh->spans[i].style.word_spacing_scales) fh->spans[i].style.word_spacing *= f;
       }
     }
-    fh->strut = h->strut;
-    fh->strut.size *= f;
-    po.strut_style = &fh->strut;
+    fh->strut = &fh->spans[p->b.count].style;
+    *fh->strut = *h->strut;
+    fh->strut->size *= f;
+    po.strut_style = fh->strut;
     if (h->box_count) {
       if (!(fh->boxes = (GLAYINLINE_InlineBox *)a->calloc_fn(a->ctx, h->box_count, sizeof *fh->boxes))) {
         glay__inline_holder_release(fh);
