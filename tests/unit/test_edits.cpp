@@ -1933,6 +1933,29 @@ TEST(Edits, ThePaintListReadsNoBoxThatHasMoved) {
   EXPECT_TRUE(got == want) << apart(got, want);
 }
 
+// A line that sticks out of a box of a set height, in columns: a result for the box that was made where the line had room is not
+// one for a place where only the box has it.
+TEST(Edits, ALineThatSticksOutOfItsBoxNeedsItsRoomInAResultUsedAgain) {
+  Page p("", kSheet);
+  fill(p, p.el("body"), "<b class='mc bl'><td><tbody class=fd> XXXX </tbody></td><ul class=h>'</ul></b>");
+  p.sync();
+  RecycledContext inc(p, false, GLAY_DOCUMENT_NO_QUIRKS, true);
+  const GLAY_Environment env = viewport(300, 400, 1);
+  ASSERT_EQ(lay(inc, env).result, GLAY_OK);
+  Node * body = p.el(".fd");
+  Versions styles;
+  versions(p, p.el("body"), &styles);
+  std::vector<GLAY_Change> changes{{body, GLAY_CHANGE_CHILDREN}};
+  ASSERT_EQ(gmark_tree_remove(gmark_tree_node_first_child(body)), GMARK_TREE_OK);
+  p.sync();
+  report_moved(p, styles, &changes);
+  ASSERT_EQ(glay_context_changed(inc.c, changes.data(), changes.size(), nullptr), GLAY_OK);
+  const Made got = lay(inc, env);
+  Context scratch(p, false);
+  const Made want = lay(scratch, env);
+  EXPECT_TRUE(got == want) << apart(got, want);
+}
+
 int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

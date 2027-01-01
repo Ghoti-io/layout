@@ -2605,7 +2605,8 @@ GLAY_Result glay__block_break_size(GLAY_ModeStep * step, BlockLocal * l, GLAY_Un
   if (l->ifc || l->math) {
     lines_break(space, l);
   }
-  b->needed = glay_unit_max_of(b->needed, all);
+  /* (A line that sticks out of a box of a set height needs its room as well: with less of it the line would be divided off.) */
+  b->needed = glay_unit_max_of(glay_unit_max_of(b->needed, all), l->ifc || l->math ? reached : zero);
   if (!open && !b->parting && glay_unit_cmp(all, left) <= 0) {
     return GLAY_OK;
   }
