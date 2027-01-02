@@ -3269,6 +3269,11 @@ TEST(Page, FootnotesAtTheFootOfAColumn) {
            {"h2{column-span:all;margin:0;font:inherit}", "<section><h2>X<i id=f>n</i></h2>X<i id=g>o</i></section>", "f 1:0,90+100x10 | g 1:0,50+50x10"},
            // One that is in another is in the same column.
            {"", "<section>X<i id=f>n<i id=g>o</i></i></section>", "f 1:0,40+50x10 | g 1:0,50+50x10"},
+           // With no call box it is in the column, and on the line, where its call would be.
+           {"i::footnote-call{content:none}", "<section>X<i id=f>n</i></section>", "f 1:0,50+50x10"},
+           {"i::footnote-call{content:none}", "<section>X<i id=f>n</i><br>2<br>3<br>4<br>5<br><b id=a></b><br>X<i id=g>o</i></section>", "a 1:50,0+5x5 | f 1:0,50+50x10 | g 1:50,50+50x10"},
+           {"i::footnote-call{content:none}", "<section>1<br>2<br>3<br>4<br>5<br>X<i id=f>n</i><b id=a></b></section>", "a 1:60,0+5x5 | f 1:50,50+50x10"},
+           {"i::footnote-call{content:none}", "<section><i id=f>n</i>X<br>2<br>3<br>4<br>5<br>6<br><i id=g>o</i><b id=a></b></section>", "a 1:50,10+5x5 | f 1:0,50+50x10 | g 1:50,50+50x10"},
            // Columns that go on over the pages have theirs on each.
            {"section{height:140px}", "<section>X<i id=f>n</i><br><div style='height:90px'></div><div style='height:100px'></div>X<i id=g>o</i></section>",
                "f 1:0,90+50x10 | g 2:0,30+50x10"},
@@ -3426,17 +3431,6 @@ TEST(Page, AColumnsFootnotesArePainted) {
   Printed all = print(cx.c);
   ASSERT_EQ(all.error, "");
   EXPECT_EQ(painted(p, cx, all), "2 | f 1:0,90+50x10 | g 2:0,30+50x10");
-}
-
-// What a column has no room for, and what has no call, is said.
-TEST(Page, AColumnsFootnoteThatCannotBeShownSoSaysIt) {
-  for (const auto & [body, rule, feature] : std::vector<std::tuple<const char *, const char *, const char *>>{
-           {"<section>X<i>n</i></section>", "i::footnote-call{content:none}", "a footnote with no call at the foot of a column"},
-       }) {
-    Page p(body, std::string(kNotes) + "section{columns:2;column-gap:0;column-fill:auto;height:60px}i{float-reference:column}" + rule, false, true);
-    Context cx(p);
-    EXPECT_EQ(print(cx.c).error, std::string(feature) + ": The document uses a feature that is not supported yet") << body;
-  }
 }
 
 // How the page is shared: a footnote "must never be placed on a page before the footnote reference", and `footnote-policy` says what gives where it has no room on that page.

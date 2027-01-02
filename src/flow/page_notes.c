@@ -175,14 +175,18 @@ static bool wants_column(const GLAY_Context * c, size_t i) {
   return glay__is_keyword(gmark_css_computed_root(c->page_names[i].style, c->props.float_reference), "column");
 }
 
-/* The column flow in whose columns the footnote `i` is shown; NULL: at the foot of the page. That is where it is without `float-reference: column`,
-   where its call is in no column, and where it has no call to be found by. */
+/* The column flow in whose columns the footnote `i` is shown; NULL: at the foot of the page. That is where it is without `float-reference: column`
+   and where its call is in no column. One with no call box is where its call would be: in the box that was being made at its anchor. */
 static const GLAY_Box * column_of(const GLAY_Context * c, size_t i) {
-  const GLAY_Box * box = called(c, i)->place.box;
+  const GLAY_Box * box = called(c, i)->place.box ? called(c, i)->place.box : called(c, i)->place.around;
   if (!wants_column(c, i) || !box) {
     return NULL;
   }
   for (const GLAY_Box * p = box; glay_box_parent(p); p = glay_box_parent(p)) {
+    /* (Of one with no call box, what it would be in may be the column flow itself.) */
+    if (!called(c, i)->place.box && glay__multicol_flow(glay_box_parent(p)) == p && glay__multicol_on(&c->props, glay__block_style_of(glay_box_parent(p)))) {
+      return p;
+    }
     const GLAY_Box * around = glay_box_parent(p);
     if ((glay__box_out_of_flow(p) != GLAY_IN_FLOW && !glay__box_floats(p)) || glay__multicol_spans(&c->props, p)) {
       return NULL;
@@ -1138,13 +1142,6 @@ GLAY_Result glay__page_notes_settle(GLAY_Context * c, const GLAY_Environment * e
     }
     had = next;
   }
-  for (size_t i = 0; r == GLAY_OK && i < c->page_name_count; i++) {
-    const GLAY_Box * box = c->page_names[i].footnote ? called(c, i)->place.box : NULL;
-    if (c->page_names[i].footnote && c->page_names[i].place.page == number && wants_column(c, i) && !box) {
-      r = glay__block_refusal_keep(c->a, &margins->refusals, &margins->refusal_count, &margins->refusal_cap, glay_box_tree_root(c->boxes),
-          "a footnote with no call at the foot of a column", "7.Z5b", error);
-    }
-  }
   if (r == GLAY_OK && alone && (w.left_count || c->page_name_count)) {
     last = 0;
     r = own_find(&w, NULL);
@@ -1452,7 +1449,13 @@ static GLAY_Result column_share(GLAY_ColumnNoteHook * h, Notes * w, const GLAY_F
   size_t stay = 0;
   double room, under = 0, need = 0;
   Look k;
-  GLAY_Result r = names ? calls_find(w, on, true, &k) : glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory sharing the room of a column", NULL);
+  bool boxes = true;
+  for (size_t i = 0; i < w->own_count; i++) {
+    const GLAY_Box * box = called(c, w->own[i])->place.box;
+    boxes = boxes && box && glay_box_first_child(box);
+  }
+  /* (A call with no box is found by the points of the walk, as a page's is.) */
+  GLAY_Result r = names ? calls_find(w, on, boxes, &k) : glay__gen_fail(w->error, GLAY_ERR_OOM, "Out of memory sharing the room of a column", NULL);
   *next = had;
   if (r != GLAY_OK) {
     c->a->free_fn(c->a->ctx, names);
@@ -1550,6 +1553,16 @@ static GLAY_Result column_names(Notes * w, const GLAY_Box * flow, const GLAY_Fra
     k.by_box = true;
     qsort(k.calls, n, sizeof *k.calls, by_call_box);
     look(&k, column, 0, false);
+    /* One with no call box is in the column its anchor is in. */
+    for (size_t i = 0; r == GLAY_OK && i < n; i++) {
+      if (!k.calls[i].box) {
+        size_t at = names[k.calls[i].own];
+        while (c->page_names[at].outer) {
+          at = c->page_names[at].outer - 1;
+        }
+        r = glay__page_anchor_in(c, flow, column, at, &k.calls[i].seen, w->error);
+      }
+    }
     for (size_t i = 0; i < n; i++) {
       if (!k.calls[i].seen) {
         names[k.calls[i].own] = SIZE_MAX;

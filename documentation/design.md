@@ -8881,7 +8881,7 @@ column, ahead of that column's own, which waits if it has no room after it. Wher
 footnotes alone; from the last column of a row it goes to the next row, and from the last of a page to the foot of the next page, in the page's footnote area
 (the next page's columns have their own). Where the column's content leaves not one line of room under it, or the first thing there is higher than that
 and nothing divides it, all of it goes on so. A balanced row is as high as the text and the footnotes need, and divides none unless the container lets it be no
-higher. `max-height` of the area holds but for the footnotes of a column's first line. One with no call to be found by is refused.
+higher. `max-height` of the area holds but for the footnotes of a column's first line. One with no call box (`::footnote-call { content: none }`) is where its call would be.
 
 **Page floats** (`page_float.c`; CSS Page Floats 3). No browser has them. Where the float reference of a box is a line, as it is by default, and wherever there is
 no page, `block-start` and `top` float it as `inline-start` does, `block-end` and `bottom` as `inline-end`, and the snap values do nothing. With `float-reference: page`
