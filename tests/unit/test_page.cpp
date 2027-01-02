@@ -2707,6 +2707,33 @@ TEST(Page, AForcedColumnBreakInATableDoesNotMakeItEndless) {
   }
 }
 
+// Columns filled in turn on a page are as high as there is room for once there is a second one, to the page's end or their `max-height`; with one
+// column they are as high as what is in it (both browsers).
+TEST(Page, ColumnsFilledInTurnWithASecondColumnAreAsHighAsThereIsRoom) {
+  const std::string two = "<div style='height:40px'></div><div style='height:30px;break-before:column'></div>";
+  struct Case {
+    const char * what;
+    const char * style;
+    std::string kids;
+    const char * after;
+  };
+  const Case cases[] = {
+      {"to the page's end", "", two, "m 2:0,0+300x1"},
+      {"to a max-height", "max-height:150px", two, "m 1:0,150+300x1"},
+      {"to the page's end before a larger max-height", "max-height:500px", two, "m 2:0,0+300x1"},
+      {"to a max-height over a smaller min-height", "max-height:150px;min-height:60px", two, "m 1:0,150+300x1"},
+      {"one column", "max-height:150px", "<div style='height:40px'></div><div style='height:30px'></div>", "m 1:0,70+300x1"},
+      {"a break with nothing after it", "max-height:150px", "<div style='height:40px;break-after:column'></div>", "m 1:0,40+300x1"},
+  };
+  for (const Case & k : cases) {
+    Page p("<div style='columns:2;column-gap:0;column-fill:auto;" + std::string(k.style) + "'>" + k.kids + "</div><div id=m style='height:1px'></div>",
+        "@page{size:300px 400px;margin:0}html,body{margin:0}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(placed(p, all), k.after) << all.error << k.what;
+  }
+}
+
 // One that is positioned from the initial containing block is divided between pages as any is.
 TEST(Page, APositionedBoxOfTheInitialContainingBlockThatCutsItsContentOffIsDividedBetweenPages) {
   Page p("<div id=a style='position:absolute;top:150px;width:50px;overflow:hidden'><div style='height:40px'></div><div style='height:40px'></div></div>",

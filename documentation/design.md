@@ -8481,6 +8481,12 @@ where only forced breaks are taken and a divided box is as high as what it holds
 to find the tallest; and then in columns of that height. Size containment gives an
 automatic height no limit, as in both browsers.
 
+In a fragmentainer of a context around (a page, a column), such columns are not measured first: they are
+as high as what is left of it, or as a smaller `max-height`. Content that stays in one column makes the
+container as high as it is; with a second column it is as high as the columns, also where a forced break
+began that one. The text has their height "constrained by the page" (2) and says no more; both browsers do
+this.
+
 **Balanced columns** (every other value of `column-fill`; `balance` is the initial one) are as low as the
 content lets them be in the used count. The content is laid out once in columns
 without an end, which gives how long each piece between two forced breaks is and

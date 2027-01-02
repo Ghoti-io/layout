@@ -1743,9 +1743,11 @@ static GLAY_Result row_begin(GLAY_ModeStep * step, BlockLocal * l, GLAY_Multicol
     m->limited = false;
     m->finding = true;
   }
-  else if (!m->kept && (!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
+  else if (!m->kept && !(l->brk.on && !l->brk.within.endless) && (!m->limited || l->content_block.kind != GLAY_SIZE_DEFINITE) &&
       (m->from || m->lines != UINT32_MAX || forced_in_columns(l, columns))) {
-    /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. */
+    /* CSS Multi-column 1, 7: columns of an automatic height are as high as what is in them needs, and the forced breaks say what is. In a
+       fragmentainer of a context around, they are as high as there is room for, to the page's end or a `max-height`, once there is a second one
+       (both browsers). */
     m->finding = true;
   }
   return GLAY_OK;
