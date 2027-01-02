@@ -598,6 +598,14 @@ typedef struct Frame {
   bool aside_last;      /* a FRAME_FLOW's or FRAME_UNSEEN's: it stands for all the children of the frame under it; else for one */
   GenPending * pending; /* a FRAME_FLOW's: what was set aside */
   GenPending * waiting; /* a run-in sequence waiting for a box this element is not, set aside while the walk is in it */
+  /* An element that goes into the flow its inline boxes are in comes after them (CSS Regions 1, "flow-into"): what of it makes a block waits
+     until the outermost of those, just above the flow's root, is left. */
+  GLAY_Box * held;      /* that inline frame's: an anonymous box, not in the tree's boxes, with what waits; else NULL */
+  GLAY_Box * held_anon; /* and the anonymous block open at its end, or NULL, */
+  bool held_any_inline; /* Frame::any_inline */
+  uint32_t held_gen;    /* and Frame::anon_gen for what comes after it */
+  size_t held_by;       /* a FRAME_FLOW's: 1 more than the index of that inline frame; 0 for none */
+  GLAY_Box * held_mark; /* and the last child the root had before it */
   uint64_t fragment;    /* a fragment box's: its number */
   bool fragment_more;   /* and there is one after it */
   bool own_content;     /* a FRAME_FLOWED's: of the element's own flow, so its ::before and ::after are in it */

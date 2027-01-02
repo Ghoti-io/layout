@@ -9457,7 +9457,11 @@ that counters do; where it meets an element of a flow it goes on in the flow's r
 waits between two items (white space between parts of tables, run-ins, a `::first-letter`)
 put aside and taken up again after. So the anonymous boxes are those of the flow: parts of a
 table from two places in the document that are next to each other in it are in one table. An
-element of a flow that is inside another of the same flow comes after that one.
+element of a flow that is inside another of the same flow comes after that one. Where that one
+is an inline box, what comes after it must not divide it: what the inner element makes is put
+aside, in a box of its own (`Frame::held`), and goes into the root when the inline box is left.
+What is inline-level needs no putting aside, since the rest of the inline box goes into that box,
+which stands before it in the line.
 
 **The layout** (`region.c`) is of several trees: the document's, and one for each flow root, a
 fragmentainer of the kind `region` for each region of its chain, fed as the columns of a
@@ -9553,7 +9557,7 @@ however many fragments, so an element with `opacity` in it is one group, as in a
 items that each go on; a region of another writing mode than the first of its chain; an
 `absolute` box that would go to the first region from a later one, and a region in a positioned
 box that its flow does not contain; in one
-named flow, an element taken out of inline content of it, a run-in at its top, and a
+named flow, a run-in at its top, and a
 `::scroll-marker`.
 
 ### Fragment boxes

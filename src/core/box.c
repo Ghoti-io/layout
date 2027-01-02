@@ -320,6 +320,32 @@ void glay__box_detach_children(GLAY_Box * parent, bool (*take)(void * user, GLAY
   parent->tree->mutations++;
 }
 
+void glay__box_move_tail(GLAY_Box * from, GLAY_Box * mark, GLAY_Box * to) {
+  GLAY_Box * first = mark ? mark->next_sibling : from->first_child;
+  GLAY_Box * const last = from->last_child;
+  if (!first) {
+    return;
+  }
+  if (mark) {
+    mark->next_sibling = NULL;
+  }
+  else {
+    from->first_child = NULL;
+  }
+  from->last_child = mark;
+  if (to->last_child) {
+    to->last_child->next_sibling = first;
+  }
+  else {
+    to->first_child = first;
+  }
+  to->last_child = last;
+  for (GLAY_Box * b = first; b; b = b->next_sibling) {
+    b->parent = to;
+  }
+  from->tree->mutations++;
+}
+
 void glay__box_attach(GLAY_Box * parent, GLAY_Box * box) {
   box->parent = parent;
   if (parent->last_child) {

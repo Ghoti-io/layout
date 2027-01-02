@@ -4795,6 +4795,13 @@ static void flow_leave(GLAY_Context * c, size_t fi) {
     glay__gen_fl_cancel(c); /* the root's own, which had no letter */
   }
   glay__gen_fl_resume(c, letter);
+  if (f->held_by) {
+    Frame * in = &c->frames[f->held_by - 1];
+    glay__box_move_tail(f->box, f->held_mark, in->held);
+    in->held_anon = f->anon;
+    in->held_any_inline = f->any_inline;
+    in->held_gen = f->anon_gen;
+  }
   *w->frame = *f;
   if (was_at) {
     /* An element of the flow was inside another of it, whose walk goes on in the same root. */
@@ -4807,6 +4814,15 @@ static void flow_leave(GLAY_Context * c, size_t fi) {
     now.aside_last = outer->aside_last;
     now.fl_saved = outer->fl_saved;
     now.pending = outer->pending;
+    now.held_by = outer->held_by;
+    now.held_mark = outer->held_mark;
+    if (f->held_by) {
+      /* The root goes on as it was, with the inline box open. */
+      now.anon = outer->anon;
+      now.any_inline = outer->any_inline;
+      now.anon_gen = outer->anon_gen;
+      now.run = outer->run;
+    }
     *outer = now;
   }
   w->at = was_at;
@@ -4875,6 +4891,50 @@ static GLAY_Result flow_root(GLAY_Context * c, GLAY_NamedFlow * w, size_t flow, 
   return GLAY_OK;
 }
 
+/* The inline box of frame `over`, just above a flow's root, is to have something after it. Its part in the anonymous block is opened first, where
+   no block-level box stands between, so that what is inline-level after it follows its last part in one line. */
+static GLAY_Result hold_begin(GLAY_Context * c, size_t over, size_t count, GLAY_Error * error) {
+  const size_t root = c->frames[over].block;
+  size_t deepest = over;
+  GLAY_Box * ignored = NULL;
+  GLAY_BoxInit init;
+  GLAY_Result r;
+  while (deepest + 1 < count && c->frames[deepest + 1].kind != FRAME_BLOCK) {
+    deepest++;
+  }
+  if (!c->frames[root].anon && (r = glay__gen_inline_target(c, deepest, &ignored, error)) != GLAY_OK) {
+    return r;
+  }
+  Frame * in = &c->frames[over];
+  const Frame * bf = &c->frames[root];
+  memset(&init, 0, sizeof init);
+  init.anonymous = true;
+  init.mode = &c->anon_mode;
+  init.style = bf->style; /* (borrowed, as an anonymous box's is) */
+  init.style_version = glay_box_style_version(bf->box);
+  if ((r = glay__box_tree_append_detached(c->boxes, bf->box, &init, &in->held, error)) != GLAY_OK) {
+    return r;
+  }
+  in->held_anon = bf->anon;
+  in->held_any_inline = bf->any_inline;
+  in->held_gen = bf->anon_gen;
+  return GLAY_OK;
+}
+
+/* Put what waited for the inline box of `in` to end after it. */
+static void hold_end(GLAY_Context * c, Frame * in) {
+  Frame * root = &c->frames[in->block];
+  if (glay_box_first_child(in->held)) {
+    glay__box_move_tail(in->held, NULL, root->box);
+    root->anon = in->held_anon;
+    root->any_inline = in->held_any_inline;
+    root->anon_gen = in->held_gen > root->anon_gen ? in->held_gen : root->anon_gen;
+    root->run = NULL;
+  }
+  glay__box_discard(in->held);
+  in->held = NULL;
+}
+
 /* Push the frame of flow `flow`'s root. `last`: for all the children of the frame under it, else for `node`. */
 static GLAY_Result flow_push(GLAY_Context * c, size_t * count, size_t flow, GLAY_Node node, bool last, GLAY_Error * error) {
   GLAY_NamedFlow * w = &c->regions.flows[flow];
@@ -4886,8 +4946,9 @@ static GLAY_Result flow_push(GLAY_Context * c, size_t * count, size_t flow, GLAY
   while (over && over < *count && c->frames[over].kind == FRAME_CONTENTS) {
     over++;
   }
-  if (w->at && over < *count && c->frames[over].kind != FRAME_BLOCK &&
-      (r = glay__gen_refuse(c, node, GLAY_PSEUDO_NONE, "flow-into inside inline content of the same named flow", "7.Z2b", error)) != GLAY_OK) {
+  /* An inline box of the flow is open directly in the root: what is met now comes after it (flow_leave()). */
+  const bool held = w->at && over < *count && c->frames[over].kind == FRAME_INLINE;
+  if (held && !c->frames[over].held && (r = hold_begin(c, over, *count, error)) != GLAY_OK) {
     return r;
   }
   if (!w->at && !w->frame && (r = flow_root(c, w, flow, error)) != GLAY_OK) {
@@ -4901,6 +4962,17 @@ static GLAY_Result flow_push(GLAY_Context * c, size_t * count, size_t flow, GLAY
   fr.fl_saved = NULL;
   fr.waiting = NULL;
   memset(fr.marker, 0, sizeof fr.marker);
+  fr.held = NULL;
+  fr.held_by = 0;
+  if (held) {
+    const Frame * in = &c->frames[over];
+    fr.held_by = over + 1;
+    fr.held_mark = glay__box_last_child(fr.box);
+    fr.anon = in->held_anon;
+    fr.any_inline = in->held_any_inline;
+    fr.anon_gen = in->held_gen;
+    fr.run = NULL;
+  }
   if (!(p = (GenPending *)c->a->calloc_fn(c->a->ctx, 1, sizeof *p))) {
     return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory walking a named flow", NULL);
   }
@@ -5158,6 +5230,9 @@ static GLAY_Result walk_loop(GLAY_Context * c, size_t * countp, size_t floor, GL
         if ((r = glay__gen_inline_target(c, fi, &ignored, error)) != GLAY_OK) {
           goto fail;
         }
+      }
+      if (f->held) {
+        hold_end(c, f);
       }
       if (f->kind != FRAME_CONTENTS) {
         if (f->box) {

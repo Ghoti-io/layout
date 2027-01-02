@@ -111,6 +111,8 @@ void glay__box_discard(GLAY_Box * box);
 /** Take out of `parent` each child that `take` answers true for, without freeing it: it has no parent until
     glay__box_attach() gives it one. */
 void glay__box_detach_children(GLAY_Box * parent, bool (*take)(void * user, GLAY_Box * child), void * user);
+/** Move the children of `from` after `mark`, a child of it (NULL: all of them), to the end of `to`, a box of the same tree. */
+void glay__box_move_tail(GLAY_Box * from, GLAY_Box * mark, GLAY_Box * to);
 /** Make `box`, which has no parent, the last child of `parent`, of the same tree. */
 void glay__box_attach(GLAY_Box * parent, GLAY_Box * box);
 void glay__box_set_point(GLAY_Box * box, bool end, uint64_t at);

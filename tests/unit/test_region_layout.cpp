@@ -435,6 +435,24 @@ TEST(RegionLayout, ARestyledDocumentIsLaidOutAsAFreshOne) {
       "#h[style*=red]::before{flow-from:x;display:block;height:20px}");
 }
 
+// What goes into a flow from inside an inline box of it comes after that box: in its last line where it is inline-level, after the whole of it
+// where it makes a block, and never between two lines of it.
+TEST(RegionLayout, AFlowFromItsOwnInlineContent) {
+  const std::string r = region("r", "width:400px");
+  check({
+      {"<i id=a class=x>aa<b class=x>bb</b>aa</i>" + r, {"r"}, "r: 0,0 400x20"},
+      {"<i id=a class=x>aa<div class=x>bb</div>aa</i>" + r, {"r"}, "r: 0,0 400x40"},
+      {"<i id=a class=x><b class=x>bb</b>aa</i>" + r, {"r"}, "r: 0,0 400x20"},
+      // The inline box's own block divides it; what waited is in its last line.
+      {"<i id=a class=x>aa<div>aa</div><b class=x>bb</b></i>" + r, {"r"}, "r: 0,0 400x60"},
+      {"<i id=a class=x>aa<div><b class=x>bb</b></div>aa</i>" + r, {"r"}, "r: 0,0 400x40"},
+      // A block and then what is inline-level, twice over, then what follows the inline box.
+      {"<i id=a class=x>aa<div class=x>bb</div><b class=x>cc</b><div class=x>dd</div><b class=x>ee</b>aa</i><i class=x>ff</i>" + r, {"r"},
+          "r: 0,0 400x100"},
+  });
+  restyles("<i id=a class=x>aa<div id=b class=x>bb</div>aa</i>", {{"#b", "display:inline"}, {"#a", "color:red"}, {"#b", "display:none"}, {"#b", ""}});
+}
+
 // Where every line of `body` is, `x,y`, in the order of the boxes, and the rectangles of `ids` as in places().
 std::string lines(const std::string & body, const std::vector<std::string> & ids, const std::string & sheet = "") {
   struct At {

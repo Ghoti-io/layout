@@ -222,12 +222,35 @@ TEST(Regions, WhatIsNoRegion) {
   EXPECT_EQ(boxes("<div id=a class=x></div><div id=b style='display:flex'><span id=r class=fx>1</span></div>"), "b(r(=)) | x: a");
 }
 
-// What the text's order of boxes needs of a flow that takes from itself in the middle of a line is refused by name.
-TEST(Regions, WhatIsRefused) {
-  EXPECT_EQ(boxes("<div id=a class=x><i id=b><b id=c class=x></b></i></div><div id=r class=fx></div>").find("! ") != std::string::npos, false)
-      << "the inline is in a block of the flow";
-  EXPECT_NE(boxes("<i id=a class=x>1<b id=c class=x></b></i><div id=r class=fx></div>").find("! flow-into inside inline content of the same named flow (7.Z2b)"),
-      std::string::npos);
+// "An element in a flow that itself has flow-into comes after it": one that is in an inline box of the flow comes after that box, which
+// what is block-level in it does not divide; what is inline-level follows in the same line (test_region_layout). Nothing of the walk's order changes.
+TEST(Regions, AnElementInInlineContentOfItsOwnFlow) {
+  const std::string region = "<div id=r class=fx></div>";
+  struct Case {
+    const char * body;
+    const char * want;
+  };
+  for (const Case & k : std::initializer_list<Case>{
+           // Inline-level, where it is: after the inline box that held it.
+           {"<i id=a class=x>1<b id=c class=x>2</b>3</i>", "r(=) | x: a('1' '3') c('2')"},
+           // Block-level: the whole of the inline box before it, and no part of it after.
+           {"<i id=a class=x>1<div id=c class=x>2</div>3</i>", "r(=) | x: a('1' '3') c('2')"},
+           // Then another that is inline-level, and what is after the inline box.
+           {"<i id=a class=x>1<div id=c class=x>2</div><b id=d class=x>3</b>4</i><i id=e class=x>5</i>",
+               "r(=) | x: a('1' '4') c('2') d('3') e('5')"},
+           // Deeper in inline boxes, and two blocks.
+           {"<i id=a class=x>1<b id=b><div id=c class=x>2</div><div id=d class=x>3</div></b>4</i>", "r(=) | x: a('1' b '4') c('2') d('3')"},
+           // First in the inline box, whose text is then before it.
+           {"<i id=a class=x><b id=c class=x>1</b>2</i>", "r(=) | x: a('2') c('1')"},
+           // One that has one of its own.
+           {"<i id=a class=x>1<div id=c class=x><i id=d>2<div id=e class=x>3</div>4</i></div>5</i>", "r(=) | x: a('1' '5') c(d('2' '4')) e('3')"},
+       }) {
+    EXPECT_EQ(boxes(std::string(k.body) + region), k.want) << k.body;
+  }
+  // A counter goes by the document.
+  EXPECT_EQ(boxes("<i id=a class=x>1<div id=c class=x></div>2</i><div id=d class=x></div>" + region,
+                "body{counter-reset:n} #a,#c,#d{counter-increment:n} #a::after,#c::before,#d::before{content:counter(n)}"),
+      "r(=) | x: a('1' '2' ::after) c(::before) d(::before)");
 }
 
 // "A CSS Region's document children are not visually formatted": a fieldset's legend is one, so it has no rendered legend either.

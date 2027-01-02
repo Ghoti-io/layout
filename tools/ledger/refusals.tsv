@@ -37,7 +37,6 @@ copy-into	7.Z10
 display: run-in at the top of a named flow	7.Z2b
 float: footnote in a document of vertical text	7.Z5b
 a footnote with no call at the foot of a column	7.Z5b
-flow-into inside inline content of the same named flow	7.Z2b
 flow-into or flow-from in a running element, or in one with no box, of a document in pages	7.Z2b
 line-grid: a box whose place in its line grid does not settle	7.Z9
 line-grid: a flex or grid item whose place in its line grid a break changes	7.Z9
