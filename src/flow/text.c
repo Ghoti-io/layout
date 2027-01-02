@@ -127,6 +127,9 @@ static bool same(const GMARK_CSS_Value * a, const GMARK_CSS_Value * b) {
   return true;
 }
 
+/* The largest `text-autospace-size`, in ic: layout-inline holds it in 16.16. */
+#define AUTOSPACE_SIZE_MAX 32766.0
+
 static bool number(const GMARK_CSS_Value * v, double * out) {
   if (v && (v->kind == GMARK_CSS_VAL_NUMBER || v->kind == GMARK_CSS_VAL_INTEGER)) {
     *out = v->number;
@@ -1064,6 +1067,9 @@ void glay__text_spacing(const GLAY_TextProps * t, const GMARK_CSS_Computed_Style
   }
   out->text_autospace_replace = has(a, "replace");
   out->text_autospace_size_set = number(root(s, t->text_autospace_size), &out->text_autospace_size);
+  if (out->text_autospace_size_set && out->text_autospace_size > AUTOSPACE_SIZE_MAX) {
+    out->text_autospace_size = AUTOSPACE_SIZE_MAX; /* (a number past what layout-inline holds is as large as one can be) */
+  }
   /* 6.4: the single keywords, or the three positions (omitted ones trim-start, trim-adjacent, allow-end). */
   if (is(m, "normal") || is(m, "auto")) {
     out->text_spacing_trim = GLAYINLINE_TEXT_SPACING_TRIM_NORMAL;

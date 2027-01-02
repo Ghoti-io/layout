@@ -3185,10 +3185,12 @@ TEST(InitialLetter, ASizeAndASinkHaveNoMostNumberOfLines) {
 }
 
 // CSS Text 4, `text-autospace-size`: the space between an ideograph and a letter is that many ic, 0.125 where nothing says,
-// and a negative one, which the grammar does not take, leaves what was there.
+// and a negative one, which the grammar does not take, leaves what was there. A number past what can be held is as large
+// as one can be, 32766.
 TEST(TextAutospaceSize, IsTheSpaceBetweenAnIdeographAndALetter) {
   const std::pair<const char *, int> cases[] = {{"", 85}, {"text-autospace-size:0.5", 100}, {"text-autospace-size:0", 80},
-      {"text-autospace-size:-0.25", 85}};
+      {"text-autospace-size:-0.25", 85}, {"text-autospace-size:1000000", 80 + 40 * 32766},
+      {"text-autospace-size:1e40", 80 + 40 * 32766}};
   for (const auto & [declaration, width] : cases) {
     Page p("<div id=a><span>\xe5\x9b\xbdX</span></div>", std::string(kBase) + "#a{width:max-content;font-size:40px;" + declaration + "}");
     Context cx(p);
