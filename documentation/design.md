@@ -7242,7 +7242,11 @@ orthogonal item.
 Along row lanes the items of one row align their baselines, as a grid's. Along
 column lanes those of one lane share the baseline along that axis, each group at
 its edge of the lane; they are aligned once placed, and for the sizes of the
-tracks those with no definite place share among those of their span.
+tracks those with no definite place share among those of their span. Along row
+lanes, for the sizes of the rows, an item with no definite row shares in every
+row it could take, with the items placed there, and asks of that row what its
+baseline adds there (Chromium; css-grid-3's optimized sizing, which shares
+within a group alone, says it must give what the plain one does and does not).
 The items of a subgrid share with them: they add to what the column is sized for as the container's own do, and a
 subgrid that was laid out before the items of its columns were placed is laid out once more with where their baselines
 are.

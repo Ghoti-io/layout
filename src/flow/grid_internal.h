@@ -204,6 +204,9 @@ GLAY_Result glay__grid_lanes_place(GLAY_Grid * g, const GLAY_Allocator * a, cons
     const GLAY_GridItemLines * items, uint64_t max_tracks, uint64_t max_cells, GLAY_Error * error);
 /** How far the baseline that the item `it` is aligned by along the columns' axis is from the inline-start edge of its
     border box, `size` wide; `f` is its fragment, or NULL before it is laid out, when an orthogonal one has none yet. */
+/* The baseline-sharing group of an item along rows: 0 flush with the start of its first row, 1 with the end of its last. */
+int glay__grid_baseline_group(const GridItem * it);
+
 int64_t glay__grid_column_distance(const GLAY_GridInput * in, GridItem * it, const GLAY_Fragment * f, int64_t size);
 /** Where item `i`'s columns begin, and how wide they are. */
 void glay__grid_column_area(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i, GLAY_Unit * from, GLAY_Unit * extent);

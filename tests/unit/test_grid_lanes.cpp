@@ -583,6 +583,21 @@ TEST(GridLanes, BaselineShimsSizeTheRows) {
       {{"a", 0, 16, 40, 60}, {"b", 40, 0, 40, 30}, {"g", 0, 0, 300, 76}});
 }
 
+// An item with no definite row could be in any, so each row is sized with it aligned to what that row shares, not to what
+// the first does (css-grid-3, #track-sizing; Chromium, whose figures these are; web-platform-tests
+// grid-lanes-baseline-alignment-affects-intrinsic-size-009). #a shares #b's baseline in the first row, 16px down; the
+// second row, where it stands alone, is its own 20px. Of the other, the last row is the 35px that #e leaves it.
+TEST(GridLanes, AnAutoItemSharesEachRowsBaseline) {
+  check("grid-template-columns:none;grid-template-rows:auto auto;align-items:baseline;fit-tolerance:0",
+      "<div id=a style='width:40px'>x</div><div id=b style='grid-row:1;width:40px;font-size:40px'>x</div>",
+      {{"a", 0, 16, 40, 20}, {"b", 40, 0, 40, 40}, {"g", 0, 0, 300, 60}});
+  check("grid-template-columns:none;grid-template-rows:auto 30px auto;align-items:baseline;fit-tolerance:0",
+      "<div id=a style='width:60px'>x</div><div id=b style='width:60px'>x</div><div id=c style='width:60px;font-size:30px'>x</div>"
+      "<div id=d style='width:60px;font-size:40px;padding-top:25px;grid-row:span 2'>x</div>"
+      "<div id=e style='width:60px;padding-bottom:5px;grid-row:3'>x</div>",
+      {{"a", 0, 41, 60, 20}, {"d", 60, 0, 60, 65}, {"g", 0, 0, 300, 128}});
+}
+
 // The first baseline is the highest of the items placed first in their lanes, the last the lowest of those placed last.
 TEST(GridLanes, ContainerBaselines) {
   LanesPage f("<div class=g id=g><div style='padding-top:30px'>a</div><div style='padding-top:5px'>b</div>"

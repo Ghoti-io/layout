@@ -504,7 +504,6 @@ int64_t glay__grid_column_distance(const GLAY_GridInput * in, GridItem * it, con
   return shared_baseline(in, it, size);
 }
 
-static int baseline_group(const GridItem * it);
 static bool sized_by_items(const GLAY_Grid * g, int x, uint32_t t);
 static void item_area(const GLAY_Grid * g, const GLAY_GridInput * in, size_t i, int x, GLAY_Unit * from,
     GLAY_Unit * extent);
@@ -810,8 +809,8 @@ static GLAY_Result own_ask(const GLAY_Grid * g, const GLAY_GridInput * in, size_
     r = column_bases(in, it, out->ask, out->base, error);
   }
   else if (x && (it->baseline || it->content_share)) {
-    const int64_t * from = baseline_group(it) ? it->base_end : it->base_start;
-    out->group = (uint8_t)(1 + baseline_group(it));
+    const int64_t * from = glay__grid_baseline_group(it) ? it->base_end : it->base_start;
+    out->group = (uint8_t)(1 + glay__grid_baseline_group(it));
     out->base[0] = out->base[1] = out->base[3] = from[0];
     out->base[2] = from[1];
   }
@@ -1438,7 +1437,7 @@ static void base_distances(const GLAY_GridInput * in, GridItem * it, const GLAY_
 
 /* The baseline-sharing group of an item (CSS Box Alignment 3, 9.2): 0 is flush with the start of its first row, 1 with
    the end of its last. */
-static int baseline_group(const GridItem * it) {
+int glay__grid_baseline_group(const GridItem * it) {
   return by_last(it) != it->flipped;
 }
 
@@ -1479,7 +1478,7 @@ static GLAY_Result baseline_shims(GLAY_Grid * g, GLAY_ModeStep * step, GLAY_Erro
       if (!it->baseline && !it->content_share) {
         continue;
       }
-      const int k = baseline_group(it);
+      const int k = glay__grid_baseline_group(it);
       const size_t line = (size_t)(k ? g->areas[i].end[1] : g->areas[i].start[1]);
       for (int c = 0; c < 2; c++) {
         const int64_t distance = k ? it->base_end[c] : it->base_start[c];
@@ -1868,7 +1867,7 @@ static GLAY_Result prepare(GLAY_Grid * g, GLAY_ModeStep * step, const GLAY_GridI
         if (!it->baseline && !it->content_share) {
           continue;
         }
-        const int k = baseline_group(it);
+        const int k = glay__grid_baseline_group(it);
         uint32_t * n = &sharing[2 * (k ? g->areas[i].end[1] - 1 : g->areas[i].start[1]) + k];
         if (!pass) {
           ++*n;
@@ -3967,7 +3966,7 @@ static GLAY_Result position_items(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
     if (!it->baseline) {
       shift = align_item(g, in, it, 1, it->area_block, size);
     }
-    else if (!baseline_group(it)) {
+    else if (!glay__grid_baseline_group(it)) {
       shift = glay_unit_from_raw(it->shim[0], in->clamped);
     }
     else {

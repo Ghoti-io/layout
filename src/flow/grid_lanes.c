@@ -222,19 +222,26 @@ static GLAY_GridContribution lanes_ask(const GridItem * it, int x) {
     c.max_content += it->lane_shim[2];
     c.floor += it->lane_shim[3];
   }
-  if (x && it->baseline) {
-    c.minimum += it->shim[0];
-    c.min_content += it->shim[0];
-    c.max_content += it->shim[1];
-    c.floor += it->shim[0];
-  }
   return c;
 }
 
-/* The most of each contribution among `auto` items of one span, which place alike (#track-sizing-performance). */
+/* Adds to `c` what brings a baseline from its distance to its item's edge to a group's: `by[0]` to what is asked at the
+   min-content block size, `by[1]` at the max-content one. */
+static void lanes_shim(GLAY_GridContribution * c, const int64_t by[2]) {
+  c->minimum += by[0];
+  c->min_content += by[0];
+  c->max_content += by[1];
+  c->floor += by[0];
+}
+
+/* The most of each contribution among `auto` items of one span, which place alike (#track-sizing-performance), and of one
+   baseline-sharing kind along rows: none, first or last. Of one that shares, what each asks is kept without its baseline's
+   distance, and `far` the farthest of those: what it adds to the shared baseline depends on the track. */
 typedef struct LaneGroup {
   uint32_t span;
   bool automatic;
+  int kind;
+  int64_t far[2];
   GLAY_GridContribution most;
 } LaneGroup;
 
@@ -250,7 +257,10 @@ static int group_cmp(const void * a, const void * b) {
   if (p->span != q->span) {
     return p->span < q->span ? -1 : 1;
   }
-  return (int)p->automatic - (int)q->automatic;
+  if (p->automatic != q->automatic) {
+    return (int)p->automatic - (int)q->automatic;
+  }
+  return p->kind - q->kind;
 }
 
 /* Whether no collapsed track lies in the `span` tracks from `from` on: a collapsed track takes no `auto` item. */
@@ -261,6 +271,52 @@ static bool lanes_open(const GLAY_GridTrack * tracks, uint32_t from, uint32_t sp
     }
   }
   return true;
+}
+
+/* ---- baselines along row lanes (#track-sizing, #grid-lanes-baseline-alignment) ---- */
+
+/* The kind of baseline sharing an item takes part in along rows: 0 none, 1 flush with its first row's start, 2 with its
+   last row's end. */
+static int row_kind(const GridItem * it) {
+  return it->baseline ? 1 + glay__grid_baseline_group(it) : 0;
+}
+
+/* `c`, what `it` asks of the rows, less its baseline's distance from the edge its group is flush with. */
+static int64_t row_distance(const GridItem * it, int i) {
+  return glay__grid_baseline_group(it) ? it->base_end[i] : it->base_start[i];
+}
+
+/* What each group shares at each grid line, [4 * line + 2 * (kind - 1) + pass]. The items of a row are those placed in it
+   and every one with no definite place that could be (css-grid-3, #track-sizing: all of them contribute to every track
+   they could take), as Chromium and web-platform-tests have it; so one of these adds to each row what the baseline there
+   asks of it, not what the first row's does. */
+static void row_baselines(const GLAY_Grid * g, const LaneGroup * groups, size_t kinds, int64_t * most) {
+  const uint32_t tracks = g->extent.tracks[1];
+  for (size_t i = 0; i < g->count; i++) {
+    const GridItem * it = &g->items[i];
+    if (!it->baseline || it->lane_auto) {
+      continue;
+    }
+    const int k = glay__grid_baseline_group(it);
+    int64_t * slot = &most[4 * (size_t)(k ? g->areas[i].end[1] : g->areas[i].start[1]) + 2 * (size_t)k];
+    for (int c = 0; c < 2; c++) {
+      /* (what its line shares, a subgrid's items' too) */
+      const int64_t shared = row_distance(it, c) + it->shim[c];
+      slot[c] = shared > slot[c] ? shared : slot[c];
+    }
+  }
+  for (size_t n = 0; n < kinds; n++) {
+    for (uint32_t t = 0; groups[n].kind && groups[n].span <= tracks && t <= tracks - groups[n].span; t++) {
+      if (!lanes_open(g->tracks[1], t, groups[n].span)) {
+        continue;
+      }
+      const int k = groups[n].kind - 1;
+      int64_t * slot = &most[4 * (size_t)(k ? t + groups[n].span : t) + 2 * (size_t)k];
+      for (int c = 0; c < 2; c++) {
+        slot[c] = groups[n].far[c] > slot[c] ? groups[n].far[c] : slot[c];
+      }
+    }
+  }
 }
 
 /* ---- baselines along column lanes (#grid-lanes-baseline-alignment) ---- */
@@ -467,7 +523,8 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
   size_t autos = 0, kinds = 0, n = 0;
   uint64_t total = 0;
   GLAY_Result r = GLAY_OK;
-  int64_t * shared = NULL;
+  int64_t * shared = NULL, * rows = NULL;
+  bool row_sharing = false;
   if (x == 0 && g->stack == 1 && (r = column_sizing_shims(g, step, in, &shared, error)) != GLAY_OK) {
     return r;
   }
@@ -499,8 +556,15 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
   for (size_t i = 0; i < g->count; i++) {
     const GridItem * it = &g->items[i];
     if (it->want[x] && it->lane_auto && !it->sub[x]) {
-      const GLAY_GridContribution c = lanes_ask(it, x);
-      groups[kinds++] = (LaneGroup){it->lane_span, c.automatic, c};
+      GLAY_GridContribution c = lanes_ask(it, x);
+      LaneGroup one = {it->lane_span, c.automatic, x ? row_kind(it) : 0, {0, 0}, c};
+      if (one.kind) {
+        const int64_t less[2] = {-row_distance(it, 0), -row_distance(it, 1)};
+        one.far[0] = -less[0];
+        one.far[1] = -less[1];
+        lanes_shim(&one.most, less);
+      }
+      groups[kinds++] = one;
     }
   }
   if (kinds > 1) {
@@ -509,6 +573,9 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
     for (size_t i = 1; i < kinds; i++) {
       if (!group_cmp(&groups[out], &groups[i])) {
         most_of(&groups[out].most, &groups[i].most);
+        for (int c = 0; c < 2; c++) {
+          groups[out].far[c] = groups[i].far[c] > groups[out].far[c] ? groups[i].far[c] : groups[out].far[c];
+        }
       }
       else {
         groups[++out] = groups[i];
@@ -519,13 +586,22 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
   for (size_t k = 0; k < kinds; k++) {
     total += groups[k].span <= tracks ? tracks - groups[k].span + 1 : 0;
   }
+  for (size_t i = 0; x && i < g->count && !row_sharing; i++) {
+    row_sharing = g->items[i].baseline;
+  }
   if (total > limits->max_grid_cells) {
     r = lanes_fail(error, GLAY_ERR_LIMIT, "A grid lanes container's items have more places than the limit on grid cells");
+  }
+  else if (row_sharing && !(rows = (int64_t *)a->calloc_fn(a->ctx, 4 * ((size_t)tracks + 1), sizeof *rows))) {
+    r = lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
   }
   else if (total && !(all = (GLAY_GridContribution *)a->calloc_fn(a->ctx, (size_t)total, sizeof *all))) {
     r = lanes_fail(error, GLAY_ERR_OOM, "Out of memory laying a grid lanes container out");
   }
   if (r == GLAY_OK) {
+    if (rows) {
+      row_baselines(g, groups, kinds, rows);
+    }
     for (size_t i = 0; i < g->count; i++) {
       const GridItem * it = &g->items[i];
       if (!it->want[x]) {
@@ -555,6 +631,12 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
       }
       else if (!it->lane_auto) {
         all[n] = lanes_ask(it, x);
+        if (x && it->baseline) {
+          const int k = glay__grid_baseline_group(it);
+          const int64_t * line = &rows[4 * (size_t)(k ? g->areas[i].end[x] : g->areas[i].start[x]) + 2 * (size_t)k];
+          const int64_t by[2] = {line[0] - row_distance(it, 0), line[1] - row_distance(it, 1)};
+          lanes_shim(&all[n], by);
+        }
         all[n].start = (uint32_t)g->areas[i].start[x];
         all[n++].span = it->lane_span;
       }
@@ -563,6 +645,10 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
       for (uint32_t t = 0; groups[k].span <= tracks && t <= tracks - groups[k].span; t++) {
         if (lanes_open(g->tracks[x], t, groups[k].span)) {
           all[n] = groups[k].most;
+          if (groups[k].kind) {
+            const int kind = groups[k].kind - 1;
+            lanes_shim(&all[n], &rows[4 * (size_t)(kind ? t + groups[k].span : t) + 2 * (size_t)kind]);
+          }
           all[n].start = t;
           all[n++].span = groups[k].span;
         }
@@ -573,6 +659,7 @@ GLAY_Result glay__grid_lanes_size(GLAY_Grid * g, GLAY_ModeStep * step, const GLA
   a->free_fn(a->ctx, all);
   a->free_fn(a->ctx, groups);
   a->free_fn(a->ctx, shared);
+  a->free_fn(a->ctx, rows);
   return r;
 }
 
