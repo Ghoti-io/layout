@@ -71,7 +71,8 @@
  * in px, its ratio theirs or else its `viewBox`'s. Each is read as a browser's decoder reads it, and only as far as the
  * files images.py writes need: a file that is missing, or that this cannot read, is an image that failed to load. An
  * `img` with any other `src` (or none) is not replaced, so a case that has one is answered with what layout makes of
- * that, and differs from the browsers'.
+ * that, and differs from the browsers'. On a web-platform-tests page (below) an `img` with no `src` and no alternative
+ * text is a replaced element of no natural size, as HTML has it.
  *
  * `answers --check-layout ROOT FONTS FONTS_DIR PAGE [--select SELECTOR]... ENGINE=AUTO,THIN` lays one web-platform-tests
  * page of the checkout ROOT out in its 800 by 600 px viewport and writes what tools/wpt/checklayout.py judges its
@@ -1456,6 +1457,21 @@ static GLAY_Result caller_replaced(void * user, const GMARK_Tree_Node * element,
     m.size = out->size < sizeof m ? out->size : sizeof m;
     memcpy(out, &m, m.size);
     *is_replaced = true;
+    return GLAY_OK;
+  }
+  if (g_wpt_root && ns && strcmp(ns, GMARK_TREE_NS_HTML) == 0 && strcmp(gmark_tree_element_local_name(element), "img") == 0 &&
+      (!gmark_tree_element_get_attribute(element, NULL, "src", &src) || !src.value_length)) {
+    GMARK_Tree_Attribute alt;
+    if (!gmark_tree_element_get_attribute(element, NULL, "alt", &alt) || !alt.value_length) {
+      /* HTML, "Images": an img that represents nothing is a replaced element whose natural dimensions are 0. One with
+         alternative text is not: it is its text, which this program does not set. */
+      memset(&m, 0, sizeof m);
+      m.version = 1;
+      m.size = out->size < sizeof m ? out->size : sizeof m;
+      m.has_natural_width = m.has_natural_height = true;
+      memcpy(out, &m, m.size);
+      *is_replaced = true;
+    }
     return GLAY_OK;
   }
   if (!ns || strcmp(ns, GMARK_TREE_NS_HTML) != 0 || strcmp(gmark_tree_element_local_name(element), "img") != 0 ||

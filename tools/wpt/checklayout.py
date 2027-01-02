@@ -172,6 +172,28 @@ def judge(elements):
     return count, failed
 
 
+LOADED = re.compile(r"""(?:\bsrc\s*=\s*|<link\b[^>]*?\bhref\s*=\s*|\burl\(\s*)["']?([^"'\s>)]+)""", re.I)
+
+
+def missing_files(root, pages):
+    """The files the pages name that the commit has and the checkout does not, so that a page is never judged on an image or
+    a sheet that fetch.sh did not bring: {file: a page that names it}."""
+    listed = subprocess.run(["git", "-c", "safe.directory=*", "-C", root, "ls-tree", "-r", "--name-only", "-z", "HEAD"],
+                            capture_output=True, text=True)
+    if listed.returncode:
+        return {}
+    held, missing = set(listed.stdout.split("\0")), {}
+    for page in pages:
+        for url in LOADED.findall(read(os.path.join(root, page))):
+            url = url.split("#")[0].split("?")[0]
+            if not url or ":" in url:
+                continue
+            name = os.path.normpath(url.lstrip("/") if url.startswith("/") else os.path.join(os.path.dirname(page), url))
+            if name in held and not os.path.exists(os.path.join(root, name)):
+                missing.setdefault(name, page)
+    return missing
+
+
 def run_page(args, path):
     """(path, cause, detail)."""
     full = os.path.join(args.root, path)
@@ -261,6 +283,8 @@ def score(args):
     pages = list(discover(args.root, args.paths or read(os.path.join(HERE, "DIRS")).split()))
     if not pages:
         sys.exit("checklayout: no checkLayout page under %s" % " ".join(args.paths))
+    for name, page in sorted(missing_files(args.root, pages).items()):
+        sys.exit("checklayout: %s, which %s names, is not checked out: run tools/wpt/fetch.sh" % (name, page))
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(lambda p: run_page(args, p), pages))
     results, stale = apply_triage(results, read_triage(os.path.join(HERE, "triage.tsv")),
@@ -303,6 +327,8 @@ GOOD = HEAD + """<body onload="checkLayout('.c')">
      data-offset-y="0"></div></div>
 <div class="c" style="position: relative; top: 0.75px; height: 7.5px; width: 9.25px" data-expected-height="8" data-expected-width="9"
      data-expected-client-height="8" data-expected-scroll-height="8"></div>
+<div class="c"><img style="width: 30px; height: 20px" data-expected-width="30" data-expected-height="20">
+     <img alt="" style="width: 30px" data-expected-width="30" data-expected-height="0"></div>
 """
 SHEET = (".rel { position: relative; border: 2px solid; padding-left: 5px; width: 295px; height: 62px }\n"
          ".a { width: 100px; height: 20px }\n.s { overflow: scroll; width: 50px; height: 40px }\n")
@@ -351,6 +377,19 @@ def selftest(args):
             _, got, detail = run_page(args, path)
             if got != cause or needle not in detail:
                 failures.append("%s: %s (%s), not %s (%s)" % (label, got, detail, cause, needle))
+    # A file of the commit that the checkout does not hold is named; one that it holds, or the commit lacks, is not.
+    with tempfile.TemporaryDirectory(prefix="checklayout-files.") as root:
+        os.makedirs(os.path.join(root, "css", "support"))
+        for name in ("css/support/here.png", "css/support/gone.png"):
+            open(os.path.join(root, name), "w").close()
+        with open(os.path.join(root, "css", "p.html"), "w") as handle:
+            handle.write('<img src="support/gone.png"><img src="/css/support/here.png"><div style="background: url(support/never.png)">')
+        for command in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-q", "-m", "t"]):
+            subprocess.run(["git", "-C", root] + command, check=True)
+        os.remove(os.path.join(root, "css", "support", "gone.png"))
+        got = missing_files(root, ["css/p.html"])
+        if got != {"css/support/gone.png": "css/p.html"}:
+            failures.append("missing files: %r" % (got,))
     # The rulings: a failing page takes its ruled cause; one that passes (or is gone) makes its entry stale; one that
     # is not ruled stays `fail`.
     table = {"a.html": ("caller-replaced", "why"), "b.html": ("caller-replaced", "why"), "gone.html": ("x", "y")}
