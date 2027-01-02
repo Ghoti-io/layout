@@ -2558,9 +2558,14 @@ GLAY_Result glay__block_place(GLAY_ModeStep * step, BlockLocal * l, const GLAY_L
   else {
     /* An in-flow child's margin box, its margins as specified (CSS Overflow 3, 2.2). */
     GLAY_LogicalSize fs = glay_fragment_size_in(f, &l->flow);
+    GLAY_Unit end = glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), l->child_margin_end, &l->clamped);
+    if (!trimmed && !l->trim_end) {
+      /* Its end margin collapses with those adjoining it (§8.3.1), those of its own last content and, where it collapses
+         through, those before it: the content's end is where they put it together (both pinned browsers). */
+      end = glay_unit_add(glay_unit_add(content_start, l->pos, &l->clamped), glay_margin_strut_sum(&l->strut), &l->clamped);
+    }
     glay__block_inflow_reach(l,
-        glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), l->child_margin_inline_end, &l->clamped),
-        glay_unit_add(glay_unit_add(at.block_offset, fs.block_size, &l->clamped), l->child_margin_end, &l->clamped));
+        glay_unit_add(glay_unit_add(at.inline_offset, fs.inline_size, &l->clamped), l->child_margin_inline_end, &l->clamped), end);
   }
   {
     /* `position: relative` moves the fragment from where the flow put it (`at`, which the margins, baselines and in-flow

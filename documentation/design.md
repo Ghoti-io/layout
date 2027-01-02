@@ -4636,7 +4636,10 @@ before any transform), and its atomic inlines and inline boxes. A scroll
 container's scrollable overflow is its padding box, its children's
 contributions, and its in-flow content grown by its end padding in each axis:
 the margin boxes of its in-flow block children, and the lines of its inline
-content. In an axis a box clips (`clip`, or any axis of a scroll container) the
+content. Margins at the content's end that collapse (CSS 2, 8.3.1), those of
+the last child's own content and of the boxes that collapse through after it,
+count as the one margin they make (both pinned browsers); a margin that
+`margin-trim` discards counts as specified. In an axis a box clips (`clip`, or any axis of a scroll container) the
 overflow it adds to its ancestors stops at its overflow clip edge. An atomic
 inline's own overflow on a line is counted as the line's in-flow content, so
 the container's end padding is added past it; the in-flow content is as layout

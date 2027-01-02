@@ -298,6 +298,23 @@ TEST(Overflow, TheScrollingAreaHoldsTheEndPadding) {
   EXPECT_EQ(scroll_of(l.find(p.el("#f"))).sh, 500);
 }
 
+// The margins at the content's end collapse (CSS 2 §8.3.1), and the scrollable overflow holds where they end together, not
+// where each ends alone: #a's empty box's 50px and the 10px before it are 50px; #b's 30px before an empty box of 100px
+// that holds one of -20px make 80px; #c's child ends in a margin of -50px, which comes off its own 100px.
+TEST(Overflow, TheMarginsAtTheContentsEndCollapse) {
+  Page p("<div id=a><div class=k></div><div id=a2></div></div><div id=b><div id=b1></div><div id=b2><div id=b3></div></div></div>"
+         "<div id=c><div id=c1><div id=c2></div></div></div>",
+      kBase + "#a,#b,#c{width:100px;height:50px;overflow:hidden} .k{height:100px;margin-bottom:10px} #a2{margin-bottom:50px}"
+              " #b1{height:100px;margin-bottom:30px} #b2{margin-bottom:100px} #b3{margin-top:-20px}"
+              " #c{padding:10px 0} #c1{margin-bottom:100px} #c2{height:200px;margin-bottom:-50px}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  EXPECT_EQ(scroll_of(l.find(p.el("#a"))).sh, 150);
+  EXPECT_EQ(scroll_of(l.find(p.el("#b"))).sh, 180);
+  EXPECT_EQ(scroll_of(l.find(p.el("#c"))).sh, 270);
+}
+
 // A trimmed margin is still in a scroll container's scrollable overflow, as specified (which margin areas are is the UA's,
 // CSS Overflow 3, 2.2; Chromium's choice): #o's last child ends at 60, its margin box at 90, and the two empty boxes
 // after it move to 60, their margins (the larger, 40px) with them, so the in-flow content ends at 100; #x's end padding
