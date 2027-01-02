@@ -56,11 +56,11 @@ GLAY_Result glay__fragmentainer_enter(GLAY_ConstraintSpace * space, GLAY_Fragmen
 /** Make the fragmentainer of `space`, just entered, one with no end (GLAY_Fragmentainer::endless). */
 void glay__fragmentainer_endless(GLAY_ConstraintSpace * space);
 
-/** Whether `f` (NULL: none) is a page, or lies in one: there a box that cuts off or scrolls what is in it breaks, in columns too
+/** Whether `f` (NULL: none) is a page, lies in one, or is measured for one (GLAY_Fragmentainer::paged): there a box that cuts off or scrolls what is in it breaks, in columns too
  * (design.md, section 16). */
 static inline bool glay__fragmentainer_paged(const GLAY_Fragmentainer * f) {
-  return f && f->kind != GLAY_FRAGMENTATION_NONE &&
-      (f->kind == GLAY_FRAGMENTATION_PAGE || (f->enclosing & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE)));
+  return f && (f->paged || (f->kind != GLAY_FRAGMENTATION_NONE &&
+      (f->kind == GLAY_FRAGMENTATION_PAGE || (f->enclosing & GLAY_FRAGMENTATION_BIT(GLAY_FRAGMENTATION_PAGE)))));
 }
 
 /** Whether a break as good as `a` is better than one as good as `than`: the text drops `orphans` and `widows` together. */

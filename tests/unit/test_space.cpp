@@ -572,6 +572,15 @@ TEST(Deps, EveryOtherFieldIsComparedForEquality) {
     glay_deps_init(&none);
     EXPECT_TRUE(glay_deps_admits(&none, &key, &s)) << glay_space_field_name(c.field);
   }
+  // Whether the box is laid out for pages is held to by every report, one that read nothing too.
+  GLAY_Dependencies nothing;
+  glay_deps_init(&nothing);
+  GLAY_ConstraintSpace paged = key;
+  paged.fragmentainer.paged = true;
+  EXPECT_FALSE(glay_deps_admits(&nothing, &key, &paged));
+  EXPECT_FALSE(glay_deps_admits(&nothing, &paged, &key));
+  EXPECT_TRUE(glay_deps_admits(&nothing, &paged, &paged));
+  EXPECT_FALSE(glay__space_same(&key, &paged));
   // Equal contents in another allocation are the same exclusions.
   GLAY_Dependencies d;
   glay_deps_init(&d);

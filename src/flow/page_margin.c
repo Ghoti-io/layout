@@ -281,6 +281,7 @@ static void space_of(const Lay * w, const Box * b, GLAY_ConstraintSpace * space)
   glay_space_init(space);
   space->flow = b->flow;
   space->environment = w->env;
+  space->fragmentainer.paged = true; /* (a margin box is on a page) */
   space->percent_inline.kind = lines->sized ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;
   space->percent_inline.value = lines->content;
   space->percent_block.kind = rows->sized ? GLAY_SIZE_DEFINITE : GLAY_SIZE_INDEFINITE;

@@ -336,6 +336,7 @@ static GLAY_Result widest(Notes * w, const GLAY_Box * box, double * out, double 
   glay_space_init(&space);
   space.flow = gmark_css_computed_flow(style);
   space.environment = w->env;
+  space.fragmentainer.paged = true; /* (what is measured is for a page) */
   space.percent_inline.kind = GLAY_SIZE_DEFINITE;
   space.percent_inline.value = w->room.available;
   if ((glay_box_anonymous(box) ||

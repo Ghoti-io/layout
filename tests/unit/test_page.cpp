@@ -2622,6 +2622,64 @@ TEST(Page, ACellAFloatOrAPositionedBoxThatCutsItsContentOffIsDividedInTheColumns
   }
 }
 
+// And so it is where the columns are laid out outside any fragmentainer, to size what holds them: a cell's row, a flex or grid item, a box
+// that is shrunk to fit. The box is as high with `overflow` as without it.
+TEST(Page, TheColumnsAPageMeasuresDivideABoxThatCutsItsContentOff) {
+  const std::string kids = "<div style='height:60px'></div><div style='height:60px'></div>";
+  struct Case {
+    const char * what;
+    std::string open, close;
+  };
+  const Case cases[] = {
+      {"a block", "<div id=a>", "</div>"},
+      {"a cell", "<table><tr><td id=a>", "</td></tr></table>"},
+      {"a cell of a table in a cell", "<table><tr><td id=a><table><tr><td>", "</td></tr></table></td></tr></table>"},
+      {"an item of a flex column", "<div id=a style='display:flex;flex-direction:column'><div>", "</div></div>"},
+      {"an item of a flex row", "<div id=a style='display:flex'><div style='width:150px'>", "</div></div>"},
+      {"a grid item", "<div id=a style='display:grid;grid-template-columns:150px'><div>", "</div></div>"},
+      {"an inline block", "<div id=a style='line-height:0'><span style='display:inline-block;width:150px;vertical-align:top'>", "</span></div>"},
+      {"a float", "<div id=a style='display:flow-root'><div style='float:left;width:150px'>", "</div></div>"},
+      {"a positioned box", "<div id=a style='position:relative'><div style='position:absolute;top:0;width:150px'>", "</div></div>"},
+      {"balanced columns", "<div id=a style='columns:2;column-gap:0'><div style='break-inside:avoid'>", "</div></div>"},
+  };
+  for (const Case & k : cases) {
+    std::string at[2];
+    for (int cut = 0; cut < 2; cut++) {
+      Page p(k.open + "<div style='columns:2;column-gap:0'><div" + (cut ? " style='overflow:hidden'>" : ">") + kids + "</div></div>" + k.close +
+              "<div id=m style='height:1px'></div>",
+          "@page{size:300px 400px;margin:0}html,body{margin:0}table{border-spacing:0;width:150px}td{padding:0;vertical-align:top}");
+      Context cx(p);
+      Printed all = print(cx.c);
+      ASSERT_EQ(all.pages.size(), 1u) << all.error << k.what;
+      at[cut] = placed(p, all);
+    }
+    EXPECT_EQ(at[1], at[0]) << k.what;
+  }
+}
+
+// What was laid out for pages is not what is laid out for anything else, and the other way round, though the boxes are the same ones and
+// nothing of a fragmentainer was read of them.
+TEST(Page, WhatWasLaidOutForPagesIsNotReusedOutsideThemNorTheOtherWayRound) {
+  Page p("<table><tr><td><div style='columns:2;column-gap:0'><div id=a style='overflow:hidden'><div style='height:60px'></div>"
+         "<div style='height:60px'></div></div></div></td></tr></table><div id=m style='height:1px'></div>",
+      "@page{size:300px 400px;margin:0}html,body{margin:0}table{border-spacing:0;width:150px}td{padding:0;vertical-align:top}");
+  Context cx(p);
+  auto flowed = [&] {
+    const GLAY_Environment env = viewport(300, 400);
+    Printed screen;
+    GLAY_Page page{};
+    EXPECT_EQ(glay_context_layout(cx.c, &env, &page.result, nullptr), GLAY_OK);
+    screen.pages.push_back(page);
+    return placed(p, screen);
+  };
+  const std::string whole = "a 1:0,0+75x120 | m 1:0,120+300x1";
+  EXPECT_EQ(flowed(), whole);
+  Printed first = print(cx.c);
+  ASSERT_EQ(first.pages.size(), 1u) << first.error;
+  EXPECT_EQ(placed(p, first), "a 1:0,0+75x60 1:75,0+75x60 | m 1:0,60+300x1");
+  EXPECT_EQ(flowed(), whole);
+}
+
 // One that is positioned from the initial containing block is divided between pages as any is.
 TEST(Page, APositionedBoxOfTheInitialContainingBlockThatCutsItsContentOffIsDividedBetweenPages) {
   Page p("<div id=a style='position:absolute;top:150px;width:50px;overflow:hidden'><div style='height:40px'></div><div style='height:40px'></div></div>",

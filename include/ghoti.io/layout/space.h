@@ -185,7 +185,7 @@ typedef struct GLAY_FragmentWithin {
 } GLAY_FragmentWithin;
 
 /** @brief The fragmentainer a box is laid out in: its block size and how much of it precedes the box. Every other member
- * is read only when `kind` is not NONE. */
+ * is read only when `kind` is not NONE, but for `paged`. */
 typedef struct GLAY_Fragmentainer {
   GLAY_FragmentationKind kind;
   GLAY_Unit block_size;   ///< The fragmentainer's block size, never negative. A nested one is no larger than what is left of the one around it.
@@ -209,6 +209,7 @@ typedef struct GLAY_Fragmentainer {
   bool after_spanner;     ///< It is a column of a row that follows a box which spans the columns: `text-box-trim` of the container is not for its first line.
   bool before_spanner;    ///< It is a column of a row that such a box ends: nor for its last line.
   bool yields;            ///< It is a column in an outer fragmentainer that is followed by one with more room: what has no room at the start of the column, or would break against a rule there, is not in it, and goes on after the row of columns. What is beside that is.
+  bool paged;             ///< The box is laid out for pages, whatever `kind` is: one measured for what holds it on a page, which has no fragmentainer, and the columns in that. A box that cuts off or scrolls what is in it breaks there as on a page. A run gives it to what a box laid out for pages asks of its children, a page itself and what lies in one included, so only a caller that lays out something for a page outside any has it to set. It is the one member that every dependency report holds the space to, whether the box read its fragmentainer or not.
   bool whole_row;         ///< The box is a table cell whose row no break is known to divide, laid out in the fragmentainer all the same: what of its content is all here is aligned in it, as `vertical-align` says.
   GLAY_FragmentWithin within; ///< Zeroed but for the containers that it says.
 } GLAY_Fragmentainer;

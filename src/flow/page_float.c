@@ -532,6 +532,7 @@ static GLAY_Result take(Floats * w, size_t name, bool waited, bool * placed) {
   glay_space_init(&space);
   space.flow = gmark_css_computed_flow(w->page);
   space.environment = w->env;
+  space.fragmentainer.paged = true; /* (a float of a page) */
   space.available_inline.kind = space.percent_inline.kind = space.percent_block.kind = GLAY_SIZE_DEFINITE;
   space.available_inline.value = space.percent_inline.value = w->width;
   space.percent_block.value = w->height;
@@ -891,6 +892,7 @@ static GLAY_Result column_float(Floats * w, size_t name, GLAY_Unit width, const 
   glay_space_init(&space);
   space.flow = gmark_css_computed_flow(w->page);
   space.environment = w->env;
+  space.fragmentainer.paged = true; /* (a float of a page) */
   space.available_inline.kind = space.percent_inline.kind = space.percent_block.kind = GLAY_SIZE_DEFINITE;
   space.available_inline.value = space.percent_inline.value = width;
   space.percent_block.value = w->height;

@@ -554,7 +554,9 @@ bool glay__fragment_within_same(const GLAY_FragmentWithin * a, const GLAY_Fragme
 bool glay_deps_admits(const GLAY_Dependencies * deps, const GLAY_ConstraintSpace * key,
     const GLAY_ConstraintSpace * space) {
   int f;
-  if (glay_deps_check(deps, key, NULL) != GLAY_OK) {
+  /* `paged` is compared whatever was read: it is not of a fragmentainer the box is in, but says what the box and all it holds are, and a
+     measure, which reads none, may hold columns that are another height for it (design.md section 4). */
+  if (glay_deps_check(deps, key, NULL) != GLAY_OK || key->fragmentainer.paged != space->fragmentainer.paged) {
     return false;
   }
   for (f = 0; f < GLAY_FIELD_COUNT; f++) {

@@ -778,7 +778,8 @@ static uint8_t enclosing(const GLAY_Fragmentainer * outer, GLAY_FragmentationKin
 /* Whether a break is forced in what flows through the columns, or the regions, of the container. */
 static bool forced_in_columns(const BlockLocal * l, bool columns) {
   const GLAY_FragmentationKind own = columns ? GLAY_FRAGMENTATION_COLUMN : GLAY_FRAGMENTATION_REGION;
-  const GLAY_Fragmentainer inner = {.kind = own, .enclosing = enclosing(&l->brk.within, own)};
+  const GLAY_Fragmentainer inner = {.kind = own, .enclosing = enclosing(&l->brk.within, own),
+      .paged = glay__fragmentainer_paged(&l->brk.within)};
   return glay__break_forces(l->data->props, &l->flow, &inner, l->column_flow);
 }
 

@@ -40,6 +40,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../flow/break_internal.h"
 #include "box_internal.h"
 #include "fragment_internal.h"
 
@@ -51,6 +52,7 @@ typedef struct Request {
 typedef struct Wrap {
   void * mode_local;
   Request request; /* the child call this frame made */
+  GLAY_ConstraintSpace paged; /* its space, where the mode's did not say that it is laid out for pages */
   bool pending;    /* an answer to that call is, or will be, in the frame */
   GLAY_Op pending_op;
 } Wrap;
@@ -268,6 +270,13 @@ again:
     const char * why = NULL;
     if (check_request(s.ask_box, s.ask_op, s.ask_space, s.ask_token, &why) != GLAY_OK) {
       return breach(&s, error, why, mode->name);
+    }
+    /* What a box laid out for pages asks of its children is for pages too, what it measures outside any fragmentainer included
+       (GLAY_Fragmentainer::paged). Here, so that no mode has it to pass on. */
+    if (glay__fragmentainer_paged(&s.request->space->fragmentainer) && !glay__fragmentainer_paged(&s.ask_space->fragmentainer)) {
+      w->paged = *s.ask_space;
+      w->paged.fragmentainer.paged = true;
+      s.ask_space = &w->paged;
     }
     w->request.space = s.ask_space;
     w->request.token = s.ask_token;

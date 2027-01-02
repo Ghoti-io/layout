@@ -195,7 +195,11 @@ stands to pages as its own did (a page, one inside a page, or neither, which
 takes in no fragmentainer at all): without it an edit on the first page would
 lay out every later one again. The three are apart because a box can be another
 one in each though nothing breaks: a scroll container is monolithic outside
-pages and breaks in them (§16), and what balanced columns make of it differs. `glay_deps_clear_band()` says that no float reached the box's block
+pages and breaks in them (§16), and what balanced columns make of it differs.
+One thing is held to though nothing was read of it: whether a space says that its
+box is laid out for pages (`GLAY_Fragmentainer::paged`, §16). It says what the
+box and all it holds are, so a result made for one is never the other's.
+`glay_deps_clear_band()` says that no float reached the box's block
 positions, so that it holds wherever none does. `glay_deps_whole_lines()` says
 the like of a line grid (§12): the answer holds wherever the box is as far from
 the line before it. An exact read of the same field, in the box or in what it
@@ -7826,6 +7830,14 @@ document, and breaks on a page, in the columns of a page too, whether it is a bl
 writing mode with no room left stays where it is: a page's end cuts it there, and a
 column's end it overflows. Any other monolithic float moves to the next fragmentainer.
 CSS Fragmentation 3 leaves both to the UA, and these are what browsers do.
+
+A box on a page asks much of what it holds outside any fragmentainer: the height
+of a table's row from its cells, of a flex or grid item, of a box that is shrunk
+to fit. The columns in those are on the page all the same, and are to come out as
+high as where they are then placed, so the space says that the box is laid out
+for pages (`GLAY_Fragmentainer::paged`). A run sets it in everything a box laid
+out for pages asks of its children, so no mode passes it on; what layout lays out
+for a page outside any (a margin box, a float of a page) sets it itself.
 
 **Held boxes.** A box whose own block size ends in the fragmentainer (a `height`,
 a `max-height`) stays there, and what begins it stays with it and overflows.
