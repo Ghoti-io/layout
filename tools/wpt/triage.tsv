@@ -31,19 +31,13 @@ css/css-align/abspos/safe-justify-self-vrl.html	wpt-wrong	both pinned browsers f
 css/css-align/abspos/stretch-intrinsic-size-htb-htb.html	caller-replaced	a canvas
 css/css-align/blocks/justify-self-text-align-2.html	needs-markup	`text-align: -webkit-right`
 css/css-grid/grid-model/grid-container-ignores-first-line-001.html	wpt-wrong	css-pseudo-4: a first line's font reaches an atomic inline on that line by inheritance, and the grid in it with it; Firefox gives layout's figures, the page has Chromium's
-css/css-sizing/available-height-for-replaced-content-001.html	caller-replaced	an img with an empty src, whose alternative the caller describes
 css/css-sizing/intrinsic-size-fallback-replaced.html	caller-replaced	img, svg, iframe and video elements
-css/css-sizing/replaced-min-width-greater-than-max-width.html	caller-replaced	an img with no src, whose alternative the caller describes
-css/css-sizing/svg-intrinsic-size-001.html	caller-replaced	inline svg elements
 css/css-sizing/svg-intrinsic-size-002.html	caller-replaced	inline svg elements
 css/css-sizing/svg-intrinsic-size-003.html	caller-replaced	inline svg elements
 css/css-sizing/svg-intrinsic-size-004.html	caller-replaced	inline svg elements
 css/css-sizing/svg-intrinsic-size-008.html	caller-replaced	inline svg elements
-css/css-sizing/svg-intrinsic-size-009.html	caller-replaced	inline svg elements
-css/css-sizing/svg-intrinsic-size-010.html	caller-replaced	inline svg elements
 css/css-sizing/svg-intrinsic-size-011.html	caller-replaced	inline svg elements
 css/css-sizing/aspect-ratio/replaced-element-042.html	caller-replaced	a canvas
-css/css-sizing/contain-intrinsic-size/contain-intrinsic-size-028.html	caller-replaced	svg, canvas, iframe and video elements
 css/css-sizing/stretch/flex-item-height-003.html	caller-replaced	a canvas
 css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html	needs-markup	`-webkit-text-orientation: sideways`, which Chromium reads as `text-orientation` and Firefox drops; with the property unprefixed every assertion passes
 css/css-tables/percent-width-ignored-002.tentative.html	browsers-split	tentative: expects the percentage width of a cell to enlarge the contribution of its table to a `max-content` parent, as Chromium does; the text has no such rule, and Firefox gives layout's 150px
