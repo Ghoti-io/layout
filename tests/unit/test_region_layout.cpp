@@ -376,11 +376,23 @@ TEST(RegionLayout, WhatEachRegionSays) {
       EXPECT_EQ(list[i].scope, nullptr);
       out += (out.empty() ? "" : " ") + std::string(list[i].flow) + std::to_string(list[i].place) +
           (list[i].state == GLAY_REGION_EMPTY ? "-empty" : list[i].state == GLAY_REGION_FIT ? "-fit" : "-overset");
+      EXPECT_EQ(list[i].pseudo, GLAY_PSEUDO_NONE);
     }
     return out;
   };
   const std::string low = "width:40px;height:40px";
   EXPECT_EQ(states("<div>aa</div>"), "");
+  // One that is a pseudo-element is its element's, and says which.
+  {
+    const Page p("<div class=x>aa</div><div id=h></div>", kBase + "#h::before{flow-from:x;display:block}");
+    const RecycledContext cx(p);
+    const Laid l(cx, viewport(800, 600));
+    size_t n = 0;
+    const GLAY_Region * list = glay_context_regions(cx.c, &n);
+    ASSERT_EQ(n, 1u);
+    EXPECT_EQ(list[0].element, p.el("#h"));
+    EXPECT_EQ(list[0].pseudo, GLAY_PSEUDO_BEFORE);
+  }
   EXPECT_EQ(states(kEight + region("r", low) + region("s", "")), "x0-fit x1-fit");
   EXPECT_EQ(states(kEight + region("r", low) + region("s", low)), "x0-fit x1-overset");
   EXPECT_EQ(states(kEight + region("r", low) + region("s", low + ";region-fragment:break")), "x0-fit x1-overset");

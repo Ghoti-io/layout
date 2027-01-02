@@ -61,6 +61,7 @@ typedef struct GLAY_RegionRecord {
   struct GLAY_RegionRecord * next;
   const struct GLAY_RegionRecord * prev; ///< Before it in its chain.
   GLAY_Node node;
+  GLAY_Pseudo pseudo; ///< NONE, or the pseudo-element of `node` that is the region.
   GLAY_Box * box;     ///< The region flow content box: the anonymous box in the region that its part of the flow is in.
   GLAY_NamedFlow * flow; ///< Which it shows.
   bool first;         ///< Of its chain.

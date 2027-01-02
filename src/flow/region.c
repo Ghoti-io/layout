@@ -618,6 +618,7 @@ GLAY_Result glay__region_place(GLAY_Context * c, GLAY_RegionRecord * k, GLAY_Box
   const GMARK_CSS_Flow own = glay__box_principal(region) ? c->icb_flow : gmark_css_computed_flow(glay__block_style_of(box));
   k->box = box;
   k->node = node;
+  k->pseudo = glay_box_pseudo(region);
   k->own = own;
   if (k->flow->own) {
     glay__box_mark_fragment_box(region);
@@ -1478,7 +1479,7 @@ static GLAY_Result facts_take(GLAY_Context * c, GLAY_Error * error) {
   for (size_t i = 0; i < g->flow_count; i++) {
     size_t place = 0;
     for (const GLAY_RegionRecord * k = g->flows[i].own ? NULL : g->flows[i].regions; k; k = k->next) {
-      g->facts[n++] = (GLAY_Region){k->node, g->flows[i].name, g->flows[i].scope, place++, k->state};
+      g->facts[n++] = (GLAY_Region){k->node, g->flows[i].name, g->flows[i].scope, place++, k->state, k->pseudo};
     }
   }
   g->fact_count = n;

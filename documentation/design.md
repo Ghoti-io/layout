@@ -9556,8 +9556,7 @@ however many fragments, so an element with `opacity` in it is one group, as in a
 *Refused by name:* a divided region whose part would end elsewhere, as where a row has several
 items that each go on; a region of another writing mode than the first of its chain; an
 `absolute` box that would go to the first region from a later one, and a region in a positioned
-box that its flow does not contain; in one
-named flow, a run-in at its top, and a
+box that its flow does not contain; in one named flow, a run-in at its top, and a
 `::scroll-marker`.
 
 ### Fragment boxes

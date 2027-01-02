@@ -686,6 +686,7 @@ typedef struct GLAY_Region {
   GLAY_Node scope;        ///< The element with style containment the name is scoped to; NULL for the document.
   size_t place;           ///< Its place in the flow's region chain, from 0.
   GLAY_RegionState state;
+  GLAY_Pseudo pseudo;     ///< ::GLAY_PSEUDO_NONE where `element` is the region, else the pseudo-element of it that is.
 } GLAY_Region;
 
 /**
