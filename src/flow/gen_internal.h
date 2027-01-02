@@ -438,9 +438,7 @@ struct GLAY_Context {
   size_t name_count;
 };
 
-/* LEDGER_UNFLOATED: of a box that `float` and `clear` do not apply to: a flex or grid item, a row or cell, and an inline-level box but a `br` (a
-   float is block-level, and `clear` applies to block-level boxes: CSS 2 §9.5.2). */
-enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2, LEDGER_UNFLOATED = 4 };
+enum { LEDGER_LAYOUT = 1, LEDGER_INLINE = 2 };
 
 typedef struct TopElement {
   GLAY_Node node;

@@ -264,7 +264,7 @@ name (`GLAY_ERR_UNSUPPORTED`). An alias is never asked about: markup sets the pr
 | `caret-animation` | css-ui | none | - | - |  |  | the caret is the caller's |
 | `caret-color` | css-ui | none | - | - |  | yes | the caret is the caller's |
 | `caret-shape` | css-ui | none | - | - |  |  | the caret is the caller's |
-| `clear` | css-page-floats | layout | 7.F2,7.F3,7.Z4 | - | implemented (not-a-length, not-a-length) |  | clearance of a block (7.F2) and of a br (7.F3); the values of css-page-floats are refused by value until page floats (7.Z4) |
+| `clear` | css-page-floats | layout | 7.F2,7.F3,7.Z4 | - | implemented (not-a-length, not-a-length) |  | clearance of a block (7.F2) and of a br (7.F3); the values of css-page-floats clear by the sides they name (7.Z4) |
 | `clip` | css-masking | layout | 4 | 5b | implemented (saturate, zero) | yes | a step of the chains of a paint list |
 | `clip-path` | css-masking | layout | 4 | 5b | implemented (not-a-length, not-a-length) | yes | a stacking context; clipping is layout-paint's |
 | `clip-rule` | css-masking | paint | - | 5b |  |  |  |

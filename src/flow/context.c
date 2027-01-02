@@ -1354,16 +1354,6 @@ static bool floats_beside(const GMARK_CSS_Value * value) {
   return glay__float_side(value, &flow, &side);
 }
 
-/* The values CSS Page Floats 3 adds to `clear`, refused. */
-static GLAY_Result clear_refuse(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style,
-    GLAY_Error * error) {
-  static const GMARK_CSS_Flow flow;
-  unsigned sides;
-  return glay__clear_sides(gmark_css_computed_root(style, c->props.clear), &flow, &sides)
-             ? GLAY_OK
-             : glay__gen_refuse(c, n, pseudo, "clear of page floats", "7.Z4", error);
-}
-
 /* A ledger refusal of a layout property, or of an inline one: an inline property is read where a style is set in an
    inline formatting context (a block container with inline content, an inline box, text), so a block box with no
    inline content reads none of them. */
@@ -1377,19 +1367,9 @@ static bool ledger_refused(void * user, const GLAY_PropertyEntry * e) {
       places_in_parent(e->name)) {
     return true; /* an embedded root is placed by the rectangle it is given, not by these */
   }
-  if ((strcmp(e->name, "float") == 0 || strcmp(e->name, "clear") == 0)) {
-    if (w->roles & LEDGER_UNFLOATED) {
-      return true; /* neither applies to a flex item (CSS Flexbox 1, 4) or to an inline-level box */
-    }
-    GLAY_Position position = glay__position(&w->c->props, w->style);
-    if (position == GLAY_POSITION_ABSOLUTE || position == GLAY_POSITION_FIXED) {
-      return true; /* `float` computes to none on an out-of-flow box (CSS 2 §9.7), and no float is in its way */
-    }
-    if (strcmp(e->name, "float") == 0) {
-      return true; /* read where the box is made (element_in()): the layout that would place the float refuses it */
-    }
-    w->status = clear_refuse(w->c, w->node, w->pseudo, w->style, w->error);
-    return w->status == GLAY_OK;
+  if (strcmp(e->name, "float") == 0 || strcmp(e->name, "clear") == 0) {
+    return true; /* `float` is read where the box is made (element_in()): the layout that would place the float refuses it. Every value of
+                    `clear` is built (glay__clear_sides(), and a page float's closes()) */
   }
   if (w->base) {
     GMARK_CSS_Property_Id id = gmark_css_registry_find_property(w->c->registry, e->name, strlen(e->name));
@@ -1502,7 +1482,7 @@ GLAY_Result glay__gen_inline_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo 
     return r;
   }
   if ((r = hyphens_check(c, n, style, &ir, error)) != GLAY_OK ||
-      (r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE | LEDGER_UNFLOATED, error)) != GLAY_OK) {
+      (r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_INLINE, error)) != GLAY_OK) {
     return r;
   }
   *ok = true;
@@ -1867,7 +1847,7 @@ static GLAY_Result replaced_element(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo p
       goto done;
     }
   }
-  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (inline_level || (place && place->item) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK) {
+  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
     goto done;
   }
   {
@@ -2512,8 +2492,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
        (`inline-block`, `run-in`, `inline list-item`) is the same break (both pinned browsers break there too), and the
        br's own margins, borders and padding belong to no box and take no room; `block` makes an ordinary empty block
        box, as in both. */
-    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_UNFLOATED, error)) != GLAY_OK ||
-        (r = clear_refuse(c, n, pseudo, style, error)) != GLAY_OK) {
+    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
       goto done;
     }
     out->makes_box = true;
@@ -2527,7 +2506,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
   if (pseudo == GLAY_PSEUDO_NONE && newline && html_named(c, n, "wbr")) {
     /* The HTML Standard's rendering (`wbr { display-outside: break-opportunity; }`): a line break opportunity and no
        box, as a `br` is a break (break_opportunity()). */
-    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | LEDGER_UNFLOATED, error)) != GLAY_OK) {
+    if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
       goto done;
     }
     out->makes_box = true;
@@ -2584,7 +2563,7 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
      inline size by 7.3.1 and 7.3.2 (the block mode, glay__fit_inline_size()). */
   /* An atomic inline's own inline properties are read where its content is set, its own inline formatting context's
      container check; in its parent's it is an object, whose vertical-align and font glay__inline_check_atomic() read. */
-  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT | (out->atomic || (place && (place->item || place->math)) || glay__gen_table_inner(out->part) ? LEDGER_UNFLOATED : 0), error)) != GLAY_OK) {
+  if ((r = glay__gen_ledger(c, n, pseudo, style, LEDGER_LAYOUT, error)) != GLAY_OK) {
     goto done;
   }
   if (glay__gen_tabular(out->part) && out->part != GLAY_TABLE_BOX_WRAPPER) {

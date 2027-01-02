@@ -26,7 +26,6 @@ block-step-insert in a formula	7.Z9
 block-step-insert: a table whose columns have no less room	7.Z9
 box-snap: a box that no place in the grid settles	7.Z9
 box-snap: a box whose place in its line grid is not known	7.Z9
-clear of page floats	7.Z4
 column-height or column-wrap in a region	7.Z2b
 column-span in a region with columns	7.Z2b
 columns that move in a wrapping context	7.Z9
