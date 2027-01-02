@@ -1540,8 +1540,8 @@ GLAY_Result glay__counters_pseudo(GLAY_Counters * c, const GLAY_FlowProps * prop
   if (g->replaced) {
     return GLAY_OK;
   }
-  if (glay__content_function(content) == GLAY_CONTENT_FN_RUNNING) {
-    return GLAY_OK; /* no text */
+  if (glay__content_function(content) == GLAY_CONTENT_FN_RUNNING || glay__is_keyword(content, "none")) {
+    return GLAY_OK; /* no text: a pseudo-element with `none` has a box only where it is a region (CSS Regions 1) */
   }
   if (glay__is_keyword(content, "normal")) {
     /* A marker's (Lists 3, 3.2): its image, else its string. */

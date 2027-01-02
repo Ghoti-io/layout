@@ -278,6 +278,18 @@ GLAY_Result glay__gen_restyle(GLAY_Context * c, GLAY_Node n, bool * rebuild, GLA
       gmark_css_computed_free(pm.style);
       had = pm.makes_box || pm.contents || pm.running || pm.floated || c->refusal_count != kept;
     }
+    /* One that is to be a region has a box without content (gen_region.c), which the walk above does not make until the flows are looked for. */
+    static const GLAY_Pseudo regional[3] = {GLAY_PSEUDO_BEFORE, GLAY_PSEUDO_AFTER, GLAY_PSEUDO_BACKDROP};
+    for (int i = 0; i < 3 && !had; i++) {
+      GMARK_CSS_Computed_Style * ps = NULL;
+      uint64_t pv = 0;
+      if ((r = glay__gen_style(c, n, regional[i], &ps, &pv, error)) != GLAY_OK) {
+        gmark_css_computed_free(made.style);
+        return r;
+      }
+      had = ps && glay__gen_region_named(&c->props, ps);
+      gmark_css_computed_free(ps);
+    }
     /* Its ::scroll-marker, and a scroll container's ::scroll-marker-group and ::scroll-button()s, which are boxes of
        other boxes (CSS Overflow 5). */
     for (int i = -1; i < 5 && !had; i++) {

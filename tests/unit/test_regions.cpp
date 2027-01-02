@@ -54,6 +54,7 @@ std::string inside(const Page & p, const GLAY_Box * b) {
     }
     else if (!glay_box_anonymous(k) && glay_box_pseudo(k) != GLAY_PSEUDO_NONE) {
       part = glay_box_pseudo(k) == GLAY_PSEUDO_BEFORE ? "::before" : glay_box_pseudo(k) == GLAY_PSEUDO_AFTER ? "::after" : "::other";
+      part += in.empty() || in[0] != '=' ? "" : "(" + in + ")";
     }
     else if (!own_text(k).empty()) {
       part = "'" + own_text(k) + "'";
@@ -227,9 +228,30 @@ TEST(Regions, WhatIsRefused) {
       << "the inline is in a block of the flow";
   EXPECT_NE(boxes("<i id=a class=x>1<b id=c class=x></b></i><div id=r class=fx></div>").find("! flow-into inside inline content of the same named flow (7.Z2b)"),
       std::string::npos);
-  EXPECT_NE(boxes("<div id=a class=x></div><fieldset id=r class=fx></fieldset>").find("! flow-from on a fieldset (7.Z2b)"), std::string::npos);
-  EXPECT_NE(boxes("<div id=a class=x></div><div id=r></div>", "#r::before{content:normal;flow-from:x}").find("! flow-from on a pseudo-element (7.Z2b)"),
-      std::string::npos);
+}
+
+// "A CSS Region's document children are not visually formatted": a fieldset's legend is one, so it has no rendered legend either.
+TEST(Regions, AFieldsetIsARegion) {
+  EXPECT_EQ(boxes("<div id=a class=x>1</div><fieldset id=r class=fx><legend id=b>2</legend>3</fieldset>"), "r(=) | x: a('1')");
+}
+
+// "Block container pseudo-elements where the value of 'flow-from' computes to a <custom-ident> and the value of 'content' computes to
+// content/none are generated as CSS Regions" (CSS Regions 1): `normal` is none on ::before and ::after.
+TEST(Regions, APseudoElementWithoutContentIsARegion) {
+  const std::string flow = "<div id=a class=x>1</div><div id=r>2</div>";
+  const std::string region = "#r::before{flow-from:x;display:block;width:50px}";
+  EXPECT_EQ(boxes(flow, region), "r(::before(=) '2') | x: a('1')");
+  EXPECT_EQ(boxes(flow, "#r::before{content:none;flow-from:x;display:inline-block}"), "r(::before(=) '2') | x: a('1')");
+  EXPECT_EQ(boxes(flow, "#r::after{content:normal;flow-from:x;display:block}"), "r('2' ::after(=)) | x: a('1')");
+  // With content of its own it is the box it would be, and an inline box is no block container.
+  EXPECT_EQ(boxes(flow, "#r::before{content:'q';flow-from:x;display:block}"), "r(::before '2')");
+  EXPECT_EQ(boxes(flow, "#r::before{content:none;flow-from:x}"), "r('2')");
+  // A details' ::details-content is a region as it is written, and what it would hold is nowhere.
+  EXPECT_EQ(boxes("<div id=a class=x>1</div><details id=r open><summary>s</summary>2<b id=b class=y>3</b></details><div id=s class=fy></div>",
+                "#r::details-content{flow-from:x}"),
+      "r(::other 's' ::other(=)) s(=) | y: b('3') | x: a('1')");
+  // A region that is in the flow it names is none, and one without content then has no box.
+  EXPECT_EQ(boxes("<div id=a class=x><div id=r></div></div><div id=s class=fx></div>", region), "s(=) | x: a(r)");
 }
 
 // A marker of an element of a flow is refused where the scroll container has a group for it, and an element that has none is no marker's.

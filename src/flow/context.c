@@ -2055,6 +2055,23 @@ static GLAY_Result one_box(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, co
   return GLAY_OK;
 }
 
+/* Whether a pseudo-element without content has a box all the same, to be a region (gen_region.c): one that is a region, or that is being asked
+   whether it may be one. A `flow-from` on one is a reason to look for flows. */
+static bool region_pseudo_box(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style) {
+  if (!glay__gen_pseudo_no_content(&c->props, style) || !glay__gen_region_named(&c->props, style)) {
+    return false;
+  }
+  if (c->region_asked) {
+    return true;
+  }
+  if (!c->regions.on) {
+    c->regions.wanted = true;
+    return false;
+  }
+  const GLAY_RegionElement * e = flowed(c, n, pseudo);
+  return e && e->region;
+}
+
 /* (`given`, NULL but for a floated ::first-letter: its style, of `version`, which is not asked of the styled tree. It has no
    `content`: its box is there because its text is.) */
 static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, GMARK_CSS_Computed_Style * given, uint64_t version,
@@ -2101,10 +2118,8 @@ static GLAY_Result element_in(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo,
       goto done;
     }
     /* CSS Positioned Layout 4, "The ::backdrop Pseudo-Element": it generates a box unless its content is `none`. */
-    if (glay__is_keyword(content, "none") || (glay__is_keyword(content, "normal") && pseudo != GLAY_PSEUDO_BACKDROP) || running_content(content)) {
-      if ((pseudo == GLAY_PSEUDO_BEFORE || pseudo == GLAY_PSEUDO_AFTER) && glay__gen_region_named(&c->props, style)) {
-        r = glay__gen_refuse(c, n, pseudo, "flow-from on a pseudo-element", "7.Z2b", error);
-      }
+    if ((glay__is_keyword(content, "none") || (glay__is_keyword(content, "normal") && pseudo != GLAY_PSEUDO_BACKDROP) || running_content(content)) &&
+        !region_pseudo_box(c, n, pseudo, style)) {
       goto done;
     }
   }
@@ -3864,6 +3879,23 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
     }
   }
   const GLAY_RegionElement * own = made.skips ? NULL : flowed(c, origin, pseudo);
+  bool empty = false; /* it is a region and has no content of its own */
+  if (own && !own->own) {
+    /* A region, which has no content of its own: its box for its part of the flow is all that is in it but what is floated or positioned
+       there by nothing. */
+    GLAY_RegionRecord * region = NULL;
+    if (own->region) {
+      empty = true;
+      if (!made.oof && c->fl_style && !made.inline_level) {
+        glay__gen_fl_cancel(c);
+      }
+      if ((r = region_box(c, count, into, origin, (const GMARK_CSS_Computed_Style *)glay_box_style(b), made.version, own->from, 0, &region,
+               error)) != GLAY_OK) {
+        return r;
+      }
+    }
+    own = NULL;
+  }
   if (own) {
     /* It has fragment boxes, and what is in it is in a flow of its own (hollow_enter()). */
     GLAY_RegionElement * e = glay__gen_region_at(&c->regions, origin, pseudo);
@@ -3901,7 +3933,7 @@ static GLAY_Result generated_box(GLAY_Context * c, size_t count, GLAY_Node origi
   g.list_item = made.list_item;
   /* A box that skips its contents (CSS Containment 2, 4) has its counter properties, which are its own, and no text or
      ::marker: its contents are its generated content and its marker. */
-  g.box = ok && !made.skips && !glay__pseudo_scroll_group(pseudo) ? into : NULL; /* a marker group holds its markers */
+  g.box = ok && !made.skips && !empty && !glay__pseudo_scroll_group(pseudo) ? into : NULL; /* a marker group holds its markers */
   g.runs = made.columns || own; /* (the column flow, or that of fragment boxes, is no pseudo-element's box, whose text would be its own) */
   glay__gen_begin(c, &g, into, made.version);
   if (made.flex || (own && c->regions.flows[own->from].frame->flex)) {

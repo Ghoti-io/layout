@@ -125,6 +125,9 @@ typedef struct GLAY_Regions {
   GLAY_GenWithin * within; ///< All that styles were asked for in.
 } GLAY_Regions;
 
+/** Whether the computed `content` of a pseudo-element is `none`, or the `normal` that computes to it on ::before and ::after. */
+bool glay__gen_pseudo_no_content(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
+
 /** Whether `style` has a `flow-from` that names a flow. */
 bool glay__gen_region_named(const GLAY_FlowProps * props, const GMARK_CSS_Computed_Style * style);
 

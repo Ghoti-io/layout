@@ -9437,7 +9437,11 @@ walked once and never comes here; the first element that has one makes the boxes
 
 **A region** is a block container that is not replaced, with its own content and no `content`
 instead. A flex or a grid container is none, nor is a part of a table but a cell or a caption;
-items, floats, positioned boxes and inline blocks are. Its children make no boxes. It is an
+items, floats, positioned boxes and inline blocks are, and a fieldset, whose rendered legend is a
+child like any other. A pseudo-element with a `flow-from` is a region where it has no content
+(`none`, and `normal` on `::before` and `::after`) and is a block container; only then has it a
+box at all. Regions take their places in document order, an element's `::before` before what is
+in it and its `::after` after. Its children make no boxes. It is an
 independent formatting context and holds one anonymous box, of the mode `region`, for its part
 of the flow, between its `::before` and its `::after`.
 
@@ -9548,7 +9552,7 @@ however many fragments, so an element with `opacity` in it is one group, as in a
 *Refused by name:* a divided region whose part would end elsewhere, as where a row has several
 items that each go on; a region of another writing mode than the first of its chain; an
 `absolute` box that would go to the first region from a later one, and a region in a positioned
-box that its flow does not contain; `flow-from` on a pseudo-element and on a fieldset; in one
+box that its flow does not contain; in one
 named flow, an element taken out of inline content of it, a run-in at its top, and a
 `::scroll-marker`.
 

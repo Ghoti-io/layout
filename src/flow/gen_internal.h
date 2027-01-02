@@ -239,6 +239,7 @@ struct GLAY_Context {
   GLAY_Box * gen_anon; /* ... the anonymous item open now, or NULL */
   size_t gen_frame;   /* a `display: contents` one among a flex or grid container's children: the frame it is in, else SIZE_MAX */
   bool quiet;               /* box generation is only asking what an element would generate: refusals are not kept */
+  bool region_asked;        /* it is asking whether a pseudo-element may be a region, which one without content makes a box to be */
   const GLAY_Box ** twin_blocks; /* the block containers whose atomic inlines get line twins once the boxes are checked */
   size_t twin_count, twin_cap;
   GMARK_CSS_Property_Id * inherited; /* the inherited properties layout or layout-inline reads (the ledger's) */

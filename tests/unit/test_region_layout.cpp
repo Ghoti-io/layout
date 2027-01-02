@@ -247,6 +247,30 @@ TEST(RegionLayout, GeneratedContentBesideTheFlow) {
   }, "#r::after{content:'c';position:absolute}");
 }
 
+// A fieldset and a pseudo-element without content are regions as a block is, and take their places in the chain in document order.
+TEST(RegionLayout, FieldsetsAndPseudoElementsAreRegions) {
+  const std::string bare = "margin:0;border:0;padding:0;min-width:0;";
+  check({
+      {kEight + "<fieldset id=r class=r style='" + bare + "width:100px;height:40px'><legend>L</legend>c</fieldset>" + region("s", "width:40px"),
+          {"a", "r", "s"}, "a: 0,0 100x40 0,40 40x80; r: 0,0 100x40; s: 0,40 40x80"},
+      {kEight + "<fieldset id=r class=r style='margin:0;border:5px solid;padding:10px;width:100px'></fieldset>", {"a", "r"},
+          "a: 15,15 100x80; r: 0,0 130x110"},
+  });
+  const std::string before = "#h::before{flow-from:x;display:block;width:100px;height:40px}";
+  check({
+      {kEight + "<div id=h>aa</div>" + region("s", "width:40px"), {"a", "h", "s"}, "a: 0,0 100x40 0,60 40x80; h: 0,0 800x60; s: 0,60 40x80"},
+  }, before);
+  // The element's ::before, then what is in it, then its ::after.
+  check({
+      {kEight + "<div id=h>" + region("r", "width:180px;height:20px") + "</div>", {"a"}, "a: 0,0 40x20 0,20 180x20 0,40 100x40"},
+  }, "#h::before{flow-from:x;display:block;width:40px;height:20px} #h::after{flow-from:x;display:block;width:100px}");
+  // Positioned against the pseudo-element's box as against any region's.
+  check({
+      {"<div id=a class=x>aa<div id=b style='position:absolute;right:0;top:5px;width:10px;height:10px'></div></div><div id=h></div>", {"b"},
+          "b: 90,5 10x10"},
+  }, before);
+}
+
 // The last region has what is left: it overflows with `auto`, and with `break` that is nowhere. Its size is the same.
 TEST(RegionLayout, TheEndOfTheChain) {
   const std::string forced = "<div id=a class=x>" + words(1) + "</div><div id=b class=x style='break-before:region'>" + words(1) + "</div>";
@@ -377,8 +401,8 @@ TEST(RegionLayout, WhatEachRegionSays) {
 }
 
 // A restyle of a region, of what is in the flow and of what is round either is laid out as the document that has it from the start.
-void restyles(const std::string & flow, const std::vector<std::pair<const char *, const char *>> & styles) {
-  const Page p(flow + "<div id=c>" + region("r", "width:40px;height:40px") + region("s", "width:80px;height:40px") + region("t", "width:40px") + "</div>", kBase);
+void restyles(const std::string & flow, const std::vector<std::pair<const char *, const char *>> & styles, const std::string & sheet = "") {
+  const Page p(flow + "<div id=c>" + region("r", "width:40px;height:40px") + region("s", "width:80px;height:40px") + region("t", "width:40px") + "</div>", kBase + sheet);
   const RecycledContext cx(p);
   Page & live = const_cast<Page &>(p);
   const Laid before(cx, viewport(800, 600));
@@ -405,6 +429,10 @@ TEST(RegionLayout, ARestyledDocumentIsLaidOutAsAFreshOne) {
   restyles("<div id=a class=x style='position:relative'>" + words(6) + "<div id=b style='position:absolute;left:0;top:0;width:10px;height:10px'></div></div>",
       {{"#b", "position:absolute;left:0;top:5px;width:10px;height:10px"}, {"#a", "position:relative;height:150px"},
           {"#b", "position:absolute;left:0;bottom:0;width:10px;height:10px"}, {"#s", "width:40px"}, {"#b", "display:none"}});
+  // A pseudo-element that comes to be a region, changes and ceases to be one.
+  restyles("<div id=a class=x>" + words(6) + "</div><div id=h></div>",
+      {{"#h", "color:red"}, {"#h", "width:60px;color:red"}, {"#h", "display:none"}, {"#h", "color:red"}, {"#h", ""}},
+      "#h[style*=red]::before{flow-from:x;display:block;height:20px}");
 }
 
 // Where every line of `body` is, `x,y`, in the order of the boxes, and the rectangles of `ids` as in places().
