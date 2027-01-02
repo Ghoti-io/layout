@@ -54,7 +54,7 @@ std::string tree(const Page & p, const GLAY_Box * b, const std::vector<const cha
     std::string name;
     if (!glay_box_anonymous(k)) {
       for (const char * id : ids) {
-        if (glay_box_node(k) == p.el((std::string("#") + id).c_str())) {
+        if (glay_box_node(k) == p.el(strcmp(id, "html") ? (std::string("#") + id).c_str() : id)) {
           name = id;
         }
       }
@@ -178,6 +178,52 @@ TEST(ScrollMarker, TheRootsAreItsChildren) {
 
 // A group with no box of its own has none to attach markers to, and an element of `display: contents` has its marker all
 // the same.
+// With fragment boxes the root's group and buttons are still the viewport's: beside the boxes, and the group takes the markers of all of them.
+TEST(ScrollMarker, ARootWithFragmentBoxesHasThemBesideItsBoxes) {
+  for (const char * where : {"before", "after"}) {
+    Page p("<div class=i id=a>A</div><div class=i id=b>B</div>",
+        std::string("html{continue:fragments;height:100px;scroll-marker-group:") + where +
+            "} .i{height:100px} .i::scroll-marker{content:'m'} html::scroll-marker-group{content:none} html::scroll-button(down){content:'d'}");
+    Context cx(p);
+    const bool before = std::string(where) == "before";
+    EXPECT_EQ(boxes(cx, p, {"html", "a", "b"}), before ? "html::group(a::marker b::marker) html::be html html"
+                                                       : "html::be html html html::group(a::marker b::marker)") << where;
+  }
+}
+
+// What is in fragment boxes is scrolled by what scrolls its element, and has one marker however many styles its content has in them. An element
+// whose fragment boxes would themselves scroll it is still refused: each would be a scroll container with a group of its own.
+TEST(ScrollMarker, TheContentOfFragmentBoxesHasItsMarkers) {
+  const std::string sheet = "body{font:10px/10px Ahem;orphans:1;widows:1} .s{overflow:auto;height:100px;scroll-marker-group:after}"
+                            " #f{continue:fragments;height:20px} #f::nth-fragment(2){color:red} i{display:block;height:20px} i::scroll-marker{content:'m'}";
+  Page p("<div class=s id=s><div id=f><i id=a></i><i id=b></i><i id=c></i></div></div>", sheet);
+  Context cx(p);
+  EXPECT_EQ(boxes(cx, p, {"s", "f", "a", "b", "c"}), "s(f f f) s::group(a::marker b::marker c::marker)");
+  // A scroll container in the content has its own group in the content of each style.
+  Page in("<div id=f><div class=s id=s><i id=a></i></div><div class=s id=t><i id=b></i></div></div>",
+      sheet + " #f{height:100px}");
+  Context other(in);
+  Made m;
+  GLAY_Environment env = viewport(800, 600);
+  GLAY_Error e{};
+  ASSERT_EQ(glay_context_layout(other.c, &env, &m.result, &e), GLAY_OK) << (e.message ? e.message : "");
+  std::string shown;
+  for (const GLAY_Box * k = glay_box_first_child(glay_fragment_box(glay_layout_result_fragment(m.result))); k; k = glay_box_next_sibling(k)) {
+    for (const GLAY_Box * f = glay_box_first_child(k); f; f = glay_box_next_sibling(f)) {
+      for (const GLAY_Box * b = glay_box_first_child(f); b; b = glay_box_next_sibling(b)) {
+        if (const GLAY_Box * content = glay_box_fragment_content(b)) {
+          shown += tree(in, content, {"s", "t", "a", "b"}) + ";";
+        }
+      }
+    }
+  }
+  const std::string each = "s(a) s::group(a::marker) t(b) t::group(b::marker);";
+  EXPECT_EQ(shown, each + each + each + each); // the content has two sets of styles, and each box shows one of them whole
+  Page own("<div id=f class=s><i id=a></i></div>", sheet);
+  Context last(own);
+  EXPECT_EQ(boxes(last, own, {"f", "a"}), "error: The document uses a feature that is not supported yet a ::scroll-marker in a named flow");
+}
+
 TEST(ScrollMarker, DisplayContents) {
   Page p("<div class=s id=s><div class=i id=a style='display:contents'></div></div>",
       std::string(kScroller) + ".s{scroll-marker-group:after} .s::scroll-button(*){content:none}");

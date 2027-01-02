@@ -1140,8 +1140,7 @@ TEST(FragmentBoxes, WhatIsRefused) {
   EXPECT_EQ(refused("#a::nth-fragment(1){writing-mode:vertical-rl}"), "");
   const std::string scrolls = "continue: fragments on a scroll marker, a marker group or a scroll button (7.Z1c);";
   EXPECT_EQ(refused("html{continue:fragments;height:9px} #a{continue:normal}"), "");
-  EXPECT_EQ(refused("html{continue:fragments} html::scroll-button(down){content:'x'} #a{continue:normal}"),
-      "scroll buttons or a marker group of a root element with fragment boxes (7.Z1c);");
+  EXPECT_EQ(refused("html{continue:fragments;scroll-marker-group:before} html::scroll-button(down){content:'x'} #a{continue:normal}"), "");
   EXPECT_EQ(refused("#a{continue:normal;overflow:scroll;height:9px} #a::scroll-button(down){content:'x';display:block;continue:fragments}"), scrolls);
   // An inline box and a table's rows have nothing to divide.
   EXPECT_EQ(refused("#a{display:inline}"), "");

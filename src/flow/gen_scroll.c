@@ -238,6 +238,14 @@ static GLAY_Result marker_of(GLAY_Context * c, size_t count, size_t below, GLAY_
   }
   for (size_t i = below; c->regions.on && i > at + 1; i--) {
     if (c->frames[i - 1].aside == FRAME_FLOW) {
+      if (c->regions.flows[c->frames[i - 1].flow].own && i != at + 2) {
+        /* The content of fragment boxes is shown where its element is, so what scrolls it scrolls that. The marker is outside the boxes, and
+           is made once, with the content of the first. */
+        if (c->walked_again) {
+          return GLAY_OK;
+        }
+        continue;
+      }
       /* What scrolls it is a scroll container round the region it is shown in, not one round the element. An element with
          no such pseudo-element, as most have none, has nothing to place. */
       const GMARK_CSS_Flow flow = glay__gen_box_flow(c, c->frames[c->frames[below - 1].block].box);

@@ -6034,34 +6034,16 @@ GLAY_Result glay__gen_running(GLAY_Context * c, GLAY_Box * in, const GLAY_Runnin
 }
 
 /* Whether a root element of `style` has scroll buttons or a marker group with a box. */
-static GLAY_Result root_scroll_parts(GLAY_Context * c, GLAY_Node root, const GMARK_CSS_Computed_Style * style, bool * any, GLAY_Error * error) {
-  Place place = {style, NULL, SIZE_MAX, NULL, false, false, false, false, GEN_MATH_NONE, false};
-  const bool was = c->quiet;
-  GLAY_Result r = GLAY_OK;
-  c->quiet = true;
-  for (int i = glay__gen_group_wanted(c, style) ? 0 : 1; i < 5 && !*any && r == GLAY_OK; i++) {
-    Made m;
-    if ((r = glay__gen_element(c, root, glay__gen_scroll_boxes[i], &c->icb_flow, false, GLAY_FILL_NONE, &place, &m, error)) == GLAY_OK) {
-      *any = m.makes_box;
-      gmark_css_computed_free(m.style);
-    }
-  }
-  c->quiet = was;
-  return r;
-}
-
-/* The root element has fragment boxes: a box round them in the initial containing block `icb`, and the walk for each. */
+/* The root element has fragment boxes: a box round them in the initial containing block `icb`, and the walk for each. Its marker group and
+   scroll buttons are the viewport's, beside the boxes: a group before them all or after them all, and the buttons before (CSS Overflow 5). */
 static GLAY_Result roots_walk(GLAY_Context * c, GLAY_Box * icb, GLAY_Node root, const GMARK_CSS_Computed_Style * style, GLAY_Error * error) {
   size_t count = 0;
-  bool scrolls = false;
   Frame fr;
   Made made;
   GLAY_Result r;
   memset(&made, 0, sizeof made);
   made.mode = &c->run_mode;
-  if ((r = root_scroll_parts(c, root, style, &scrolls, error)) != GLAY_OK ||
-      (scrolls && (r = glay__gen_refuse(c, root, GLAY_PSEUDO_NONE, "scroll buttons or a marker group of a root element with fragment boxes", "7.Z1c", error)) != GLAY_OK) ||
-      (r = c->tree->anonymous_style(c->tree->user, style, &made.style, error)) != GLAY_OK) {
+  if ((r = c->tree->anonymous_style(c->tree->user, style, &made.style, error)) != GLAY_OK) {
     return r;
   }
   memset(&fr, 0, sizeof fr);
@@ -6082,11 +6064,31 @@ static GLAY_Result roots_walk(GLAY_Context * c, GLAY_Box * icb, GLAY_Node root, 
   fr.mixed = true;
   fr.aside = FRAME_ROOTS;
   fr.aside_last = true;
+  fr.scroller = true; /* a ::scroll-marker in it is in the root's group, where nothing nearer has one */
   if ((r = glay__gen_push(c, count, &fr, error)) != GLAY_OK) {
     return r;
   }
   count++;
-  return walk_loop(c, &count, 0, root, GLAY_PSEUDO_NONE, error);
+  /* (Here frame 0 is the box round the root's boxes, so that what is made now stands beside them.) */
+  Frame mine = c->frames[0];
+  const int wanted = glay__gen_group_wanted(c, style);
+  if (wanted && (r = glay__gen_scroll_group(c, count, root, GLAY_PSEUDO_NONE, style, wanted == 2, &mine, error)) != GLAY_OK) {
+    return r;
+  }
+  c->frames[0].group = mine.group;
+  c->frames[0].group_pseudo = mine.group_pseudo;
+  c->frames[0].group_after = mine.group_after;
+  if ((r = glay__gen_scroll_buttons(c, count, root, GLAY_PSEUDO_NONE, style, error)) != GLAY_OK ||
+      (r = walk_loop(c, &count, 0, root, GLAY_PSEUDO_NONE, error)) != GLAY_OK || !c->frames[0].group_after) {
+    return r;
+  }
+  if ((r = glay__gen_scroll_group_last(c, c->frames[0].group, error)) != GLAY_OK) {
+    return r;
+  }
+  mine = c->frames[0];
+  mine.node = root;
+  mine.style = style;
+  return glay__gen_scroll_group_left(c, &mine, error);
 }
 
 /* The principal writing mode (CSS Writing Modes 4, 8): the root's flow, except that when the root has an HTML body child

@@ -9663,7 +9663,14 @@ anonymous box that stands there in place of its one box and is all that is in it
 margins do not collapse with one another ("Margins of the root element's box do not
 collapse", CSS 2 §8.3.1), all have the principal writing mode, and the viewport scrolls
 over the margin boxes of all. What is propagated to the viewport and to the canvas is the
-first's, and all of them are painted over the one canvas before what is in any.
+first's, and all of them are painted over the one canvas before what is in any. Its marker group
+and scroll buttons are the viewport's and stand in that anonymous box: a group before all the boxes
+or after them all, and the buttons before.
+
+**Scroll markers.** What is in fragment boxes is scrolled by what scrolls their element, so its
+`::scroll-marker` is in that group. It is made once, with the content of the first box: one marker for
+an element, however many styles the content has. A scroll container in the content has its own group
+in each, as the content itself is made for each.
 
 *A container that goes on where its contents have other styles.* The token of a flex, grid
 or table container has where it goes on by the numbers of its rows and items, and a record of
@@ -9677,7 +9684,8 @@ sets either.
 another, a positioned box that goes on from one to the other, content that a break is in and that floats, or is in
 an anonymous block, in one of them alone, a named flow, a region, fragment boxes, position options and the top layer in them; `continue: fragments` on the root of a
 document laid out in a rectangle, which has no place for a second box, on scroll markers,
-their groups and scroll buttons, and on a root element that has such parts itself; a positioned child of a grid container
+their groups and scroll buttons; a `::scroll-marker` in the content of an element whose fragment boxes are themselves
+scroll containers, each of which would have a group; a positioned child of a grid container
 whose fragment boxes contain it, which its lines would place; and a position option of a
 fragment box that sets what its contents say they inherit. `continue: paginate` has no text: its section says only
 that it is to be written.
