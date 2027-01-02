@@ -4396,8 +4396,19 @@ TEST(Page, FloatsThatSnap) {
            {"#f{float:snap-block(5em)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
            {"#f{float:snap-block(5em, start)}", mid, "a 1:0,10+100x10 | b 1:0,50+100x10 | f 1:0,0+40x10"},
            {"#f{float:snap-block(5em, end)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
+           /* The distance is any length: 50px reaches the foot from the box, 49px does not. */
+           {"#f{float:snap-block(calc(4em + 10px), end)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
+           {"#f{float:snap-block(calc(4em + 9px), end)}", mid, "a 1:0,0+100x10 | b 1:0,50+100x10 | f 1:0,40+40x10"},
+           {"#f{font-size:5px;float:snap-block(10em, end)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
+           {"#f{float:snap-block(5lh, end)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
+           {"#f{zoom:2;width:20px;height:5px;float:snap-block(25px, end)}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:60,90+40x10"},
            {"#f{float:snap-block(0px)}", early, "a 1:0,0+100x10 | b 1:0,20+100x10 | f 1:0,10+40x10"},
            {"#f{float-reference:inline}", early, "a 1:0,0+100x10 | b 1:0,20+100x10 | f 1:0,10+40x10"},
+           /* In vertical text the blocks go across the page and the lines down it. */
+           {"html{writing-mode:vertical-rl}#f{width:10px;height:40px;float:snap-block(5em, start)}", mid, "a 1:80,0+10x100 | b 1:40,0+10x100 | f 1:90,0+10x40"},
+           {"html{writing-mode:vertical-rl}#f{width:10px;height:40px;float:snap-block(5em)}", mid, "a 1:90,0+10x100 | b 1:50,0+10x100 | f 1:0,60+10x40"},
+           {"html{writing-mode:vertical-rl}#f{width:10px;height:40px;float:snap-inline}", mid, "a 1:90,0+10x100 | b 1:50,0+10x100 | f 1:90,0+10x40"},
+           {"html{writing-mode:vertical-rl}#f{width:10px;height:40px}", mid, "a 1:90,0+10x100 | b 1:40,0+10x100 | f 1:50,0+10x40"},
            {"#f{float:snap-inline}", mid, "a 1:0,0+100x10 | b 1:0,40+100x10 | f 1:0,0+40x10"},
            {"section{columns:2;column-gap:0;column-fill:auto;height:60px}#f{float-reference:column}", "<section><p id=a>X</p><div id=f></div><p id=b>X</p></section>", "a 1:0,10+50x10 | b 1:0,20+50x10 | f 1:0,0+40x10"},
        }) {

@@ -8900,8 +8900,9 @@ on any other pseudo-element, and a page float whose float reference is a region.
 laid out, its distance from the start and the end of its float reference is measured (the page area, or the column): within the length, it floats to that
 edge (the end where both are near, and `start` and `end` or `left` and `right` take one alone; `2em` where no length is given), and the pages are laid out
 again, not settled until then. One box is found in a pass, in document order, since what follows it moves; a box once found stays a float until a style or the
-size of the pages changes. `snap-inline` floats to the inline-start or inline-end corner, as those values of `float` do with this reference. Refused: a length
-that is calculated or in a unit that is neither absolute nor `em`, and a box that snaps in vertical text.
+size of the pages changes. `snap-inline` floats to the inline-start or inline-end corner, as those values of `float` do with this reference. The length is the
+computed one, which `markup` makes absolute (a unit of the font, the viewport or a container, or a calculation), times the box's effective zoom. The distances are
+along the line and along the blocks of the document's writing mode, and `left` and `right` of `snap-inline` are the line's start and its end.
 
 **Vertical text.** The sides are those of the document's writing mode: `block-start` and `block-end` are the right and left of the page area in `vertical-rl`, the
 inline ones its top and foot, and `top`, `bottom`, `left` and `right` whichever of the four they are there. The document is laid out in the width between the

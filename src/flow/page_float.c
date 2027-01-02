@@ -173,8 +173,7 @@ typedef struct Snap {
   int only;
 } Snap;
 
-static GLAY_Result snap_read(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Value * v, Snap * out,
-    GLAY_Error * error) {
+static GLAY_Result snap_read(const GLAY_Context * c, const GMARK_CSS_Computed_Style * style, const GMARK_CSS_Value * v, Snap * out, GLAY_Error * error) {
   const GMARK_CSS_Value * size = glay__value_single(gmark_css_computed_root(style, c->props.font_size));
   double em = 16;
   GLAY_LengthKind sized = GLAY_LENGTH_NOT_LENGTH;
@@ -210,35 +209,24 @@ static GLAY_Result snap_read(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, 
       next[depth++] = 0;
       continue;
     }
-    {
-      if (word(one, "start", "left")) {
-        out->only = 1;
+    if (word(one, "start", "left")) {
+      out->only = 1;
+    }
+    else if (word(one, "end", "right")) {
+      out->only = 2;
+    }
+    else {
+      /* (A computed distance is a length in px, calculated or not; anything else here is `near`.) */
+      double px = 0;
+      GLAY_LengthKind kind = GLAY_LENGTH_NOT_LENGTH;
+      const GLAY_Result r = glay__length_px(one, NULL, glay__used_zoom(style), &px, &kind, error);
+      if (r != GLAY_OK) {
+        return r;
       }
-      else if (word(one, "end", "right")) {
-        out->only = 2;
-      }
-      else if (one->kind == GMARK_CSS_VAL_DIMENSION || one->kind == GMARK_CSS_VAL_ZERO) {
-        /* (A function's arguments are as specified.) */
-        const double zoom = glay__used_zoom(style);
-        double px = one->number * zoom;
-        switch (one->kind == GMARK_CSS_VAL_ZERO ? GMARK_CSS_UNIT_PX : one->unit) {
-        case GMARK_CSS_UNIT_PX: break;
-        case GMARK_CSS_UNIT_EM: px = one->number * em; break;
-        case GMARK_CSS_UNIT_IN: px *= 96; break;
-        case GMARK_CSS_UNIT_CM: px *= 96 / 2.54; break;
-        case GMARK_CSS_UNIT_MM: px *= 96 / 25.4; break;
-        case GMARK_CSS_UNIT_Q: px *= 96 / 101.6; break;
-        case GMARK_CSS_UNIT_PT: px *= 96.0 / 72; break;
-        case GMARK_CSS_UNIT_PC: px *= 16; break;
-        default:
-          return glay__gen_refuse(c, n, pseudo, "a snap distance in a unit that is neither absolute nor em", "7.Z4b", error);
-        }
+      if (kind == GLAY_LENGTH_RESOLVED) {
         out->start = lengths ? out->start : px;
         out->end = px;
         lengths++;
-      }
-      else if (one->math) {
-        return glay__gen_refuse(c, n, pseudo, "a snap distance that is calculated", "7.Z4b", error);
       }
     }
   }
@@ -268,10 +256,7 @@ static GLAY_Result snaps_in(Snapping * s, const GLAY_Fragment * f, double x, dou
       const GLAY_LogicalSize size = glay_fragment_size(f);
       Snap snap;
       v = glay__value_single(v);
-      if (gmark_css_flow_axis(&c->icb_flow, true) != GMARK_CSS_AXIS_HORIZONTAL) {
-        return glay__gen_refuse(c, n, pseudo, "a page float that snaps in vertical text", "7.Z4b", s->error);
-      }
-      if ((r = snap_read(c, n, pseudo, style, v, &snap, s->error)) != GLAY_OK) {
+      if ((r = snap_read(c, style, v, &snap, s->error)) != GLAY_OK) {
         return r;
       }
       const double at = snap.blocks ? y : x, extent = glay_unit_to_px(snap.blocks ? size.block_size : size.inline_size);
@@ -324,7 +309,9 @@ GLAY_Result glay__page_snaps_find(GLAY_Context * c, const GLAY_Fragment * f, GLA
   if (c->refs_told) {
     return GLAY_OK;
   }
-  return snaps_in(&s, f, 0, glay_unit_to_px(above), glay_unit_to_px(width), glay_unit_to_px(height), false);
+  /* Where a box is, and its size, are along the line and along the blocks: of the page area, which is `width` by `height`. */
+  const bool lines = gmark_css_flow_axis(&c->icb_flow, true) == GMARK_CSS_AXIS_HORIZONTAL;
+  return snaps_in(&s, f, 0, glay_unit_to_px(above), glay_unit_to_px(lines ? width : height), glay_unit_to_px(lines ? height : width), false);
 }
 
 bool glay__page_floats_itself(GLAY_Context * c, GLAY_Node n, GLAY_Pseudo pseudo, const GMARK_CSS_Computed_Style * style) {
