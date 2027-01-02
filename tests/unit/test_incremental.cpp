@@ -898,7 +898,7 @@ TEST(Incremental, EqualsScratchWhereFloatsAndPositionedBoxesGoOn) {
 
 namespace {
 
-// #e1 and #e12 stay as they are: an inline box in a flow, and what is after everything.
+// #e12 stays as it is: what is after everything. #e1 is an inline box in a flow, in which it may go into a flow itself.
 const char * const kRegionBody =
     "<div id=e0 class=x>XX <span id=e1>XX XX</span> XX</div><div id=e2 class=x><div id=e3>XXX XX</div><div id=e4>X</div></div><div id=e5 class=r></div>"
     "<div id=e6><div id=e7 class=r></div><div id=e8 class=y>XX XX XX</div></div><div id=e9 class=q></div>"
@@ -908,10 +908,11 @@ const char * const kRegionSheet =
     "body{font:10px/10px Ahem} .x{flow-into:x} .y{flow-into:y} .r{flow-from:x} .q{flow-from:y} .h{height:15px} .t{height:40px} .w{width:30px}"
     ".mx{max-height:25px} .fb{region-fragment:break} .br{break-before:region} .cl{contain:layout} .n{display:none} .op{opacity:.5}"
     ".rel{position:relative;top:3px} .fl{float:left} .fx{display:flex} .gd{display:grid} .pl{padding:5%} .ph{height:50%}"
-    ".mc{columns:2;column-gap:2px} .cf{column-fill:auto;height:30px} .ds{continue:discard}";
+    ".mc{columns:2;column-gap:2px} .cf{column-fill:auto;height:30px} .ds{continue:discard} .i{display:inline}"
+    ".pb::before{flow-from:x;display:block;height:15px} .pa::after{flow-from:y;display:block}";
 
 const char * const kRegionClasses[] = {"", "x", "y", "r", "q", "r h", "q h", "r t", "q t", "r w", "q w", "r h fb", "q h fb", "r mx", "q mx", "x br", "y br",
-    "x n", "r n", "r cl", "q cl", "op", "x op", "rel", "x rel", "fl", "r fl", "q fl w", "fx", "gd", "x fx", "r pl", "x pl", "x ph", "h", "x h", "mc", "mc cf", "r mc", "r mc cf", "q mc", "q mc cf", "r h ds", "x mc cf"};
+    "x n", "r n", "r cl", "q cl", "op", "x op", "rel", "x rel", "fl", "r fl", "q fl w", "fx", "gd", "x fx", "r pl", "x pl", "x ph", "h", "x h", "mc", "mc cf", "r mc", "r mc cf", "q mc", "q mc cf", "r h ds", "x mc cf", "x i", "y i", "i", "pb", "pa", "x pb", "y pa", "pb pa h"};
 
 } // namespace
 
@@ -930,8 +931,7 @@ TEST(Incremental, EqualsScratchOverNamedFlowsAndRegions) {
         env = viewport(60 + rng() % 200, 100 + rng() % 300, env.version + 1);
       }
       else {
-        const int at = int(rng() % 11);
-        const char * sel = kIds[at ? at + 1 : 0];
+        const char * sel = kIds[rng() % 12];
         const char * cls = kRegionClasses[rng() % (sizeof kRegionClasses / sizeof kRegionClasses[0])];
         for (Page * p : {&live, &shadow}) {
           ASSERT_EQ(gmark_tree_element_set_attribute(p->el(sel), nullptr, nullptr, "class", cls, std::strlen(cls)), GMARK_TREE_OK);
