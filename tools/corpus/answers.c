@@ -72,7 +72,8 @@
  * files images.py writes need: a file that is missing, or that this cannot read, is an image that failed to load. An
  * `img` with any other `src` (or none) is not replaced, so a case that has one is answered with what layout makes of
  * that, and differs from the browsers'. On a web-platform-tests page (below) an `img` with no `src` and no alternative
- * text is a replaced element of no natural size, as HTML has it.
+ * text is a replaced element of no natural size, as HTML has it, and so are `iframe` and `embed`, and an outermost `svg`
+ * is one of its attributes' size.
  *
  * `answers --check-layout ROOT FONTS FONTS_DIR PAGE [--select SELECTOR]... ENGINE=AUTO,THIN` lays one web-platform-tests
  * page of the checkout ROOT out in its 800 by 600 px viewport and writes what tools/wpt/checklayout.py judges its
@@ -1410,6 +1411,56 @@ static bool measure_image(const char * url, size_t url_len, GLAY_Replaced * out)
   return ok && !clamped;
 }
 
+/* An attribute that is a number of px (a bare number or one followed by `px`), false otherwise. */
+static bool px_attribute(const GMARK_Tree_Node * element, const char * name, double * out) {
+  GMARK_Tree_Attribute a;
+  char * end = NULL;
+  if (!gmark_tree_element_get_attribute(element, NULL, name, &a) || !a.value_length) {
+    return false;
+  }
+  *out = strtod(a.value, &end);
+  return end && end != a.value && (*end == '\0' || strcmp(end, "px") == 0) && *out >= 0 && *out <= 1000000;
+}
+
+/* A web-platform-tests page's elements that are replaced whatever they load, which this program loads nothing of: an
+   `iframe` and an `embed`, of no natural size (HTML, "Embedded content"), and an outermost `svg`, whose natural size is its
+   `width` and `height` and whose ratio theirs or else its `viewBox`'s (SVG 2, "Intrinsic sizing properties"). */
+static bool replaced_unloaded(const GMARK_Tree_Node * element, const char * ns, GLAY_Replaced * m) {
+  const char * name = gmark_tree_element_local_name(element);
+  GMARK_Tree_Node * parent;
+  GMARK_Tree_Attribute box;
+  double w = 0, h = 0, vb[4];
+  bool has_w, has_h, clamped = false;
+  memset(m, 0, sizeof *m);
+  m->version = 1;
+  if (strcmp(ns, GMARK_TREE_NS_HTML) == 0) {
+    return strcmp(name, "iframe") == 0 || strcmp(name, "embed") == 0;
+  }
+  parent = gmark_tree_node_parent(element);
+  if (strcmp(ns, GMARK_TREE_NS_SVG) != 0 || strcmp(name, "svg") != 0 ||
+      (parent && gmark_tree_element_namespace(parent) && strcmp(gmark_tree_element_namespace(parent), GMARK_TREE_NS_SVG) == 0)) {
+    return false;
+  }
+  has_w = px_attribute(element, "width", &w);
+  has_h = px_attribute(element, "height", &h);
+  m->has_natural_width = has_w;
+  m->has_natural_height = has_h;
+  m->natural_width = glay_unit_from_px_int((int32_t)w, &clamped);
+  m->natural_height = glay_unit_from_px_int((int32_t)h, &clamped);
+  if (has_w && has_h && w > 0 && h > 0) {
+    m->has_natural_ratio = true;
+    m->ratio_width = w;
+    m->ratio_height = h;
+  }
+  else if (gmark_tree_element_get_attribute(element, NULL, "viewBox", &box) &&
+           sscanf(box.value, "%lf %lf %lf %lf", &vb[0], &vb[1], &vb[2], &vb[3]) == 4 && vb[2] > 0 && vb[3] > 0) {
+    m->has_natural_ratio = true;
+    m->ratio_width = vb[2];
+    m->ratio_height = vb[3];
+  }
+  return true;
+}
+
 /* The styled tree's `replaced`: an HTML img whose src is one of the images. */
 static GLAY_Result caller_replaced(void * user, const GMARK_Tree_Node * element, bool * is_replaced, GLAY_Replaced * out,
     GLAY_Error * error) {
@@ -1454,6 +1505,12 @@ static GLAY_Result caller_replaced(void * user, const GMARK_Tree_Node * element,
     /* HTML, "The video element": with neither a resource nor a poster frame it has no natural size and no ratio. */
     memset(&m, 0, sizeof m);
     m.version = 1;
+    m.size = out->size < sizeof m ? out->size : sizeof m;
+    memcpy(out, &m, m.size);
+    *is_replaced = true;
+    return GLAY_OK;
+  }
+  if (g_wpt_root && ns && replaced_unloaded(element, ns, &m)) {
     m.size = out->size < sizeof m ? out->size : sizeof m;
     memcpy(out, &m, m.size);
     *is_replaced = true;

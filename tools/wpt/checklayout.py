@@ -329,6 +329,9 @@ GOOD = HEAD + """<body onload="checkLayout('.c')">
      data-expected-client-height="8" data-expected-scroll-height="8"></div>
 <div class="c"><img style="width: 30px; height: 20px" data-expected-width="30" data-expected-height="20">
      <img alt="" style="width: 30px" data-expected-width="30" data-expected-height="0"></div>
+<div class="c"><iframe style="display: block; border: 0" data-expected-width="300" data-expected-height="150"></iframe>
+     <embed style="display: block" width="20" height="20" data-expected-width="20" data-expected-height="20">
+     <svg style="display: block; width: 100px" viewBox="0 0 100 50" data-expected-bounding-client-rect-height="50"></svg></div>
 """
 SHEET = (".rel { position: relative; border: 2px solid; padding-left: 5px; width: 295px; height: 62px }\n"
          ".a { width: 100px; height: 20px }\n.s { overflow: scroll; width: 50px; height: 40px }\n")

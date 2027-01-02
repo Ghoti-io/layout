@@ -15,8 +15,6 @@ css/css-flexbox/flex-base-size-ignores-min-max-width-003.html	caller-replaced	in
 css/css-flexbox/flex-item-compressible-001.html	caller-replaced	input form controls
 css/css-flexbox/flex-minimum-size-003.html	caller-replaced	an img whose source is a data URL
 css/css-flexbox/percentage-heights-013.html	caller-replaced	img, object and embed elements
-css/css-flexbox/svg-root-as-flex-item-006.html	caller-replaced	an svg root
-css/css-flexbox/svg-root-as-flex-item-007.html	caller-replaced	an svg root
 css/css-flexbox/flex-item-compressible-002.html	caller-replaced	input form controls, whose content size the caller supplies and the harness does not
 css/css-flexbox/flex-container-max-content-002.tentative.html	wpt-wrong	a single-line or block-level case the tentative page expects and neither pinned browser gives (layout matches Chromium on every box; an open working-group issue)
 css/css-flexbox/flex-container-min-content-002.tentative.html	wpt-wrong	as flex-container-max-content-002
