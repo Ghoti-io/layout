@@ -1416,6 +1416,27 @@ TEST(Edits, AKeptRunInRunsIntoABlockPutAfterIt) {
   ASSERT_TRUE(equals_scratch(p, *inc, {d, GLAY_CHANGE_CHILDREN}));
 }
 
+// A block with a ::first-line that is kept where the content around it is generated again keeps the one reference to each of
+// its styles on that line (a second one is a leak, which `make test-asan` reports).
+TEST(Edits, AKeptFirstLineKeepsItsStylesOnce) {
+  Page p("<div id=p><div class=fl>X</div><div>X</div></div>", kSheet);
+  std::unique_ptr<Context> inc(promised_context(p));
+  ASSERT_EQ(lay(*inc, viewport(300, 400, 1)).result, GLAY_OK);
+  Node * para = p.el("#p");
+  Node * more = element(p, "div", "h");
+  for (int step = 0; step < 4; step++) {
+    const GLAY_ContextStats was = glay_context_stats(inc->c);
+    if (step % 2) {
+      ASSERT_EQ(gmark_tree_remove(more), GMARK_TREE_OK);
+    }
+    else {
+      insert(para, more);
+    }
+    ASSERT_TRUE(equals_scratch(p, *inc, {para, GLAY_CHANGE_CHILDREN})) << step;
+    EXPECT_EQ(glay_context_stats(inc->c).list_builds, was.list_builds + 1) << step;
+  }
+}
+
 // Ten thousand edits hold no more memory than ten: the boxes' places, the map's entries and the inline paragraphs of what
 // went are used again.
 TEST(Edits, ManyEditsHoldNoMore) {

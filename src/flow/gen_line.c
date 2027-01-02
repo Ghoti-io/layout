@@ -597,6 +597,11 @@ GLAY_Result glay__gen_first_line_check(GLAY_Context * c, const GLAY_Box * b, GLA
        exists, it has no first formatted line", CSS Pseudo 4, 2.3), and a block after that child is not on it. */
     return GLAY_OK;
   }
+  /* A block kept as it was while the content around it was generated again alone (gen_list.c) is checked again with
+     that content, and has what this check kept for it: nothing under it has changed. */
+  if (glay__box_line_style(a)) {
+    return GLAY_OK;
+  }
   /* An anonymous block inherits all it has that the ::first-line could take from the element it is in. */
   for (in = a; glay_box_anonymous(in); in = glay_box_parent(in)) {
   }
