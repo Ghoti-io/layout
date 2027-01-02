@@ -334,6 +334,34 @@ TEST(Overflow, ATrimmedMarginIsInTheScrollableOverflowAsSpecified) {
   EXPECT_EQ(scroll_of(l.find(p.el("#z"))).sh, 120);
 }
 
+// A box that is not a scroll container scrolls nothing, and CSSOM View still gives it a scrolling area: its padding box and
+// what it holds. Its own borders are not in it, as they are in glay_fragment_overflow(), which is what it adds to its
+// ancestors'. #a holds nothing with an area; #b's child reaches 2px and 3px into the end borders; #c's clips nothing of it.
+TEST(Overflow, ABoxThatScrollsNothingScrollsItsPaddingBoxAndWhatItHolds) {
+  Page p("<div id=a><div id=k></div></div><div id=b><div id=m></div></div><div id=c><div id=n></div></div><div id=h></div>",
+      kBase + "#a,#b,#c{width:200px;height:100px;border:5px solid} #k{position:relative;left:500px;top:300px}"
+              " #m{width:202px;height:103px} #c{overflow:clip} #n{width:300px;height:300px} #h{overflow:hidden}");
+  Context cx(p);
+  Laid l;
+  ASSERT_NO_FATAL_FAILURE(lay(cx, l));
+  const GLAY_LogicalRect padding{{U(5), U(5)}, {U(200), U(100)}};
+  const struct {
+    const char * box;
+    double w, h;
+  } cases[] = {{"#a", 200, 100}, {"#b", 202, 103}, {"#c", 300, 300}};
+  for (const auto & c : cases) {
+    GLAY_LogicalRect a{};
+    ASSERT_EQ(glay_fragment_unscrolled_area(l.find(p.el(c.box)), &padding, &a, nullptr), GLAY_OK) << c.box;
+    EXPECT_EQ(glay_unit_to_px(a.offset.inline_offset), 5) << c.box;
+    EXPECT_EQ(glay_unit_to_px(a.size.inline_size), c.w) << c.box;
+    EXPECT_EQ(glay_unit_to_px(a.size.block_size), c.h) << c.box;
+  }
+  GLAY_LogicalRect a{};
+  EXPECT_EQ(glay_fragment_unscrolled_area(l.find(p.el("#h")), &padding, &a, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_fragment_unscrolled_area(l.find(p.el("#a")), nullptr, &a, nullptr), GLAY_ERR_INVALID);
+  EXPECT_EQ(glay_fragment_unscrolled_area(nullptr, &padding, &a, nullptr), GLAY_ERR_INVALID);
+}
+
 // overflow-clip-margin is a length, multiplied by the effective zoom (CSS Viewport 1), for `overflow: clip` and for paint
 // containment alike: 5px under zoom: 2 puts the clip edge 10px outside the 100px padding box.
 TEST(Overflow, TheClipMarginIsZoomed) {

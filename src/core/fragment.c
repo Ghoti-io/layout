@@ -2556,6 +2556,33 @@ bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRe
   return true;
 }
 
+GLAY_Result glay_fragment_unscrolled_area(const GLAY_Fragment * fragment, const GLAY_LogicalRect * padding_box,
+    GLAY_LogicalRect * out, GLAY_Error * error) {
+  const GLAY_FragmentScroll * s = glay_fragment_scroll(fragment);
+  GLAY_LogicalRect acc;
+  GLAY_Unit ie, be;
+  bool clamped = false, oom = false;
+  if (!fragment || !padding_box || !out || (s && s->scroll_container)) {
+    fail(error, GLAY_ERR_INVALID, "An unscrolled area needs a box that is not a scroll container, its padding box and somewhere to go",
+        !fragment ? "fragment" : !padding_box ? "padding_box" : !out ? "out" : "fragment");
+    return GLAY_ERR_INVALID;
+  }
+  acc = *padding_box;
+  children_overflow(fragment->children, fragment->child_count, fragment->box, &fragment->flow, fragment->size,
+      fragment->has_perspective ? &fragment->rare->perspective : NULL, fragment->preserve_3d, NULL, NULL, &acc, &clamped, &oom);
+  if (oom) {
+    fail(error, GLAY_ERR_OOM, "Out of memory", NULL);
+    return GLAY_ERR_OOM;
+  }
+  /* Nothing toward a start side is scrolled to: the area starts where the padding box does. */
+  ie = glay_unit_add(acc.offset.inline_offset, acc.size.inline_size, &clamped);
+  be = glay_unit_add(acc.offset.block_offset, acc.size.block_size, &clamped);
+  out->offset = padding_box->offset;
+  out->size.inline_size = glay_unit_sub(ie, padding_box->offset.inline_offset, &clamped);
+  out->size.block_size = glay_unit_sub(be, padding_box->offset.block_offset, &clamped);
+  return GLAY_OK;
+}
+
 /* The whole device px at or under `raw`, in units. */
 static int64_t whole_px_down(int64_t raw) {
   const int64_t rest = raw % GLAY_UNIT_PER_PX;

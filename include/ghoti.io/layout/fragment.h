@@ -403,6 +403,24 @@ GLAY_API const GLAY_FragmentScroll * glay_fragment_scroll(const GLAY_Fragment * 
  */
 GLAY_API bool glay_fragment_scrolling_area(const GLAY_Fragment * fragment, GLAY_LogicalRect * out);
 
+/**
+ * @brief The scrolling area (CSSOM View) of a box that is not a scroll container, which `scrollWidth` and `scrollHeight`
+ * report for it too: its padding box grown toward the inline-end and block-end sides by the scrollable overflow of what it
+ * holds. `overflow: clip` does not cut it, as in both browsers.
+ *
+ * glay_fragment_overflow() does not give it: that rectangle holds the box's whole border box, which is what the box adds
+ * to its ancestors', so the box's own end borders would be counted.
+ *
+ * @param fragment a fragment of the box.
+ * @param padding_box the box's padding box, in the fragment's coordinates and writing mode. The fragment does not keep
+ *   its borders' widths, which are the computed ones, for the caller to take off the fragment's size.
+ * @param out the scrolling area; its offset is `padding_box`'s.
+ * @return ::GLAY_OK, ::GLAY_ERR_INVALID for a NULL argument or a scroll container (glay_fragment_scrolling_area()), or
+ *   ::GLAY_ERR_OOM.
+ */
+GLAY_API GLAY_Result glay_fragment_unscrolled_area(const GLAY_Fragment * fragment, const GLAY_LogicalRect * padding_box,
+    GLAY_LogicalRect * out, GLAY_Error * error);
+
 /** @brief How far a scroll container can be scrolled in each of its axes, from its initial position, in device px. */
 typedef struct GLAY_ScrollRange {
   GLAY_Unit inline_min; ///< The least inline offset: 0, or as much less as the area reaches past the start side.

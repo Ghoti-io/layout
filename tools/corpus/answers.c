@@ -2462,14 +2462,21 @@ static void print_element_values(const Declared * declared, const Placements * p
       }
       else {
         /* The scrolling area of a box that scrolls nothing: its padding box, grown to its scrollable overflow. */
+        bool horizontal = glay_flow_inline_is_horizontal(flow);
+        GLAY_LogicalRect unit = {{glay_unit_zero(), glay_unit_zero()}, {glay_unit_from_raw(1, &clamped), glay_unit_from_raw(1, &clamped)}};
+        /* Which physical sides the flow starts at: where a unit square at its origin lands. */
         if (glay_logical_to_physical(flow, glay_unit_from_raw((int32_t)own_w, &clamped),
-                glay_unit_from_raw((int32_t)own_h, &clamped), &area, &pr, &clamped) != GLAY_OK) {
-          die("a box's overflow does not map to physical", NULL);
+                glay_unit_from_raw((int32_t)own_h, &clamped), &unit, &pr, &clamped) != GLAY_OK) {
+          die("a box's flow does not map to physical", NULL);
         }
-        sw = (int64_t)glay_unit_to_raw(pr.x) + glay_unit_to_raw(pr.width) - cl;
-        sh = (int64_t)glay_unit_to_raw(pr.y) + glay_unit_to_raw(pr.height) - ct;
-        sw = sw > cw ? sw : cw;
-        sh = sh > ch ? sh : ch;
+        int64_t left = glay_unit_to_raw(pr.x) > 0 ? own_w - cl - cw : cl, top = glay_unit_to_raw(pr.y) > 0 ? own_h - ct - ch : ct;
+        GLAY_LogicalRect port = {{glay_unit_from_raw((int32_t)(horizontal ? left : top), &clamped),
+                                     glay_unit_from_raw((int32_t)(horizontal ? top : left), &clamped)},
+            {glay_unit_from_raw((int32_t)(horizontal ? cw : ch), &clamped), glay_unit_from_raw((int32_t)(horizontal ? ch : cw), &clamped)}};
+        if (glay_fragment_unscrolled_area(p->f, &port, &area, NULL) != GLAY_OK) {
+          die("a box's overflow cannot be found", NULL);
+        }
+        physical_size(flow, area.size, &sw, &sh);
       }
     }
     if (!root && !body) {

@@ -345,6 +345,7 @@
 #define glay_fragment_scroll_position GHOTIIO_LAYOUT(glay_fragment_scroll_position)
 #define glay_fragment_scroll_range GHOTIIO_LAYOUT(glay_fragment_scroll_range)
 #define glay_fragment_scrolling_area GHOTIIO_LAYOUT(glay_fragment_scrolling_area)
+#define glay_fragment_unscrolled_area GHOTIIO_LAYOUT(glay_fragment_unscrolled_area)
 #define GLAY_FrameSizing GHOTIIO_LAYOUT(GLAY_FrameSizing)
 #define glay_frame_sizing GHOTIIO_LAYOUT(glay_frame_sizing)
 #define glay_result_content_size GHOTIIO_LAYOUT(glay_result_content_size)
