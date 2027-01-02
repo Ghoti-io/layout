@@ -637,6 +637,15 @@ static GLAY_Result geometry(GLAY_OofSolve * s, const GLAY_Oof * e, const GLAY_Fr
     return internal(error, "An out-of-flow box has no style");
   }
   g->flow = gmark_css_computed_flow(g->style);
+  {
+    /* The root element's used writing mode and direction are the principal ones (CSS Writing Modes 4, 8), which are its containing
+       block's, the initial one, whatever its style says: laid out, it has them (block.c), so it is sized in them. */
+    const GLAY_Box * up = glay_box_parent(e->box);
+    if (up && !glay_box_parent(up) && e->box == glay__box_root_element(up)) {
+      g->flow.writing_mode = s->flow.writing_mode;
+      g->flow.direction = s->flow.direction;
+    }
+  }
   g->position = glay__box_position(props, e->box);
   g->replaced = glay__box_replaced(e->box) != NULL;
   g->cb_inline = inline_axis(&s->flow);

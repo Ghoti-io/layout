@@ -817,3 +817,24 @@ int main(int argc, char ** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+// CSS Writing Modes 4, 8: the root element's used writing mode is the principal one, the body's where it has one, whatever
+// the root's style says. A root that is out of flow is sized in it too, so it is laid out as if its style said so.
+TEST(Position, ARootOutOfFlowHasThePrincipalWritingMode) {
+  const char * roots[] = {"position:absolute", "position:fixed", "position:absolute;display:flex", "position:absolute;display:grid",
+      "position:absolute;display:table", "position:absolute;columns:2", "position:absolute;right:10px;top:5px", "float:left"};
+  for (const char * root : roots) {
+    SCOPED_TRACE(root);
+    std::vector<decltype(R(0, 0, 0, 0))> said[2];
+    for (int own = 0; own < 2; own++) {
+      Page p("<div id=a></div><div id=b></div>", std::string(kBase) + "html{" + root + "}" +
+          (own ? "html{writing-mode:vertical-rl}" : "") + "body{writing-mode:vertical-rl}#a{width:30px;height:20px}#b{width:10px;height:40px}");
+      Context cx(p);
+      Seen s;
+      ASSERT_NO_FATAL_FAILURE(s.lay(cx));
+      said[own] = {s.at(p.el("#a")), s.at(p.el("#b"))};
+    }
+    EXPECT_EQ(said[0][0], said[1][0]);
+    EXPECT_EQ(said[0][1], said[1][1]);
+  }
+}
