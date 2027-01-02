@@ -922,6 +922,42 @@ std::string held(const char * name, const std::string & style, const std::string
   return got;
 }
 
+// Columns of no set height are measured in columns without an end, which a forced break in a table ends: there is nothing there for the
+// table to fill (CSS Fragmentation 3, 5.3 speaks of "any remaining fragmentainer extent", and there is none). The table is then as high as
+// Chromium makes it: a row keeps the height the whole table gave it in the column before the break. Firefox divides no table in columns.
+TEST(Multicol, AForcedBreakInATableEndsAColumnWithoutAnEnd) {
+  const std::string kids = high(20) + high(20, "b", "break-before:column") + high(20);
+  const std::string sheet = " table{border-spacing:0;width:100%} td{padding:0;vertical-align:top}";
+  const struct {
+    const char * what;
+    std::string inner;
+    const char * want;
+  } cases[] = {
+      {"a cell", "<table><tr><td>" + kids + "</td></tr></table>", "60"},
+      {"a cell of a table in a cell", "<table><tr><td><table><tr><td>" + kids + "</td></tr></table></td></tr></table>", "60"},
+      {"a cell that spans rows", "<table><tr><td rowspan=2>" + kids + "</td><td>" + high(10) + "</td></tr><tr><td>" + high(10) + "</td></tr></table>",
+          "60"},
+      {"beside a taller cell", "<table><tr><td>" + kids + "</td><td>" + high(90) + "</td></tr></table>", "90"},
+      {"a table of a set height", "<table style='height:90px'><tr><td>" + kids + "</td></tr></table>", "90"},
+      {"a cell of a set height", "<table><tr><td style='height:90px'>" + kids + "</td></tr></table>", "90"},
+      {"between rows",
+          "<table><tr><td>" + high(20) + "</td></tr><tr style='break-before:column'><td>" + high(20, "b") + "</td></tr><tr><td>" + high(20) +
+              "</td></tr></table>",
+          "40"},
+  };
+  for (const auto & k : cases) {
+    for (const char * fill : {"balance", "auto"}) {
+      for (const char * outer : {"block", "flow-root", "flex", "grid"}) {
+        // (A flex or grid container around the columns measures them first.)
+        const std::string body = std::string("<div style='display:") + outer + "'>" +
+            "<div id=m class=m style='columns:2;column-fill:" + fill + "'>" + k.inner + "</div></div>";
+        EXPECT_EQ(places(body, "m", sheet), std::string("0,0 300x") + k.want) << k.what << " " << fill << " " << outer;
+        EXPECT_EQ(places(body, "b", sheet).substr(0, 4), "150,") << k.what << " " << fill << " " << outer;
+      }
+    }
+  }
+}
+
 // What is positioned in the columns is content that they hold, as in both browsers: `column:left,top+height` in whole pixels, as Chromium has
 // them, but for the static one, where it takes 50px and 45 will do (Firefox divides nothing in a table cell or beside an inline box, and forgets forced breaks in a positioned box).
 // Columns that are filled in turn and have no height of their own are as high as what is in them reaches, in both too; but a break that is forced in

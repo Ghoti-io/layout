@@ -2397,8 +2397,8 @@ GLAY_Unit glay__block_break_content(BlockLocal * l, GLAY_Unit content) {
     b->floats_open = !l->clamp_root && !l->contain_block && glay__exclusions_go_on(l->floats.space);
   }
   const bool spanner = glay__block_break_spanned(l);
-  if (spanner || ((b->stopped || b->floats_open) && b->within.endless && l->content_block.kind != GLAY_SIZE_DEFINITE)) {
-    /* (And so it is before a box that spans the columns, whatever height the box is given: the row of them ends there.) There is no more to fill than what it holds, its least height among that: its fragmentainer ends there. What a column needs for its
+  if (spanner || ((b->stopped || b->floats_open) && b->within.endless && (l->content_block.kind != GLAY_SIZE_DEFINITE || l->cell))) {
+    /* (A cell's definite height is its row's, which where there is no end is what the cells of the row hold: table.c.) (And so it is before a box that spans the columns, whatever height the box is given: the row of them ends there.) There is no more to fill than what it holds, its least height among that: its fragmentainer ends there. What a column needs for its
        content is found so; the margins before a break are truncated to nothing. */
     const GLAY_Unit from = glay_unit_add(glay__block_starts_at(l, &l->strut), glay__block_content_block_start(l), &l->clamped);
     left = glay_unit_max_of(content, l->pos);

@@ -2879,6 +2879,7 @@ static GLAY_Result ask_broken(const GLAY_FlowProps * props, GLAY_ModeStep * step
   if (b->stage == STAGE_SPANS && !b->goes_on) {
     /* The break is between two rows: for a cell that spans over it the fragmentainer ends there too (css-break-4, 5.3). */
     sp->fragmentainer.block_size = glay_unit_add(sp->fragmentainer.block_offset, glay_unit_sub(bottom, top, &l->clamped), &l->clamped);
+    sp->fragmentainer.endless = false;
   }
   sp->fragmentainer_start = !preceded(l, at->row) ? GLAY_FRAGMENTAINER_FIXED : t ? GLAY_FRAGMENTAINER_AFTER_EDGES : GLAY_FRAGMENTAINER_NOT_START;
   sp->stop_at = b->back;
@@ -3026,8 +3027,10 @@ static bool row_answered(const GLAY_FlowProps * props, GLAY_ModeStep * step, Gri
   b->goes_on = b->goes_on || glay_unit_cmp(b->rest, glay_unit_max_of(room, most)) > 0;
   /* What overflows the fragmentainer undivided is in the row's height there all the same, and is that much of the height it was to
      have: Chromium, where Firefox does not divide such a row, and the text says nothing of it (css-break-3 4.4). Where a shorter
-     cell goes on, it is the room that is done, and that cell has all the rest of its content (Chromium too). */
-  const GLAY_Unit done = glay_unit_cmp(least, most) < 0 ? room : glay_unit_max_of(most, room);
+     cell goes on, it is the room that is done, and that cell has all the rest of its content (Chromium too). A fragmentainer without an end
+     (GLAY_Fragmentainer::endless) has no room to fill: only a forced break ends it, and the row there is as tall as its cells are, which is
+     what the whole table gave it, or what they hold (Chromium). */
+  const GLAY_Unit done = glay_step_space(step)->fragmentainer.endless ? most : glay_unit_cmp(least, most) < 0 ? room : glay_unit_max_of(most, room);
   b->tall = b->goes_on ? done : glay_unit_max_of(most, b->rest);
   if (b->stage == STAGE_ROW) {
     b->stage = STAGE_STRETCH;
@@ -3651,7 +3654,7 @@ static GLAY_Result break_begin(const GLAY_FlowProps * props, GLAY_ModeStep * ste
 }
 
 /* The rows are placed: how tall the grid is here. */
-static void break_size(GridLocal * l) {
+static void break_size(GridLocal * l, bool endless) {
   GridBreak * b = &l->brk;
   const GLAY_TableTrack * last = b->end > b->first ? track(l, b->end - 1) : NULL;
   const GLAY_Unit reached = last ? glay_unit_add(last->start, last->size, &l->clamped) : b->body;
@@ -3661,8 +3664,9 @@ static void break_size(GridLocal * l) {
       l->border.block_end = b->foot_here ? edge_again(l, false) : glay_unit_zero();
       l->padding.block_end = glay_unit_zero();
     }
-    l->block = glay_unit_sub(glay_unit_sub(glay_unit_max_of(b->left, reached), l->start, &l->clamped), b->foot_here ? edge_again(l, false) : glay_unit_zero(),
-        &l->clamped);
+    /* (One without an end has nothing to fill: the fragment ends after its rows, and a repeated footer under them.) */
+    const GLAY_Unit end = !endless ? glay_unit_max_of(b->left, reached) : b->foot_here ? glay_unit_add(reached, b->below, &l->clamped) : reached;
+    l->block = glay_unit_sub(glay_unit_sub(end, l->start, &l->clamped), b->foot_here ? edge_again(l, false) : glay_unit_zero(), &l->clamped);
     return;
   }
   if (b->ended) {
@@ -4067,7 +4071,7 @@ begin:
       if ((r = break_rows(props, step, l, &asked, error)) != GLAY_OK || asked) {
         return r;
       }
-      break_size(l);
+      break_size(l, glay_step_space(step)->fragmentainer.endless);
     }
     if ((r = answer_layout(data, step, l, &asked, error)) == GLAY_OK && asked) {
       return GLAY_OK;

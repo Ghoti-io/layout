@@ -8486,7 +8486,9 @@ content lets them be in the used count. The content is laid out once in columns
 without an end, which gives how long each piece between two forced breaks is and
 the tallest thing no break divides. A margin before a forced break is truncated and adds
 nothing; one at the end of the content does. The first height tried is the least at which
-so much content has room, wherever it breaks. The columns are then laid out at
+so much content has room, wherever it breaks. (A fragmentainer without an end has no room left to fill:
+a box that a forced break ends there, a table and its rows among them, ends after what it holds, not
+with the fragmentainer.) The columns are then laid out at
 one height after another. A height fails where content is left over, where a break
 is one that something avoids, or where a column holds an undivided thing taller than itself
 (a row of a table or a flex container says so only when it is divided). After a

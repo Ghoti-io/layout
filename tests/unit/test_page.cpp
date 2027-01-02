@@ -2680,6 +2680,33 @@ TEST(Page, WhatWasLaidOutForPagesIsNotReusedOutsideThemNorTheOtherWayRound) {
   EXPECT_EQ(flowed(), whole);
 }
 
+// A forced break in a table in columns ends a column and no page, on a page too: every page ends, and the table is no higher than on a screen,
+// where what holds the columns is measured for it as where it is not.
+TEST(Page, AForcedColumnBreakInATableDoesNotMakeItEndless) {
+  const std::string kids = "<div style='height:20px'></div><div id=b style='height:20px;break-before:column'></div><div style='height:20px'></div>";
+  const std::string cols = "<div id=a style='columns:2;column-gap:0'><table><tr><td>" + kids + "</td></tr></table></div>";
+  struct Case {
+    const char * what;
+    std::string open, close;
+  };
+  const Case cases[] = {
+      {"a block", "<div>", "</div>"},
+      {"a cell", "<table><tr><td>", "</td></tr></table>"},
+      {"an item of a flex column", "<div style='display:flex;flex-direction:column'><div>", "</div></div>"},
+      {"an item of a flex row", "<div style='display:flex'><div style='width:150px'>", "</div></div>"},
+      {"a grid item", "<div style='display:grid;grid-template-columns:150px'><div>", "</div></div>"},
+      {"an inline block", "<div style='line-height:0'><span style='display:inline-block;width:150px;vertical-align:top'>", "</span></div>"},
+  };
+  for (const Case & k : cases) {
+    Page p(k.open + cols + k.close + "<div id=m style='height:1px'></div>",
+        "@page{size:300px 400px;margin:0}html,body{margin:0}table{border-spacing:0;width:150px}td{padding:0;vertical-align:top}");
+    Context cx(p);
+    Printed all = print(cx.c);
+    ASSERT_EQ(all.pages.size(), 1u) << all.error << k.what;
+    EXPECT_NE(placed(p, all).find(",0+150x20 | m 1:0,60+300x1"), std::string::npos) << k.what << ": " << placed(p, all);
+  }
+}
+
 // One that is positioned from the initial containing block is divided between pages as any is.
 TEST(Page, APositionedBoxOfTheInitialContainingBlockThatCutsItsContentOffIsDividedBetweenPages) {
   Page p("<div id=a style='position:absolute;top:150px;width:50px;overflow:hidden'><div style='height:40px'></div><div style='height:40px'></div></div>",
