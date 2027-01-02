@@ -4323,6 +4323,41 @@ TEST(Page, FloatsOfAColumn) {
   }
 }
 
+// `float-defer` counts columns over the pages: a page has two here, each of ten lines. Where the flow ends first, its last column takes the float.
+TEST(Page, AColumnsFloatIsDeferredOverThePages) {
+  std::string lines, few;
+  for (int i = 0; i < 45; i++) {
+    lines += "<p>X</p>";
+    few += i < 25 ? "<p>X</p>" : "";
+  }
+  const std::string long_one = "<section><p>X<i id=f></i></p>" + lines + "</section>", ends = "<section><p>X<i id=f></i></p>" + few + "</section>",
+                    brief = "<section><p>X<i id=f></i></p></section>";
+  struct Case {
+    const char * sheet;
+    const std::string & body;
+    const char * at;
+  };
+  for (const Case & k : std::vector<Case>{
+           {"i{float-defer:1}", long_one, "f 1:50,0+40x20"},
+           {"i{float-defer:2}", long_one, "f 2:0,0+40x20"},
+           {"i{float-defer:3}", long_one, "f 2:50,0+40x20"},
+           {"i{float-defer:4}", long_one, "f 3:0,0+40x20"},
+           {"i{float-defer:5}", ends, "f 2:50,0+40x20"},
+           {"i{float-defer:9}", ends, "f 2:50,0+40x20"},
+           // Columns that hold nothing else, the ones before the float's empty.
+           {"section{columns:4}i{width:20px;float-defer:2}", brief, "f 1:50,0+20x20"},
+       }) {
+    Page p(k.body.c_str(), std::string(kFloats) + "section{columns:2;column-gap:0;column-fill:auto}i{float-reference:column;display:block}" + k.sheet, false, true);
+    Context cx(p);
+    Printed all = print(cx.c);
+    EXPECT_EQ(all.error, "") << k.sheet;
+    EXPECT_EQ(refusedOn(all), "") << k.sheet;
+    EXPECT_EQ(placed(p, all), k.at) << k.sheet;
+    Printed again = print(cx.c, 400, 400, 40, &all);
+    EXPECT_EQ(placed(p, again), k.at) << k.sheet;
+  }
+}
+
 // Floats of many sizes in the columns of many heights: the pages end, and every float is shown once.
 TEST(Page, EveryFloatOfTheColumnsIsShownOnce) {
   uint32_t seed = 11;
@@ -4340,7 +4375,7 @@ TEST(Page, EveryFloatOfTheColumnsIsShownOnce) {
       }
       body += "<i id=f" + std::to_string(i) + "></i>";
       styles += "#f" + std::to_string(i) + "{float:" + ways[draw(4)] + ";height:" + std::to_string(10 + 10 * draw(8)) + "px;width:" + std::to_string(20 + 10 * draw(3)) +
-          "px" + (draw(6) ? "" : ";float-defer:1") + "}";
+          "px" + (draw(6) ? "" : ";float-defer:" + std::to_string(1 + draw(5))) + "}";
       if (!draw(3)) {
         body += "</p><p>y";
       }

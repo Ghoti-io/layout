@@ -8923,7 +8923,8 @@ been laid out, is asked for the floats anchored in it, one at a time: the float 
 or a side, and the column is laid out again in what is left (wrapped round, at a side). One that has no room is left for the next column, or for the first of
 the next page; the last column there may be takes all that are left, and columns past the flow's end hold floats alone, as footnotes do. A float given room
 stays, though the anchor then moves. Balancing counts a column's floats with its content. `clear` closes a side of the column, `float-defer` counts columns,
-and `float-defer` past the last column of a page is refused. The anchor is where the box's place in the flow is, as for the page's floats. Refused: a float of
+and one that puts a float past the columns of a page goes on counting them on the pages after, as long as the flow goes on:
+where it ends first, its last column takes the float. The anchor is where the box's place in the flow is, as for the page's floats. Refused: a float of
 a column in a layout that is not in pages.
 
 **Nesting.** An element that is a page float in another, or in a footnote, has its anchor in that one's content, so it is on the page that shows the outer one (the

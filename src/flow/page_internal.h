@@ -69,6 +69,13 @@ typedef struct GLAY_FloatLeft {
   bool deferred; /**< by `float-defer`, which a document that ends sooner does not wait for. */
 } GLAY_FloatLeft;
 
+/** A page float of a column that `float-defer` puts off past the columns of a page: which, and how many columns after its anchor's there are up to the
+    end of the page. */
+typedef struct GLAY_ColumnPast {
+  size_t name;
+  uint64_t columns;
+} GLAY_ColumnPast;
+
 /** What a layout context keeps of a page beside its box. */
 typedef struct GLAY_PageRecord {
   GLAY_PageCounters after;                       /**< The counters of page contexts as the page leaves them to the next. */
@@ -87,6 +94,8 @@ typedef struct GLAY_PageRecord {
   size_t float_count;
   GLAY_FloatLeft * floats_left;                  /**< and those it leaves to later pages, in document order. */
   size_t floats_left_count;
+  GLAY_ColumnPast * column_past;                 /**< And the page floats of columns that are still put off, in document order. */
+  size_t column_past_count;
 } GLAY_PageRecord;
 
 /** A `width`, `min-width` or `max-width` of a footnote area that is as wide as its content: what it is, and the length there is of it. */

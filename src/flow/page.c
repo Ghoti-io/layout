@@ -551,7 +551,8 @@ static bool page_stands(const GLAY_Context * c, const GLAY_Paging * p, const GLA
       glay_fragment_box(glay_layout_result_fragment(was->result)) != c->page_boxes[p->in->number - 1] ||
       memcmp(was->safe_inset, p->in->safe_inset, sizeof was->safe_inset) != 0 || was->styled != version || was->context.first != now->first ||
       was->context.blank != now->blank || was->context.side != now->side || !glay_layout_result_admits(was->result, key) ||
-      (p->in->number > 1 && (c->page_records[p->in->number - 2].rest_count || c->page_records[p->in->number - 2].floats_left_count))) {
+      (p->in->number > 1 && (c->page_records[p->in->number - 2].rest_count || c->page_records[p->in->number - 2].floats_left_count ||
+                                   c->page_records[p->in->number - 2].column_past_count))) {
     return false;
   }
   for (int i = 0; i < 4; i++) {
@@ -833,6 +834,21 @@ GLAY_Result glay__page_lay_out(GLAY_Context * c, const GLAY_Environment * env, G
   }
   glay_fragment_unref(frag);
   glay_layout_result_unref(res);
+  if (r == GLAY_OK) {
+    /* What the columns of this page have put off is the page's, with what was already. */
+    if (c->column_notes.past_count) {
+      margins.now.column_past = (GLAY_ColumnPast *)c->a->malloc_fn(c->a->ctx, c->column_notes.past_count * sizeof *margins.now.column_past);
+      if (!margins.now.column_past) {
+        r = glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping page floats that are put off", NULL);
+        glay_layout_result_unref(*out);
+        *out = NULL;
+      }
+      else {
+        memcpy(margins.now.column_past, c->column_notes.past, c->column_notes.past_count * sizeof *margins.now.column_past);
+        margins.now.column_past_count = c->column_notes.past_count;
+      }
+    }
+  }
   if (r == GLAY_OK) {
     const GLAY_PageRecord was = c->page_records[p->in->number - 1];
     margins.now.extent = was.extent;

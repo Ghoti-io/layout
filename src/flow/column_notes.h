@@ -41,6 +41,7 @@ struct GLAY_ColumnGroup;
 /** And those of its page floats (page_float.c). */
 struct GLAY_ColumnFloat;
 struct GLAY_FloatLaid;
+struct GLAY_ColumnPast;
 
 /** A layout context's, which its multi-column containers ask. */
 typedef struct GLAY_ColumnNoteHook {
@@ -58,6 +59,8 @@ typedef struct GLAY_ColumnNoteHook {
   uint32_t area_page;
   struct GLAY_ColumnFloat * floats;            /**< The page floats of columns that have been made. */
   size_t float_count, float_cap;
+  struct GLAY_ColumnPast * past;               /**< GLAY_PageRecord::column_past of the page being laid out. */
+  size_t past_count, past_cap;
 } GLAY_ColumnNoteHook;
 
 /** What footnotes are not at their end, or have not begun (page_notes.c): they go on at the foot of the next column, and from the last one at the next page's. */
@@ -85,6 +88,7 @@ typedef struct GLAY_ColumnNotes {
   GLAY_Unit float_across;          /**< what those at its sides take of its width, */
   GLAY_Unit float_tall;            /**< and how high the highest of these is. */
   unsigned float_closed;           /**< The ways `clear` has closed. */
+  bool float_deferred;             /**< A float is put off to a column after this one. */
 } GLAY_ColumnNotes;
 
 /**

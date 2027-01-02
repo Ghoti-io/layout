@@ -330,6 +330,9 @@ void glay__page_floats_record_free(GLAY_Context * c, GLAY_PageRecord * record) {
   }
   c->a->free_fn(c->a->ctx, record->floats);
   c->a->free_fn(c->a->ctx, record->floats_left);
+  c->a->free_fn(c->a->ctx, record->column_past);
+  record->column_past = NULL;
+  record->column_past_count = 0;
   record->floats = NULL;
   record->floats_left = NULL;
   record->float_count = record->floats_left_count = 0;
@@ -342,6 +345,31 @@ void glay__page_floats_free(GLAY_Context * c, GLAY_PageMargins * margins) {
   c->a->free_fn(c->a->ctx, margins->floats);
   margins->floats = NULL;
   margins->float_count = 0;
+}
+
+/* Keep that `name` is put off with `columns` columns after its anchor's so far. */
+static GLAY_Result put_off(GLAY_Context * c, size_t name, uint64_t columns, GLAY_Error * error) {
+  GLAY_ColumnNoteHook * h = &c->column_notes;
+  size_t i = 0;
+  while (i < h->past_count && h->past[i].name < name) {
+    i++;
+  }
+  if (i == h->past_count || h->past[i].name != name) {
+    if (h->past_count == h->past_cap) {
+      const size_t cap = h->past_cap ? 2 * h->past_cap : 4;
+      GLAY_ColumnPast * grown = (GLAY_ColumnPast *)c->a->realloc_fn(c->a->ctx, h->past, cap * sizeof *grown);
+      if (!grown) {
+        return glay__gen_fail(error, GLAY_ERR_OOM, "Out of memory keeping page floats that are put off", NULL);
+      }
+      h->past = grown;
+      h->past_cap = cap;
+    }
+    memmove(&h->past[i + 1], &h->past[i], (h->past_count - i) * sizeof *h->past);
+    h->past_count++;
+    h->past[i].name = name;
+  }
+  h->past[i].columns = columns;
+  return GLAY_OK;
 }
 
 /* The floats of one page, while its room is found. */
@@ -626,6 +654,11 @@ GLAY_Result glay__page_floats_settle(GLAY_Context * c, const GLAY_Environment * 
       c->page_names[i].on = 0;
     }
   }
+  /* What columns have put off goes on being counted from where the page before left it. */
+  c->column_notes.past_count = 0;
+  for (size_t i = 0; r == GLAY_OK && before && i < before->column_past_count; i++) {
+    r = put_off(c, before->column_past[i].name, before->column_past[i].columns, error);
+  }
   /* What the page before left goes first. */
   for (size_t i = 0; r == GLAY_OK && i < had_count; i++) {
     if (had[i].name >= c->page_name_count) {
@@ -823,6 +856,9 @@ void glay__column_floats_free(GLAY_ColumnNoteHook * h) {
     glay__gen_tree_drop(c, h->floats[i].tree);
   }
   c->a->free_fn(c->a->ctx, h->floats);
+  c->a->free_fn(c->a->ctx, h->past);
+  h->past = NULL;
+  h->past_count = h->past_cap = 0;
   h->floats = NULL;
   h->float_count = h->float_cap = 0;
 }
@@ -893,6 +929,19 @@ static GLAY_Result column_float(Floats * w, size_t name, GLAY_Unit width, const 
   return GLAY_OK;
 }
 
+/* How many columns after the anchor of `name` the pages before this one had; false: it is not put off from one of them. */
+static bool passed(const GLAY_Context * c, size_t name, uint64_t * out) {
+  const uint32_t number = c->paging->in->number;
+  const GLAY_PageRecord * before = number > 1 && number - 2 < c->page_box_count ? &c->page_records[number - 2] : NULL;
+  for (size_t i = 0; before && i < before->column_past_count; i++) {
+    if (before->column_past[i].name == name) {
+      *out = before->column_past[i].columns;
+      return true;
+    }
+  }
+  return false;
+}
+
 static bool among(const GLAY_ColumnNotes * n, size_t name) {
   for (size_t i = 0; i < n->float_count; i++) {
     if (n->floats[i].name == name) {
@@ -960,12 +1009,18 @@ GLAY_Result glay__column_float_next(GLAY_ColumnNoteHook * h, const GLAY_ColumnAt
         !where->ended) {
       continue;
     }
-    if (!waiting && by > 0 && (double)(where->at - anchor) < by) {
-      if (where->defers && (double)(where->columns - 1 - anchor) < by) {
-        r = glay__block_refusal_keep(c->a, &out->refusals, &out->refusal_count, &out->refusal_cap, NULL, "float-defer past the columns of a page", "7.Z4b",
-            error);
+    /* "float-defer" counts columns, over the pages too: on a later page than the anchor's, those that were after it there and on the pages between. The
+       last column the flow has takes what has not had its count. */
+    uint64_t before_page = 0;
+    const bool carried = waiting && passed(c, name, &before_page);
+    if (by > 0 && (!waiting || carried)) {
+      const double so_far = waiting ? (double)before_page + (double)where->at + 1 : (double)(where->at - anchor);
+      const uint64_t through = before_page + (uint64_t)(waiting ? where->columns : where->columns - 1 - anchor);
+      if (where->defers && !where->ended && (double)through < by && (r = put_off(c, name, through, error)) != GLAY_OK) {
+        break;
       }
-      else if (!where->ended || where->at + 1 < where->columns) {
+      if (so_far < by && (!where->ended || where->at + 1 < where->columns)) {
+        out->float_deferred = true;
         continue;
       }
     }

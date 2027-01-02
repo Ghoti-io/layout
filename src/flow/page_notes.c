@@ -1343,6 +1343,7 @@ void glay__column_notes_reset(const GLAY_Allocator * a, GLAY_ColumnNotes * n) {
   kept.float_across = n->float_across;
   kept.float_tall = n->float_tall;
   kept.float_closed = n->float_closed;
+  kept.float_deferred = n->float_deferred;
   *n = kept;
 }
 

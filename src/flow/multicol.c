@@ -652,7 +652,7 @@ static GLAY_Result columns_alone(GLAY_ModeStep * step, BlockLocal * l, GLAY_Mult
       r = glay__column_float_next(hook, &where, m->noted, m->width, m->height, true, &m->noted[at], &added, &more, &l->clamped, error);
     }
     const bool noted = m->noted[at - 1].rest.count != 0;
-    if (r != GLAY_OK || (!noted && !m->noted[at].float_count)) {
+    if (r != GLAY_OK || (!noted && !m->noted[at].float_count && !m->noted[at].float_deferred)) {
       break;
     }
     if (noted) {
